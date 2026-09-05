@@ -6,9 +6,15 @@ CLAUDE.md
 .agents/
 ai-docs/
 
-# Generated agent skill symlinks (see .ci/link-skills.sh); the canonical skills
-# live in .agents/skills/ and are backed up separately.
+# Generated agent skill symlinks (see standards/shared/.ci/link-skills.sh in the private
+# architecture repo); the canonical skills live there/use .agents/skills/ and are backed
+# up separately.
 .claude/skills/
+
+# Agent-only tooling lives in the private architecture repo — never shipped.
+# Gitignored so an accidental future sync cannot re-add them to the public repo.
+.ci/link-skills.sh
+.ci/sync-shared.sh
 
 # --- Library hygiene (never commit these) ---
 Manifest.toml
