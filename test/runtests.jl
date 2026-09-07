@@ -11,7 +11,7 @@ using JET
         Aqua.test_all(CalvanaEngine)
     end
     @testset "Code linting (JET.jl)" begin
-        JET.test_package(CalvanaEngine; target_defined_modules=true)
+        JET.test_package(CalvanaEngine)
     end
     # Write your tests here.
 end
