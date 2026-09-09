@@ -1,0 +1,30 @@
+# --- AI / agent files: NOT part of the shipped Julia package. ---
+# These are workspace- or personal-agent artefacts backed up separately (see the
+# workspace root AGENTS.md); they must never be committed to the public package repo.
+AGENTS.md
+CLAUDE.md
+.agents/
+ai-docs/
+
+# Generated agent skill symlinks (see standards/shared/.ci/link-skills.sh in the private
+# architecture repo); the canonical skills live there/use .agents/skills/ and are backed
+# up separately.
+.claude/skills/
+
+# Agent-only tooling lives in the private architecture repo — never shipped.
+# Gitignored so an accidental future sync cannot re-add them to the public repo.
+.ci/link-skills.sh
+.ci/sync-shared.sh
+
+# --- Library hygiene (never commit these) ---
+Manifest.toml
+/Manifest*.toml
+/docs/Manifest*.toml
+
+# --- Coverage / profile artefacts ---
+*.jl.*.cov
+*.jl.cov
+*.jl.mem
+
+# --- Generated docs output ---
+/docs/build/
