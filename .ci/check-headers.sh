@@ -6,8 +6,7 @@
 # Invoked by the package's CI lint job. Run it from anywhere inside a package checkout.
 #
 # Enumeration is `git ls-files`, not `find src test`. That matters three ways, all of them
-# bugs this replaced (2026-09-07, see the architecture repo's
-# ai-docs/architecture-review-2026-09-07.md §A9):
+# bugs this replaced:
 #   - `find src test` silently missed every .jl outside those two directories — docs/make.jl
 #     in every PkgTemplates package, and ext/ where package extensions live.
 #   - `find`'s errors were sent to /dev/null, so running from the wrong directory found zero

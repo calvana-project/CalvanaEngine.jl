@@ -62,13 +62,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
+      # `docs/doctests.jl` carries the DocTestSetup. Setting it here instead would drift from
+      # what `docs/make.jl` uses, and the package exports two names, so a setup without the
+      # submodule imports fails every example.
       - name: Run doctests
-        shell: julia --project=docs --color=yes {0}
-        run: |
-          using Documenter: DocMeta, doctest
-          using CalvanaEngine
-          DocMeta.setdocmeta!(CalvanaEngine, :DocTestSetup, :(using CalvanaEngine); recursive=true)
-          doctest(CalvanaEngine)
+        run: julia --project=docs --color=yes docs/doctests.jl
   lint:
     runs-on: ubuntu-latest
     steps:
