@@ -12,6 +12,7 @@ exported — qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it 
 module Grammar
 
 public ALLOW_EMPTY,
+    CLASSES,
     CLOCK_DOMAINS,
     CONTAINS,
     DOCUMENT_SECTIONS,
@@ -21,14 +22,20 @@ public ALLOW_EMPTY,
     NODE_KEYS,
     OVERRIDES,
     PACKAGE,
+    PACKAGE_KINDS,
     PATH,
+    POWER_MODELS,
     RESERVED_WORDS,
     ROOT,
     SELECTION_KEYS,
+    STRICT,
+    SUBDIVISIONS,
     TREE,
+    TREE_KINDS,
     VOCABULARY,
     VOCABULARY_KEYS,
     VOLTAGE_DOMAINS,
+    WARN_CONFLICTS,
     isreserved
 
 """
@@ -83,20 +90,69 @@ const DOCUMENT_SECTIONS = Symbol[
 ]
 
 """
+    STRICT
+
+The `vocabulary:` flag deciding whether an undeclared name is an error.
+"""
+const STRICT = :strict
+
+"""
+    WARN_CONFLICTS
+
+The `vocabulary:` flag deciding whether a domain disagreement is warned about.
+"""
+const WARN_CONFLICTS = :warn_conflicts
+
+"""
+    TREE_KINDS
+
+The `vocabulary:` key listing the kinds the logical tree may use, outermost first.
+"""
+const TREE_KINDS = :tree_kinds
+
+"""
+    PACKAGE_KINDS
+
+The `vocabulary:` key listing the kinds the package stack may use, outermost first.
+"""
+const PACKAGE_KINDS = :package_kinds
+
+"""
+    CLASSES
+
+The `vocabulary:` key declaring class names.
+"""
+const CLASSES = :classes
+
+"""
+    POWER_MODELS
+
+The `vocabulary:` key declaring power model names.
+"""
+const POWER_MODELS = :power_models
+
+"""
+    SUBDIVISIONS
+
+The `vocabulary:` key declaring subdivision names.
+"""
+const SUBDIVISIONS = :subdivisions
+
+"""
     VOCABULARY_KEYS
 
 The keys `vocabulary:` may carry. Attribute keys are not among them.
 """
 const VOCABULARY_KEYS = Symbol[
-    :strict,
-    :warn_conflicts,
-    :tree_kinds,
-    :package_kinds,
-    :voltage_domains,
-    :clock_domains,
-    :classes,
-    :power_models,
-    :subdivisions,
+    STRICT,
+    WARN_CONFLICTS,
+    TREE_KINDS,
+    PACKAGE_KINDS,
+    VOLTAGE_DOMAINS,
+    CLOCK_DOMAINS,
+    CLASSES,
+    POWER_MODELS,
+    SUBDIVISIONS,
 ]
 
 """

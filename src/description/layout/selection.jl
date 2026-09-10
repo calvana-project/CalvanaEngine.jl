@@ -36,7 +36,7 @@ Equality and `hash` read `text` alone, so `NamePattern("CORE_?")` and
 pattern holds is always the one its `text` compiles to, so two patterns comparing equal
 match the same names.
 
-Throws `ArgumentError` if a `[` character class is left unclosed.
+Throws `ArgumentError` if a `[` character class is left unclosed or does not compile.
 """
 struct NamePattern
     "The glob as written."
@@ -79,7 +79,8 @@ Compile the glob `text` into an anchored regex matching one whole node name.
 
 `*` becomes `[^/]*`, `?` becomes `[^/]`, a `[…]` class is copied across by
 [`_glob_class!`](@ref), and every other character matches literally. Throws `ArgumentError`
-if a `[` is left unclosed.
+quoting `text` if a `[` is left unclosed, or if the class it holds is one the regex engine
+refuses — a reversed range such as `[9-0]`, say.
 """
 function _glob_matcher(text::AbstractString)
     buffer = IOBuffer()
@@ -99,7 +100,18 @@ function _glob_matcher(text::AbstractString)
         index = nextind(text, index)
     end
     print(buffer, '$')
-    return Regex(String(take!(buffer)))
+    pattern = String(take!(buffer))
+    # `_glob_class!` rejects only an unclosed `[`; every other malformed class is refused by
+    # PCRE instead, as an `ErrorException` that would escape the caller's `ArgumentError`
+    # wrapping and name neither the glob nor the pattern it came from.
+    return try
+        Regex(pattern)
+    catch exception
+        exception isa ArgumentError && rethrow()
+        throw(
+            ArgumentError("`$(text)` is not a usable glob: " * sprint(showerror, exception))
+        )
+    end
 end
 
 """

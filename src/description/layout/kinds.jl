@@ -161,6 +161,7 @@ Throws `ArgumentError` for:
 function _check_kind_vocabulary(tree_kinds::Vector{Symbol}, package_kinds::Vector{Symbol})
     problems = String[]
     seen = Dict{Symbol,String}()
+    reported = Set{Symbol}()
     for (name, section) in Iterators.flatten((
         ((k, "tree_kinds") for k in tree_kinds),
         ((k, "package_kinds") for k in package_kinds),
@@ -168,9 +169,14 @@ function _check_kind_vocabulary(tree_kinds::Vector{Symbol}, package_kinds::Vecto
         previous = get(seen, name, nothing)
         if previous === nothing
             seen[name] = section
+        elseif name in reported
+            # Reported against the name, not the occurrence: a name listed three times
+            # would otherwise print the same sentence twice.
         elseif previous == section
+            push!(reported, name)
             push!(problems, "`$(name)` is listed twice in `$(section)`")
         else
+            push!(reported, name)
             push!(problems, "`$(name)` is listed in both `$(previous)` and `$(section)`")
         end
         # Report the reserved-word and attribute clashes against the *name*, not against each

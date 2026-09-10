@@ -239,6 +239,18 @@ function ChipVocabulary(; strict::Bool=true, warn_conflicts::Bool=true)
     return ChipVocabulary(strict, warn_conflicts, symbols)
 end
 
+function Base.:(==)(a::ChipVocabulary, b::ChipVocabulary)
+    return a.strict == b.strict &&
+           a.warn_conflicts == b.warn_conflicts &&
+           a.symbols == b.symbols
+end
+
+function Base.hash(vocabulary::ChipVocabulary, h::UInt)
+    h = hash(vocabulary.strict, h)
+    h = hash(vocabulary.warn_conflicts, h)
+    return hash(vocabulary.symbols, h)
+end
+
 function Base.show(io::IO, vocabulary::ChipVocabulary)
     counts = join(
         ("$(k)=$(length(v))" for (k, v) in sort!(collect(vocabulary.symbols); by=first)),

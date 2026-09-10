@@ -95,7 +95,7 @@ and [`validate_tree`](@ref) throw.
 function _build(document::AbstractDict, warn_conflicts::Union{Nothing,Bool})
     _check_keys(document, DOCUMENT_SECTIONS, "the document", "section")
     vocabulary, kind_table = _build_vocabulary(
-        get(document, "vocabulary", Dict{String,Any}()), warn_conflicts
+        get(document, VOCABULARY_SECTION, Dict{String,Any}()), warn_conflicts
     )
     tree = ChipTree(vocabulary; kinds=kind_table)
     for entry in _as_list(get(document, PACKAGE_SECTION, []), PACKAGE_SECTION)
@@ -160,9 +160,12 @@ function _build_vocabulary(section, warn_conflicts::Union{Nothing,Bool})
     section isa AbstractDict ||
         throw(ArgumentError("`vocabulary` must be a mapping, got $(typeof(section))"))
     _check_keys(section, VOCABULARY_KEYS, "`vocabulary`", "key")
-    strict = _as_flag(get(section, "strict", true), "vocabulary.strict")
+    strict = _as_flag(get(section, STRICT_KEY, true), "$(VOCABULARY_SECTION).$(STRICT_KEY)")
     warn = if warn_conflicts === nothing
-        _as_flag(get(section, "warn_conflicts", true), "vocabulary.warn_conflicts")
+        _as_flag(
+            get(section, WARN_CONFLICTS_KEY, true),
+            "$(VOCABULARY_SECTION).$(WARN_CONFLICTS_KEY)",
+        )
     else
         warn_conflicts
     end
@@ -170,16 +173,20 @@ function _build_vocabulary(section, warn_conflicts::Union{Nothing,Bool})
     for (key, T) in (
         (_domain_section(VoltageDomain), VoltageDomain),
         (_domain_section(ClockDomain), ClockDomain),
-        ("classes", Class),
-        ("power_models", PowerModel),
-        ("subdivisions", Subdivision),
+        (CLASSES_KEY, Class),
+        (POWER_MODELS_KEY, PowerModel),
+        (SUBDIVISIONS_KEY, Subdivision),
     )
-        for name in _as_list(get(section, key, []), "vocabulary.$(key)")
-            declare!(vocabulary, T, Symbol(_as_scalar_string(name, "vocabulary.$(key)")))
+        for name in _as_list(get(section, key, []), "$(VOCABULARY_SECTION).$(key)")
+            declare!(
+                vocabulary,
+                T,
+                Symbol(_as_scalar_string(name, "$(VOCABULARY_SECTION).$(key)")),
+            )
         end
     end
-    tree_kinds = _names_or_default(section, "tree_kinds", DEFAULT_TREE_KINDS)
-    package_kinds = _names_or_default(section, "package_kinds", DEFAULT_PACKAGE_KINDS)
+    tree_kinds = _names_or_default(section, TREE_KINDS_KEY, DEFAULT_TREE_KINDS)
+    package_kinds = _names_or_default(section, PACKAGE_KINDS_KEY, DEFAULT_PACKAGE_KINDS)
     return vocabulary, KindTable(tree_kinds, package_kinds)
 end
 
@@ -197,7 +204,7 @@ function _names_or_default(
     section::AbstractDict, key::AbstractString, default::Vector{Symbol}
 )
     haskey(section, key) || return default
-    context = "vocabulary.$(key)"
+    context = "$(VOCABULARY_SECTION).$(key)"
     return Symbol[
         Symbol(_as_scalar_string(name, context)) for name in _as_list(section[key], context)
     ]
@@ -367,10 +374,12 @@ function _apply_overrides!(tree::ChipTree, section)
             Layout.resolve_node(tree, path)
         catch exception
             exception isa ArgumentError || rethrow()
-            throw(ArgumentError("`overrides` names no node: " * exception.msg))
+            throw(ArgumentError("`$(OVERRIDES_SECTION).$(path)`: " * exception.msg))
         end
         for key in sort!([String(k) for k in keys(body)])
-            value = _coerce_attribute(Symbol(key), body[key], "`overrides.$(path)`")
+            value = _coerce_attribute(
+                Symbol(key), body[key], "`$(OVERRIDES_SECTION).$(path)`"
+            )
             Layout.set_attribute!(tree, node, Symbol(key), value)
         end
     end
@@ -414,7 +423,20 @@ function _build_domains!(tree::ChipTree, ::Type{T}, section) where {T<:AbstractT
         # selection entry, which is recognised by its `path:`. One with neither is a
         # misspelled rule key, and checking it against the rule keys is what names it --
         # otherwise it reaches the selection reader and is reported as a missing `path`.
-        if body isa AbstractDict && !haskey(body, PATH_KEY)
+        if body isa AbstractDict && haskey(body, PATH_KEY)
+            # A rule key here means the author wrote the rule and the single selection as
+            # one mapping. Naming that is the whole fix: it otherwise falls through to the
+            # attribute filter and is reported as an unknown attribute.
+            for rule_key in (ALLOW_EMPTY_KEY, MATCHING_KEY)
+                haskey(body, rule_key) && throw(
+                    ArgumentError(
+                        "`$(context)` writes `$(rule_key)` beside `$(PATH_KEY)`;" *
+                        " `$(rule_key)` belongs to the domain rule, so move the selection" *
+                        " under `$(MATCHING_KEY)`",
+                    ),
+                )
+            end
+        elseif body isa AbstractDict
             _check_keys(body, DOMAIN_KEYS, "`$(context)`", "key")
             allow_empty = _as_flag(
                 get(body, ALLOW_EMPTY_KEY, false), "$(context).$(ALLOW_EMPTY_KEY)"
@@ -490,9 +512,7 @@ function _build_one_selection(tree::ChipTree, entry, context::AbstractString)
     for key in sort!([String(k) for k in keys(entry)])
         key in SELECTION_KEYS && continue
         value = _coerce_attribute(Symbol(key), entry[key], "`$(context)`")
-        if value isa AbstractTypedSymbol
-            Vocabulary.resolve(tree.vocabulary, typeof(value), value.name)
-        end
+        Vocabulary.resolve(tree.vocabulary, typeof(value), value.name)
         push!(predicates, HasAttribute(Symbol(key), value))
     end
     return Selection(PathPattern(_as_scalar_string(entry[PATH_KEY], "path")), predicates)
@@ -520,15 +540,25 @@ end
 
 Return `value` as a plain name.
 
-A string is returned as it was passed, and a `Symbol` or an `Integer` is converted. Note
-that `Bool` is an `Integer`, so a name YAML has already read as a boolean becomes `"true"`
-or `"false"` rather than an error. Throws `ArgumentError` naming `context` for anything
-else.
+A string is returned as it was passed, and a `Symbol` or an `Integer` is converted.
+
+Throws `ArgumentError` naming `context` for anything else, and for a `Bool` in particular:
+YAML reads `true` and `false` in any capitalisation as booleans, so `True` and `"true"`
+would otherwise reach the tree as one name. The remedy is to quote the name.
 """
 function _as_scalar_string(value, context::AbstractString)
     value isa AbstractString && return value
     value isa Symbol && return String(value)
-    value isa Integer && return string(value)  # `Bool <: Integer`, so this covers it
+    # Before the `Integer` test, which `Bool` would otherwise satisfy: YAML resolves
+    # `true`/`false` in any capitalisation to one value, so `True` and `"true"` would reach
+    # the tree as the same name and collide as siblings.
+    value isa Bool && throw(
+        ArgumentError(
+            "`$(context)` is the boolean `$(value)`, not a name; YAML reads `true` and" *
+            " `false` in any capitalisation as booleans, so quote it to use it as a name",
+        ),
+    )
+    value isa Integer && return string(value)
     return throw(ArgumentError("`$(context)` must be a plain name, got a $(typeof(value))"))
 end
 

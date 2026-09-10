@@ -3,6 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine.Layout: NodeKind
+using CalvanaEngine.Vocabulary: ClockDomain, VoltageDomain
 using Test
 
 # Tests below are named for the defect they pin, so a failure reads as "that bug is
@@ -21,6 +22,28 @@ using Test
             CalvanaEngine.Format.OVERRIDES_SECTION,
         )
     )
+end
+
+@testset "`vocabulary:` keys were checked against Grammar but read by hardcoded string" begin
+    # Every key the check accepts must have a derived reader-side view, or a rename in
+    # `Grammar` leaves the section validated and silently unread.
+    views = Dict(
+        CalvanaEngine.Grammar.STRICT => CalvanaEngine.Format.STRICT_KEY,
+        CalvanaEngine.Grammar.WARN_CONFLICTS => CalvanaEngine.Format.WARN_CONFLICTS_KEY,
+        CalvanaEngine.Grammar.TREE_KINDS => CalvanaEngine.Format.TREE_KINDS_KEY,
+        CalvanaEngine.Grammar.PACKAGE_KINDS => CalvanaEngine.Format.PACKAGE_KINDS_KEY,
+        CalvanaEngine.Grammar.CLASSES => CalvanaEngine.Format.CLASSES_KEY,
+        CalvanaEngine.Grammar.POWER_MODELS => CalvanaEngine.Format.POWER_MODELS_KEY,
+        CalvanaEngine.Grammar.SUBDIVISIONS => CalvanaEngine.Format.SUBDIVISIONS_KEY,
+        CalvanaEngine.Grammar.VOLTAGE_DOMAINS =>
+            CalvanaEngine.Format._domain_section(VoltageDomain),
+        CalvanaEngine.Grammar.CLOCK_DOMAINS =>
+            CalvanaEngine.Format._domain_section(ClockDomain),
+    )
+    @test Set(keys(views)) == Set(CalvanaEngine.Grammar.VOCABULARY_KEYS)
+    @test all(String(key) == view for (key, view) in views)
+    @test CalvanaEngine.Format.VOCABULARY_SECTION ==
+        String(CalvanaEngine.Grammar.VOCABULARY)
 end
 
 @testset "the root kind was spelled out in Layout instead of taken from Grammar" begin

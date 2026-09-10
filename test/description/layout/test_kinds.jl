@@ -148,3 +148,15 @@ end
     table = KindTable([:socket, :block], Symbol[])
     @test length(Set([table, KindTable([:socket, :block], Symbol[])])) == 1
 end
+
+@testset "a kind listed three times reported the same problem twice" begin
+    problem = "`socket` is listed twice in `tree_kinds`"
+    message = try
+        KindTable([:socket, :socket, :socket], [:lid])
+        ""
+    catch exception
+        exception.msg
+    end
+    @test occursin(problem, message)
+    @test length(findall(problem, message)) == 1
+end

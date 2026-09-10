@@ -181,3 +181,17 @@ end
     @test isattribute(:class)
     @test !isattribute(:chiplet)
 end
+
+@testset "two vocabularies with identical declarations compared unequal" begin
+    a = ChipVocabulary()
+    b = ChipVocabulary()
+    declare!(a, VoltageDomain, :VC2)
+    declare!(b, VoltageDomain, :VC2)
+    @test a == b
+    @test length(Set([a, b])) == 1
+
+    declare!(b, VoltageDomain, :VC3)
+    @test a != b
+    @test ChipVocabulary(; strict=false) != ChipVocabulary(; strict=true)
+    @test ChipVocabulary(; warn_conflicts=false) != ChipVocabulary(; warn_conflicts=true)
+end

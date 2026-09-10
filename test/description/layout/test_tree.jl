@@ -8,6 +8,7 @@ using CalvanaEngine.Layout:
     DEFAULT_PACKAGE_KINDS,
     KindTable,
     Node,
+    NodeKind,
     add_node!,
     resolved_attribute,
     can_contain,
@@ -205,4 +206,30 @@ end
     add_node!(other, "", :S0, :socket)
     @test length(Set([tree, other])) == 1
     @test length(Set([resolve_node(tree, "S0"), resolve_node(other, "S0")])) == 1
+end
+
+@testset "a rejected attribute left the new node in the tree" begin
+    tree = ChipTree(ChipVocabulary())
+    socket = add_node!(tree, "", :S0, :socket)
+    @test_throws ArgumentError add_node!(
+        tree, socket, :C0, :chiplet; attributes=Dict(:nonsense => :value)
+    )
+    @test isempty(socket.children)
+    @test tryresolve_node(tree, "S0/C0") === nothing
+    @test isempty(filter(n -> n.name === :C0, nodes(tree)))
+end
+
+@testset "a parent from another tree was accepted, and the node landed in that tree" begin
+    a = ChipTree(ChipVocabulary())
+    b = ChipTree(ChipVocabulary())
+    socket = add_node!(a, "", :S0, :socket)
+    @test_throws "is not a node of `tree`" add_node!(b, socket, :C0, :chiplet)
+    @test isempty(socket.children)
+    @test isempty(nodes(b))
+end
+
+@testset "a detached node was accepted as a parent" begin
+    tree = ChipTree(ChipVocabulary())
+    detached = Node(:LOOSE, NodeKind(:socket), nothing, Node[], Dict{Symbol,Any}())
+    @test_throws "is not a node of `tree`" add_node!(tree, detached, :C0, :chiplet)
 end

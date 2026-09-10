@@ -308,7 +308,7 @@ overrides:
         overrides:
           /S0/NOPE: {power_model: sram}
         """
-        @test_throws "`overrides` names no node" parse_config(source)
+        @test_throws "`overrides./S0/NOPE`" parse_config(source)
         @test_throws "no node `NOPE` under `/S0`" parse_config(source)
     end
 
@@ -771,4 +771,62 @@ end
     add_node!(ordered, "", :LID_0, :lid)
     add_node!(ordered, "", :S0, :socket)
     @test parse_config(emit_config(ordered)) == ordered
+end
+
+@testset "`allow_empty` beside `path` was reported as an unknown attribute" begin
+    document = """
+    vocabulary:
+      voltage_domains: [VC2]
+    voltage_domains:
+      VC2: {path: "NOWHERE/**", allow_empty: true}
+    """
+    @test_throws "writes `allow_empty` beside `path`" parse_config(document)
+    @test_throws "move the selection under `matching`" parse_config(document)
+
+    # The spelling the message points at is the one that works.
+    fixed = parse_config("""
+    vocabulary:
+      voltage_domains: [VC2]
+    voltage_domains:
+      VC2:
+        allow_empty: true
+        matching:
+          - path: "NOWHERE/**"
+    """)
+    @test isempty(domain_members(fixed, VoltageDomain, :VC2))
+end
+
+@testset "an override path that is malformed was reported as naming no node" begin
+    document = """
+    tree:
+      - socket: S0
+    overrides:
+      "S0//C0": {class: cpu}
+    """
+    # The path is not merely absent -- it cannot be parsed at all, and saying "names no
+    # node" hid that.
+    @test_throws "empty segment" parse_config(document)
+    @test_throws "`overrides.S0//C0`" parse_config(document)
+end
+
+@testset "a name YAML reads as a boolean collided with the name written `true`" begin
+    # `NO`, `yes`, `on` and `off` are plain strings to this reader; only `true` and
+    # `false`, in any capitalisation, resolve to a boolean and so can collide.
+    document = """
+    tree:
+      - socket: S0
+        contains:
+          - chiplet: True
+          - chiplet: "true"
+    """
+    @test_throws "is the boolean `true`, not a name" parse_config(document)
+    @test_throws "quote it to use it as a name" parse_config(document)
+
+    @test [node.name for node in nodes(parse_config("""
+    tree:
+      - socket: S0
+        contains:
+          - chiplet: NO
+          - chiplet: "no"
+    """))] == [:S0, :NO, :no]
 end

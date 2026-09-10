@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Layout: PathPattern, Selection, SelectionUnion, matches, nodes
+using CalvanaEngine.Layout:
+    NamePattern, PathPattern, Selection, SelectionUnion, matches, nodes
 using Test
 
 function _sample_tree()
@@ -227,4 +228,14 @@ end
     end
     @test exception isa ArgumentError
     @test occursin("**", sprint(showerror, exception))
+end
+
+@testset "a malformed character class escaped the pattern's error wrapping" begin
+    # An unclosed `[` was already an `ArgumentError`; every other bad class reached PCRE and
+    # surfaced as an `ErrorException` naming neither the glob nor the pattern.
+    @test_throws ArgumentError NamePattern("CORE_[9-0]")
+    @test_throws "`CORE_[9-0]` is not a usable glob" NamePattern("CORE_[9-0]")
+    @test_throws ArgumentError PathPattern("S0/CORE_[9-0]")
+    @test_throws "in pattern `S0/CORE_[9-0]`" PathPattern("S0/CORE_[9-0]")
+    @test_throws ArgumentError NamePattern("CORE_[0-9")
 end

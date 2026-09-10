@@ -98,6 +98,14 @@ const TREE_SECTION = String(Grammar.TREE)
 const OVERRIDES_SECTION = String(Grammar.OVERRIDES)
 const PATH_KEY = String(Grammar.PATH)
 const KIND_KEY = String(Grammar.KIND)
+const VOCABULARY_SECTION = String(Grammar.VOCABULARY)
+const STRICT_KEY = String(Grammar.STRICT)
+const WARN_CONFLICTS_KEY = String(Grammar.WARN_CONFLICTS)
+const TREE_KINDS_KEY = String(Grammar.TREE_KINDS)
+const PACKAGE_KINDS_KEY = String(Grammar.PACKAGE_KINDS)
+const CLASSES_KEY = String(Grammar.CLASSES)
+const POWER_MODELS_KEY = String(Grammar.POWER_MODELS)
+const SUBDIVISIONS_KEY = String(Grammar.SUBDIVISIONS)
 
 """
     _domain_section(::Type{VoltageDomain}) -> String

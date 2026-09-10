@@ -251,7 +251,7 @@ end
 
 Return `node`'s absolute path as a string, for naming it in an error message.
 """
-_display(node::Node) = isroot(node) ? "/" : string(path(node))
+_display(node::Node) = string(path(node))
 
 # `/` separates path segments, so a name containing one renders as a path that resolves
 # elsewhere or not at all; the glob characters would be read as a pattern by `Selection`
@@ -306,12 +306,12 @@ Create a node called `name` under `parent` and return it.
 
 Throws `ArgumentError` if:
 
-- `parent` is a path naming no node;
+- `parent` is a path naming no node, or a node of another tree;
 - `name` is empty or contains any of `/`, `*`, `?`, `[`, `]`;
 - `kind` is not one the tree's [`KindTable`](@ref) declares;
 - `kind` may not nest inside the parent's kind, or the parent's kind is closed;
 - `parent` already has a child called `name`;
-- an attribute key or value is rejected by the tree's vocabulary.
+- an attribute key or value is rejected by the tree's vocabulary. The node is not added in that case: nothing is left behind by a failed call.
 
 # Examples
 ```jldoctest
@@ -331,7 +331,13 @@ function add_node!(
     attributes::AbstractDict=Dict{Symbol,Any}(),
 )
     _check_name(name)
-    resolve_kind(tree.kinds, kind.name)
+    _root_of(parent) === tree.root || throw(
+        ArgumentError(
+            "`$(_display(parent))` is not a node of `tree`; a parent from another tree would" *
+            " be validated against the wrong vocabulary and the node would land in that tree",
+        ),
+    )
+    kind = resolve_kind(tree.kinds, kind.name)
     if !can_contain(tree.kinds, parent.kind, kind)
         reason = if isclosed(tree.kinds, parent.kind)
             "`$(parent.kind.name)` is a closed kind and cannot contain anything"
@@ -353,10 +359,13 @@ function add_node!(
         )
     end
     node = Node(name, kind, parent, Node[], Dict{Symbol,Any}())
-    push!(parent.children, node)
+    # Attributes are set before the node joins `parent`, so a rejected one throws with the
+    # tree unchanged rather than leaving the node behind. `_display` works either way: the
+    # node takes `parent` at construction.
     for key in sort!(collect(keys(attributes)))
         set_attribute!(tree, node, Symbol(key), attributes[key])
     end
+    push!(parent.children, node)
     return node
 end
 
@@ -512,11 +521,16 @@ end
 
 """
     matches(predicate::AbstractPredicate, node::Node) -> Bool
+    matches(selection::AbstractSelection, node::Node) -> Bool
 
-Return whether `node` satisfies `predicate`.
+Return whether `node` satisfies `predicate`, or matches `selection`.
 
-An attribute predicate is tested against the resolved value, so an inherited one counts.
+An attribute predicate is tested against the resolved value, so an inherited one counts. A
+[`Selection`](@ref) matches when its pattern matches `node`'s path from the root and every
+one of its predicates holds; a [`SelectionUnion`](@ref) matches when any part does.
 """
+function matches end
+
 matches(predicate::HasKind, node::Node) = node.kind == predicate.kind
 
 function matches(predicate::HasAttribute, node::Node)
@@ -524,14 +538,6 @@ function matches(predicate::HasAttribute, node::Node)
     return resolved_attribute(node, predicate.key) == predicate.value
 end
 
-"""
-    matches(selection::AbstractSelection, node::Node) -> Bool
-
-Return whether `node` matches `selection`.
-
-A [`Selection`](@ref) matches when its pattern matches `node`'s path from the root and every
-one of its predicates holds; a [`SelectionUnion`](@ref) matches when any part does.
-"""
 function matches(selection::Selection, node::Node)
     matches(selection.pattern, path_segments(node)) || return false
     return all(predicate -> matches(predicate, node), selection.predicates)

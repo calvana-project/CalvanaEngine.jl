@@ -154,8 +154,7 @@ Return the domain of type `T` that `node` belongs to, or `nothing`.
   the domains membership selects. It is emitted once per node and domain type; every later
   call for that node on the same tree is silent.
 - **`warn_conflicts=false` silences it.** Construct the tree's [`ChipVocabulary`](@ref) that
-  way and a node carrying the attribute returns it without membership being evaluated, so
-  such a node never raises the ambiguity error either.
+  way and a node carrying the attribute returns it without membership being evaluated.
 
 # Errors
 
@@ -289,8 +288,11 @@ function _warn_domain_conflict(
     ticket in tree.warned && return nothing
     push!(tree.warned, ticket)
     key = DOMAIN_ATTRIBUTES[T]
-    owner = _attribute_owner(node, key)
-    source = if owner === nothing || owner === node
+    # Reached only after `domain_of` established `hasattribute(node, key)`, so the walk
+    # cannot come back empty. Asserted rather than branched on: a `nothing` branch here is
+    # unreachable, and leaving one in reads as if an attribute set nowhere were expected.
+    owner = _attribute_owner(node, key)::Node
+    source = if owner === node
         "set here"
     else
         "inherited from `$(_display(owner))`"
