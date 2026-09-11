@@ -1,9 +1,13 @@
 name = "CalvanaEngine"
 uuid = "731df680-296a-4b94-872a-40f77719e871"
 authors = ["gv.bambini@gmail.com"]
-version = "1.0.0-DEV"
+version = "0.1.0-DEV"
+
+[deps]
+YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [compat]
+YAML = "0.4"
 julia = "1.12"
 Aqua = "0.8"
 JET = "0.10, 0.11, 0.12"

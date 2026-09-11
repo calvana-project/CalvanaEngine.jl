@@ -6,6 +6,47 @@ using Test
 using Aqua
 using JET
 
+# `CalvanaEngine` exports two names by design, so the test files reach the rest
+# the way a user does. Imported once here because every included file runs in `Main`.
+using CalvanaEngine.Vocabulary:
+    AbstractTypedSymbol,
+    ChipVocabulary,
+    Class,
+    ClockDomain,
+    PowerModel,
+    Subdivision,
+    VoltageDomain,
+    declare!
+using CalvanaEngine.Layout:
+    NodeKind,
+    NodePath,
+    Selection,
+    add_node!,
+    resolved_attribute,
+    clock_domain,
+    define_domain!,
+    resolve_node,
+    select,
+    voltage_domain
+using CalvanaEngine.Description: Grammar
+using CalvanaEngine.Format: emit_config, parse_config
+using CalvanaEngine: Format
+
+"""Node names of a selection result, for terse assertions."""
+_names(result) = [String(node.name) for node in result]
+
+# Every `test_*.jl` below this directory, deepest paths included.
+function _test_files()
+    found = String[]
+    for (root, _, files) in walkdir(@__DIR__)
+        for file in files
+            startswith(file, "test_") && endswith(file, ".jl") || continue
+            push!(found, joinpath(root, file))
+        end
+    end
+    return found
+end
+
 @testset "CalvanaEngine.jl" begin
     @testset "Code quality (Aqua.jl)" begin
         Aqua.test_all(CalvanaEngine)
@@ -13,5 +54,12 @@ using JET
     @testset "Code linting (JET.jl)" begin
         JET.test_package(CalvanaEngine)
     end
-    # Write your tests here.
+    # Every `test_*.jl` under this directory runs, discovered rather than listed: a listing is
+    # a second place to edit when a file is added, and forgetting it fails silently -- the new
+    # file simply never runs. Sorted so the order is the same on every machine.
+    for path in sort!(_test_files())
+        @testset "$(relpath(path, @__DIR__))" begin
+            include(path)
+        end
+    end
 end
