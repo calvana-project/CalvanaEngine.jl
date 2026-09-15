@@ -12,6 +12,7 @@ Where the leaves of a logical tree sit on the layers of a stack, and the words t
 | [`Handle`](@ref) | the nine named points one thing is positioned against another by |
 | [`Rect`](@ref) | one axis-aligned rectangle, the primitive a region is stored as |
 | [`Footprint`](@ref) | a region of one layer, and the operations over it |
+| `tolerance.jl` | what "close enough" means, gathered in one place |
 
 A floorplan is authored and read against a tree but does not contain one: it names nodes by
 path, and a path is syntax until something resolves it.
@@ -25,6 +26,7 @@ include("orientation.jl")
 include("handle.jl")
 include("rect.jl")
 include("footprint.jl")
+include("tolerance.jl")
 
 public CENTRE,
     EAST,
