@@ -1,19 +1,31 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Coordinates are `Float64` and not a type parameter. They are rough measurements compared
-# against a declared tolerance, so exact arithmetic is not something the model claims: an
-# integer coordinate type would offer an exactness that every comparison here then gives away,
-# and it would put a promotion surface on the one type most likely to appear in a hot loop
-# later. Widening this is a change in one place if a reason ever appears.
+"""
+    AbstractRect
+
+The supertype of the rectangles a region can be stored as.
+
+There is one implementation, [`Rect`](@ref), and this exists so that there can be another
+without any signature changing — a second coordinate precision alongside the first, which a
+constant alone cannot express.
+
+A subtype provides [`width`](@ref), [`height`](@ref), [`area`](@ref),
+[`handle_point`](@ref), [`translate`](@ref) and [`transform`](@ref). Note that how it stores
+its four edges is its own business: nothing outside the implementation may read them.
+"""
+abstract type AbstractRect end
+
+# Coordinates are a constant rather than a type parameter. The reasoning, and the one line to
+# change, are in `precision.jl`.
 """
     Rect(west, south, east, north)
 
 An axis-aligned rectangle, named by the four edges that bound it.
 
-The four coordinates are `Float64`, whatever they are written as. `west` is the coordinate of
-the western edge rather than the edge itself, and the other three read the same way — north
-is `+y` and east is `+x`, as everywhere else here.
+The four coordinates are held as [`Coordinate`](@ref), whatever they are written as. `west` is
+the coordinate of the western edge rather than the edge itself, and the other three read the
+same way — north is `+y` and east is `+x`, as everywhere else here.
 
 Throws `ArgumentError` if either extent is not positive, which is also what catches the
 corners being passed in the wrong order.
@@ -34,15 +46,15 @@ julia> width(rect), height(rect), area(rect)
 
 See also [`Footprint`](@ref), [`bounds`](@ref) and [`handle_point`](@ref).
 """
-struct Rect
+struct Rect <: AbstractRect
     "The coordinate of the western edge, the smaller of the two in `x`."
-    west::Float64
+    west::Coordinate
     "The coordinate of the southern edge, the smaller of the two in `y`."
-    south::Float64
+    south::Coordinate
     "The coordinate of the eastern edge, the larger of the two in `x`."
-    east::Float64
+    east::Coordinate
     "The coordinate of the northern edge, the larger of the two in `y`."
-    north::Float64
+    north::Coordinate
 
     # The check is in here rather than in an outer constructor because there is no shape to
     # convert from: the arguments are the fields. An outer constructor would leave the
@@ -62,8 +74,16 @@ struct Rect
         # Adding zero is what turns -0.0 into 0.0. Reflecting a coordinate of zero produces
         # the negative one, and although it compares equal to the positive one it is not
         # `isequal` to it -- so a set of coordinates would keep both, and the column between
-        # them is a rectangle of no width that nothing downstream expects to exist.
-        return new(west + 0.0, south + 0.0, east + 0.0, north + 0.0)
+        # them is a rectangle of no width that nothing downstream expects to exist. Adding the
+        # zero of `Coordinate` rather than a literal keeps a fixed-point coordinate in its own
+        # type.
+        zero_coordinate = zero(Coordinate)
+        return new(
+            west + zero_coordinate,
+            south + zero_coordinate,
+            east + zero_coordinate,
+            north + zero_coordinate,
+        )
     end
 end
 
@@ -81,21 +101,21 @@ function Base.show(io::IO, rect::Rect)
 end
 
 """
-    width(rect::Rect) -> Float64
+    width(rect::Rect) -> Coordinate
 
 Return how far `rect` extends in `x`, always positive.
 """
 width(rect::Rect) = rect.east - rect.west
 
 """
-    height(rect::Rect) -> Float64
+    height(rect::Rect) -> Coordinate
 
 Return how far `rect` extends in `y`, always positive.
 """
 height(rect::Rect) = rect.north - rect.south
 
 """
-    area(rect::Rect) -> Float64
+    area(rect::Rect) -> Coordinate
 
 Return the area `rect` covers, always positive.
 
@@ -105,7 +125,7 @@ carries a unit.
 area(rect::Rect) = width(rect) * height(rect)
 
 """
-    handle_point(rect::Rect, handle::Handle) -> Tuple{Float64,Float64}
+    handle_point(rect::Rect, handle::Handle) -> Tuple{Coordinate,Coordinate}
 
 Return the point on `rect` that `handle` names.
 

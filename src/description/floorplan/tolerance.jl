@@ -21,7 +21,7 @@
 # where a difference below the tolerance is not a gap.
 
 """
-    _isnegligible(footprint::Footprint, tolerance::Real) -> Bool
+    _isnegligible(footprint::AbstractFootprint, tolerance::Real) -> Bool
 
 Return whether every rectangle of `footprint` is thinner than `tolerance` in at least one
 axis.
@@ -30,9 +30,9 @@ This is what "within the tolerance" means for a region: not that its area is sma
 it is a sliver — because a long thin overlap of a hundredth of a micron is authoring noise
 whatever its area adds up to, and a compact region of the same area is not.
 """
-function _isnegligible(footprint::Footprint, tolerance::Real)
+function _isnegligible(footprint::AbstractFootprint, tolerance::Real)
     return all(
-        rect -> width(rect) <= tolerance || height(rect) <= tolerance, footprint.rects
+        rect -> width(rect) <= tolerance || height(rect) <= tolerance, rects(footprint)
     )
 end
 
@@ -52,7 +52,7 @@ function _touching(a::Rect, b::Rect, tolerance::Real)
 end
 
 """
-    overlaps(a::Footprint, b::Footprint; tolerance::Real=0) -> Bool
+    overlaps(a::AbstractFootprint, b::AbstractFootprint; tolerance::Real=0) -> Bool
 
 Return whether `a` and `b` share a region that is not a sliver at `tolerance`.
 
@@ -78,14 +78,14 @@ julia> overlaps(Footprint(Rect(0, 0, 2, 2)), Footprint(Rect(1.99, 0, 4, 2)); tol
 false
 ```
 """
-function overlaps(a::Footprint, b::Footprint; tolerance::Real=0)
+function overlaps(a::AbstractFootprint, b::AbstractFootprint; tolerance::Real=0)
     tolerance >= 0 ||
         throw(ArgumentError("tolerance must not be negative, got $(tolerance)"))
     return !_isnegligible(intersect(a, b), tolerance)
 end
 
 """
-    issubset(a::Footprint, b::Footprint; tolerance::Real=0) -> Bool
+    issubset(a::AbstractFootprint, b::AbstractFootprint; tolerance::Real=0) -> Bool
 
 Return whether `b` contains `a`, allowing `a` to escape it by slivers thinner than
 `tolerance`.
@@ -103,7 +103,7 @@ julia> issubset(Footprint(Rect(0, 0, 3.01, 3)), Footprint(Rect(0, 0, 3, 3)); tol
 true
 ```
 """
-function Base.issubset(a::Footprint, b::Footprint; tolerance::Real=0)
+function Base.issubset(a::AbstractFootprint, b::AbstractFootprint; tolerance::Real=0)
     tolerance >= 0 ||
         throw(ArgumentError("tolerance must not be negative, got $(tolerance)"))
     return _isnegligible(setdiff(a, b), tolerance)

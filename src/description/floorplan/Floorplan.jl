@@ -8,6 +8,7 @@ Where the leaves of a logical tree sit on the layers of a stack, and the words t
 
 | Holds | |
 |---|---|
+| [`Coordinate`](@ref) | the precision every floorplan number is held at |
 | [`Orientation`](@ref) | the eight positions an axis-aligned shape can be placed in |
 | [`Handle`](@ref) | the nine named points one thing is positioned against another by |
 | [`Rect`](@ref) | one axis-aligned rectangle, the primitive a region is stored as |
@@ -22,13 +23,17 @@ name.
 """
 module Floorplan
 
+include("precision.jl")
 include("orientation.jl")
 include("handle.jl")
 include("rect.jl")
 include("footprint.jl")
 include("tolerance.jl")
 
-public CENTRE,
+public AbstractFootprint,
+    AbstractRect,
+    CENTRE,
+    Coordinate,
     EAST,
     Footprint,
     HANDLES,
@@ -59,6 +64,7 @@ public CENTRE,
     opposite,
     overlaps,
     pieces,
+    rects,
     transform,
     translate,
     width

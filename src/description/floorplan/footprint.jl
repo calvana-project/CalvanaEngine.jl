@@ -2,6 +2,27 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
+    AbstractFootprint
+
+The supertype of the regions a floorplan is made of.
+
+There is one implementation, [`Footprint`](@ref), and this exists so that there can be another
+without any signature changing. Two are foreseen: a second coordinate precision, which a
+constant alone cannot express, and a region held as polygons rather than as rectangles.
+
+A subtype provides [`rects`](@ref), `isempty`, `union`, `intersect`, `setdiff`,
+[`area`](@ref), [`bounds`](@ref), [`pieces`](@ref), [`translate`](@ref) and
+[`transform`](@ref). Everything a tolerance parameterises — [`overlaps`](@ref) and `issubset`
+— is derived from those and comes for free.
+
+!!! note "Rectangles are this implementation's storage, not the contract"
+    A subtype holding polygons answers [`rects`](@ref) with the rectangles of its bounding
+    decomposition or not at all. Code outside an implementation that takes a region apart into
+    rectangles is code that breaks when a region is something else.
+"""
+abstract type AbstractFootprint end
+
+"""
     Footprint(rects::Vector{Rect})
     Footprint(rects::Rect...)
     Footprint()
@@ -39,7 +60,7 @@ julia> area(Footprint(Rect(0, 0, 4, 3)))
 
 See also [`Rect`](@ref).
 """
-struct Footprint
+struct Footprint <: AbstractFootprint
     "The region's rectangles, normalised, west to east and then south to north."
     rects::Vector{Rect}
 
@@ -54,6 +75,21 @@ Footprint() = _footprint(Rect[])
 Footprint(rects::Vector{Rect}) = _footprint(_normalise(rects))
 Footprint(rect::Rect, rest::Rect...) = _footprint(_normalise(Rect[rect, rest...]))
 
+"""
+    rects(footprint::AbstractFootprint) -> Vector{<:AbstractRect}
+
+Return the rectangles `footprint` is stored as, normalised, west to east and then south to
+north.
+
+This is the one accessor a region has to answer, so that an operation defined in terms of
+other operations does not have to know how any of them are stored.
+
+!!! warning "The result is the region's own vector, not a copy"
+    Writing to it corrupts the region: every operation, and equality itself, relies on the
+    rectangles being normalised and disjoint.
+"""
+rects(footprint::Footprint) = footprint.rects
+
 Base.:(==)(a::Footprint, b::Footprint) = a.rects == b.rects
 Base.hash(footprint::Footprint, h::UInt) = hash(footprint.rects, hash(:Footprint, h))
 Base.isempty(footprint::Footprint) = isempty(footprint.rects)
@@ -65,7 +101,7 @@ function Base.show(io::IO, footprint::Footprint)
 end
 
 """
-    _coordinates(rects::Vector{Rect}) -> (Vector{Float64}, Vector{Float64})
+    _coordinates(rects::Vector{Rect}) -> (Vector{Coordinate}, Vector{Coordinate})
 
 Return the sorted distinct `x` and then `y` coordinates of every edge of `rects`.
 
@@ -73,8 +109,8 @@ Consecutive pairs of each are the columns and rows of the grid the other helpers
 on, so there is one fewer of each than there are coordinates.
 """
 function _coordinates(rects::Vector{Rect})
-    xs = Vector{Float64}(undef, 2 * length(rects))
-    ys = Vector{Float64}(undef, 2 * length(rects))
+    xs = Vector{Coordinate}(undef, 2 * length(rects))
+    ys = Vector{Coordinate}(undef, 2 * length(rects))
     for (index, rect) in enumerate(rects)
         xs[2 * index - 1] = rect.west
         xs[2 * index] = rect.east
@@ -85,7 +121,7 @@ function _coordinates(rects::Vector{Rect})
 end
 
 """
-    _mark!(occupied::BitMatrix, xs::Vector{Float64}, ys::Vector{Float64}, rects) -> BitMatrix
+    _mark!(occupied::BitMatrix, xs::Vector{Coordinate}, ys::Vector{Coordinate}, rects) -> BitMatrix
 
 Set every cell of `occupied` that `rects` covers, and return it.
 
@@ -94,7 +130,7 @@ spanning `xs[c]` to `xs[c + 1]`. Every edge of every rectangle must appear in `x
 that a rectangle covers whole cells and never part of one.
 """
 function _mark!(
-    occupied::BitMatrix, xs::Vector{Float64}, ys::Vector{Float64}, rects::Vector{Rect}
+    occupied::BitMatrix, xs::Vector{Coordinate}, ys::Vector{Coordinate}, rects::Vector{Rect}
 )
     for rect in rects
         west = searchsortedfirst(xs, rect.west)
@@ -132,12 +168,12 @@ end
 # put between them -- which is how the boundary between two abutting drawn rectangles
 # disappears, and why the result depends on the region rather than on how it was written.
 """
-    _merge(xs::Vector{Float64}, ys::Vector{Float64}, occupied::BitMatrix) -> Vector{Rect}
+    _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMatrix) -> Vector{Rect}
 
 Return the set cells of `occupied` as maximal vertical strips, west to east and then south to
 north.
 """
-function _merge(xs::Vector{Float64}, ys::Vector{Float64}, occupied::BitMatrix)
+function _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMatrix)
     columns = size(occupied, 2)
     runs = [_runs(occupied, column) for column in 1:columns]
     merged = Rect[]
@@ -229,14 +265,14 @@ function Base.setdiff(a::Footprint, b::Footprint, rest::Footprint...)
 end
 
 """
-    area(footprint::Footprint) -> Float64
+    area(footprint::Footprint) -> Coordinate
 
 Return the area `footprint` covers, counting no point twice.
 
 The rectangles a footprint holds are disjoint, so this is their areas added up rather than an
 inclusion-exclusion over what was drawn.
 """
-area(footprint::Footprint) = sum(area, footprint.rects; init=0.0)
+area(footprint::Footprint) = sum(area, footprint.rects; init=zero(Coordinate))
 
 """
     bounds(footprint::Footprint) -> Rect
