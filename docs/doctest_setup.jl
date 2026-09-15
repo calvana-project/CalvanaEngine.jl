@@ -39,6 +39,7 @@ DocMeta.setdocmeta!(
         using CalvanaEngine.Floorplan:
             CENTRE,
             EAST,
+            Footprint,
             HANDLES,
             Handle,
             MX,
@@ -54,13 +55,22 @@ DocMeta.setdocmeta!(
             R90,
             R180,
             R270,
+            Rect,
             SOUTH,
             SOUTH_EAST,
             SOUTH_WEST,
             WEST,
+            area,
+            bounds,
+            handle_point,
+            height,
             isreflection,
             opposite,
-            transform
+            overlaps,
+            pieces,
+            transform,
+            translate,
+            width
         using CalvanaEngine.Format: emit_config, parse_config
     end;
     recursive=true,

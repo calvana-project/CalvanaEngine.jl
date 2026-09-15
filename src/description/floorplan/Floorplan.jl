@@ -10,6 +10,8 @@ Where the leaves of a logical tree sit on the layers of a stack, and the words t
 |---|---|
 | [`Orientation`](@ref) | the eight positions an axis-aligned shape can be placed in |
 | [`Handle`](@ref) | the nine named points one thing is positioned against another by |
+| [`Rect`](@ref) | one axis-aligned rectangle, the primitive a region is stored as |
+| [`Footprint`](@ref) | a region of one layer, and the operations over it |
 
 A floorplan is authored and read against a tree but does not contain one: it names nodes by
 path, and a path is syntax until something resolves it.
@@ -21,9 +23,12 @@ module Floorplan
 
 include("orientation.jl")
 include("handle.jl")
+include("rect.jl")
+include("footprint.jl")
 
 public CENTRE,
     EAST,
+    Footprint,
     HANDLES,
     Handle,
     MX,
@@ -39,12 +44,21 @@ public CENTRE,
     R90,
     R180,
     R270,
+    Rect,
     SOUTH,
     SOUTH_EAST,
     SOUTH_WEST,
     WEST,
+    area,
+    bounds,
+    handle_point,
+    height,
     isreflection,
     opposite,
-    transform
+    overlaps,
+    pieces,
+    transform,
+    translate,
+    width
 
 end # module Floorplan
