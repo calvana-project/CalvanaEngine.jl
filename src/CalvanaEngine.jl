@@ -35,6 +35,7 @@ using .Description: Description
 const Grammar = Description.Grammar
 const Vocabulary = Description.Vocabulary
 const Layout = Description.Layout
+const Floorplan = Description.Floorplan
 const Format = Description.Format
 
 using .Description.Vocabulary:
@@ -71,6 +72,7 @@ using .Description.Format: emit_config, load_config, parse_config
 export ChipTree, load_config
 
 public Description,
+    Floorplan,
     Format,
     Grammar,
     Layout,

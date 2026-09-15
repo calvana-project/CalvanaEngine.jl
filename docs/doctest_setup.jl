@@ -36,6 +36,31 @@ DocMeta.setdocmeta!(
             resolve_node,
             select,
             voltage_domain
+        using CalvanaEngine.Floorplan:
+            CENTRE,
+            EAST,
+            HANDLES,
+            Handle,
+            MX,
+            MXR90,
+            MY,
+            MYR90,
+            NORTH,
+            NORTH_EAST,
+            NORTH_WEST,
+            ORIENTATIONS,
+            Orientation,
+            R0,
+            R90,
+            R180,
+            R270,
+            SOUTH,
+            SOUTH_EAST,
+            SOUTH_WEST,
+            WEST,
+            isreflection,
+            opposite,
+            transform
         using CalvanaEngine.Format: emit_config, parse_config
     end;
     recursive=true,
