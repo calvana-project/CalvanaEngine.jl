@@ -1165,10 +1165,14 @@ the node, both answers, which won, and how to silence it.
 
 Stated plainly so nothing here is mistaken for a promise.
 
-- Geometry of any kind: floorplans, areas, the layer stack, materials, adjacency.
+- The layer stack, materials and adjacency. A **floorplan** is a separate document with its
+  own reader and writer — `parse_floorplan` and `emit_floorplan`, both `public` — and nothing
+  yet joins one to a tree: a floorplan names tree nodes by path and never resolves them.
 - Compile, tiles, indices, `(A,B,C,D)`, discretization, power models, workloads, sensors.
-- Instancing: authoring a subtree or a floorplan fragment once and placing it several times
-  (`templates:` and `from:`, both reserved).
+- Instancing **in the tree**: authoring a subtree once and placing it several times. The
+  floorplan document has it — `templates:` holds named units and `from:` places one — and
+  `tree:` does not, so four identical chiplets are still four identical subtrees written out.
+  Both words stay reserved here.
 - Assigning arbitrary attributes by selection — the `assign:` layer. Its place in the
   precedence order is fixed; the mechanism does not exist.
 - Parameters attached to a declaration — a `subdivisions:` entry is a bare name, so the scheme

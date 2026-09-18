@@ -84,7 +84,8 @@ DocMeta.setdocmeta!(
             translate,
             translate!,
             width
-        using CalvanaEngine.Format: emit_config, emit_floorplan, parse_config
+        using CalvanaEngine.Format:
+            emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
     end;
     recursive=true,
 )

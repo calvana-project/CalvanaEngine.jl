@@ -12,14 +12,28 @@ exported — qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it 
 module Grammar
 
 public ALLOW_EMPTY,
+    AT,
     CLASSES,
     CLOCK_DOMAINS,
     CONTAINS,
     DOCUMENT_SECTIONS,
     DOMAIN_KEYS,
+    EXTENT,
+    FLOORPLAN,
+    FLOORPLAN_SECTIONS,
+    FOOTPRINT,
+    FROM,
+    HANDLE,
+    HANDLE_KEYS,
     KIND,
+    LAYER,
+    LAYER_KEYS,
     MATCHING,
     NODE_KEYS,
+    OF,
+    OFFSET,
+    ORIENTATION,
+    ORIGIN,
     OVERRIDES,
     PACKAGE,
     PACKAGE_KINDS,
@@ -28,10 +42,14 @@ public ALLOW_EMPTY,
     RESERVED_WORDS,
     ROOT,
     SELECTION_KEYS,
+    SITE_KEYS,
     STRICT,
+    SUBDIVISION,
     SUBDIVISIONS,
+    TEMPLATES,
     TREE,
     TREE_KINDS,
+    VERTICAL_COUPLING,
     VOCABULARY,
     VOCABULARY_KEYS,
     VOLTAGE_DOMAINS,
@@ -218,14 +236,159 @@ The keys of a selection entry that are not attribute filters. Any other key is o
 """
 const SELECTION_KEYS = Symbol[PATH, KIND]
 
-# Dropping one lets a description declare a kind that reading the word later takes away.
-"""
-    _RESERVED_AHEAD
+# --- the floorplan document -------------------------------------------------------------
+#
+# The floorplan is its own file with its own entry point, so these words are a second
+# grammar rather than more keys on the first. They are gathered here for the same reason the
+# rest is: the reader and the writer derive their keys from one list, and a hand-maintained
+# second copy agrees until the day the words change.
 
-Words the format reserves but does not read. Part of [`RESERVED_WORDS`](@ref), so they may
-not name a kind.
 """
-const _RESERVED_AHEAD = Symbol[:templates, :from]
+    FLOORPLAN
+
+The floorplan section holding the layers.
+"""
+const FLOORPLAN = :floorplan
+
+"""
+    TEMPLATES
+
+The floorplan section holding the reusable units placements refer to, by name.
+"""
+const TEMPLATES = :templates
+
+"""
+    LAYER
+
+The entry key naming the stack layer a group of sites is laid on.
+"""
+const LAYER = :layer
+
+"""
+    ORIGIN
+
+The site key fixing where its frame sits in its parent's.
+"""
+const ORIGIN = :origin
+
+"""
+    ORIENTATION
+
+The site key naming which of the eight positions its frame is in.
+"""
+const ORIENTATION = :orientation
+
+"""
+    EXTENT
+
+The key holding the region a layer or a site claims.
+"""
+const EXTENT = :extent
+
+"""
+    FOOTPRINT
+
+The site key holding the region it occupies.
+"""
+const FOOTPRINT = :footprint
+
+"""
+    SUBDIVISION
+
+The site key overriding how its footprint splits into tiles.
+"""
+const SUBDIVISION = :subdivision
+
+"""
+    VERTICAL_COUPLING
+
+The site key holding the local correction to vertical conduction.
+"""
+const VERTICAL_COUPLING = :vertical_coupling
+
+"""
+    FROM
+
+The site key naming the template this site is a placement of.
+"""
+const FROM = :from
+
+"""
+    HANDLE
+
+The `origin:` mapping key naming the handle on the site being placed.
+"""
+const HANDLE = :handle
+
+"""
+    OF
+
+The `origin:` mapping key naming the sibling a handle is placed against.
+"""
+const OF = :of
+
+"""
+    AT
+
+The `origin:` mapping key naming the handle on whatever is placed against.
+"""
+const AT = :at
+
+"""
+    OFFSET
+
+The `origin:` mapping key displacing the placement in the parent's own axes.
+"""
+const OFFSET = :offset
+
+"""
+    FLOORPLAN_SECTIONS
+
+The top-level keys a floorplan document may have, in the order the emitter writes them.
+"""
+const FLOORPLAN_SECTIONS = Symbol[FLOORPLAN, TEMPLATES]
+
+"""
+    LAYER_KEYS
+
+The keys a `layer:` entry may carry.
+"""
+const LAYER_KEYS = Symbol[LAYER, EXTENT, CONTAINS]
+
+"""
+    SITE_KEYS
+
+The keys a site may carry, in the order the format declares them.
+"""
+const SITE_KEYS = Symbol[
+    PATH,
+    ORIGIN,
+    ORIENTATION,
+    EXTENT,
+    FOOTPRINT,
+    CONTAINS,
+    SUBDIVISION,
+    VERTICAL_COUPLING,
+    FROM,
+]
+
+"""
+    HANDLE_KEYS
+
+The keys the handle form of `origin:` may carry.
+"""
+const HANDLE_KEYS = Symbol[HANDLE, OF, AT, OFFSET]
+
+# The floorplan is a separate document, so its words are not keys on a node -- but a reader
+# of both should not have to hold two meanings for one word, and a kind named `from` would
+# give it one. Only the two that were already reserved are kept here: widening the set would
+# take away a kind name that descriptions are free to use today.
+"""
+    _RESERVED_FLOORPLAN_WORDS
+
+The floorplan words that may not name a kind in a description either.
+"""
+const _RESERVED_FLOORPLAN_WORDS = Symbol[TEMPLATES, FROM]
 
 # Built from the lists above rather than written out again: a hand-maintained second copy goes
 # stale silently, the reader accepting a new key while the kind check still believes the word
@@ -243,7 +406,7 @@ const RESERVED_WORDS = Set{Symbol}(
         DOMAIN_KEYS,
         SELECTION_KEYS,
         (ROOT,),
-        _RESERVED_AHEAD,
+        _RESERVED_FLOORPLAN_WORDS,
     )),
 )
 

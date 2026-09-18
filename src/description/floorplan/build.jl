@@ -2,19 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    _placement_origin(parent, own::AARect, orientation, origin, handle, of, at, offset, gap)
+    _placement_origin(parent, extent, footprint, orientation, origin, handle, of, at,
+                      offset, gap)
 
 Return where a site's frame goes, from whichever of the two placement forms was written.
 
-`own` is the region the placed site claims, in its own frame and before `orientation`; the
-turn is applied here, so a handle means the same thing whichever way the site faces.
+`extent` and `footprint` are the placed site's own regions, in its own frame and before
+`orientation`. They are read only by the handle form — the turn is applied here, so a handle
+means the same thing whichever way the site faces — so a site with neither is placed by
+`origin` without that being an error.
 
 Throws `ArgumentError` if both forms are given, if only half of the handle form is, or if a
 target is named without one.
 """
 function _placement_origin(
     parent::Union{Layer,Site},
-    own::AARect,
+    extent::Union{Nothing,Footprint},
+    footprint::Union{Nothing,Footprint},
     orientation::Orientation,
     origin,
     handle,
@@ -47,7 +51,7 @@ function _placement_origin(
         throw(ArgumentError("`handle` names my handle, so it needs `at` for theirs"))
     target = of === nothing ? parent : of
     return handle_origin(
-        transform(orientation, own),
+        transform(orientation, _own_extent(extent, footprint)),
         handle,
         _target_extent(parent, target),
         at;
@@ -154,15 +158,7 @@ function Base.push!(
 )
     region = _site_region(extent, "extent")
     placement = _placement_origin(
-        parent,
-        _own_extent(region, footprint),
-        orientation,
-        origin,
-        handle,
-        of,
-        at,
-        offset,
-        gap,
+        parent, region, footprint, orientation, origin, handle, of, at, offset, gap
     )
     site = Site(
         _site_path(path),
@@ -195,7 +191,8 @@ function Base.push!(
     source = geometry(site)
     placement = _placement_origin(
         parent,
-        _own_extent(source.extent, source.footprint),
+        source.extent,
+        source.footprint,
         orientation,
         origin,
         handle,
@@ -217,6 +214,47 @@ function Base.push!(
         site,
     )
     return _adopt!(parent, placed)
+end
+
+# The reader's way in. `push!` builds the site it adds, which suits an author writing one
+# call per part; a document hands over every field at once, including the cases `push!` has no
+# argument for -- an outline with children and no geometry of its own.
+"""
+    _place!(parent, site::Site; origin=nothing, handle=nothing, of=nothing, at=nothing,
+            offset=nothing) -> Site
+
+Add an already-built `site` to `parent` at the placement the keywords name, and return it.
+
+`site` keeps every field it was built with, its orientation included, and only its origin is
+written. Unlike [`push!`](@ref) with a site, this records no template reference: the site is
+added as itself.
+
+Throws `ArgumentError` for the placement forms [`push!`](@ref) rejects, and for a site placed
+by handle with neither an extent nor a footprint.
+"""
+function _place!(
+    parent::Union{Layer,Site},
+    site::Site;
+    origin=nothing,
+    handle=nothing,
+    of=nothing,
+    at=nothing,
+    offset=nothing,
+)
+    source = geometry(site)
+    site.origin = _placement_origin(
+        parent,
+        source.extent,
+        source.footprint,
+        site.orientation,
+        origin,
+        handle,
+        of,
+        at,
+        offset,
+        0,
+    )
+    return _adopt!(parent, site)
 end
 
 """

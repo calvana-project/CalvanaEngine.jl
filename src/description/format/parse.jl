@@ -61,19 +61,18 @@ end
 # Without this, a document that is a scalar or a list is a user error that reaches `_build`
 # as a `MethodError` about an internal signature.
 """
-    _as_document(document) -> AbstractDict
+    _as_document(document, what::AbstractString="a description") -> AbstractDict
 
 Return `document` as a mapping of sections, an empty one for the empty document `nothing`.
 
-Throws `ArgumentError` naming the type for anything else.
+`what` names the kind of document in the error, so a floorplan is not reported as a
+description. Throws `ArgumentError` naming the type for anything that is neither.
 """
-function _as_document(document)
+function _as_document(document, what::AbstractString="a description")
     document === nothing && return Dict{String,Any}()
     document isa AbstractDict && return document
     return throw(
-        ArgumentError(
-            "a description must be a mapping of sections, got a $(typeof(document))"
-        ),
+        ArgumentError("$(what) must be a mapping of sections, got a $(typeof(document))")
     )
 end
 

@@ -6,9 +6,10 @@
 # with this one until the day the rules change, and nothing would catch the disagreement.
 
 """
+    emit_floorplan(layers) -> String
     emit_floorplan(layer::Floorplan.Layer) -> String
 
-Render `layer` and everything on it as a floorplan YAML document.
+Render the layers and everything on them as a floorplan YAML document.
 
 The floorplan is its own document, with its own entry point: `floorplan:` holds the layers,
 and `templates:` holds every reusable unit any placement refers to.
@@ -49,32 +50,46 @@ floorplan:
         footprint: [0, 0, 3, 5]
 ```
 
-See also [`emit_config`](@ref).
+See also [`parse_floorplan`](@ref) and [`emit_config`](@ref).
 """
-function emit_floorplan(layer::Floorplan.Layer)
+function emit_floorplan(layers::AbstractVector{Floorplan.Layer})
     templates = Floorplan.Site[]
-    _collect_templates!(templates, layer.contains)
-    _check_paths(layer)
+    for layer in layers
+        _collect_templates!(templates, layer.contains)
+        _check_paths(layer)
+    end
     io = IOBuffer()
-    println(io, "floorplan:")
-    print(io, "  - layer: ", _scalar(String(layer.name)))
-    println(io)
-    covered = layer.extent
-    covered === nothing || println(io, "    extent: ", _emit_region(covered))
-    if !isempty(layer.contains)
-        println(io, "    contains:")
-        for site in layer.contains
-            _emit_site(io, site, 3)
-        end
+    println(io, FLOORPLAN_SECTION, ":")
+    for layer in layers
+        _emit_layer(io, layer)
     end
     if !isempty(templates)
-        println(io, "templates:")
+        println(io, TEMPLATES_SECTION, ":")
         for unit in templates
             println(io, "  ", _scalar(_template_name(unit)), ":")
             _emit_body(io, unit, 2)
         end
     end
     return String(take!(io))
+end
+
+emit_floorplan(layer::Floorplan.Layer) = emit_floorplan(Floorplan.Layer[layer])
+
+"""
+    _emit_layer(io::IO, layer::Floorplan.Layer)
+
+Write one layer as an entry of the `floorplan:` list, with its root sites under it.
+"""
+function _emit_layer(io::IO, layer::Floorplan.Layer)
+    println(io, "  - ", LAYER_KEY, ": ", _scalar(String(layer.name)))
+    covered = layer.extent
+    covered === nothing || println(io, "    ", EXTENT_KEY, ": ", _emit_region(covered))
+    isempty(layer.contains) && return nothing
+    println(io, "    ", CONTAINS_KEY, ":")
+    for site in layer.contains
+        _emit_site(io, site, 3)
+    end
+    return nothing
 end
 
 """
@@ -166,7 +181,7 @@ Write one site as a list entry, indented for `depth`, with its children under it
 """
 function _emit_site(io::IO, site::Floorplan.Site, depth::Int)
     pad = "  "^depth
-    println(io, pad, "- path: ", _scalar(string(site.path)))
+    println(io, pad, "- ", PATH_KEY, ": ", _scalar(string(site.path)))
     return _emit_body(io, site, depth + 1)
 end
 
@@ -181,21 +196,22 @@ left out.
 function _emit_body(io::IO, site::Floorplan.Site, depth::Int)
     pad = "  "^depth
     site.origin == Floorplan.Point(0, 0) ||
-        println(io, pad, "origin: ", _emit_point(site.origin))
+        println(io, pad, ORIGIN_KEY, ": ", _emit_point(site.origin))
     site.orientation === Floorplan.R0 ||
-        println(io, pad, "orientation: ", Symbol(site.orientation))
+        println(io, pad, ORIENTATION_KEY, ": ", Symbol(site.orientation))
     claimed = site.extent
-    claimed === nothing || println(io, pad, "extent: ", _emit_region(claimed))
+    claimed === nothing || println(io, pad, EXTENT_KEY, ": ", _emit_region(claimed))
     occupied = site.footprint
-    occupied === nothing || println(io, pad, "footprint: ", _emit_region(occupied))
+    occupied === nothing || println(io, pad, FOOTPRINT_KEY, ": ", _emit_region(occupied))
     split = site.subdivision
-    split === nothing || println(io, pad, "subdivision: ", _scalar(String(split.name)))
+    split === nothing ||
+        println(io, pad, SUBDIVISION_KEY, ": ", _scalar(String(split.name)))
     site.vertical_coupling == 1 ||
-        println(io, pad, "vertical_coupling: ", _emit_number(site.vertical_coupling))
+        println(io, pad, VERTICAL_COUPLING_KEY, ": ", _emit_number(site.vertical_coupling))
     source = Floorplan.template(site)
-    source === nothing || println(io, pad, "from: ", _scalar(_template_name(source)))
+    source === nothing || println(io, pad, FROM_KEY, ": ", _scalar(_template_name(source)))
     if !isempty(site.contains)
-        println(io, pad, "contains:")
+        println(io, pad, CONTAINS_KEY, ":")
         for child in site.contains
             _emit_site(io, child, depth + 1)
         end
