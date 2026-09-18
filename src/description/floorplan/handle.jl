@@ -182,3 +182,35 @@ function opposite(handle::Handle)
     east, north = _steps(handle)
     return _handle(-east, -north)
 end
+
+# Derived from the steps rather than tabulated, for the same reason `_steps` is: a hand-typed
+# nine-by-nine table of directions is the artefact these types exist to remove, and a single
+# transposed entry in it would place a part on the wrong side of its neighbour.
+"""
+    _separation(mine::Handle, theirs::Handle) -> Point
+
+Return the unit direction a gap between two extents runs in, when `mine` is placed at
+`theirs`.
+
+An axis separates the two when the step along it is opposite on the two handles and non-zero
+on `theirs` — *my west side against your east side* is eastward. Exactly one such axis is
+required.
+
+Throws `ArgumentError` where none separates them, as a centre on a centre or a west edge on a
+west edge does, and where both do, as two diagonally opposite corners do.
+"""
+function _separation(mine::Handle, theirs::Handle)
+    mine_east, mine_north = _steps(mine)
+    theirs_east, theirs_north = _steps(theirs)
+    east = theirs_east != 0 && mine_east == -theirs_east ? theirs_east : 0
+    north = theirs_north != 0 && mine_north == -theirs_north ? theirs_north : 0
+    count = (east != 0) + (north != 0)
+    count == 1 || throw(
+        ArgumentError(
+            "`$(mine)` against `$(theirs)` names " *
+            (count == 0 ? "no direction" : "two directions") *
+            " to separate along, so a gap between them is undefined; give an offset instead",
+        ),
+    )
+    return Point(east, north)
+end

@@ -36,10 +36,13 @@ DocMeta.setdocmeta!(
             resolve_node,
             select,
             voltage_domain
+        using CalvanaEngine.Description: Floorplan
         using CalvanaEngine.Floorplan:
+            AARect,
             CENTRE,
             EAST,
             Footprint,
+            Layer,
             HANDLES,
             Handle,
             MX,
@@ -51,27 +54,37 @@ DocMeta.setdocmeta!(
             NORTH_WEST,
             ORIENTATIONS,
             Orientation,
+            Point,
             R0,
             R90,
             R180,
             R270,
-            Rect,
             SOUTH,
             SOUTH_EAST,
             SOUTH_WEST,
+            Segment,
+            Site,
             WEST,
             area,
+            bind!,
             bounds,
+            distance,
+            handle_origin,
             handle_point,
             height,
             isreflection,
+            isbound,
             opposite,
+            orient!,
             overlaps,
             pieces,
+            scale,
+            scale!,
             transform,
             translate,
+            translate!,
             width
-        using CalvanaEngine.Format: emit_config, parse_config
+        using CalvanaEngine.Format: emit_config, emit_floorplan, parse_config
     end;
     recursive=true,
 )

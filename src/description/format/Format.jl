@@ -56,6 +56,7 @@ using ..Vocabulary:
     _symbol_tag,
     declare!,
     declared_symbols
+using ..Floorplan
 using ..Layout
 using ..Layout:
     AbstractSelection,
@@ -80,7 +81,7 @@ using ..Layout:
     resolve_kind,
     validate_tree
 
-public emit_config, load_config, parse_config
+public emit_config, emit_floorplan, load_config, parse_config
 
 # `String` views of `Grammar`, because a YAML document hands the reader `String` keys and
 # dictionary lookups have to match. Derive them; a retyped copy goes stale against `Grammar`
@@ -118,5 +119,6 @@ _domain_section(::Type{ClockDomain}) = String(Grammar.CLOCK_DOMAINS)
 
 include("parse.jl")
 include("emit.jl")
+include("emit_floorplan.jl")
 
 end # module Format

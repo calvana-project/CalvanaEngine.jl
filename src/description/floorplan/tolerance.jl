@@ -37,14 +37,14 @@ function _isnegligible(footprint::AbstractFootprint, tolerance::Real)
 end
 
 """
-    _touching(a::Rect, b::Rect, tolerance::Real) -> Bool
+    _touching(a::AARect, b::AARect, tolerance::Real) -> Bool
 
 Return whether `a` and `b` meet or overlap, counting a gap of at most `tolerance` as meeting.
 
 Rectangles that share only a corner count: the region they make is connected there, which is
 the question this answers.
 """
-function _touching(a::Rect, b::Rect, tolerance::Real)
+function _touching(a::AARect, b::AARect, tolerance::Real)
     return a.west - tolerance <= b.east &&
            b.west - tolerance <= a.east &&
            a.south - tolerance <= b.north &&
@@ -68,13 +68,13 @@ on coordinates that were measured rather than computed.
 
 # Examples
 ```jldoctest
-julia> overlaps(Footprint(Rect(0, 0, 2, 2)), Footprint(Rect(1, 1, 3, 3)))
+julia> overlaps(Footprint(AARect(0, 0, 2, 2)), Footprint(AARect(1, 1, 3, 3)))
 true
 
-julia> overlaps(Footprint(Rect(0, 0, 2, 2)), Footprint(Rect(2, 0, 4, 2)))
+julia> overlaps(Footprint(AARect(0, 0, 2, 2)), Footprint(AARect(2, 0, 4, 2)))
 false
 
-julia> overlaps(Footprint(Rect(0, 0, 2, 2)), Footprint(Rect(1.99, 0, 4, 2)); tolerance=0.1)
+julia> overlaps(Footprint(AARect(0, 0, 2, 2)), Footprint(AARect(1.99, 0, 4, 2)); tolerance=0.1)
 false
 ```
 """
@@ -96,10 +96,10 @@ measured will miss by a little.
 
 # Examples
 ```jldoctest
-julia> Footprint(Rect(1, 1, 2, 2)) ⊆ Footprint(Rect(0, 0, 3, 3))
+julia> Footprint(AARect(1, 1, 2, 2)) ⊆ Footprint(AARect(0, 0, 3, 3))
 true
 
-julia> issubset(Footprint(Rect(0, 0, 3.01, 3)), Footprint(Rect(0, 0, 3, 3)); tolerance=0.1)
+julia> issubset(Footprint(AARect(0, 0, 3.01, 3)), Footprint(AARect(0, 0, 3, 3)); tolerance=0.1)
 true
 ```
 """

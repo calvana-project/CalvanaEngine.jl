@@ -23,8 +23,8 @@ A subtype provides [`rects`](@ref), `isempty`, `union`, `intersect`, `setdiff`,
 abstract type AbstractFootprint end
 
 """
-    Footprint(rects::Vector{Rect})
-    Footprint(rects::Rect...)
+    Footprint(rects::Vector{AARect})
+    Footprint(rects::AARect...)
     Footprint()
 
 A region of one layer, held as a set of axis-aligned rectangles.
@@ -51,29 +51,53 @@ than an empty region.
 
 # Examples
 ```jldoctest
-julia> Footprint(Rect(0, 0, 1, 1), Rect(1, 0, 2, 1))
-Footprint(Rect(0.0, 0.0, 2.0, 1.0))
+julia> Footprint(AARect(0, 0, 1, 1), AARect(1, 0, 2, 1))
+Footprint(AARect(0.0, 0.0, 2.0, 1.0))
 
-julia> area(Footprint(Rect(0, 0, 4, 3)))
+julia> area(Footprint(AARect(0, 0, 4, 3)))
 12.0
 ```
 
-See also [`Rect`](@ref).
+See also [`AARect`](@ref).
 """
 struct Footprint <: AbstractFootprint
     "The region's rectangles, normalised, west to east and then south to north."
-    rects::Vector{Rect}
+    rects::Vector{AARect}
 
     # Takes the vector on trust, and trusts specifically that it is already normalised. It is
     # reachable only from this file, and every caller here hands it the normaliser's output,
     # so there is no way to hold an unnormalised footprint -- which every operation below,
     # and equality itself, depends on.
-    global _footprint(rects::Vector{Rect}) = new(rects)
+    global _footprint(rects::Vector{AARect}) = new(rects)
 end
 
-Footprint() = _footprint(Rect[])
-Footprint(rects::Vector{Rect}) = _footprint(_normalise(rects))
-Footprint(rect::Rect, rest::Rect...) = _footprint(_normalise(Rect[rect, rest...]))
+Footprint() = _footprint(AARect[])
+Footprint(rects::Vector{AARect}) = _footprint(_normalise(rects))
+Footprint(rect::AARect, rest::AARect...) = _footprint(_normalise(AARect[rect, rest...]))
+
+"""
+    Footprint(footprint::AbstractFootprint)
+
+Return `footprint` as a [`Footprint`](@ref), whatever implementation it arrived as.
+
+The rectangles come from [`rects`](@ref), the one accessor a region has to answer, and are
+normalised again on the way in — a subtype is under no obligation to hand them over in this
+implementation's canonical form. A `Footprint` is returned unchanged.
+
+Note that a subtype holding a region that is not a union of axis-aligned rectangles can only
+answer `rects` with a decomposition, so what returns here is that decomposition and not the
+original region.
+"""
+function Footprint(footprint::AbstractFootprint)
+    return Footprint(AARect[AARect(r) for r in rects(footprint)])
+end
+
+Footprint(footprint::Footprint) = footprint
+Base.convert(::Type{Footprint}, footprint::AbstractFootprint) = Footprint(footprint)
+
+# Declared on the concrete type, not on `AbstractFootprint`: the supertype is where a second
+# precision would join, so it must not answer for one.
+Base.eltype(::Type{Footprint}) = Coordinate
 
 """
     rects(footprint::AbstractFootprint) -> Vector{<:AbstractRect}
@@ -101,14 +125,14 @@ function Base.show(io::IO, footprint::Footprint)
 end
 
 """
-    _coordinates(rects::Vector{Rect}) -> (Vector{Coordinate}, Vector{Coordinate})
+    _coordinates(rects::Vector{AARect}) -> (Vector{Coordinate}, Vector{Coordinate})
 
 Return the sorted distinct `x` and then `y` coordinates of every edge of `rects`.
 
 Consecutive pairs of each are the columns and rows of the grid the other helpers here work
 on, so there is one fewer of each than there are coordinates.
 """
-function _coordinates(rects::Vector{Rect})
+function _coordinates(rects::Vector{AARect})
     xs = Vector{Coordinate}(undef, 2 * length(rects))
     ys = Vector{Coordinate}(undef, 2 * length(rects))
     for (index, rect) in enumerate(rects)
@@ -130,7 +154,10 @@ spanning `xs[c]` to `xs[c + 1]`. Every edge of every rectangle must appear in `x
 that a rectangle covers whole cells and never part of one.
 """
 function _mark!(
-    occupied::BitMatrix, xs::Vector{Coordinate}, ys::Vector{Coordinate}, rects::Vector{Rect}
+    occupied::BitMatrix,
+    xs::Vector{Coordinate},
+    ys::Vector{Coordinate},
+    rects::Vector{AARect},
 )
     for rect in rects
         west = searchsortedfirst(xs, rect.west)
@@ -168,7 +195,7 @@ end
 # put between them -- which is how the boundary between two abutting drawn rectangles
 # disappears, and why the result depends on the region rather than on how it was written.
 """
-    _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMatrix) -> Vector{Rect}
+    _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMatrix) -> Vector{AARect}
 
 Return the set cells of `occupied` as maximal vertical strips, west to east and then south to
 north.
@@ -176,7 +203,7 @@ north.
 function _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMatrix)
     columns = size(occupied, 2)
     runs = [_runs(occupied, column) for column in 1:columns]
-    merged = Rect[]
+    merged = AARect[]
     column = 1
     while column <= columns
         if isempty(runs[column])
@@ -188,7 +215,7 @@ function _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMat
             stop += 1
         end
         for (south, north) in runs[column]
-            push!(merged, Rect(xs[column], ys[south], xs[stop + 1], ys[north + 1]))
+            push!(merged, AARect(xs[column], ys[south], xs[stop + 1], ys[north + 1]))
         end
         column = stop + 1
     end
@@ -196,15 +223,15 @@ function _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMat
 end
 
 """
-    _normalise(rects::Vector{Rect}) -> Vector{Rect}
+    _normalise(rects::Vector{AARect}) -> Vector{AARect}
 
 Return the region `rects` covers as its one canonical set of rectangles.
 
 Overlaps are absorbed and shared edges dissolved, so the result is disjoint and depends only
 on the region covered.
 """
-function _normalise(rects::Vector{Rect})
-    isempty(rects) && return Rect[]
+function _normalise(rects::Vector{AARect})
+    isempty(rects) && return AARect[]
     xs, ys = _coordinates(rects)
     occupied = falses(length(ys) - 1, length(xs) - 1)
     _mark!(occupied, xs, ys, rects)
@@ -275,7 +302,7 @@ inclusion-exclusion over what was drawn.
 area(footprint::Footprint) = sum(area, footprint.rects; init=zero(Coordinate))
 
 """
-    bounds(footprint::Footprint) -> Rect
+    bounds(footprint::Footprint) -> AARect
 
 Return the smallest rectangle containing `footprint`.
 
@@ -288,15 +315,15 @@ degenerate one.
 
 # Examples
 ```jldoctest
-julia> bounds(Footprint(Rect(0, 0, 1, 1), Rect(3, 2, 4, 5)))
-Rect(0.0, 0.0, 4.0, 5.0)
+julia> bounds(Footprint(AARect(0, 0, 1, 1), AARect(3, 2, 4, 5)))
+AARect(0.0, 0.0, 4.0, 5.0)
 ```
 """
 function bounds(footprint::Footprint)
     isempty(footprint) &&
         throw(ArgumentError("an empty footprint has no bounds; nothing encloses no points"))
     rects = footprint.rects
-    return Rect(
+    return AARect(
         minimum(rect -> rect.west, rects),
         minimum(rect -> rect.south, rects),
         maximum(rect -> rect.east, rects),
@@ -344,13 +371,13 @@ Throws `ArgumentError` for a negative `tolerance`.
 
 # Examples
 ```jldoctest
-julia> length(pieces(Footprint(Rect(0, 0, 1, 1), Rect(5, 5, 6, 6))))
+julia> length(pieces(Footprint(AARect(0, 0, 1, 1), AARect(5, 5, 6, 6))))
 2
 
-julia> length(pieces(Footprint(Rect(0, 0, 1, 1), Rect(1, 0, 2, 1))))
+julia> length(pieces(Footprint(AARect(0, 0, 1, 1), AARect(1, 0, 2, 1))))
 1
 
-julia> length(pieces(Footprint(Rect(0, 0, 1, 1), Rect(1.01, 0, 2, 1)); tolerance=0.1))
+julia> length(pieces(Footprint(AARect(0, 0, 1, 1), AARect(1.01, 0, 2, 1)); tolerance=0.1))
 1
 ```
 """
@@ -367,12 +394,12 @@ function pieces(footprint::Footprint; tolerance::Real=0)
         end
     end
     order = Int[]
-    grouped = Dict{Int,Vector{Rect}}()
+    grouped = Dict{Int,Vector{AARect}}()
     for index in 1:total
         root = _root(parent, index)
         if !haskey(grouped, root)
             push!(order, root)
-            grouped[root] = Rect[]
+            grouped[root] = AARect[]
         end
         push!(grouped[root], rects[index])
     end
@@ -386,7 +413,7 @@ Return `footprint` moved `east` in `x` and `north` in `y`.
 """
 function translate(footprint::Footprint, east::Real, north::Real)
     isempty(footprint) && return footprint
-    return Footprint(Rect[translate(rect, east, north) for rect in footprint.rects])
+    return Footprint(AARect[translate(rect, east, north) for rect in footprint.rects])
 end
 
 """
@@ -401,11 +428,57 @@ is normalised back into strips.
 
 # Examples
 ```jldoctest
-julia> transform(R180, Footprint(Rect(0, 0, 2, 1)))
-Footprint(Rect(-2.0, -1.0, 0.0, 0.0))
+julia> transform(R180, Footprint(AARect(0, 0, 2, 1)))
+Footprint(AARect(-2.0, -1.0, 0.0, 0.0))
 ```
 """
 function transform(orientation::Orientation, footprint::Footprint)
     isempty(footprint) && return footprint
-    return Footprint(Rect[transform(orientation, rect) for rect in footprint.rects])
+    return Footprint(AARect[transform(orientation, rect) for rect in footprint.rects])
+end
+
+"""
+    scale(footprint::Footprint, factor::Real; about=CENTRE) -> Footprint
+    scale(footprint::Footprint, east::Real, north::Real; about=CENTRE) -> Footprint
+
+Return `footprint` resized by `factor`, or by `east` in `x` and `north` in `y`, holding one
+point still.
+
+`about` names the point that does not move. A [`Handle`](@ref) is read on the region's
+[`bounds`](@ref) — so `SOUTH_WEST` is the corner of the bounding box, which for a region with
+a notch in that corner is a point the region does not contain. A [`Point`](@ref) is used as
+given, and may be anywhere in the frame.
+
+The result has the same number of pieces, and its area is the old area times `east * north`.
+Unlike [`transform`](@ref), the rectangles it is held as **are** the images of the ones it
+held before: a positive scale is monotone on each axis separately, so it moves the strip
+boundaries without reordering or merging them.
+
+An empty footprint scales to itself, whatever `about` says — there is nothing to hold still
+and nothing to move.
+
+Throws `ArgumentError` unless both factors are strictly positive.
+
+# Examples
+```jldoctest
+julia> scale(Footprint(AARect(0, 0, 4, 2)), 2; about = SOUTH_WEST)
+Footprint(AARect(0.0, 0.0, 8.0, 4.0))
+
+julia> area(scale(Footprint(AARect(0, 0, 4, 2)), 3, 2))
+48.0
+```
+
+See also [`Handle`](@ref), [`bounds`](@ref) and [`transform`](@ref).
+"""
+function scale(
+    footprint::Footprint, east::Real, north::Real; about::Union{Handle,Point}=CENTRE
+)
+    _check_scale(east, north)
+    isempty(footprint) && return footprint
+    fixed = _fixed_point(bounds(footprint), about)
+    return Footprint(AARect[_scale(rect, east, north, fixed) for rect in footprint.rects])
+end
+
+function scale(footprint::Footprint, factor::Real; about::Union{Handle,Point}=CENTRE)
+    return scale(footprint, factor, factor; about=about)
 end

@@ -30,3 +30,16 @@ the two are free to differ and are set in different places.
     implementation joins at, and no existing signature has to change.
 """
 const Coordinate = Float64
+
+# Adding zero is what turns -0.0 into 0.0. Reflecting a coordinate of zero produces the
+# negative one, and although it compares equal to the positive one it is not `isequal` to it --
+# so a set of coordinates would keep both, and the column between them is a rectangle of no
+# width that nothing downstream expects to exist. Adding the zero of `Coordinate` rather than a
+# literal keeps a fixed-point coordinate in its own type. Every type here that stores a
+# coordinate puts it through this first, so the rule lives in one place.
+"""
+    _canonical(value::Real) -> Coordinate
+
+Return `value` at the module's precision, with a negative zero replaced by a positive one.
+"""
+_canonical(value::Real) = value + zero(Coordinate)
