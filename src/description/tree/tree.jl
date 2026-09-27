@@ -13,29 +13,19 @@ This constructor builds a detached node, with no parent and no children. [`add_n
 is what puts a node into a tree.
 
 Note that a node is mutable and hashes over its whole subtree, so its hash changes as the
-tree is built or edited. Key a `Dict` on [`path`](@ref) rather than on a `Node`.
+tree is built or edited. Key a `Dict` on the node's [`NodePath`](@ref) rather than on a `Node`.
 """
 mutable struct Node
-    "Unique among the node's siblings."
+    "The node's name, unique among its siblings."
     const name::Symbol
-    "What the node is; a [`KindTable`](@ref) reads it to decide what may nest inside it."
+    "The node's kind, which a [`KindTable`](@ref) reads to decide what may nest inside it."
     const kind::NodeKind
-    "`nothing` for the root."
+    "The node's parent, or `nothing` for the tree's root and for a node not yet added."
     parent::Union{Nothing,Node}
-    "In authored order."
+    "The node's children, in the order they were added."
     const children::Vector{Node}
-    "Set on this node alone; see [`resolved_attribute`](@ref) for the inherited value."
+    "The attributes set on this node itself; [`resolved_attribute`](@ref) gives the inherited value."
     const attributes::Dict{Symbol,Any}
-
-    function Node(
-        name::Symbol,
-        kind::NodeKind,
-        parent::Union{Nothing,Node},
-        children::Vector{Node},
-        attributes::Dict{Symbol,Any},
-    )
-        return new(name, kind, parent, children, attributes)
-    end
 end
 
 function Node(name::Symbol, kind::NodeKind)
@@ -47,12 +37,23 @@ Base.show(io::IO, node::Node) = print(io, "Node(:", node.name, ", ", node.kind, 
 """
     isroot(node::Node) -> Bool
 
-Return whether `node` is the tree's root.
+Return whether `node` is a tree's root: the implicit node every path is resolved from, which
+no description writes.
 
-In this tree the root is the one node with no parent, so `isroot` returns `true` for a
-detached node too — one built by [`Node`](@ref) and not yet added anywhere.
+Note that a node built with [`Node`](@ref) and not yet added to a tree has no parent either,
+but is not a root.
 """
-isroot(node::Node) = node.parent === nothing
+isroot(node::Node) = node.kind == ROOT_KIND
+
+"""
+    isleaf(node::Node) -> Bool
+
+Return whether `node` has no children.
+
+This is a property of the node, not of its kind: a node of any kind is a leaf while it
+contains nothing.
+"""
+isleaf(node::Node) = isempty(node.children)
 
 """
     path_segments(node::Node) -> Vector{Symbol}
@@ -73,7 +74,7 @@ function path_segments(node::Node)
 end
 
 """
-    path(node::Node) -> NodePath
+    NodePath(node::Node)
 
 Return `node`'s absolute path. The root's path is `/`, carrying no segments.
 
@@ -83,11 +84,11 @@ julia> tree = ChipTree(ChipVocabulary());
 
 julia> socket = add_node!(tree, "", :SOCKET_1, :socket);
 
-julia> CalvanaEngine.Tree.path(socket)
+julia> NodePath(socket)
 NodePath("/SOCKET_1")
 ```
 """
-path(node::Node) = NodePath(path_segments(node), true)
+Paths.NodePath(node::Node) = NodePath(path_segments(node), true)
 
 """
     ChipTree(vocabulary::ChipVocabulary; kinds=DEFAULT_KIND_TABLE)
@@ -95,37 +96,24 @@ path(node::Node) = NodePath(path_segments(node), true)
 A tree of [`Node`](@ref)s validated against `vocabulary`, together with its domain
 definitions.
 
-`kinds` decides which kind may nest inside which — see [`KindTable`](@ref). The root node is
-created here; nodes are added to it with [`add_node!`](@ref).
+`kinds` decides which kind may nest inside which; see [`KindTable`](@ref). The root node is
+created here, and nodes are added to it with [`add_node!`](@ref).
 
 The struct is immutable, the nodes and tables it holds are not. Note that a tree hashes
 over every node, so its hash changes whenever a node, an attribute or a domain definition
 changes; key a `Dict` on a finished tree only.
 """
 struct ChipTree
-    "Declares the attribute keys, and the values of each, that the tree's nodes may carry."
+    "The vocabulary the tree's attribute values are declared in."
     vocabulary::ChipVocabulary
-    "Decides which kind may nest inside which."
+    "The kind table deciding which kind may nest inside which."
     kinds::KindTable
-    "The `/` node. Always present, and not one of the nodes [`nodes`](@ref) returns."
+    "The tree's root, the `/` node: always present, and never among its own [`descendants`](@ref)."
     root::Node
-    "Keyed by domain name."
+    "The voltage domains' membership rules, keyed by domain name."
     voltage_domains::Dict{Symbol,DomainDefinition}
-    "Keyed by domain name."
+    "The clock domains' membership rules, keyed by domain name."
     clock_domains::Dict{Symbol,DomainDefinition}
-    "Conflicts already warned about, as `(domain type, node path)`."
-    warned::Set{Tuple{Symbol,String}}
-
-    function ChipTree(
-        vocabulary::ChipVocabulary,
-        kinds::KindTable,
-        root::Node,
-        voltage_domains::Dict{Symbol,DomainDefinition},
-        clock_domains::Dict{Symbol,DomainDefinition},
-        warned::Set{Tuple{Symbol,String}},
-    )
-        return new(vocabulary, kinds, root, voltage_domains, clock_domains, warned)
-    end
 end
 
 function ChipTree(vocabulary::ChipVocabulary; kinds::KindTable=DEFAULT_KIND_TABLE)
@@ -135,7 +123,6 @@ function ChipTree(vocabulary::ChipVocabulary; kinds::KindTable=DEFAULT_KIND_TABL
         Node(Grammar.ROOT, ROOT_KIND),
         Dict{Symbol,DomainDefinition}(),
         Dict{Symbol,DomainDefinition}(),
-        Set{Tuple{Symbol,String}}(),
     )
 end
 
@@ -143,7 +130,7 @@ function Base.show(io::IO, tree::ChipTree)
     print(
         io,
         "ChipTree(",
-        length(nodes(tree)),
+        length(descendants(tree)),
         " nodes, ",
         length(tree.voltage_domains),
         " voltage domains, ",
@@ -159,15 +146,16 @@ end
     resolve_node(tree::ChipTree, path) -> Node
     resolve_node(node::Node, path) -> Node
 
-Return the node at `path`, which may be a [`NodePath`](@ref) or a string.
+Find the node that `path` leads to, and return it.
 
-An absolute path resolves from the root whatever it is resolved against; a relative path
-resolves from `node`, or from the root when given a tree. A path with no segments resolves
-to the node it started from, so `""` names the root of a tree. Throws `ArgumentError` naming
-the longest prefix that did resolve, and the children available there, if there is no such
-node.
+`path` is a [`NodePath`](@ref) or a string. An absolute path is followed from the root. A
+relative path is followed from `node`, or from the root when a tree is given. An empty path
+leads to the starting point itself, so `""` names the root of a tree.
 
-The node returned is the live node, not a copy; changing it changes the tree.
+The node returned is the tree's own, not a copy: changing it changes the tree.
+
+Throws `ArgumentError` if `path` leads to no node. The message says how far the path did
+resolve and which children exist at that point.
 """
 function resolve_node(tree::ChipTree, path::Union{AbstractString,NodePath})
     return resolve_node(tree.root, path)
@@ -175,7 +163,7 @@ end
 resolve_node(node::Node, path::AbstractString) = resolve_node(node, NodePath(path))
 
 function resolve_node(node::Node, path::NodePath)
-    current::Node = path.absolute ? _root_of(node) : node
+    current::Node = path.absolute ? _top_of(node) : node
     for (index, segment) in enumerate(path.segments)
         child = _child_named(current, segment)
         if child === nothing
@@ -200,7 +188,7 @@ end
 
 Return the node at `path`, or `nothing` if there is none.
 
-[`resolve_node`](@ref) resolves `path` the same way — the difference is only that a missing
+[`resolve_node`](@ref) resolves `path` the same way; the only difference is that a missing
 node comes back as `nothing` instead of throwing.
 """
 function tryresolve_node(tree::ChipTree, path::Union{AbstractString,NodePath})
@@ -209,7 +197,7 @@ end
 tryresolve_node(node::Node, path::AbstractString) = tryresolve_node(node, NodePath(path))
 
 function tryresolve_node(node::Node, path::NodePath)
-    current::Node = path.absolute ? _root_of(node) : node
+    current::Node = path.absolute ? _top_of(node) : node
     for segment in path.segments
         child = _child_named(current, segment)
         child === nothing && return nothing
@@ -219,11 +207,12 @@ function tryresolve_node(node::Node, path::NodePath)
 end
 
 """
-    _root_of(node::Node) -> Node
+    _top_of(node::Node) -> Node
 
-Return the root of the tree `node` belongs to — `node` itself when it has no parent.
+Return `node`'s topmost ancestor, or `node` itself when it has no parent. That is the tree's
+root only when `node` is in a tree.
 """
-function _root_of(node::Node)
+function _top_of(node::Node)
     current::Node = node
     while true
         parent = current.parent
@@ -251,7 +240,7 @@ end
 
 Return `node`'s absolute path as a string, for naming it in an error message.
 """
-_display(node::Node) = string(path(node))
+_display(node::Node) = string(NodePath(node))
 
 # `/` separates path segments, so a name containing one renders as a path that resolves
 # elsewhere or not at all; the glob characters would be read as a pattern by `Selection`
@@ -297,7 +286,7 @@ Create a node called `name` under `parent` and return it.
 - **Mutation**: the new node is appended after `parent`'s existing children and takes
   `parent` as its parent. Nothing else in the tree is touched.
 - **Order**: children stay in the order they were added, which is the order emission and
-  [`nodes`](@ref) preserve.
+  [`descendants`](@ref) preserve.
 - **Attributes**: each key of `attributes` is passed through `Symbol` and set with
   [`set_attribute!`](@ref), so each is validated against the tree's vocabulary and lands on
   the new node alone. They are applied in sorted key order.
@@ -309,7 +298,7 @@ Throws `ArgumentError` if:
 - `parent` is a path naming no node, or a node of another tree;
 - `name` is empty or contains any of `/`, `*`, `?`, `[`, `]`;
 - `kind` is not one the tree's [`KindTable`](@ref) declares;
-- `kind` may not nest inside the parent's kind, or the parent's kind is closed;
+- `kind` may not nest inside the parent's kind;
 - `parent` already has a child called `name`;
 - an attribute key or value is rejected by the tree's vocabulary. The node is not added in that case: nothing is left behind by a failed call.
 
@@ -331,26 +320,20 @@ function add_node!(
     attributes::AbstractDict=Dict{Symbol,Any}(),
 )
     _check_name(name)
-    _root_of(parent) === tree.root || throw(
+    _top_of(parent) === tree.root || throw(
         ArgumentError(
             "`$(_display(parent))` is not a node of `tree`; a parent from another tree would" *
             " be validated against the wrong vocabulary and the node would land in that tree",
         ),
     )
     kind = resolve_kind(tree.kinds, kind.name)
-    if !can_contain(tree.kinds, parent.kind, kind)
-        reason = if isclosed(tree.kinds, parent.kind)
-            "`$(parent.kind.name)` is a closed kind and cannot contain anything"
-        else
-            "`$(kind.name)` (level $(level(tree.kinds, kind))) must be deeper than " *
-            "`$(parent.kind.name)` (level $(level(tree.kinds, parent.kind)))"
-        end
-        throw(
-            ArgumentError(
-                "cannot add `$(name)` of kind `$(kind.name)` under `$(_display(parent))`: $(reason)",
-            ),
-        )
-    end
+    can_contain(tree.kinds, parent.kind, kind) || throw(
+        ArgumentError(
+            "cannot add `$(name)` of kind `$(kind.name)` under `$(_display(parent))`:" *
+            " `$(kind.name)` (level $(kind_level(tree.kinds, kind))) must be deeper than" *
+            " `$(parent.kind.name)` (level $(kind_level(tree.kinds, parent.kind)))",
+        ),
+    )
     if _child_named(parent, name) !== nothing
         throw(
             ArgumentError(
@@ -398,17 +381,13 @@ Set attribute `key` on `node` itself and return `value`.
 any value already set on `node`, and overrides whatever `node` would otherwise inherit, for
 `node` and everything below it. `value` is stored as given, not copied.
 
-Throws `ArgumentError`, prefixed with the node's path, if `key` is not an attribute key or
+Throws `ArgumentError`, opening with the node's path, if `key` is not an attribute key or
 `value` is not a legal value for it. The value is validated first, so a rejected one leaves
-the node unchanged.
+the node unchanged. On a non-strict vocabulary an undeclared value is declared instead, and
+warned about.
 """
 function set_attribute!(tree::ChipTree, node::Node, key::Symbol, value)
-    try
-        validate_attribute(tree.vocabulary, key, value)
-    catch exception
-        exception isa ArgumentError || rethrow()
-        throw(ArgumentError("at `$(_display(node))`: " * exception.msg))
-    end
+    validate_attribute!(tree.vocabulary, key, value; context="at `$(_display(node))`")
     node.attributes[key] = value
     return value
 end
@@ -452,25 +431,19 @@ PowerModel(:cmos)
 See also [`own_attributes`](@ref).
 """
 function resolved_attribute(node::Node, key::Symbol)
-    current = node
-    while current !== nothing
-        haskey(current.attributes, key) && return current.attributes[key]
-        current = current.parent
-    end
-    return throw(
+    owner = _attribute_owner(node, key)
+    owner === nothing && throw(
         ArgumentError(
-            "no attribute `$(key)` at `$(_display(node))` or any ancestor; set it on this node or above it",
+            "no attribute `$(key)` at `$(_display(node))` or any ancestor; set it on this" *
+            " node or above it",
         ),
     )
+    return owner.attributes[key]
 end
 
 function resolved_attribute(node::Node, key::Symbol, default)
-    current = node
-    while current !== nothing
-        haskey(current.attributes, key) && return current.attributes[key]
-        current = current.parent
-    end
-    return default
+    owner = _attribute_owner(node, key)
+    return owner === nothing ? default : owner.attributes[key]
 end
 
 """
@@ -478,13 +451,21 @@ end
 
 Return whether `key` resolves at `node`, by inheritance or directly.
 """
-function hasattribute(node::Node, key::Symbol)
-    current = node
+hasattribute(node::Node, key::Symbol) = _attribute_owner(node, key) !== nothing
+
+"""
+    _attribute_owner(node::Node, key::Symbol) -> Union{Node,Nothing}
+
+Return the node that carries `key` for `node`: `node` itself when set directly, an ancestor
+when inherited, `nothing` when nothing between `node` and the root sets it.
+"""
+function _attribute_owner(node::Node, key::Symbol)
+    current::Union{Nothing,Node} = node
     while current !== nothing
-        haskey(current.attributes, key) && return true
+        haskey(current.attributes, key) && return current
         current = current.parent
     end
-    return false
+    return nothing
 end
 
 """
@@ -500,21 +481,23 @@ own_attributes(node::Node) = copy(node.attributes)
 # --- traversal and selection ---------------------------------------------------------
 
 """
-    nodes(tree::ChipTree) -> Vector{Node}
-    nodes(node::Node) -> Vector{Node}
+    descendants(tree::ChipTree) -> Vector{Node}
+    descendants(node::Node) -> Vector{Node}
 
-Return the subtree in pre-order, excluding the root; siblings come back in authored order.
+Return every node below `node`, or below the tree's root, in pre-order, siblings in the order
+they were added.
 
-`nodes(node)` leaves out `node` itself, so a leaf gives an empty vector. The vector is
-fresh, but the nodes in it are the tree's own: changing one changes the tree.
+`node` itself is not included, so a leaf gives an empty vector, and neither is the root of a
+tree. The vector is fresh, but the nodes in it are the tree's own: changing one changes the
+tree.
 """
-nodes(tree::ChipTree) = nodes(tree.root)
+descendants(tree::ChipTree) = descendants(tree.root)
 
-function nodes(node::Node)
+function descendants(node::Node)
     result = Node[]
     for child in node.children
         push!(result, child)
-        append!(result, nodes(child))
+        append!(result, descendants(child))
     end
     return result
 end
@@ -547,6 +530,8 @@ function matches(selection::SelectionUnion, node::Node)
     return any(part -> matches(part, node), selection.parts)
 end
 
+# Public, and deliberately never exported. DataFrames exports a `select` of its own, and when
+# two packages both export a name, a module using both can call neither without qualifying it.
 """
     select(tree::ChipTree, selection; allow_empty=false) -> Vector{Node}
 
@@ -557,7 +542,7 @@ Return the nodes matching `selection`, in tree pre-order.
 predicate is tested against the resolved value, so an inherited one counts.
 
 Throws `ArgumentError` describing the selection, predicates included, if it matches no node,
-unless `allow_empty=true` — in which case an empty vector comes back instead.
+unless `allow_empty=true`, in which case an empty vector comes back instead.
 
 # Examples
 ```jldoctest
@@ -574,7 +559,7 @@ Node(:CORE_0, NodeKind(:block))
 ```
 """
 function select(tree::ChipTree, selection::AbstractSelection; allow_empty::Bool=false)
-    result = filter(node -> matches(selection, node), nodes(tree))
+    result = filter(node -> matches(selection, node), descendants(tree))
     if isempty(result) && !allow_empty
         throw(
             ArgumentError(
@@ -639,7 +624,7 @@ Equal nodes hash equally wherever they hang, since the parent link is in neither
 
 !!! warning "The hash changes when the node or any descendant is mutated"
     A `Node` used as a `Dict` key and then modified becomes unfindable. Hash a finished
-    tree, or key on [`path`](@ref) instead.
+    tree, or key on the node's [`NodePath`](@ref) instead.
 """
 function Base.hash(node::Node, h::UInt)
     h = hash(:Node, h)

@@ -8,7 +8,7 @@ The attribute key that carries each domain type: `VoltageDomain => :voltage_doma
 `ClockDomain => :clock_domain`.
 
 Keyed by the type itself, so look one up as `DOMAIN_ATTRIBUTES[VoltageDomain]`. Setting that
-attribute on a node is what overrides membership — see [`domain_of`](@ref).
+attribute on a node is what overrides membership; see [`domain_of`](@ref).
 """
 const DOMAIN_ATTRIBUTES = Dict{Type,Symbol}(
     VoltageDomain => :voltage_domain, ClockDomain => :clock_domain
@@ -77,10 +77,10 @@ function define_domain!(
     selection::AbstractSelection;
     allow_empty::Bool=false,
 ) where {T<:AbstractTypedSymbol}
-    # Look the table up before resolving: `resolve` declares the name on a non-strict
+    # Look the table up before resolving: `resolve!` declares the name on a non-strict
     # vocabulary, so resolving first would leave it declared by a call that then failed.
     table = _domain_table(tree, T)
-    Vocabulary.resolve(tree.vocabulary, T, name)
+    resolve!(tree.vocabulary, T, name)
     definition = DomainDefinition(selection, allow_empty)
     table[name] = definition
     return definition
@@ -97,7 +97,7 @@ end
 
 Return the nodes selected by the domain `name` of type `T`, in tree pre-order.
 
-Note that this is membership only — a node whose own domain attribute resolves to a
+Note that this is membership only: a node whose own domain attribute resolves to a
 different domain still appears here, because the selection did match it.
 [`domain_of`](@ref) is what applies the precedence.
 
@@ -118,7 +118,7 @@ function domain_members(
     if definition === nothing
         throw(
             ArgumentError(
-                "no $(_symbol_tag(T)) named `:$(name)` is defined on this tree; defined are " *
+                "no $(nameof(T)) named `:$(name)` is defined on this tree; defined are " *
                 (
                     if isempty(table)
                         "none"
@@ -129,12 +129,18 @@ function domain_members(
             ),
         )
     end
-    try
-        return select(tree, definition.selection; allow_empty=definition.allow_empty)
-    catch exception
-        exception isa ArgumentError || rethrow()
-        throw(ArgumentError("defining $(_symbol_tag(T)) `:$(name)`: " * exception.msg))
-    end
+    members = select(tree, definition.selection; allow_empty=true)
+    isempty(members) &&
+        !definition.allow_empty &&
+        throw(
+            ArgumentError(
+                "the $(nameof(T)) `:$(name)` selects no node with" *
+                " `$(_describe(definition.selection))`; if that is intended, write" *
+                " `$(Grammar.DOMAIN.allow_empty): true` in its definition, or pass" *
+                " `allow_empty=true` to `define_domain!`",
+            ),
+        )
+    return members
 end
 
 """
@@ -145,16 +151,11 @@ Return the domain of type `T` that `node` belongs to, or `nothing`.
 `T` is [`VoltageDomain`](@ref) or [`ClockDomain`](@ref), and `node` is a [`Node`](@ref), a
 [`NodePath`](@ref) or a path string.
 
-- **The attribute wins.** The node's resolved `voltage_domain` / `clock_domain` attribute
-  decides, whether set on the node or inherited from an ancestor. Only when no such
-  attribute is in force do the domain definitions matching the node decide: membership fills
-  in what the attribute did not say and never overrules it.
-- **A disagreement warns.** When both are present and name different domains, a warning
-  gives the attribute value, whether it was set on `node` or inherited and from where, and
-  the domains membership selects. It is emitted once per node and domain type; every later
-  call for that node on the same tree is silent.
-- **`warn_conflicts=false` silences it.** Construct the tree's [`ChipVocabulary`](@ref) that
-  way and a node carrying the attribute returns it without membership being evaluated.
+The node's resolved `voltage_domain` or `clock_domain` attribute decides, whether set on the
+node or inherited from an ancestor. Only when no such attribute is in force do the domain
+definitions matching the node decide: membership fills in what the attribute did not say and
+never overrules it. A disagreement between the two is not reported here;
+[`validate_tree`](@ref) reports it.
 
 # Errors
 
@@ -168,7 +169,7 @@ Throws `ArgumentError`:
 
 # Examples
 ```jldoctest
-julia> vocabulary = ChipVocabulary(; warn_conflicts=false);
+julia> vocabulary = ChipVocabulary();
 
 julia> declare!(vocabulary, VoltageDomain, :VC2);
 
@@ -185,7 +186,7 @@ julia> define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/**"; kind=:
 julia> voltage_domain(tree, core)
 VoltageDomain(:VC2)
 
-julia> CalvanaEngine.set_attribute!(tree, core, :voltage_domain, VoltageDomain(:VC3));
+julia> set_attribute!(tree, core, :voltage_domain, VoltageDomain(:VC3));
 
 julia> voltage_domain(tree, core)
 VoltageDomain(:VC3)
@@ -196,9 +197,9 @@ function domain_of(tree::ChipTree, ::Type{T}, node::Node) where {T<:AbstractType
     # surfacing as a `KeyError` from the attribute table below.
     _domain_table(tree, T)
     key = DOMAIN_ATTRIBUTES[T]
-    from_tree = nothing
-    if hasattribute(node, key)
-        value = resolved_attribute(node, key)
+    owner = _attribute_owner(node, key)
+    if owner !== nothing
+        value = owner.attributes[key]
         # An assertion here would report a bare `TypeError`; the attribute name and the node
         # are what make the message actionable.
         value isa T || throw(
@@ -207,27 +208,21 @@ function domain_of(tree::ChipTree, ::Type{T}, node::Node) where {T<:AbstractType
                 " `$(typeof(value))`, but a $(T) was expected",
             ),
         )
-        from_tree = value
+        # No warning here: a query runs on every REPL call and once per tile at compile, so a
+        # warning would repeat, and remembering which were given would make a query change the
+        # tree. `validate_tree` reports conflicts instead, once per node each time it runs.
+        return value
     end
-    # The tree layer already decided, and nobody asked to be told about disagreement.
-    from_tree !== nothing && !tree.vocabulary.warn_conflicts && return from_tree
     found = _matching_domains(tree, T, node)
-    if from_tree !== nothing
-        _warn_domain_conflict(tree, T, node, from_tree, found)
-        return from_tree
-    end
     isempty(found) && return nothing
-    if length(found) > 1
-        throw(
-            ArgumentError(
-                "`$(_display(node))` is claimed by $(length(found)) $(_symbol_tag(T)) selections " *
-                "(" *
-                join(("`:$(n)`" for n in found), ", ") *
-                "); a node belongs to at most one. " *
-                "Narrow a selection, or set the `$(key)` attribute on the node to override.",
-            ),
-        )
-    end
+    length(found) == 1 || throw(
+        ArgumentError(
+            "`$(_display(node))` is claimed by $(length(found)) $(nameof(T)) selections (" *
+            join(("`:$(n)`" for n in found), ", ") *
+            "); a node belongs to at most one. Narrow a selection, or set the `$(key)`" *
+            " attribute on the node to override.",
+        ),
+    )
     return T(only(found))
 end
 
@@ -253,55 +248,31 @@ function _matching_domains(
 end
 
 """
-    _attribute_owner(node::Node, key::Symbol) -> Union{Node,Nothing}
+    _warn_domain_conflict(tree, ::Type{T}, node::Node)
 
-Return the node that actually carries `key` — `node` itself when set directly, an ancestor
-when inherited, `nothing` when nothing between `node` and the root sets it.
-"""
-function _attribute_owner(node::Node, key::Symbol)
-    current::Union{Nothing,Node} = node
-    while current !== nothing
-        haskey(current.attributes, key) && return current
-        current = current.parent
-    end
-    return nothing
-end
+Warn when `node`'s `T` attribute and its `T` membership name different domains.
 
-"""
-    _warn_domain_conflict(tree, ::Type{T}, node, from_tree::T, found::Vector{Symbol})
-
-Warn that `node`'s `T` attribute and its `T` membership name different domains.
-
-Silent when `found` is empty or names exactly `from_tree`. The first warning for a node and
-domain type records the pair in `tree.warned` and every later call for it is silent, so
-warning again about the same node needs a fresh tree. The message says whether the attribute
-was set on `node` or inherited and from where, that the attribute wins, and how to silence
-it.
+Silent when no `T` attribute is in force at `node`, when no definition selects it, or when the
+definitions select exactly the attribute's domain. The message says whether the attribute was
+set on `node` or inherited and from where, that the attribute wins, and how to silence it.
 """
 function _warn_domain_conflict(
-    tree::ChipTree, ::Type{T}, node::Node, from_tree::T, found::Vector{Symbol}
+    tree::ChipTree, ::Type{T}, node::Node
 ) where {T<:AbstractTypedSymbol}
-    isempty(found) && return nothing
-    found == [from_tree.name] && return nothing
-    display = _display(node)
-    ticket = (_symbol_tag(T), display)
-    ticket in tree.warned && return nothing
-    push!(tree.warned, ticket)
     key = DOMAIN_ATTRIBUTES[T]
-    # Reached only after `domain_of` established `hasattribute(node, key)`, so the walk
-    # cannot come back empty. Asserted rather than branched on: a `nothing` branch here is
-    # unreachable, and leaving one in reads as if an attribute set nowhere were expected.
-    owner = _attribute_owner(node, key)::Node
-    source = if owner === node
-        "set here"
-    else
-        "inherited from `$(_display(owner))`"
-    end
-    @warn "`$(display)`: the `$(key)` attribute says `:$(from_tree.name)` ($(source)), but " *
-        "$(_symbol_tag(T)) membership selects " *
+    owner = _attribute_owner(node, key)
+    owner === nothing && return nothing
+    # `validate_tree` calls `domain_of` on the node first, which refuses a value of any other
+    # type, so the assertion cannot fail.
+    value = owner.attributes[key]::T
+    found = _matching_domains(tree, T, node)
+    (isempty(found) || found == [value.name]) && return nothing
+    source = owner === node ? "set here" : "inherited from `$(_display(owner))`"
+    @warn "`$(_display(node))`: the `$(key)` attribute says `:$(value.name)` ($(source)), but " *
+        "$(nameof(T)) membership selects " *
         join(("`:$(n)`" for n in found), ", ") *
-        ". The attribute wins — the tree outranks membership. " *
-        "Silence with `warn_conflicts: false` in the document, or" *
+        ". The attribute wins, since the tree outranks membership. " *
+        "Silence with `$(Grammar.VOCABULARY.warn_conflicts): false` in the document, or" *
         " `warn_conflicts=false` when loading it."
     return nothing
 end
@@ -312,9 +283,8 @@ end
 Return `node`'s voltage domain, or `nothing`.
 
 Equivalent to `domain_of(tree, VoltageDomain, node)`. Note that the resolved
-`voltage_domain` attribute wins over domain membership, and a disagreement between the two
-only warns, unless the tree's vocabulary was built with `warn_conflicts=false`. See
-[`domain_of`](@ref) for the errors and the full rules.
+`voltage_domain` attribute wins over domain membership. See [`domain_of`](@ref) for the
+errors and the full rules.
 """
 voltage_domain(tree::ChipTree, node) = domain_of(tree, VoltageDomain, node)
 
@@ -324,9 +294,8 @@ voltage_domain(tree::ChipTree, node) = domain_of(tree, VoltageDomain, node)
 Return `node`'s clock domain, or `nothing`.
 
 Equivalent to `domain_of(tree, ClockDomain, node)`. Note that the resolved `clock_domain`
-attribute wins over domain membership, and a disagreement between the two only warns, unless
-the tree's vocabulary was built with `warn_conflicts=false`. See [`domain_of`](@ref) for
-the errors and the full rules.
+attribute wins over domain membership. See [`domain_of`](@ref) for the errors and the full
+rules.
 """
 clock_domain(tree::ChipTree, node) = domain_of(tree, ClockDomain, node)
 
@@ -340,17 +309,20 @@ and did not set `allow_empty`, or a node claimed by two definitions of the same 
 with no attribute to settle it. Voltage domains are checked before clock domains and
 definitions in name order within each, so the same tree always fails on the same problem.
 
-Visiting every node is also what emits the whole tree's conflict warnings, so calling this
-is how they are all seen at once. Each is emitted once per tree, which leaves a second call
-on the same tree quiet.
+It also warns about every node whose domain attribute disagrees with the domains its
+membership selects, once per node and domain type on every call, unless the tree's
+vocabulary was built with `warn_conflicts=false`. The attribute wins such a disagreement, so
+without the warning it would pass unseen: an attribute on a chiplet overrides every
+membership rule for the whole subtree below it.
 """
 function validate_tree(tree::ChipTree)
     for T in (VoltageDomain, ClockDomain)
         for name in sort!(collect(keys(_domain_table(tree, T))))
             domain_members(tree, T, name)
         end
-        for node in nodes(tree)
+        for node in descendants(tree)
             domain_of(tree, T, node)
+            tree.vocabulary.warn_conflicts && _warn_domain_conflict(tree, T, node)
         end
     end
     return tree

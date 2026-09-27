@@ -1,6 +1,11 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+# Relative is the no-slash form, as in a shell. From the tree the two forms name the same node;
+# they differ only when resolved against a node, which is what a template relies on: paths inside
+# a unit placed several times must name something below the placement, never an ancestor.
+# Equality compares the absolute flag, so `NodePath("A")` and `NodePath("/A")` are different
+# keys in a `Dict` even where they name the same node.
 """
     NodePath(segments::Vector{Symbol}, absolute::Bool)
     NodePath(str::AbstractString)
@@ -8,20 +13,28 @@
 
 A path to a node, absolute or relative.
 
-A leading `/` makes the path absolute: it resolves from the root whatever node it is resolved
-against. Without one it resolves from the node it is given, and the `Symbol...` form is always
-relative. `"/"` names the root; `""` names the node it is resolved against.
+A path that starts with `/` is **absolute**: it is followed from the root of the tree, whichever
+node it is resolved against. A path without one is **relative**: it is followed from the node it
+is resolved against, so one relative path can name a different node from each starting point.
+The `Symbol...` form always builds a relative path. `"/"` names the root, and `""` names the
+starting point itself.
 
 - **Equality** covers the flag as well as the names, so `NodePath("A")` and `NodePath("/A")`
   are different paths; `hash` follows `==`.
 - **Iteration** yields the segments outermost first, so `length` counts them and `isempty`
   holds for `"/"` and `""` alike.
 - **`string`** returns the path as written, leading `/` included when it is absolute.
-- **The `Vector{Symbol}` form** takes the vector as given — neither copied nor checked. Note
+- **The `Vector{Symbol}` form** takes the vector as given, neither copied nor checked. Note
   that a segment may then hold a `/` that `string` renders as a separator.
 
-Throws `ArgumentError` naming the position of an empty segment, so `A//B` and `A/` are both
-rejected.
+# Errors
+
+Throws `ArgumentError`:
+
+- from the string form, naming the position of an empty segment, so `A//B` and `A/` are both
+  rejected;
+- from the `Symbol...` form, for a segment that is empty or holds a `/`, since no path could
+  carry it.
 
 # Examples
 ```jldoctest
@@ -35,16 +48,13 @@ julia> NodePath("A") == NodePath("/A")
 false
 ```
 
-See also [`resolve_node`](@ref CalvanaEngine.Description.Tree.resolve_node) and
-[`path`](@ref CalvanaEngine.Description.Tree.path).
+See also [`resolve_node`](@ref CalvanaEngine.Description.Tree.resolve_node).
 """
 struct NodePath
     "The names along the path, outermost first, without the root."
     segments::Vector{Symbol}
     "Whether the path was written with a leading `/`."
     absolute::Bool
-
-    NodePath(segments::Vector{Symbol}, absolute::Bool) = new(segments, absolute)
 end
 
 function NodePath(str::AbstractString)
@@ -68,7 +78,29 @@ function NodePath(str::AbstractString)
     return NodePath(segments, absolute)
 end
 
-NodePath(segments::Symbol...) = NodePath(Symbol[segments...], false)
+function NodePath(segments::Symbol...)
+    foreach(_check_segment, segments)
+    return NodePath(Symbol[segments...], false)
+end
+
+"""
+    _check_segment(segment::Symbol)
+
+Validate that `segment` can be one segment of a path: not empty, and holding no `/`.
+"""
+function _check_segment(segment::Symbol)
+    text = String(segment)
+    isempty(text) && throw(ArgumentError("a path segment cannot be empty"))
+    occursin('/', text) && throw(
+        ArgumentError(
+            "path segment `$(text)` holds a `/`, which separates segments; write the" *
+            " segments separately, as in `NodePath(" *
+            join((":" * part for part in split(text, '/')), ", ") *
+            ")`",
+        ),
+    )
+    return nothing
+end
 
 Base.:(==)(a::NodePath, b::NodePath) = a.absolute == b.absolute && a.segments == b.segments
 Base.hash(path::NodePath, h::UInt) = hash(path.segments, hash(path.absolute, h))

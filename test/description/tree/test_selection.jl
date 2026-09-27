@@ -3,7 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine.Tree:
-    NamePattern, PathPattern, Selection, SelectionUnion, matches, nodes
+    NamePattern, PathPattern, Selection, SelectionUnion, matches, descendants
 using Test
 
 function _sample_tree()
@@ -238,4 +238,53 @@ end
     @test_throws ArgumentError PathPattern("S0/CORE_[9-0]")
     @test_throws "in pattern `S0/CORE_[9-0]`" PathPattern("S0/CORE_[9-0]")
     @test_throws ArgumentError NamePattern("CORE_[0-9")
+end
+
+@testset "a plain name under `attributes=` matched nothing, where the document converts it" begin
+    vocabulary = ChipVocabulary()
+    declare!(vocabulary, PowerModel, :cmos)
+    tree = ChipTree(vocabulary)
+    socket = add_node!(tree, "", :S0, :socket)
+    add_node!(tree, socket, :B0, :block; attributes=Dict(:power_model => PowerModel(:cmos)))
+
+    typed = Selection("**"; attributes=Dict(:power_model => PowerModel(:cmos)))
+    @test Selection("**"; attributes=Dict(:power_model => :cmos)) == typed
+    @test Selection("**"; attributes=Dict("power_model" => "cmos")) == typed
+    @test _names(select(tree, Selection("**"; attributes=Dict(:power_model => :cmos)))) ==
+        ["B0"]
+
+    # Any other value names the key and the type it takes, rather than matching nothing.
+    @test_throws "attribute `power_model` takes a `PowerModel` or a name" Selection(
+        "**"; attributes=Dict(:power_model => 3)
+    )
+    @test_throws "attribute `power_model` takes a `PowerModel`" Selection(
+        "**"; attributes=Dict(:power_model => Class(:core))
+    )
+    @test_throws "in a selection: unknown attribute `colour`" Selection(
+        "**"; attributes=Dict(:colour => :red)
+    )
+end
+
+@testset "a selection reads back as the keyword form that built it" begin
+    parts = CalvanaEngine.Tree.parts
+    a = Selection("/A/**"; kind=:block, attributes=Dict(:class => :core))
+    b = Selection("B/*")
+    @test parts(a) == [(;
+        pattern="A/**", kind=:block, attributes=Dict{Symbol,Any}(:class => Class(:core))
+    )]
+    @test parts(b) == [(; pattern="B/*", kind=nothing, attributes=Dict{Symbol,Any}())]
+
+    union = a | b
+    rebuilt = reduce(
+        |,
+        (Selection(p.pattern; kind=p.kind, attributes=p.attributes) for p in parts(union)),
+    )
+    @test rebuilt == union
+
+    # Two kinds cannot be written in the keyword form, so there is nothing to hand back.
+    two_kinds = Selection(
+        PathPattern("**"),
+        CalvanaEngine.Tree.AbstractPredicate[HasKind(NodeKind(:a)), HasKind(NodeKind(:b))],
+    )
+    @test_throws "has no keyword form" parts(two_kinds)
 end

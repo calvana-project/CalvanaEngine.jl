@@ -11,7 +11,7 @@ using Test
 # disagreement, and the warning itself is exercised in its own testset below.
 function _domain_tree(; strict=true, warn_conflicts=false)
     vocabulary = ChipVocabulary(; strict=strict, warn_conflicts=warn_conflicts)
-    for name in (:VC2, :VC3)
+    for name in (:VC2, :VC3, :VC4)
         declare!(vocabulary, VoltageDomain, name)
     end
     for name in (:CD1, :CD2)
@@ -177,27 +177,20 @@ end
     end
 end
 
-@testset "a node whose membership disagrees with its own attribute warns once" begin
+@testset "a node whose membership disagrees with its own attribute" begin
     function _conflicted()
         tree = _domain_tree(; warn_conflicts=true)
         define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/**"; kind=:block))
         return tree
     end
+    top_row = "SOCKET_1/COMPUTE/West_Compute/TOP_ROW"
 
-    @testset "warns when the outcome actually differs, naming both" begin
+    @testset "validate_tree warns, naming both sides and which won" begin
         tree = _conflicted()
-        top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        set_attribute!(tree, top, :voltage_domain, VoltageDomain(:VC3))
-        @test_logs (:warn, r"the `voltage_domain` attribute says `:VC3`") voltage_domain(
-            tree, top
-        )
-        # The message must carry both sides and say which one won.
+        set_attribute!(tree, top_row, :voltage_domain, VoltageDomain(:VC3))
         logger = Test.TestLogger()
-        other = _conflicted()
-        block = resolve_node(other, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        set_attribute!(other, block, :voltage_domain, VoltageDomain(:VC3))
         Base.CoreLogging.with_logger(logger) do
-            voltage_domain(other, block)
+            validate_tree(tree)
         end
         message = only(logger.logs).message
         @test occursin("/SOCKET_1/COMPUTE/West_Compute/TOP_ROW", message)
@@ -209,60 +202,85 @@ end
         @test occursin("warn_conflicts=false", message)
     end
 
+    @testset "a query answers without warning" begin
+        tree = _conflicted()
+        set_attribute!(tree, top_row, :voltage_domain, VoltageDomain(:VC3))
+        @test_logs voltage_domain(tree, top_row)
+        @test voltage_domain(tree, top_row) == VoltageDomain(:VC3)
+    end
+
     @testset "silent when the two agree" begin
         tree = _conflicted()
-        top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        set_attribute!(tree, top, :voltage_domain, VoltageDomain(:VC2))
-        @test_logs voltage_domain(tree, top)
-        @test voltage_domain(tree, top) == VoltageDomain(:VC2)
+        set_attribute!(tree, top_row, :voltage_domain, VoltageDomain(:VC2))
+        @test_logs validate_tree(tree)
     end
 
     @testset "silent when membership has no opinion" begin
         tree = _domain_tree(; warn_conflicts=true)
-        top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        set_attribute!(tree, top, :voltage_domain, VoltageDomain(:VC3))
-        @test_logs voltage_domain(tree, top)
-    end
-
-    @testset "warns once per node and domain kind" begin
-        tree = _conflicted()
-        top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        set_attribute!(tree, top, :voltage_domain, VoltageDomain(:VC3))
-        @test_logs (:warn, r"attribute says") voltage_domain(tree, top)
-        @test_logs voltage_domain(tree, top)
-        @test_logs voltage_domain(tree, top)
+        set_attribute!(tree, top_row, :voltage_domain, VoltageDomain(:VC3))
+        @test_logs validate_tree(tree)
     end
 
     @testset "an inherited attribute says where it came from" begin
         tree = _conflicted()
-        chiplet = resolve_node(tree, "SOCKET_1/COMPUTE")
-        set_attribute!(tree, chiplet, :voltage_domain, VoltageDomain(:VC3))
+        set_attribute!(tree, "SOCKET_1/COMPUTE", :voltage_domain, VoltageDomain(:VC3))
         @test_logs(
-            (:warn, r"inherited from `/SOCKET_1/COMPUTE`"),
-            voltage_domain(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
+            (:warn, r"TOP_ROW`.*inherited from `/SOCKET_1/COMPUTE`"),
+            (:warn, r"BOT_ROW`.*inherited from `/SOCKET_1/COMPUTE`"),
+            (:warn, r"L2`.*inherited from `/SOCKET_1/COMPUTE`"),
+            validate_tree(tree)
         )
     end
 
     @testset "warn_conflicts=false silences it" begin
         tree = _domain_tree(; warn_conflicts=false)
         define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/**"; kind=:block))
-        top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        set_attribute!(tree, top, :voltage_domain, VoltageDomain(:VC3))
-        @test_logs voltage_domain(tree, top)
-        @test voltage_domain(tree, top) == VoltageDomain(:VC3)
+        set_attribute!(tree, top_row, :voltage_domain, VoltageDomain(:VC3))
+        @test_logs validate_tree(tree)
     end
 
     @testset "an attribute still resolves a two-selection clash without erroring" begin
-        # The documented remedy for the ambiguity is the attribute, so evaluating
-        # membership for the warning must not turn that remedy into a failure.
+        # The documented remedy for the ambiguity is the attribute, so reporting the
+        # disagreement must not turn that remedy into a failure.
         tree = _domain_tree(; warn_conflicts=true)
         define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/**"; kind=:block))
         define_domain!(tree, VoltageDomain, :VC3, Selection("SOCKET_1/**"; kind=:block))
-        top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        set_attribute!(tree, top, :voltage_domain, VoltageDomain(:VC3))
-        @test_logs (:warn, r"membership selects `:VC2`, `:VC3`") voltage_domain(tree, top)
-        @test voltage_domain(tree, top) == VoltageDomain(:VC3)
+        for path in ("SOCKET_1/COMPUTE", "SOCKET_1/IO")
+            set_attribute!(tree, path, :voltage_domain, VoltageDomain(:VC3))
+        end
+        @test voltage_domain(tree, top_row) == VoltageDomain(:VC3)
+        logger = Test.TestLogger()
+        Base.CoreLogging.with_logger(logger) do
+            validate_tree(tree)
+        end
+        @test !isempty(logger.logs)
+        @test all(
+            log -> occursin("membership selects `:VC2`, `:VC3`", log.message), logger.logs
+        )
     end
+end
+
+@testset "a conflict warned about once went silent after it changed" begin
+    # Queries used to remember which conflicts they had warned about, keyed by node, so a
+    # second and different disagreement on the same node was never reported.
+    tree = _domain_tree(; warn_conflicts=true)
+    define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/**"; kind=:block))
+    top = "SOCKET_1/COMPUTE/West_Compute/TOP_ROW"
+    set_attribute!(tree, top, :voltage_domain, VoltageDomain(:VC3))
+    @test_logs (:warn, r"says `:VC3`") validate_tree(tree)
+    @test_logs (:warn, r"says `:VC3`") validate_tree(tree)   # every call, not once per tree
+
+    define_domain!(tree, VoltageDomain, :VC4, Selection("SOCKET_1/COMPUTE/**"; kind=:block))
+    define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/IO/**"; kind=:block))
+    @test_logs (:warn, r"says `:VC3`.*selects `:VC4`") validate_tree(tree)
+
+    # Warning never changes the tree: two trees built alike stay equal after either warns.
+    twin = _domain_tree(; warn_conflicts=true)
+    define_domain!(twin, VoltageDomain, :VC4, Selection("SOCKET_1/COMPUTE/**"; kind=:block))
+    define_domain!(twin, VoltageDomain, :VC2, Selection("SOCKET_1/IO/**"; kind=:block))
+    set_attribute!(twin, top, :voltage_domain, VoltageDomain(:VC3))
+    @test twin == tree
+    @test !hasfield(ChipTree, :warned)
 end
 
 @testset "clock domains behave the same way" begin
@@ -282,8 +300,10 @@ end
 @testset "a zero-match domain is an error, naming the domain" begin
     tree = _domain_tree()
     define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/NOPE/**"))
-    @test_throws "defining VoltageDomain `:VC2`" domain_members(tree, VoltageDomain, :VC2)
-    @test_throws "matched no nodes" validate_tree(tree)
+    @test_throws "the VoltageDomain `:VC2` selects no node" domain_members(
+        tree, VoltageDomain, :VC2
+    )
+    @test_throws "`allow_empty: true`" validate_tree(tree)
 
     @testset "allow_empty opts out explicitly" begin
         other = _domain_tree()

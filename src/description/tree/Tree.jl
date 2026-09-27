@@ -4,77 +4,57 @@
 """
     Tree
 
-The logical tree: [`ChipTree`](@ref) and its [`Node`](@ref)s, the [`KindTable`](@ref) saying
-which kind may nest inside which, attributes that inherit down the tree, [`NodePath`](@ref)
-addressing, [`Selection`](@ref) globs over paths, and domain membership.
+The logical tree of a chip: how its parts are named, nested and grouped. It holds no geometry.
 
-Kinds, names and attribute values are checked as each node is added, so a malformed tree
-throws from [`add_node!`](@ref) rather than from a later pass. [`validate_tree`](@ref) adds
-the checks only a finished tree can make: an empty domain, or a node two domains claim.
+A [`ChipTree`](@ref) is made of [`Node`](@ref)s. Each node has a name, unique among its
+siblings; a kind, which decides where it may nest; attributes, which its descendants inherit;
+and children, kept in the order they were added. Around the tree this module provides:
 
-`CalvanaEngine` exports [`ChipTree`](@ref); reach the rest by qualifying them as
-`CalvanaEngine.Tree.select`, or by importing them by name.
+- [`KindTable`](@ref), the kinds a description declares and which may nest inside which;
+- [`resolve_node`](@ref), to follow a [`NodePath`](@ref) to the node it names;
+- [`Selection`](@ref), a pattern that names many nodes at once;
+- voltage and clock domains, whose members are named by selection.
+
+A malformed tree is rejected while it is built: [`add_node!`](@ref) checks each node's kind,
+name and attributes as it adds it. [`validate_tree`](@ref) runs the checks that need the whole
+tree, such as a domain that selects no node.
+
+Only [`ChipTree`](@ref) is exported from `CalvanaEngine`. Every other name here is public but
+must be qualified, as in `CalvanaEngine.Tree.select(tree, "**")`, or imported by name, as in
+`using CalvanaEngine.Tree: select`.
 """
 module Tree
 
 using ..Grammar
-using ..Paths: NodePath
+using ..Paths: Paths, NodePath
 using ..Vocabulary
 using ..Vocabulary:
     AbstractTypedSymbol,
     ChipVocabulary,
-    Class,
     ClockDomain,
     VoltageDomain,
-    _symbol_tag,
-    validate_attribute
+    attribute_type,
+    resolve!,
+    validate_attribute!
 
-public AbstractPredicate,
-    AbstractSelection,
-    AnyDepth,
-    AnySegment,
-    ChipTree,
-    DEFAULT_KIND_TABLE,
-    DEFAULT_PACKAGE_KINDS,
-    DEFAULT_TREE_KINDS,
-    DOMAIN_ATTRIBUTES,
-    DomainDefinition,
-    HasAttribute,
-    HasKind,
-    KindTable,
-    NamePattern,
-    Node,
-    NodeKind,
-    PathPattern,
-    ROOT_KIND,
-    Selection,
-    SelectionUnion,
-    add_node!,
-    can_contain,
-    clock_domain,
-    define_domain!,
-    domain_members,
-    domain_of,
-    hasattribute,
-    haskind,
-    haspackagekind,
-    isclosed,
-    isroot,
-    kind_names,
-    level,
-    matches,
-    nodes,
-    own_attributes,
-    path,
-    path_segments,
-    resolve_kind,
-    resolve_node,
-    resolved_attribute,
-    select,
-    set_attribute!,
-    tryresolve_node,
-    validate_tree,
-    voltage_domain
+# --- the tree ---------------------------------------------------------------------------
+public ChipTree, Node, add_node!, set_attribute!, validate_tree
+
+# --- kinds ------------------------------------------------------------------------------
+public NodeKind, KindTable, DEFAULT_KINDS, can_contain, haskind, kind_names, resolve_kind
+
+# --- addressing -------------------------------------------------------------------------
+public resolve_node, tryresolve_node
+
+# --- attributes -------------------------------------------------------------------------
+public resolved_attribute, own_attributes, hasattribute
+
+# --- traversal and selection ------------------------------------------------------------
+public Selection, parts, select, matches, descendants, isroot, isleaf
+
+# --- domains ----------------------------------------------------------------------------
+public DomainDefinition,
+    define_domain!, domain_of, domain_members, voltage_domain, clock_domain
 
 """
     AbstractSelection

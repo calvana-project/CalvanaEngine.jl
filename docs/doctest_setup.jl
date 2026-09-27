@@ -35,6 +35,7 @@ DocMeta.setdocmeta!(
             define_domain!,
             resolve_node,
             select,
+            set_attribute!,
             voltage_domain
         using CalvanaEngine: Floorplan, Geometry
         using CalvanaEngine.Geometry:

@@ -19,7 +19,7 @@ reached by qualifying it or importing it by name.
 using CalvanaEngine                                  # ChipTree, load_config
 
 tree = load_config("chip.yaml")
-CalvanaEngine.voltage_domain(tree, "SOCKET_0/CCD_0/CORE_0")
+CalvanaEngine.Tree.voltage_domain(tree, "SOCKET_0/CCD_0/CORE_0")
 
 using CalvanaEngine.Tree: select, resolved_attribute
 ```
@@ -52,24 +52,7 @@ using .Description.Vocabulary:
     declared_symbols,
     isdeclared
 using .Description.Paths: NodePath
-using .Description.Tree:
-    ChipTree,
-    KindTable,
-    Node,
-    NodeKind,
-    Selection,
-    add_node!,
-    resolved_attribute,
-    clock_domain,
-    define_domain!,
-    domain_members,
-    domain_of,
-    nodes,
-    resolve_node,
-    select,
-    set_attribute!,
-    validate_tree,
-    voltage_domain
+using .Description.Tree: ChipTree, KindTable, Node, NodeKind, Selection
 using .Description.Format: emit_config, load_config, parse_config
 
 export ChipTree, load_config
@@ -93,22 +76,10 @@ public Description,
     Selection,
     Subdivision,
     VoltageDomain,
-    add_node!,
-    clock_domain,
     declare!,
     declared_symbols,
-    define_domain!,
-    domain_members,
-    domain_of,
     emit_config,
     isdeclared,
-    nodes,
-    parse_config,
-    resolve_node,
-    resolved_attribute,
-    select,
-    set_attribute!,
-    validate_tree,
-    voltage_domain
+    parse_config
 
 end

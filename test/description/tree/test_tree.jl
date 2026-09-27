@@ -3,9 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine.Tree:
-    DEFAULT_TREE_KINDS,
     DEFAULT_KIND_TABLE,
-    DEFAULT_PACKAGE_KINDS,
     KindTable,
     Node,
     NodeKind,
@@ -13,14 +11,10 @@ using CalvanaEngine.Tree:
     resolved_attribute,
     can_contain,
     hasattribute,
-    haspackagekind,
     haskind,
-    isclosed,
     kind_names,
-    level,
-    nodes,
+    descendants,
     own_attributes,
-    path,
     path_segments,
     resolve_kind,
     resolve_node,
@@ -38,9 +32,9 @@ const TABLE = DEFAULT_KIND_TABLE
         chiplet = add_node!(tree, socket, :COMPUTE, :chiplet)
         component = add_node!(tree, chiplet, :West_Compute, :component)
         block = add_node!(tree, component, :TOP_ROW, :block)
-        @test string(path(block)) == "/SOCKET_1/COMPUTE/West_Compute/TOP_ROW"
+        @test string(NodePath(block)) == "/SOCKET_1/COMPUTE/West_Compute/TOP_ROW"
         @test path_segments(block) == [:SOCKET_1, :COMPUTE, :West_Compute, :TOP_ROW]
-        @test length(nodes(tree)) == 4
+        @test length(descendants(tree)) == 4
     end
 
     @testset "a skipped level is legal: Socket/Chiplet/HBM" begin
@@ -48,7 +42,7 @@ const TABLE = DEFAULT_KIND_TABLE
         socket = add_node!(tree, "", :SOCKET_1, :socket)
         chiplet = add_node!(tree, socket, :COMPUTE, :chiplet)
         hbm = add_node!(tree, chiplet, :HBM, :block)
-        @test string(path(hbm)) == "/SOCKET_1/COMPUTE/HBM"
+        @test string(NodePath(hbm)) == "/SOCKET_1/COMPUTE/HBM"
     end
 
     @testset "out-of-order nesting is rejected, naming the path" begin
@@ -65,12 +59,12 @@ const TABLE = DEFAULT_KIND_TABLE
         @test_throws "must be deeper than" add_node!(tree, block, :West_Compute, :component)
     end
 
-    @testset "a closed kind cannot contain anything" begin
+    @testset "a leaf is a node with no children, whatever its kind" begin
         tree = ChipTree(ChipVocabulary())
-        heatsink = add_node!(tree, "", :HS, :heatsink)
-        @test_throws "closed kind and cannot contain anything" add_node!(
-            tree, heatsink, :FIN, :block
-        )
+        socket = add_node!(tree, "", :SOCKET_1, :socket)
+        @test CalvanaEngine.Tree.isleaf(socket)
+        add_node!(tree, socket, :CORE_0, :block)
+        @test !CalvanaEngine.Tree.isleaf(socket)
     end
 
     @testset "sibling names must be unique" begin
@@ -88,7 +82,8 @@ const TABLE = DEFAULT_KIND_TABLE
         right = add_node!(tree, "", :SOCKET_2, :socket)
         add_node!(tree, left, :COMPUTE, :chiplet)
         add_node!(tree, right, :COMPUTE, :chiplet)
-        @test string(path(resolve_node(tree, "SOCKET_2/COMPUTE"))) == "/SOCKET_2/COMPUTE"
+        @test string(NodePath(resolve_node(tree, "SOCKET_2/COMPUTE"))) ==
+            "/SOCKET_2/COMPUTE"
     end
 
     @testset "the description layer never learns an index" begin
@@ -216,7 +211,7 @@ end
     )
     @test isempty(socket.children)
     @test tryresolve_node(tree, "S0/C0") === nothing
-    @test isempty(filter(n -> n.name === :C0, nodes(tree)))
+    @test isempty(filter(n -> n.name === :C0, descendants(tree)))
 end
 
 @testset "a parent from another tree was accepted, and the node landed in that tree" begin
@@ -225,11 +220,19 @@ end
     socket = add_node!(a, "", :S0, :socket)
     @test_throws "is not a node of `tree`" add_node!(b, socket, :C0, :chiplet)
     @test isempty(socket.children)
-    @test isempty(nodes(b))
+    @test isempty(descendants(b))
 end
 
 @testset "a detached node was accepted as a parent" begin
     tree = ChipTree(ChipVocabulary())
     detached = Node(:LOOSE, NodeKind(:socket), nothing, Node[], Dict{Symbol,Any}())
     @test_throws "is not a node of `tree`" add_node!(tree, detached, :C0, :chiplet)
+end
+
+@testset "a node not yet added counted as a tree's root" begin
+    tree = ChipTree(ChipVocabulary())
+    @test CalvanaEngine.Tree.isroot(tree.root)
+    @test !CalvanaEngine.Tree.isroot(Node(:X, NodeKind(:socket)))
+    socket = add_node!(tree, "", :SOCKET_1, :socket)
+    @test !CalvanaEngine.Tree.isroot(socket)
 end

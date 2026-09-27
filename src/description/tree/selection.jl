@@ -4,22 +4,22 @@
 """
     AnySegment()
 
-Pattern segment matching exactly one node name — written `*`.
+Pattern segment matching exactly one node name, written `*`.
 """
 struct AnySegment end
 
 """
     AnyDepth()
 
-Pattern segment matching zero or more node names — written `**`.
+Pattern segment matching zero or more node names, written `**`.
 """
 struct AnyDepth end
 
 """
-    NamePattern(text::AbstractString)
+    NamePattern(text::AbstractString; source=text)
 
-Pattern segment matching one node name against a glob written inside that name — `CORE_*`,
-`*_ROW`, `PHY_?`, `L[123]`.
+Pattern segment matching one node name against a glob written inside that name, such as
+`CORE_*`, `*_ROW`, `PHY_?` or `L[123]`.
 
 The glob is anchored: it has to match the name in full.
 
@@ -36,20 +36,21 @@ Equality and `hash` read `text` alone, so `NamePattern("CORE_?")` and
 pattern holds is always the one its `text` compiles to, so two patterns comparing equal
 match the same names.
 
-Throws `ArgumentError` if a `[` character class is left unclosed or does not compile.
+Throws `ArgumentError` if a `[` character class is left unclosed or does not compile. The
+message quotes `source`, the whole path pattern `text` was taken from, where it differs.
 """
 struct NamePattern
     "The glob as written."
     text::String
-    # Built by `_glob_matcher` on the way in. A `matcher` from any other source makes two
-    # patterns that match different names compare equal, since `==` reads `text` alone.
     "The anchored regex `text` compiles to."
     matcher::Regex
 
-    NamePattern(text::String, matcher::Regex) = new(text, matcher)
+    # Derives `matcher` from `text`, so no pattern can hold one that disagrees with the text
+    # `==` and `hash` read.
+    function NamePattern(text::AbstractString; source::AbstractString=text)
+        return new(String(text), _glob_matcher(text, source))
+    end
 end
-
-NamePattern(text::AbstractString) = NamePattern(String(text), _glob_matcher(text))
 
 Base.:(==)(a::NamePattern, b::NamePattern) = a.text == b.text
 Base.hash(pattern::NamePattern, h::UInt) = hash(pattern.text, h)
@@ -73,16 +74,16 @@ const _GLOB_CHARS = ('*', '?', '[')
 # The anchors are what make a glob match a whole name, and `[^/]` rather than `.` is what
 # keeps a segment from spanning a `/`.
 """
-    _glob_matcher(text::AbstractString) -> Regex
+    _glob_matcher(text::AbstractString, source::AbstractString) -> Regex
 
 Compile the glob `text` into an anchored regex matching one whole node name.
 
 `*` becomes `[^/]*`, `?` becomes `[^/]`, a `[…]` class is copied across by
 [`_glob_class!`](@ref), and every other character matches literally. Throws `ArgumentError`
-quoting `text` if a `[` is left unclosed, or if the class it holds is one the regex engine
-refuses — a reversed range such as `[9-0]`, say.
+quoting `text`, and `source` where it differs, if a `[` is left unclosed, or if the class it
+holds is one the regex engine refuses, such as the reversed range `[9-0]`.
 """
-function _glob_matcher(text::AbstractString)
+function _glob_matcher(text::AbstractString, source::AbstractString)
     buffer = IOBuffer()
     print(buffer, '^')
     index = firstindex(text)
@@ -93,7 +94,7 @@ function _glob_matcher(text::AbstractString)
         elseif char == '?'
             print(buffer, "[^/]")
         elseif char == '['
-            index = _glob_class!(buffer, text, index)
+            index = _glob_class!(buffer, text, index, source)
         else
             _print_literal(buffer, char)
         end
@@ -102,29 +103,44 @@ function _glob_matcher(text::AbstractString)
     print(buffer, '$')
     pattern = String(take!(buffer))
     # `_glob_class!` rejects only an unclosed `[`; every other malformed class is refused by
-    # PCRE instead, as an `ErrorException` that would escape the caller's `ArgumentError`
-    # wrapping and name neither the glob nor the pattern it came from.
+    # PCRE instead, as an `ErrorException` that names neither the glob nor the pattern it came
+    # from. This one call is wrapped so the message can.
     return try
         Regex(pattern)
     catch exception
-        exception isa ArgumentError && rethrow()
+        exception isa ErrorException || rethrow()
         throw(
-            ArgumentError("`$(text)` is not a usable glob: " * sprint(showerror, exception))
+            ArgumentError(
+                "`$(text)` is not a usable glob" *
+                _in_pattern(text, source) *
+                ": " *
+                sprint(showerror, exception),
+            ),
         )
     end
 end
 
 """
-    _glob_class!(buffer::IO, text::AbstractString, open::Int) -> Int
+    _in_pattern(text::AbstractString, source::AbstractString) -> String
+
+Return the clause naming `source`, the pattern a glob `text` was taken from, for an error
+message, or an empty string when the glob is the whole pattern.
+"""
+function _in_pattern(text::AbstractString, source::AbstractString)
+    return text == source ? "" : ", in pattern `$(source)`"
+end
+
+"""
+    _glob_class!(buffer::IO, text::AbstractString, open::Int, source::AbstractString) -> Int
 
 Write the `[…]` class of `text` that starts at `open` into `buffer` as a regex class, and
 return the index of its closing `]`.
 
 Translates the spellings the two dialects disagree on: a leading `!` becomes `^`, a `]`
 written first stays a literal, and `\\`, `[` and `^` inside the class are escaped. Throws
-`ArgumentError` quoting `text` when there is no closing `]`.
+`ArgumentError` quoting `text`, and `source` where it differs, when there is no closing `]`.
 """
-function _glob_class!(buffer::IO, text::AbstractString, open::Int)
+function _glob_class!(buffer::IO, text::AbstractString, open::Int, source::AbstractString)
     index = nextind(text, open)
     print(buffer, '[')
     if index <= lastindex(text) && (text[index] == '!' || text[index] == '^')
@@ -144,7 +160,9 @@ function _glob_class!(buffer::IO, text::AbstractString, open::Int)
     if index > lastindex(text)
         throw(
             ArgumentError(
-                "unclosed `[` in `$(text)`; a character class needs a closing `]`"
+                "unclosed `[` in `$(text)`" *
+                _in_pattern(text, source) *
+                "; a character class needs a closing `]`",
             ),
         )
     end
@@ -184,12 +202,7 @@ function _parse_segment(part::AbstractString, source::AbstractString)
     part == "**" && return AnyDepth()
     part == "*" && return AnySegment()
     any(char -> char in _GLOB_CHARS, part) || return Symbol(part)
-    try
-        return NamePattern(part)
-    catch exception
-        exception isa ArgumentError || rethrow()
-        throw(ArgumentError(exception.msg * ", in pattern `$(source)`"))
-    end
+    return NamePattern(part; source)
 end
 
 """
@@ -197,7 +210,7 @@ end
 
 Return whether `segment` matches a single node name.
 
-Note that `AnyDepth` has no method here and raises `MethodError`; `**` spans a variable
+Note that `AnyDepth` has no method here and raises `MethodError`: `**` spans a variable
 number of segments, so [`_match_from`](@ref) is what handles it.
 """
 _match_segment(segment::Symbol, name::Symbol) = segment === name
@@ -231,7 +244,7 @@ without it.
   matches a path of exactly two segments and nothing longer.
 - **Equality** is on the segments as written, so `X` and `[X]` are different patterns
   although they match the same name; `hash` follows `==`.
-- **The `Vector{PatternSegment}` form** takes the vector as given — neither copied nor
+- **The `Vector{PatternSegment}` form** takes the vector as given, neither copied nor
   checked, so it may repeat `**`, and an empty vector builds the pattern that matches only
   the root.
 
@@ -240,8 +253,8 @@ without it.
 Throws `ArgumentError` for a pattern it cannot read:
 
 - an empty segment, named by position, so `A//B` and `A/` are both rejected;
-- the empty pattern, `""` or `"/"`, which could only ever match the implicit root — write
-  `**` to select every node;
+- the empty pattern, `""` or `"/"`, which could only ever match the implicit root; `**` is
+  what selects every node;
 - an unclosed `[` class inside a segment, quoting the whole pattern.
 
 # Examples
@@ -261,17 +274,15 @@ true
 ```
 """
 struct PathPattern
-    "One entry per `/`-separated segment, in path order."
+    "The pattern's segments, one per `/`-separated piece, in path order."
     segments::Vector{PatternSegment}
-
-    PathPattern(segments::Vector{PatternSegment}) = new(segments)
 end
 
 function PathPattern(str::AbstractString)
     body = startswith(str, '/') ? str[(nextind(str, 1)):end] : str
     if isempty(body)
         # An empty pattern matches the root and nothing else, and `select` never returns the
-        # root — so it can only ever select nothing. `**` is what selects every node.
+        # root, so it can only ever select nothing. `**` is what selects every node.
         throw(
             ArgumentError(
                 "an empty path pattern selects nothing: it matches only the implicit root," *
@@ -314,7 +325,7 @@ Base.hash(pattern::PathPattern, h::UInt) = hash(pattern.segments, h)
 """
     matches(pattern::PathPattern, segments::Vector{Symbol}) -> Bool
 
-Return whether `segments` — a node's path from the root — matches `pattern` end to end.
+Return whether `segments`, a node's path from the root, matches `pattern` end to end.
 
 Every name has to be consumed: without a `**`, a pattern matches only a path of its own
 length. The empty `segments` vector is the root, which only an all-`**` pattern matches.
@@ -324,7 +335,9 @@ function matches(pattern::PathPattern, segments::Vector{Symbol})
 end
 
 # `AnyDepth` is the only segment that needs a search: it spans a variable number of
-# segments, so every split point is tried. Everything else consumes exactly one.
+# segments, so every split point is tried. Everything else consumes exactly one. This
+# backtracks once per `**`, so `**/**/**/X` costs a power of the path's depth; with depths
+# under ten that is harmless, and memoising it would cost more than it saves.
 """
     _match_from(
         pattern::Vector{PatternSegment}, pindex::Int, segments::Vector{Symbol}, sindex::Int
@@ -367,8 +380,6 @@ predicate that no node satisfies.
 struct HasKind <: AbstractPredicate
     "The kind a node must carry, compared by name."
     kind::NodeKind
-
-    HasKind(kind::NodeKind) = new(kind)
 end
 
 Base.:(==)(a::HasKind, b::HasKind) = a.kind == b.kind
@@ -385,15 +396,14 @@ rather than raising.
 
 `value` is compared with `==` against what the tree stores, and a tree stores a vocabulary
 attribute as a typed symbol: `HasAttribute(:power_model, PowerModel(:cmos))` can hold, while
-`HasAttribute(:power_model, :cmos)` matches nothing.
+`HasAttribute(:power_model, :cmos)` matches nothing. The keyword form of
+[`Selection`](@ref) converts a plain name to the typed symbol for its key.
 """
 struct HasAttribute{V} <: AbstractPredicate
     "The attribute key, resolved through inheritance at each node."
     key::Symbol
     "The value the attribute must equal."
     value::V
-
-    HasAttribute(key::Symbol, value::V) where {V} = new{V}(key, value)
 end
 
 Base.:(==)(a::HasAttribute, b::HasAttribute) = a.key == b.key && a.value == b.value
@@ -403,45 +413,50 @@ function Base.hash(predicate::HasAttribute, h::UInt)
 end
 
 """
-    Selection(pattern::PathPattern, predicates::Vector{AbstractPredicate})
     Selection(pattern::AbstractString; kind=nothing, attributes=Dict())
+    Selection(pattern::PathPattern, predicates::Vector{AbstractPredicate})
 
-A path glob together with predicates that must all hold — blocks under `COMPUTE/**` whose
-class is `core`.
+A rule naming a set of nodes: a path pattern, and conditions every selected node must also meet.
 
-- **`kind`** adds a [`HasKind`](@ref) predicate and takes a `Symbol` or a
-  [`NodeKind`](@ref); `nothing` adds none.
-- **`attributes`** adds one [`HasAttribute`](@ref) per entry, tested against the resolved,
-  and so possibly inherited, value.
-- **Predicate order** from the keyword form is the kind first, then the attributes sorted
-  by key, which keeps `==` independent of how `attributes` iterates. The two-argument form
-  keeps the vector as given, and `==` compares predicates in order.
-- **`|`** joins two selections into a [`SelectionUnion`](@ref).
-- **The pattern string** goes through [`PathPattern`](@ref), so a malformed or empty one
-  throws `ArgumentError` here rather than at the first match.
+For example, `Selection("COMPUTE/**"; kind=:block, attributes=Dict(:class => :core))`
+selects the blocks under `COMPUTE` whose class is `core`.
 
-!!! note "Kinds and attribute values are not checked here"
-    Nothing here is checked against a [`KindTable`](@ref) or a vocabulary. A misspelled `kind`
-    or attribute value builds a selection that matches nothing rather than throwing.
+- **`kind`** is a `Symbol` or a [`NodeKind`](@ref); `nothing` adds no condition.
+- **`attributes`** maps an attribute key to the value it must resolve to, so an inherited
+  value counts. A `Symbol` or a string is converted to the typed symbol the key takes, so
+  `:class => :core` means `Class(:core)`.
+- **Order** of the conditions from the keyword form is the kind first, then the attributes
+  sorted by key, which keeps `==` independent of how `attributes` iterates.
+- **`|`** joins two selections into one that matches a node either matches.
+- **The pattern string** is read by [`PathPattern`](@ref), so a malformed or empty one throws
+  here rather than at the first match.
+
+[`parts`](@ref) returns a selection as the keyword form's arguments.
+
+# Errors
+
+Throws `ArgumentError` if the pattern cannot be read, if an attribute key is not one, or if
+its value is neither the key's type nor a name that converts to it.
+
+!!! note "Kinds and attribute names are not checked against a tree"
+    A misspelled `kind`, or a name no vocabulary declares, builds a selection that matches
+    nothing rather than throwing.
 
 # Examples
 ```jldoctest
 julia> Selection("/SOCKET_1/**") == Selection("SOCKET_1/**")
 true
 
-julia> Selection("**"; kind=:block) == Selection("**"; kind=NodeKind(:block))
+julia> Selection("**"; attributes=Dict(:class => :core)) ==
+       Selection("**"; attributes=Dict(:class => Class(:core)))
 true
 ```
 """
 struct Selection <: AbstractSelection
     "The glob every selected node's path must match."
     pattern::PathPattern
-    "Conditions that must all hold on a node the pattern matched; empty means none."
+    "The conditions that must all hold on a node the pattern matched; empty means none."
     predicates::Vector{AbstractPredicate}
-
-    function Selection(pattern::PathPattern, predicates::Vector{AbstractPredicate})
-        return new(pattern, predicates)
-    end
 end
 
 function Selection(
@@ -455,10 +470,31 @@ function Selection(
     end
     # `==` compares the two predicate vectors in order, so the keys are sorted to keep it
     # from depending on the iteration order of `attributes`.
-    for key in sort!(collect(keys(attributes)))
-        push!(predicates, HasAttribute(Symbol(key), attributes[key]))
+    for (key, value) in sort!([Symbol(k) => v for (k, v) in attributes]; by=first)
+        push!(predicates, HasAttribute(key, _attribute_value(key, value)))
     end
     return Selection(PathPattern(pattern), predicates)
+end
+
+"""
+    _attribute_value(key::Symbol, value) -> AbstractTypedSymbol
+
+Return `value` as the typed symbol attribute `key` takes: unchanged if it already is one, and
+converted if it is a `Symbol` or a string naming one.
+
+Throws `ArgumentError` naming the key and the type it takes for any other value, and for a
+key that is not an attribute.
+"""
+function _attribute_value(key::Symbol, value)
+    T = attribute_type(key; context="in a selection")
+    value isa T && return value
+    value isa Union{Symbol,AbstractString} && return T(Symbol(value))
+    return throw(
+        ArgumentError(
+            "in a selection: attribute `$(key)` takes a `$(T)` or a name, got" *
+            " `$(repr(value))` of type `$(typeof(value))`",
+        ),
+    )
 end
 
 function Base.:(==)(a::Selection, b::Selection)
@@ -489,8 +525,6 @@ julia> length(selection.parts)
 struct SelectionUnion <: AbstractSelection
     "The selections making up the union, in the order given."
     parts::Vector{AbstractSelection}
-
-    SelectionUnion(parts::Vector{AbstractSelection}) = new(parts)
 end
 
 Base.:(==)(a::SelectionUnion, b::SelectionUnion) = a.parts == b.parts
@@ -499,18 +533,67 @@ function Base.hash(selection::SelectionUnion, h::UInt)
 end
 
 """
-    _parts(selection::AbstractSelection) -> Vector{AbstractSelection}
+    _flatten(selection::AbstractSelection) -> Vector{AbstractSelection}
 
 Return the parts of `selection` as a flat vector, whether or not it is a union.
 """
-_parts(selection::AbstractSelection) = AbstractSelection[selection]
-_parts(selection::SelectionUnion) = selection.parts
+_flatten(selection::AbstractSelection) = AbstractSelection[selection]
+_flatten(selection::SelectionUnion) = selection.parts
 
-# Flattened through `_parts` on both sides, so unions build flat instead of nesting.
+# Flattened on both sides, so unions build flat instead of nesting.
 function Base.:|(a::AbstractSelection, b::AbstractSelection)
-    return SelectionUnion(vcat(_parts(a), _parts(b)))
+    return SelectionUnion(vcat(_flatten(a), _flatten(b)))
 end
 
+"""
+    parts(selection) -> Vector{NamedTuple}
+
+Return `selection` as the arguments of the keyword form of [`Selection`](@ref), one entry per
+part of a union joined with `|`, in order.
+
+Each entry is `(; pattern, kind, attributes)`: the pattern as a `String` without its leading
+`/`, the kind's name or `nothing`, and a `Dict{Symbol,Any}` of the attribute conditions.
+Joining `Selection(p.pattern; kind=p.kind, attributes=p.attributes)` over the entries with `|`
+gives back a selection equal to `selection`.
+
+Throws `ArgumentError` for a selection built from conditions the keyword form cannot state,
+such as two kinds.
+
+# Examples
+```jldoctest
+julia> only(CalvanaEngine.Tree.parts(Selection("/A/**"; kind=:block)))
+(pattern = "A/**", kind = :block, attributes = Dict{Symbol, Any}())
+```
+"""
+parts(selection::AbstractSelection) = map(_keyword_form, _flatten(selection))
+
+"""
+    _keyword_form(selection::Selection) -> NamedTuple
+
+Return one selection as the keyword form's arguments, the entry [`parts`](@ref) returns.
+"""
+function _keyword_form(selection::Selection)
+    kind = nothing
+    attributes = Dict{Symbol,Any}()
+    for predicate in selection.predicates
+        if predicate isa HasKind && kind === nothing
+            kind = predicate.kind.name
+        elseif predicate isa HasAttribute && !haskey(attributes, predicate.key)
+            attributes[predicate.key] = predicate.value
+        else
+            throw(
+                ArgumentError(
+                    "selection `$(_describe(selection))` holds a condition the keyword form" *
+                    " of `Selection` cannot state, so it has no keyword form",
+                ),
+            )
+        end
+    end
+    return (; pattern=string(selection.pattern), kind, attributes)
+end
+
+# A domain concept, kept in this file because `ChipTree`'s fields are typed on it and
+# `tree.jl` is included before `domains.jl`.
 """
     DomainDefinition(selection::AbstractSelection; allow_empty=false)
     DomainDefinition(selection::AbstractSelection, allow_empty::Bool)
@@ -524,14 +607,10 @@ Note that membership is the selection, not a list of nodes: it is matched again 
 call, so nodes added after the domain was defined join it.
 """
 struct DomainDefinition
-    "The rule naming the domain's members."
+    "The selection naming the domain's members."
     selection::AbstractSelection
-    "Whether matching no node is allowed rather than an error at the point of use."
+    "Whether the selection may match no node without that being an error."
     allow_empty::Bool
-
-    function DomainDefinition(selection::AbstractSelection, allow_empty::Bool)
-        return new(selection, allow_empty)
-    end
 end
 
 function DomainDefinition(selection::AbstractSelection; allow_empty::Bool=false)

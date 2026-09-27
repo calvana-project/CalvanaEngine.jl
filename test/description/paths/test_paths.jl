@@ -3,23 +3,17 @@
 
 using CalvanaEngine
 using CalvanaEngine.Tree:
-    DEFAULT_TREE_KINDS,
     DEFAULT_KIND_TABLE,
-    DEFAULT_PACKAGE_KINDS,
     KindTable,
     Node,
     add_node!,
     resolved_attribute,
     can_contain,
     hasattribute,
-    haspackagekind,
     haskind,
-    isclosed,
     kind_names,
-    level,
-    nodes,
+    descendants,
     own_attributes,
-    path,
     path_segments,
     resolve_kind,
     resolve_node,
@@ -71,7 +65,7 @@ const TABLE = DEFAULT_KIND_TABLE
         add_node!(tree, east_component, :TOP_ROW, :block)
         fragment = NodePath("West_Compute/TOP_ROW")
         @test resolve_node(chiplet, fragment) !== resolve_node(other, fragment)
-        @test string(path(resolve_node(other, fragment))) ==
+        @test string(NodePath(resolve_node(other, fragment))) ==
             "/SOCKET_1/EAST/West_Compute/TOP_ROW"
     end
 
@@ -92,6 +86,13 @@ const TABLE = DEFAULT_KIND_TABLE
         @test tryresolve_node(tree, "SOCKET_1/NOPE") === nothing
         @test tryresolve_node(tree, "SOCKET_1/COMPUTE") === chiplet
     end
+end
+
+@testset "a Symbol segment holding `/` built a path that could never resolve" begin
+    @test_throws "holds a `/`" NodePath(Symbol("S0/C0"))
+    @test_throws "`NodePath(:S0, :C0)`" NodePath(Symbol("S0/C0"))
+    @test_throws "cannot be empty" NodePath(:S0, Symbol(""))
+    @test NodePath(:S0, :C0) == NodePath("S0/C0")
 end
 
 @testset "`NodePath` answered `length` but could not be iterated" begin

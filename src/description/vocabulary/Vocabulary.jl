@@ -294,7 +294,7 @@ function declare!(vocabulary::ChipVocabulary, symbol::T) where {T<:AbstractTyped
 end
 
 """
-    resolve!(vocabulary, T::Type{<:AbstractTypedSymbol}, name::Symbol) -> T
+    resolve!(vocabulary, T::Type{<:AbstractTypedSymbol}, name::Symbol; context="") -> T
 
 Return `T(name)` after checking `name` against `vocabulary`, declaring it first where
 `vocabulary` is not strict.
@@ -304,10 +304,13 @@ Return `T(name)` after checking `name` against `vocabulary`, declaring it first 
 - **Not strict:** an undeclared `name` is declared in `vocabulary` and warned about, so this
   call changes `vocabulary`. The next call finds it declared and is silent.
 
+A non-empty `context` says where the name was met, such as ``"at `/S0`"``, and opens the
+error message.
+
 Use [`isdeclared`](@ref) to ask whether a name is declared without declaring it.
 """
 function resolve!(
-    vocabulary::ChipVocabulary, ::Type{T}, name::Symbol
+    vocabulary::ChipVocabulary, ::Type{T}, name::Symbol; context::AbstractString=""
 ) where {T<:AbstractTypedSymbol}
     # Every symbol entering a description goes through here. A new path that builds symbols
     # without calling this is a hole in `strict`.
@@ -315,7 +318,11 @@ function resolve!(
     if vocabulary.strict
         throw(
             ArgumentError(
-                "undeclared $(nameof(T)) `:$(name)`; declared are $(_render(declared_symbols(vocabulary, T)))",
+                _in(
+                    context,
+                    "undeclared $(nameof(T)) `:$(name)`; declared are " *
+                    _render(declared_symbols(vocabulary, T)),
+                ),
             ),
         )
     end
@@ -324,11 +331,12 @@ function resolve!(
 end
 
 """
-    attribute_type(key::Symbol) -> Type
+    attribute_type(key::Symbol; context="") -> Type
 
 Return the type the attribute `key` takes.
 
-Throws `ArgumentError` listing every defined key if `key` is not one.
+Throws `ArgumentError` listing every defined key if `key` is not one. A non-empty `context`
+says where the key was met and opens the message.
 
 # Examples
 ```jldoctest
@@ -336,39 +344,50 @@ julia> CalvanaEngine.Vocabulary.attribute_type(:power_model)
 PowerModel
 ```
 """
-function attribute_type(key::Symbol)
+function attribute_type(key::Symbol; context::AbstractString="")
     kind = get(ATTRIBUTE_TYPES, key, nothing)
     kind === nothing && throw(
         ArgumentError(
-            "unknown attribute `$(key)`; the engine defines $(_render(attribute_keys()))." *
-            " Attribute keys are not declarable: an unrecognised key is a typo, not a new attribute.",
+            _in(
+                context,
+                "unknown attribute `$(key)`; the engine defines $(_render(attribute_keys()))." *
+                " Attribute keys are not declarable: an unrecognised key is a typo, not a" *
+                " new attribute.",
+            ),
         ),
     )
     return kind
 end
 
 """
-    validate_attribute!(vocabulary, key::Symbol, value) -> value
+    validate_attribute!(vocabulary, key::Symbol, value; context="") -> value
 
 Validate that `value` is a legal value for the attribute `key`, and return it.
 
 Checks both that `value` has the type `key` requires and that its name is declared in
 `vocabulary`. The message names every defined key when `key` is not one, and the expected
-and actual types when `value` has the wrong one.
+and actual types when `value` has the wrong one. A non-empty `context` says where the
+attribute was met, such as ``"at `/S0`"``, and opens every message.
 
 On a non-strict `vocabulary` an undeclared name is declared here and warned about rather
 than rejected, so this call can add to `vocabulary`.
 """
-function validate_attribute!(vocabulary::ChipVocabulary, key::Symbol, value)
-    kind = attribute_type(key)
+function validate_attribute!(
+    vocabulary::ChipVocabulary, key::Symbol, value; context::AbstractString=""
+)
+    kind = attribute_type(key; context)
     if !(value isa kind)
         throw(
             ArgumentError(
-                "attribute `$(key)` expects a value of type `$(kind)`, got `$(repr(value))` of type `$(typeof(value))`",
+                _in(
+                    context,
+                    "attribute `$(key)` expects a value of type `$(kind)`, got" *
+                    " `$(repr(value))` of type `$(typeof(value))`",
+                ),
             ),
         )
     end
-    resolve!(vocabulary, typeof(value)::Type{<:AbstractTypedSymbol}, value.name)
+    resolve!(vocabulary, typeof(value)::Type{<:AbstractTypedSymbol}, value.name; context)
     return value
 end
 
@@ -397,6 +416,15 @@ Return the symbol types `vocabulary` declares names for, sorted by name.
 """
 function _symbol_types(vocabulary::ChipVocabulary)
     return sort!(collect(keys(vocabulary.symbols)); by=nameof)
+end
+
+"""
+    _in(context::AbstractString, message::AbstractString) -> String
+
+Return `message` opened by `context`, or `message` alone when `context` is empty.
+"""
+function _in(context::AbstractString, message::AbstractString)
+    return isempty(context) ? message : context * ": " * message
 end
 
 """
