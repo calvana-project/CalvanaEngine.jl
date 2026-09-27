@@ -39,23 +39,23 @@ using Test
         # North is +y and east is +x, so under a counter-clockwise quarter turn the corner
         # that was north-east ends up north-west. Pinned per handle: a permutation table with
         # two entries interchanged still permutes, and nothing else here would catch it.
-        @test transform(R90, NORTH_EAST) === NORTH_WEST
-        @test transform(R90, NORTH_WEST) === SOUTH_WEST
-        @test transform(R90, SOUTH_WEST) === SOUTH_EAST
-        @test transform(R90, SOUTH_EAST) === NORTH_EAST
-        @test transform(R90, NORTH) === WEST
-        @test transform(R90, EAST) === NORTH
-        @test transform(MX, NORTH_EAST) === SOUTH_EAST
-        @test transform(MX, NORTH) === SOUTH
-        @test transform(MX, EAST) === EAST
-        @test transform(MY, NORTH_EAST) === NORTH_WEST
-        @test transform(MXR90, NORTH_WEST) === SOUTH_EAST
-        @test transform(MYR90, NORTH_EAST) === SOUTH_WEST
+        @test transform(NORTH_EAST, R90) === NORTH_WEST
+        @test transform(NORTH_WEST, R90) === SOUTH_WEST
+        @test transform(SOUTH_WEST, R90) === SOUTH_EAST
+        @test transform(SOUTH_EAST, R90) === NORTH_EAST
+        @test transform(NORTH, R90) === WEST
+        @test transform(EAST, R90) === NORTH
+        @test transform(NORTH_EAST, MX) === SOUTH_EAST
+        @test transform(NORTH, MX) === SOUTH
+        @test transform(EAST, MX) === EAST
+        @test transform(NORTH_EAST, MY) === NORTH_WEST
+        @test transform(NORTH_WEST, MXR90) === SOUTH_EAST
+        @test transform(NORTH_EAST, MYR90) === SOUTH_WEST
     end
 
     @testset "every orientation permutes the handles" begin
         for orientation in ORIENTATIONS
-            placed = [transform(orientation, handle) for handle in HANDLES]
+            placed = [transform(handle, orientation) for handle in HANDLES]
             @test Set(placed) == Set(HANDLES)
         end
     end
@@ -64,22 +64,22 @@ using Test
         # The reason this is not a table of its own: it has to agree with what the
         # orientations do to points, for every pair of orientations and every handle.
         for left in ORIENTATIONS, right in ORIENTATIONS, handle in HANDLES
-            @test transform(left * right, handle) ===
-                transform(left, transform(right, handle))
+            @test transform(handle, left * right) ===
+                transform(transform(handle, right), left)
         end
     end
 
     @testset "R0 moves no handle and the centre is moved by none" begin
         for handle in HANDLES
-            @test transform(R0, handle) === handle
+            @test transform(handle, R0) === handle
         end
         for orientation in ORIENTATIONS
-            @test transform(orientation, CENTRE) === CENTRE
+            @test transform(CENTRE, orientation) === CENTRE
         end
         # And the centre is the only one that stands still under every orientation.
         for handle in HANDLES
             handle === CENTRE && continue
-            @test any(transform(o, handle) !== handle for o in ORIENTATIONS)
+            @test any(transform(handle, o) !== handle for o in ORIENTATIONS)
         end
     end
 
@@ -87,8 +87,8 @@ using Test
         corners = (SOUTH_WEST, SOUTH_EAST, NORTH_WEST, NORTH_EAST)
         edges = (SOUTH, WEST, EAST, NORTH)
         for orientation in ORIENTATIONS
-            @test Set(transform(orientation, handle) for handle in corners) == Set(corners)
-            @test Set(transform(orientation, handle) for handle in edges) == Set(edges)
+            @test Set(transform(handle, orientation) for handle in corners) == Set(corners)
+            @test Set(transform(handle, orientation) for handle in edges) == Set(edges)
         end
     end
 
@@ -104,7 +104,7 @@ using Test
         end
         # Crossing the extent is a half turn, which is what R180 does to the shape.
         for handle in HANDLES
-            @test opposite(handle) === transform(R180, handle)
+            @test opposite(handle) === transform(handle, R180)
         end
     end
 
@@ -122,4 +122,9 @@ using Test
         @test_throws ArgumentError Handle(:north)
         @test_throws ArgumentError Handle(:TOP_LEFT)
     end
+end
+
+@testset "a corrupted handle table was reported as the caller's mistake" begin
+    # No step of a handle, turned or negated, leaves -1:1, so a pair outside it is a bug.
+    @test_throws AssertionError CalvanaEngine.Geometry._handle(2, 0)
 end

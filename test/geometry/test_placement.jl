@@ -28,7 +28,7 @@ using CalvanaEngine.Geometry:
 using Test
 
 """Where `extent` ends up when placed at `origin`."""
-_placed(extent, origin) = translate(extent, origin.x, origin.y)
+_placed(extent, origin) = translate(extent, (origin.x, origin.y))
 
 @testset "placement" begin
     @testset "a handle placement puts my handle exactly on theirs" begin
@@ -49,7 +49,7 @@ _placed(extent, origin) = translate(extent, origin.x, origin.y)
         extent = AARect(0, 0, 14, 13.5)
         against = AARect(6, 1.5, 20, 15)
         for orientation in ORIENTATIONS
-            placed = transform(orientation, extent)
+            placed = transform(extent, orientation)
             origin = handle_origin(placed, SOUTH_WEST, against, NORTH_WEST)
             landed = _placed(placed, origin)
             @test handle_point(landed, SOUTH_WEST) == handle_point(against, NORTH_WEST)
@@ -63,7 +63,7 @@ _placed(extent, origin) = translate(extent, origin.x, origin.y)
         extent = AARect(0, 0, 14, 13.5)
         against = AARect(6, 1.5, 20, 15)
         boxes = map((R0, R180, MX, MY)) do orientation
-            placed = transform(orientation, extent)
+            placed = transform(extent, orientation)
             return _placed(placed, handle_origin(placed, SOUTH_WEST, against, NORTH_WEST))
         end
         @test all(box -> box == first(boxes), boxes)
@@ -75,7 +75,7 @@ _placed(extent, origin) = translate(extent, origin.x, origin.y)
         # edge -- a number an author would otherwise derive by hand from the orientation.
         extent = AARect(0, 0, 14, 13.5)
         against = AARect(6, 1.5, 20, 15)
-        origin = handle_origin(transform(MX, extent), SOUTH_WEST, against, NORTH_WEST)
+        origin = handle_origin(transform(extent, MX), SOUTH_WEST, against, NORTH_WEST)
         @test origin == Point(6, 28.5)
     end
 

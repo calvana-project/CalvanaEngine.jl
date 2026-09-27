@@ -2,28 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    AbstractPoint
-
-The supertype of the points a floorplan is measured in.
-
-There is one implementation, [`Point`](@ref), and this exists so that there can be another
-without any signature changing — a second coordinate precision alongside the first, which a
-constant alone cannot express.
-
-A subtype provides `x`, `y`, [`translate`](@ref) and [`transform`](@ref).
-"""
-abstract type AbstractPoint end
-
-"""
     Point(x, y)
 
-A point in the plane, held at the floorplan's own precision.
+A point in the plane, which is also a displacement.
 
 The two coordinates are held as [`Coordinate`](@ref) whatever they are written as. `x`
-increases to the east and `y` to the north, as everywhere here.
+increases to the east and `y` to the north, throughout the package.
 
 Points add and subtract as displacements do, and scale by a number on either side. A negative
-zero is stored as a positive one, so two points written the two ways are one point — they
+zero is stored as a positive one, so two points written the two ways are one point; they
 would otherwise compare equal and hash apart.
 
 # Examples
@@ -38,9 +25,9 @@ julia> Point(-0.0, 0.0) === Point(0.0, 0.0)
 true
 ```
 
-See also [`handle_point`](@ref), [`distance`](@ref) and [`Segment`](@ref).
+See also [`handle_point`](@ref) and [`distance`](@ref).
 """
-struct Point <: AbstractPoint
+struct Point
     "How far east of the origin, the `x` coordinate."
     x::Coordinate
     "How far north of the origin, the `y` coordinate."
@@ -52,19 +39,6 @@ struct Point <: AbstractPoint
     # that this exists to remove.
     Point(x::Real, y::Real) = new(_canonical(x), _canonical(y))
 end
-
-"""
-    Point(point::AbstractPoint)
-
-Return `point` as a [`Point`](@ref), whatever implementation it arrived as.
-
-A `Point` is returned unchanged. Note that a subtype holding a wider coordinate type loses
-precision, because the result holds [`Coordinate`](@ref).
-"""
-Point(point::AbstractPoint) = Point(point.x, point.y)
-
-Point(point::Point) = point
-Base.convert(::Type{Point}, point::AbstractPoint) = Point(point)
 
 """
     Point(coordinates::Tuple{Real,Real})
@@ -82,8 +56,6 @@ Base.:(==)(a::Point, b::Point) = a.x == b.x && a.y == b.y
 Base.hash(point::Point, h::UInt) = hash(point.y, hash(point.x, hash(:Point, h)))
 Base.show(io::IO, point::Point) = print(io, "Point(", point.x, ", ", point.y, ")")
 
-# Declared on the concrete types for the same reason as on `AARect`: the supertype is where a
-# second precision would join, so it must not answer for one.
 Base.eltype(::Type{Point}) = Coordinate
 
 """
@@ -91,9 +63,8 @@ Base.eltype(::Type{Point}) = Coordinate
 
 Return whether `a` and `b` are the same point to within a tolerance.
 
-Keywords are `isapprox`'s own — `atol` is the one to reach for, because floorplan coordinates
-are measurements and the interesting tolerance is an absolute distance rather than a relative
-one.
+Keywords are `isapprox`'s own. `atol` is the one to reach for, because coordinates are
+measurements and the interesting tolerance is an absolute distance rather than a relative one.
 """
 function Base.isapprox(a::Point, b::Point; kwargs...)
     return isapprox(a.x, b.x; kwargs...) && isapprox(a.y, b.y; kwargs...)
@@ -110,9 +81,8 @@ Base.:/(point::Point, factor::Real) = Point(point.x / factor, point.y / factor)
 
 """
     distance(a::Point, b::Point) -> Coordinate
-    distance(segment::Segment) -> Coordinate
 
-Return the straight-line distance between two points, or the length of `segment`.
+Return the straight-line distance between `a` and `b`.
 
 The result is in whatever unit the coordinates were written in; nothing here carries a unit.
 
@@ -124,35 +94,9 @@ julia> distance(Point(0, 0), Point(3, 4))
 """
 distance(a::Point, b::Point) = hypot(b.x - a.x, b.y - a.y)
 
-"""
-    translate(point::Point, east::Real, north::Real) -> Point
-    translate(segment::Segment, east::Real, north::Real) -> Segment
+translate(point::Point, offset::Point) = point + offset
 
-Return `point` or `segment` moved `east` in `x` and `north` in `y`.
-
-A negative displacement is as ordinary as a positive one.
-"""
-translate(point::Point, east::Real, north::Real) = Point(point.x + east, point.y + north)
-
-"""
-    transform(orientation::Orientation, point::Point) -> Point
-    transform(orientation::Orientation, segment::Segment) -> Segment
-
-Return `point` or `segment` placed under `orientation`, about the origin.
-
-A segment's endpoints keep their order, so the image of the start is the start of the image.
-
-# Examples
-```jldoctest
-julia> transform(R90, Point(2, 1))
-Point(-1.0, 2.0)
-```
-
-!!! warning "Rotation is about the origin, not about the shape"
-    A point away from the origin moves as well as turning. Translating it back is the
-    caller's business.
-"""
-function transform(orientation::Orientation, point::Point)
-    x, y = transform(orientation, point.x, point.y)
-    return Point(x, y)
+function transform(point::Point, orientation::Orientation; about::Point=Point(0, 0))
+    x, y = _turn(orientation, point.x - about.x, point.y - about.y)
+    return Point(x + about.x, y + about.y)
 end

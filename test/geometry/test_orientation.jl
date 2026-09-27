@@ -17,6 +17,8 @@ using CalvanaEngine.Geometry:
     transform
 using Test
 
+const _turn = CalvanaEngine.Geometry._turn
+
 # An L-tetromino. Its symmetry group is trivial, so the eight orientations send it to eight
 # shapes that can be told apart -- which is the whole point of the shape. A rectangle, a
 # square or an L-tromino is fixed by at least one non-identity orientation, and a table with
@@ -25,7 +27,7 @@ const L_CELLS = [(0, 0), (1, 0), (2, 0), (0, 1)]
 
 """Cells of `L_CELLS` under `orientation`, pulled back against the axes and sorted."""
 function _placed(orientation::Orientation)
-    cells = [transform(orientation, x, y) for (x, y) in L_CELLS]
+    cells = [_turn(orientation, x, y) for (x, y) in L_CELLS]
     left = minimum(first, cells)
     bottom = minimum(last, cells)
     return sort!([(x - left, y - bottom) for (x, y) in cells])
@@ -59,8 +61,8 @@ end
     @testset "R90 turns counter-clockwise" begin
         # The one fact the eight names do not carry, and the one sources disagree about: a
         # point on the positive x axis goes to the positive y axis, not the negative one.
-        @test transform(R90, 1, 0) == (0, 1)
-        @test transform(R270, 1, 0) == (0, -1)
+        @test _turn(R90, 1, 0) == (0, 1)
+        @test _turn(R270, 1, 0) == (0, -1)
     end
 
     @testset "the eight are closed under composition" begin
@@ -77,8 +79,7 @@ end
         # move a point exactly where applying `right` and then `left` moves it.
         point = (3, 7)
         for left in ORIENTATIONS, right in ORIENTATIONS
-            @test transform(left * right, point...) ==
-                transform(left, transform(right, point...)...)
+            @test _turn(left * right, point...) == _turn(left, _turn(right, point...)...)
         end
     end
 
@@ -155,8 +156,8 @@ end
     end
 
     @testset "a transformed point keeps the type it was given" begin
-        @test transform(MX, 3, 4) === (3, -4)
-        @test transform(R90, 2.0, 1.0) === (-1.0, 2.0)
-        @test transform(R0, 1//2, 3//4) === (1//2, 3//4)
+        @test _turn(MX, 3, 4) === (3, -4)
+        @test _turn(R90, 2.0, 1.0) === (-1.0, 2.0)
+        @test _turn(R0, 1//2, 3//4) === (1//2, 3//4)
     end
 end

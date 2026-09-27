@@ -7,7 +7,7 @@
 # counter-clockwise, and a released tool has been reported interchanging the two reflections
 # that involve a quarter turn while converting between formats.
 #
-# The two readings differ by exactly two transpositions -- `R90` with `R270`, and `MXR90`
+# The two readings differ by exactly two transpositions: `R90` with `R270`, and `MXR90`
 # with `MYR90`. `R0`, `R180`, `MX` and `MY` mean the same thing under both. So adopting the
 # wrong sense is correct for half of its inputs and silently mirrored for the other half,
 # which is why the sense is written down here and pinned by a test rather than left to the
@@ -31,7 +31,7 @@ Rotations are **counter-clockwise** about the origin, with `x` increasing to the
 | `MXR90` | `( y,  x)` | mirrored across the line `y = x` |
 | `MYR90` | `(-y, -x)` | mirrored across the line `y = -x` |
 
-These eight are the whole of it, and they are closed under composition — the product of any
+These eight are the whole of it, and they are closed under composition: the product of any
 two is again one of them, so no other value can arise. `MXR90` is `MX` followed by `R90`,
 and `MYR90` is `MY` followed by `R90`.
 
@@ -40,8 +40,8 @@ and `MYR90` is `MY` followed by `R90`.
 - **`inv(o)`** is the orientation undoing `o`, and **`one(Orientation)`** is `R0`.
 - **`Orientation(name::Symbol)`** looks a value up by name.
 
-Compass spellings — `N`, `S`, `E`, `W`, `FN`, `FS`, `FE`, `FW` — are deliberately **not**
-accepted, because which rotation each one names depends on a sense that published sources
+Compass spellings, such as `N`, `S`, `E`, `W`, `FN`, `FS`, `FE` and `FW`, are deliberately
+**not** accepted, because which rotation each one names depends on a sense that published sources
 disagree about. [`ORIENTATIONS`](@ref) lists the accepted values in the order above.
 
 # Examples
@@ -99,9 +99,9 @@ is the rotation subgroup. Error messages name the values in this order.
 """
 const ORIENTATIONS = (R0, R90, R180, R270, MX, MY, MXR90, MYR90)
 
-# Row-major `(a, b, c, d)` for the matrix `[a b; c d]`, in `ORIENTATIONS` order. Entries are
-# `Int8` so a composition cannot overflow and a transformed coordinate keeps the type it was
-# given rather than widening to `Int64`.
+# Row-major `(a, b, c, d)` for the matrix `[a b; c d]`, in `ORIENTATIONS` order. The entries are
+# only -1, 0 and 1, so the smallest exact integer type holds them, and multiplying a coordinate
+# by one never widens the coordinate's type.
 """
     _MATRICES
 
@@ -135,13 +135,15 @@ end
 
 Return the [`Orientation`](@ref) whose matrix is `matrix`.
 
-Throws `ArgumentError` if none has it, which cannot happen for a product of two of them and
-so reports a corrupted table rather than a caller's mistake.
+Throws `AssertionError` if none has it: a product of two of them always has one, so a miss
+means the table is corrupted, which is a bug and not a caller's mistake.
 """
 function _named(matrix::NTuple{4,Int8})
     index = findfirst(==(matrix), _MATRICES)
     index === nothing && throw(
-        ArgumentError("no orientation has the matrix $(matrix); the table is inconsistent"),
+        AssertionError(
+            "no orientation has the matrix $(matrix); the table is inconsistent"
+        ),
     )
     return ORIENTATIONS[index]
 end
@@ -174,7 +176,7 @@ const _INVERSES = Orientation[
 Return the orientation written `name`.
 
 Throws `ArgumentError` naming the eight accepted spellings otherwise. Compass names such as
-`:N` or `:FE` are among the values rejected — see [`Orientation`](@ref) for why.
+`:N` or `:FE` are among the values rejected; [`Orientation`](@ref) says why.
 
 # Examples
 ```jldoctest
@@ -248,7 +250,7 @@ Base.inv(orientation::Orientation) = _INVERSES[Int(orientation)]
 """
     isreflection(orientation::Orientation) -> Bool
 
-Return whether `orientation` reverses handedness — whether it is one of the four whose name
+Return whether `orientation` reverses handedness: whether it is one of the four whose name
 begins with `M`.
 
 A shape and its reflection cannot be brought together by any rotation, so this is what
@@ -263,28 +265,12 @@ julia> isreflection(MX), isreflection(R270)
 isreflection(orientation::Orientation) = Int(orientation) > 4
 
 """
-    transform(orientation::Orientation, x::Real, y::Real) -> Tuple{Real,Real}
+    _turn(orientation::Orientation, x::Real, y::Real) -> Tuple{Real,Real}
 
-Return the point `(x, y)` under `orientation`, about the origin.
-
-The result's element type is whatever `x` and `y` promote to; the orientation itself
-contributes only `-1`, `0` and `1`, so a point given in `Float64` stays in `Float64`.
-
-!!! warning "Rotation is about the origin, not about the shape"
-    A shape not centred on the origin moves as well as turning. Translating it back is the
-    caller's business, and where it should be translated to depends on what the shape is
-    being placed against.
-
-# Examples
-```jldoctest
-julia> transform(R90, 2.0, 1.0)
-(-1.0, 2.0)
-
-julia> transform(MX, 3, 4)
-(3, -4)
-```
+Return the point `(x, y)` under `orientation`, about the origin, in the type `x` and `y`
+promote to. Every [`transform`](@ref) method reduces to this.
 """
-function transform(orientation::Orientation, x::Real, y::Real)
+function _turn(orientation::Orientation, x::Real, y::Real)
     a, b, c, d = _MATRICES[Int(orientation)]
     return (a * x + b * y, c * x + d * y)
 end

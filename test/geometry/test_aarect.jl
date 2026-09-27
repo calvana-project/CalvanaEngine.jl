@@ -100,17 +100,17 @@ using Test
         # its image names. Were either table transposed, this is what would catch it.
         rect = AARect(1, 2, 5, 8)
         for orientation in ORIENTATIONS, handle in HANDLES
-            @test transform(orientation, handle_point(rect, handle)) ==
-                handle_point(transform(orientation, rect), transform(orientation, handle))
+            @test transform(handle_point(rect, handle), orientation) ==
+                handle_point(transform(rect, orientation), transform(handle, orientation))
         end
     end
 
     @testset "translation moves a rect and keeps its size" begin
         rect = AARect(0, 0, 4, 2)
-        @test translate(rect, 3, -1) == AARect(3, -1, 7, 1)
-        @test area(translate(rect, 100, 100)) == area(rect)
-        @test translate(rect, 0, 0) == rect
-        @test translate(translate(rect, 3, 5), -3, -5) == rect
+        @test translate(rect, (3, -1)) == AARect(3, -1, 7, 1)
+        @test area(translate(rect, (100, 100))) == area(rect)
+        @test translate(rect, (0, 0)) == rect
+        @test translate(translate(rect, (3, 5)), (-3, -5)) == rect
     end
 
     @testset "a placed rect is still axis-aligned" begin
@@ -118,20 +118,20 @@ using Test
         # any of the eight, the result of placing one would not be a rect.
         rect = AARect(1, 2, 5, 8)
         for orientation in ORIENTATIONS
-            placed = transform(orientation, rect)
+            placed = transform(rect, orientation)
             @test placed isa AARect
             @test area(placed) == area(rect)
         end
-        @test transform(R0, rect) == rect
-        @test transform(R90, AARect(0, 0, 4, 2)) == AARect(-2, 0, 0, 4)
-        @test transform(R180, AARect(0, 0, 4, 2)) == AARect(-4, -2, 0, 0)
-        @test transform(R270, AARect(0, 0, 4, 2)) == AARect(0, -4, 2, 0)
+        @test transform(rect, R0) == rect
+        @test transform(AARect(0, 0, 4, 2), R90) == AARect(-2, 0, 0, 4)
+        @test transform(AARect(0, 0, 4, 2), R180) == AARect(-4, -2, 0, 0)
+        @test transform(AARect(0, 0, 4, 2), R270) == AARect(0, -4, 2, 0)
     end
 
     @testset "placing a rect and placing it back returns it" begin
         rect = AARect(1, 2, 5, 8)
         for orientation in ORIENTATIONS
-            @test transform(inv(orientation), transform(orientation, rect)) == rect
+            @test transform(transform(rect, orientation), inv(orientation)) == rect
         end
     end
 
@@ -161,11 +161,11 @@ using Test
 
     @testset "scaling multiplies each extent by its own factor" begin
         rect = AARect(1, 2, 5, 8)
-        placed = scale(rect, 3, 0.5)
+        placed = scale(rect, (3, 0.5))
         @test width(placed) == 3 * width(rect)
         @test height(placed) == 0.5 * height(rect)
         @test area(placed) == 1.5 * area(rect)
-        @test scale(rect, 2) == scale(rect, 2, 2)
+        @test scale(rect, 2) == scale(rect, (2, 2))
     end
 
     @testset "scaling about a point outside the rect moves it as well as resizing it" begin
@@ -181,12 +181,35 @@ using Test
         end
     end
 
-    @testset "scaling rejects a factor that is not positive" begin
-        # Zero would collapse an edge and a negative factor is a reflection, which belongs to
-        # `Orientation` and would otherwise be reachable from two places.
+    @testset "scaling rejects a factor of zero, which would collapse the rectangle" begin
         rect = AARect(0, 0, 4, 2)
-        @test_throws ArgumentError scale(rect, 0)
-        @test_throws ArgumentError scale(rect, -1)
-        @test_throws ArgumentError scale(rect, 2, -1)
+        @test_throws "cannot be zero" scale(rect, 0)
+        @test_throws "cannot be zero" scale(rect, (2, 0))
     end
+end
+
+@testset "a negative scale factor was refused, where a mirror is well defined" begin
+    # A rectangle has no frame and no handedness to keep, so a negative factor is simply the
+    # mirror image across the line through `about`.
+    rect = AARect(0, 0, 4, 2)
+    @test scale(rect, (-1, 1); about=Point(5, 0)) == AARect(6, 0, 10, 2)
+    @test scale(rect, (1, -1); about=SOUTH_WEST) == AARect(0, -2, 4, 0)
+    @test scale(rect, -1) == transform(rect, R180; about=CENTRE)
+    @test scale(rect, (-2, 1); about=CENTRE) == AARect(-2, 0, 6, 2)
+end
+
+@testset "a shape turns about a handle or a point, not only the origin" begin
+    rect = AARect(0, 0, 4, 2)
+    @test transform(rect, R90; about=CENTRE) == AARect(1, -1, 3, 3)
+    @test transform(rect, R90; about=SOUTH_WEST) == AARect(-2, 0, 0, 4)
+    @test transform(rect, R180; about=Point(4, 2)) == AARect(4, 2, 8, 4)
+    @test transform(rect, R90) == transform(rect, R90; about=Point(0, 0))
+end
+
+@testset "a rectangle is a region of one shape" begin
+    rect = AARect(0, 0, 4, 2)
+    @test CalvanaEngine.Geometry.shapes(rect) == (rect,)
+    @test CalvanaEngine.Geometry.boundingbox(rect) === rect
+    @test !isempty(rect)
+    @test translate(rect, Point(1, 1)) == translate(rect, (1, 1))
 end

@@ -31,13 +31,13 @@ using CalvanaEngine.Tree:
 using CalvanaEngine.Description: Grammar
 using CalvanaEngine.Format: emit_config, parse_config
 using CalvanaEngine: Format
-using CalvanaEngine.Geometry: AARect, Footprint
+using CalvanaEngine.Geometry: AARect, AARegion
 
 """Node names of a selection result, for terse assertions."""
 _names(result) = [String(node.name) for node in result]
 
 """A region of one rectangle, for tests that do not care what shape it is."""
-_box(west, south, east, north) = Footprint(AARect(west, south, east, north))
+_box(west, south, east, north) = AARegion(AARect(west, south, east, north))
 
 # Every `test_*.jl` below this directory, deepest paths included.
 function _test_files()

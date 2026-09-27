@@ -6,22 +6,22 @@
 """
     Handle
 
-A named point on the extent of something placed — one of the four corners, the four edge
-midpoints, or the centre.
+A named point on an axis-aligned bounding box: one of its four corners, the midpoint of one of
+its four edges, or its centre.
 
-North is `+y` and east is `+x`. The nine are `SOUTH_WEST`, `SOUTH`, `SOUTH_EAST`, `WEST`,
-`CENTRE`, `EAST`, `NORTH_WEST`, `NORTH` and `NORTH_EAST`.
+A handle on any shape or region is read on its [`boundingbox`](@ref), with
+[`handle_point`](@ref). For a region with a notch in its south-west corner, the `SOUTH_WEST`
+handle is therefore a point the region does not contain.
 
-A handle is what one thing is positioned against another by — *my north-east corner at your
-north-west corner* abuts two things, and *my centre at your centre* centres one on the
-other. Any
-point on the perimeter is a handle plus a translation, so nine is the whole set: a third of
-the way along the north edge is the north-west corner and a displacement, and a second way
-to write a point that already has one buys nothing.
+The nine are `SOUTH_WEST`, `SOUTH`, `SOUTH_EAST`, `WEST`, `CENTRE`, `EAST`, `NORTH_WEST`,
+`NORTH` and `NORTH_EAST`; north is `+y` and east is `+x`. A handle is what one thing is placed
+against another by: *my north-east corner at your north-west corner* abuts two things, and *my
+centre at your centre* centres one on the other. Any other point of a box is a handle plus a
+displacement, so nine is the whole set.
 
-- **`transform(orientation, handle)`** gives the handle a named point lands on when what
-  carries it is placed under `orientation`.
-- **`opposite(handle)`** gives the handle diametrically across the extent.
+- **`transform(handle, orientation)`** gives the handle a named point becomes when what carries
+  it is placed under `orientation`.
+- **`opposite(handle)`** gives the handle diametrically across the box.
 - **`Handle(name::Symbol)`** looks a value up by name.
 
 [`HANDLES`](@ref) lists them in the order above, which is bottom row first and then upwards.
@@ -31,7 +31,7 @@ to write a point that already has one buys nothing.
 julia> opposite(NORTH_EAST)
 SOUTH_WEST
 
-julia> transform(R90, NORTH_EAST)
+julia> transform(NORTH_EAST, R90)
 NORTH_WEST
 ```
 
@@ -49,15 +49,15 @@ See also [`Orientation`](@ref).
     NORTH_EAST = 9
 end
 
-@doc "The bottom-left corner of an extent." SOUTH_WEST
-@doc "The midpoint of the bottom edge of an extent." SOUTH
-@doc "The bottom-right corner of an extent." SOUTH_EAST
-@doc "The midpoint of the left edge of an extent." WEST
-@doc "The centre of an extent, in both axes." CENTRE
-@doc "The midpoint of the right edge of an extent." EAST
-@doc "The top-left corner of an extent." NORTH_WEST
-@doc "The midpoint of the top edge of an extent." NORTH
-@doc "The top-right corner of an extent." NORTH_EAST
+@doc "The bottom-left corner of a box." SOUTH_WEST
+@doc "The midpoint of the bottom edge of a box." SOUTH
+@doc "The bottom-right corner of a box." SOUTH_EAST
+@doc "The midpoint of the left edge of a box." WEST
+@doc "The centre of a box, in both axes." CENTRE
+@doc "The midpoint of the right edge of a box." EAST
+@doc "The top-left corner of a box." NORTH_WEST
+@doc "The midpoint of the top edge of a box." NORTH
+@doc "The top-right corner of a box." NORTH_EAST
 
 # Shown by name for the same reason an orientation is: the stored code is an index, and a
 # caller can do nothing with it.
@@ -81,8 +81,8 @@ const HANDLES = (
 """
     _steps(handle::Handle) -> Tuple{Int8,Int8}
 
-Return how far east and how far north `handle` sits from the centre of an extent, each as
-`-1`, `0` or `1`.
+Return how far east and how far north `handle` sits from the centre of a box, each as `-1`,
+`0` or `1`.
 """
 function _steps(handle::Handle)
     code = Int(handle) - 1
@@ -95,12 +95,12 @@ end
 Return the [`Handle`](@ref) sitting `east` and `north` from the centre, each `-1`, `0` or
 `1`.
 
-Throws `ArgumentError` for any other pair, which cannot arise from a step of a handle and so
-reports a corrupted table rather than a caller's mistake.
+Throws `AssertionError` for any other pair: no step of a handle, turned or negated, can give
+one, so it is a bug and not a caller's mistake.
 """
 function _handle(east::Integer, north::Integer)
     (east in -1:1 && north in -1:1) || throw(
-        ArgumentError(
+        AssertionError(
             "($(east), $(north)) is not a handle position; each must be -1, 0 or 1"
         ),
     )
@@ -135,39 +135,15 @@ end
 
 Handle(name::AbstractString) = Handle(Symbol(name))
 
-"""
-    transform(orientation::Orientation, handle::Handle) -> Handle
-
-Return the handle that `handle` becomes when what carries it is placed under `orientation`.
-
-Placing a shape moves its named points with it: the corner that was the north-east one is
-still the same corner of the same shape, but it is somewhere else on the result. Note that
-this is what a template's own handles mean after it has been placed, and it is why a
-placement cannot be read without knowing the orientation it was placed under.
-
-[`CENTRE`](@ref) is the only handle every orientation leaves where it is.
-
-# Examples
-```jldoctest
-julia> transform(R90, NORTH_EAST)
-NORTH_WEST
-
-julia> transform(MX, NORTH_EAST)
-SOUTH_EAST
-
-julia> transform(R180, CENTRE)
-CENTRE
-```
-"""
-function transform(orientation::Orientation, handle::Handle)
+function transform(handle::Handle, orientation::Orientation)
     east, north = _steps(handle)
-    return _handle(transform(orientation, east, north)...)
+    return _handle(_turn(orientation, east, north)...)
 end
 
 """
     opposite(handle::Handle) -> Handle
 
-Return the handle diametrically across the extent from `handle`.
+Return the handle diametrically across the box from `handle`.
 
 [`CENTRE`](@ref) is opposite itself; every other handle is opposite a different one, so
 applying this twice returns what was given.
@@ -189,11 +165,10 @@ end
 """
     _separation(mine::Handle, theirs::Handle) -> Point
 
-Return the unit direction a gap between two extents runs in, when `mine` is placed at
-`theirs`.
+Return the unit direction a gap between two boxes runs in, when `mine` is placed at `theirs`.
 
 An axis separates the two when the step along it is opposite on the two handles and non-zero
-on `theirs` — *my west side against your east side* is eastward. Exactly one such axis is
+on `theirs`: *my west side against your east side* is eastward. Exactly one such axis is
 required.
 
 Throws `ArgumentError` where none separates them, as a centre on a centre or a west edge on a
@@ -213,4 +188,59 @@ function _separation(mine::Handle, theirs::Handle)
         ),
     )
     return Point(east, north)
+end
+
+# Both boxes are read in the frame the result is expressed in, which means the caller has
+# already applied the placed thing's own orientation. Reading a handle before the orientation
+# instead would make `handle_origin` return a different point for the same two handles under
+# a mirror, so turning something would move it as well, and the two handles would then be
+# read under two different rules inside one call.
+"""
+    handle_origin(extent, handle::Handle, target, at::Handle; offset=Point(0, 0), gap=0) -> Point
+
+Return where a frame's origin goes so that `handle` on `extent` lands on `at` on `target`.
+
+`extent` and `target` are shapes or regions, each read on its [`boundingbox`](@ref), in the
+frame the result is expressed in. `extent` is what is being placed, already turned under
+whatever orientation it carries, and `target` is what it is placed against, as that sits. The
+result is the point to translate by, so the same two handles give the same placement whichever
+orientation the placed thing has.
+
+- **`gap`** separates the two along the direction the handles name, so it never carries a
+  sign: *my west side against your east side* is eastward. Only some pairs name a single
+  direction: a centre on a centre names none and two diagonally opposite corners name two.
+- **`offset`** displaces the result in the frame's own axes, and does carry a sign. It is a
+  [`Point`](@ref), or the pair `(x, y)` an author is likelier to write.
+
+The two compose, so `gap = 1, offset = (0, 2)` is *one clear and two up*.
+
+Throws `ArgumentError` if a non-zero `gap` is given between two handles that name no single
+direction. A `gap` of zero is never rejected, because nothing was asked for.
+
+# Examples
+```jldoctest
+julia> part = AARect(0.0, 0.0, 4.0, 2.0); against = AARect(0.0, 0.0, 10.0, 10.0);
+
+julia> handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; gap = 1)
+Point(11.0, 0.0)
+
+julia> handle_origin(part, CENTRE, against, CENTRE)
+Point(3.0, 4.0)
+```
+
+See also [`handle_point`](@ref) and [`Handle`](@ref).
+"""
+function handle_origin(
+    extent::AbstractRegion,
+    handle::Handle,
+    target::AbstractRegion,
+    at::Handle;
+    offset=Point(0, 0),
+    gap::Real=0,
+)
+    landing = translate(handle_point(target, at), offset)
+    if !iszero(gap)
+        landing = landing + _separation(handle, at) * gap
+    end
+    return landing - handle_point(extent, handle)
 end
