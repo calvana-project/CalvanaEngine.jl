@@ -4,409 +4,170 @@
 """
     Grammar
 
-The words the description format spends on structure, as `Symbol`s.
+The words the two documents spend on structure, as `Symbol`s, grouped by where they appear.
 
-A reader holding YAML `String` keys converts at its own boundary. Nothing here is
-exported — qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it by name.
+Each group is a `NamedTuple` whose field names are roles and whose values are spellings, in
+the order the format writes them: `Grammar.PLACEMENT.target` is the word `:of`. A reader
+holding YAML `String` keys converts at its own boundary, for example with
+`map(String, Grammar.SITE)`, which keeps the roles.
+
+| Group | Holds the keys of |
+|---|---|
+| [`DOCUMENT`](@ref) | the chip document's top level |
+| [`VOCABULARY`](@ref) | its `vocabulary:` section |
+| [`NODE`](@ref) | a tree node, beyond its kind and its attributes |
+| [`DOMAIN`](@ref) | a domain definition |
+| [`SELECTION`](@ref) | a selection entry, beyond its attribute filters |
+| [`FLOORPLAN_DOCUMENT`](@ref) | the floorplan document's top level |
+| [`LAYER`](@ref) | a `layer:` entry |
+| [`SITE`](@ref) | a site |
+| [`PLACEMENT`](@ref) | the handle form of a site's `origin:` |
+
+Nothing here is exported. Qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it
+by name.
 """
 module Grammar
 
-public ALLOW_EMPTY,
-    AT,
-    CLASSES,
-    CLOCK_DOMAINS,
-    CONTAINS,
-    DOCUMENT_SECTIONS,
-    DOMAIN_KEYS,
-    EXTENT,
-    FLOORPLAN,
-    FLOORPLAN_SECTIONS,
-    FOOTPRINT,
-    FROM,
-    HANDLE,
-    HANDLE_KEYS,
-    KIND,
-    LAYER,
-    LAYER_KEYS,
-    MATCHING,
-    NODE_KEYS,
-    OF,
-    OFFSET,
-    ORIENTATION,
-    ORIGIN,
-    OVERRIDES,
-    PACKAGE,
-    PACKAGE_KINDS,
-    PATH,
-    POWER_MODELS,
-    RESERVED_WORDS,
-    ROOT,
-    SELECTION_KEYS,
-    SITE_KEYS,
-    STRICT,
-    SUBDIVISION,
-    SUBDIVISIONS,
-    TEMPLATES,
-    TREE,
-    TREE_KINDS,
-    VERTICAL_COUPLING,
-    VOCABULARY,
-    VOCABULARY_KEYS,
-    VOLTAGE_DOMAINS,
-    WARN_CONFLICTS,
-    isreserved
+# Each spelling is written once, as a literal in the first group that uses it; a later group
+# sharing the word takes it from there. Renaming a word is then one edit, and a test holds
+# the file to it.
+
+# --- the chip document ------------------------------------------------------------------
+public DOCUMENT, VOCABULARY, NODE, DOMAIN, SELECTION, ROOT
+
+# --- the floorplan document -------------------------------------------------------------
+public FLOORPLAN_DOCUMENT, LAYER, SITE, PLACEMENT
+
+# --- reserved words ---------------------------------------------------------------------
+public RESERVED_WORDS, isreserved
+
+"""
+    DOCUMENT
+
+The top-level keys of a chip document, by role, in the order the writer emits them.
+"""
+const DOCUMENT = (
+    vocabulary=:vocabulary,
+    tree=:tree,
+    overrides=:overrides,
+    voltage_domains=:voltage_domains,
+    clock_domains=:clock_domains,
+)
 
 """
     VOCABULARY
 
-The section declaring the names and kinds a description may use.
+The keys of a chip document's `vocabulary:` section, by role.
+
+`strict` and `warn_conflicts` are flags; `kinds` lists the tree's kinds outermost first; the
+others each declare the names one attribute may take. The two domain keys are spelled as the
+sections that define the domains' members.
 """
-const VOCABULARY = :vocabulary
+const VOCABULARY = (
+    strict=:strict,
+    warn_conflicts=:warn_conflicts,
+    kinds=:kinds,
+    voltage_domains=DOCUMENT.voltage_domains,
+    clock_domains=DOCUMENT.clock_domains,
+    classes=:classes,
+    power_models=:power_models,
+    subdivisions=:subdivisions,
+)
 
 """
-    PACKAGE
+    NODE
 
-The section holding the package stack.
+The keys on a tree node that are structure rather than an attribute, by role.
 """
-const PACKAGE = :package
-
-"""
-    TREE
-
-The section holding the logical tree.
-"""
-const TREE = :tree
+const NODE = (contains=:contains,)
 
 """
-    OVERRIDES
+    DOMAIN
 
-The section setting attributes on nodes by path.
+The keys of a domain definition, by role: its selection entries, and whether it may match no
+node.
 """
-const OVERRIDES = :overrides
-
-"""
-    VOLTAGE_DOMAINS
-
-The section defining voltage domain membership.
-"""
-const VOLTAGE_DOMAINS = :voltage_domains
+const DOMAIN = (matching=:matching, allow_empty=:allow_empty)
 
 """
-    CLOCK_DOMAINS
+    SELECTION
 
-The section defining clock domain membership.
+The keys of a selection entry that are not attribute filters, by role. Any other key on an
+entry filters by an attribute.
 """
-const CLOCK_DOMAINS = :clock_domains
-
-"""
-    DOCUMENT_SECTIONS
-
-The top-level keys a description may have, in the order the emitter writes them.
-"""
-const DOCUMENT_SECTIONS = Symbol[
-    VOCABULARY, PACKAGE, TREE, OVERRIDES, VOLTAGE_DOMAINS, CLOCK_DOMAINS
-]
-
-"""
-    STRICT
-
-The `vocabulary:` flag deciding whether an undeclared name is an error.
-"""
-const STRICT = :strict
-
-"""
-    WARN_CONFLICTS
-
-The `vocabulary:` flag deciding whether a domain disagreement is warned about.
-"""
-const WARN_CONFLICTS = :warn_conflicts
-
-"""
-    TREE_KINDS
-
-The `vocabulary:` key listing the kinds the logical tree may use, outermost first.
-"""
-const TREE_KINDS = :tree_kinds
-
-"""
-    PACKAGE_KINDS
-
-The `vocabulary:` key listing the kinds the package stack may use, outermost first.
-"""
-const PACKAGE_KINDS = :package_kinds
-
-"""
-    CLASSES
-
-The `vocabulary:` key declaring class names.
-"""
-const CLASSES = :classes
-
-"""
-    POWER_MODELS
-
-The `vocabulary:` key declaring power model names.
-"""
-const POWER_MODELS = :power_models
-
-"""
-    SUBDIVISIONS
-
-The `vocabulary:` key declaring subdivision names.
-"""
-const SUBDIVISIONS = :subdivisions
-
-"""
-    VOCABULARY_KEYS
-
-The keys `vocabulary:` may carry. Attribute keys are not among them.
-"""
-const VOCABULARY_KEYS = Symbol[
-    STRICT,
-    WARN_CONFLICTS,
-    TREE_KINDS,
-    PACKAGE_KINDS,
-    VOLTAGE_DOMAINS,
-    CLOCK_DOMAINS,
-    CLASSES,
-    POWER_MODELS,
-    SUBDIVISIONS,
-]
-
-"""
-    CONTAINS
-
-The node key holding its child nodes.
-"""
-const CONTAINS = :contains
-
-"""
-    MATCHING
-
-The domain key holding its list of selection entries.
-"""
-const MATCHING = :matching
-
-"""
-    ALLOW_EMPTY
-
-The domain key letting its selection match no node without that being an error.
-"""
-const ALLOW_EMPTY = :allow_empty
-
-"""
-    PATH
-
-The selection-entry key holding a path pattern.
-"""
-const PATH = :path
-
-"""
-    KIND
-
-The selection-entry key holding a kind filter.
-"""
-const KIND = :kind
+const SELECTION = (path=:path, kind=:kind)
 
 """
     ROOT
 
-The kind of the implicit root node.
+The kind of the implicit root node, which no document may write.
 """
 const ROOT = :root
 
 """
-    NODE_KEYS
+    FLOORPLAN_DOCUMENT
 
-The keys on a node that are structure rather than an attribute.
+The top-level keys of a floorplan document, by role, in the order the writer emits them:
+the layers, and the reusable units placements refer to by name.
 """
-const NODE_KEYS = Symbol[CONTAINS]
-
-"""
-    DOMAIN_KEYS
-
-The keys of a domain definition.
-"""
-const DOMAIN_KEYS = Symbol[MATCHING, ALLOW_EMPTY]
-
-"""
-    SELECTION_KEYS
-
-The keys of a selection entry that are not attribute filters. Any other key is one.
-"""
-const SELECTION_KEYS = Symbol[PATH, KIND]
-
-# --- the floorplan document -------------------------------------------------------------
-#
-# The floorplan is its own file with its own entry point, so these words are a second
-# grammar rather than more keys on the first. They are gathered here for the same reason the
-# rest is: the reader and the writer derive their keys from one list, and a hand-maintained
-# second copy agrees until the day the words change.
-
-"""
-    FLOORPLAN
-
-The floorplan section holding the layers.
-"""
-const FLOORPLAN = :floorplan
-
-"""
-    TEMPLATES
-
-The floorplan section holding the reusable units placements refer to, by name.
-"""
-const TEMPLATES = :templates
+const FLOORPLAN_DOCUMENT = (floorplan=:floorplan, templates=:templates)
 
 """
     LAYER
 
-The entry key naming the stack layer a group of sites is laid on.
+The keys of a `layer:` entry, by role. `name` is the key holding the layer's name.
 """
-const LAYER = :layer
+const LAYER = (name=:layer, extent=:extent, contains=NODE.contains)
 
 """
-    ORIGIN
+    SITE
 
-The site key fixing where its frame sits in its parent's.
+The keys a floorplan site may carry, by role, in the order the writer emits them.
+`template` is the key naming the template a site is a placement of.
 """
-const ORIGIN = :origin
-
-"""
-    ORIENTATION
-
-The site key naming which of the eight positions its frame is in.
-"""
-const ORIENTATION = :orientation
-
-"""
-    EXTENT
-
-The key holding the region a layer or a site claims.
-"""
-const EXTENT = :extent
+const SITE = (
+    path=SELECTION.path,
+    origin=:origin,
+    orientation=:orientation,
+    extent=LAYER.extent,
+    footprint=:footprint,
+    contains=NODE.contains,
+    subdivision=:subdivision,
+    vertical_coupling=:vertical_coupling,
+    template=:from,
+)
 
 """
-    FOOTPRINT
+    PLACEMENT
 
-The site key holding the region it occupies.
+The keys of the handle form of a site's `origin:`, by role: the handle on the site being
+placed, the sibling it is placed against, the handle on that sibling, and a displacement.
 """
-const FOOTPRINT = :footprint
+const PLACEMENT = (handle=:handle, target=:of, target_handle=:at, offset=:offset)
 
-"""
-    SUBDIVISION
-
-The site key overriding how its footprint splits into tiles.
-"""
-const SUBDIVISION = :subdivision
-
-"""
-    VERTICAL_COUPLING
-
-The site key holding the local correction to vertical conduction.
-"""
-const VERTICAL_COUPLING = :vertical_coupling
-
-"""
-    FROM
-
-The site key naming the template this site is a placement of.
-"""
-const FROM = :from
-
-"""
-    HANDLE
-
-The `origin:` mapping key naming the handle on the site being placed.
-"""
-const HANDLE = :handle
-
-"""
-    OF
-
-The `origin:` mapping key naming the sibling a handle is placed against.
-"""
-const OF = :of
-
-"""
-    AT
-
-The `origin:` mapping key naming the handle on whatever is placed against.
-"""
-const AT = :at
-
-"""
-    OFFSET
-
-The `origin:` mapping key displacing the placement in the parent's own axes.
-"""
-const OFFSET = :offset
-
-"""
-    FLOORPLAN_SECTIONS
-
-The top-level keys a floorplan document may have, in the order the emitter writes them.
-"""
-const FLOORPLAN_SECTIONS = Symbol[FLOORPLAN, TEMPLATES]
-
-"""
-    LAYER_KEYS
-
-The keys a `layer:` entry may carry.
-"""
-const LAYER_KEYS = Symbol[LAYER, EXTENT, CONTAINS]
-
-"""
-    SITE_KEYS
-
-The keys a site may carry, in the order the format declares them.
-"""
-const SITE_KEYS = Symbol[
-    PATH,
-    ORIGIN,
-    ORIENTATION,
-    EXTENT,
-    FOOTPRINT,
-    CONTAINS,
-    SUBDIVISION,
-    VERTICAL_COUPLING,
-    FROM,
-]
-
-"""
-    HANDLE_KEYS
-
-The keys the handle form of `origin:` may carry.
-"""
-const HANDLE_KEYS = Symbol[HANDLE, OF, AT, OFFSET]
-
-# The floorplan is a separate document, so its words are not keys on a node -- but a reader
-# of both should not have to hold two meanings for one word, and a kind named `from` would
-# give it one. Only the two that were already reserved are kept here: widening the set would
-# take away a kind name that descriptions are free to use today.
+# The floorplan is a separate document, so its words are not keys on a node. But a reader of
+# both should not have to hold two meanings for one word, and a kind named `from` would give
+# it one. Only these two are reserved: widening the set would take away kind names that
+# descriptions are free to use.
 """
     _RESERVED_FLOORPLAN_WORDS
 
-The floorplan words that may not name a kind in a description either.
+The floorplan words that may not name a kind in a chip document either.
 """
-const _RESERVED_FLOORPLAN_WORDS = Symbol[TEMPLATES, FROM]
+const _RESERVED_FLOORPLAN_WORDS = (FLOORPLAN_DOCUMENT.templates, SITE.template)
 
-# Built from the lists above rather than written out again: a hand-maintained second copy goes
-# stale silently, the reader accepting a new key while the kind check still believes the word
-# free. Attribute keys are checked separately and are not in here.
+# Built from the groups rather than written out again: a second copy goes stale silently, the
+# reader accepting a new key while the kind check still believes the word free. Attribute
+# keys are checked separately and are not in here.
 """
     RESERVED_WORDS
 
-Every word the format spends on structure, and so every word that may not name a kind.
+Every word the chip document spends on structure, and so every word that may not name a
+kind.
 """
 const RESERVED_WORDS = Set{Symbol}(
     Iterators.flatten((
-        DOCUMENT_SECTIONS,
-        VOCABULARY_KEYS,
-        NODE_KEYS,
-        DOMAIN_KEYS,
-        SELECTION_KEYS,
-        (ROOT,),
-        _RESERVED_FLOORPLAN_WORDS,
+        DOCUMENT, VOCABULARY, NODE, DOMAIN, SELECTION, (ROOT,), _RESERVED_FLOORPLAN_WORDS
     )),
 )
 

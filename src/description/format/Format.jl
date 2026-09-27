@@ -73,7 +73,6 @@ using ..Vocabulary:
     PowerModel,
     Subdivision,
     VoltageDomain,
-    _symbol_tag,
     declare!,
     declared_symbols
 using ...Geometry
