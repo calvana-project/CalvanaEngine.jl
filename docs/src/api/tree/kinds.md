@@ -2,9 +2,9 @@
 CurrentModule = CalvanaEngine
 ```
 
-# Layout — kinds
+# Tree — kinds
 
 ```@autodocs
-Modules = [Main.CalvanaEngine.Layout]
+Modules = [Main.CalvanaEngine.Tree]
 Pages = ["kinds.jl"]
 ```

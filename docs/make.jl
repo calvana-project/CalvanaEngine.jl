@@ -6,10 +6,12 @@ include(joinpath(@__DIR__, "doctest_setup.jl"))
 makedocs(;
     modules=[
         CalvanaEngine,
+        CalvanaEngine.Geometry,
         CalvanaEngine.Description,
         CalvanaEngine.Grammar,
         CalvanaEngine.Vocabulary,
-        CalvanaEngine.Layout,
+        CalvanaEngine.Paths,
+        CalvanaEngine.Tree,
         CalvanaEngine.Floorplan,
         CalvanaEngine.Format,
     ],
@@ -19,11 +21,11 @@ makedocs(;
         canonical="https://calvana-project.github.io/CalvanaEngine.jl",
         edit_link="main",
         assets=String[],
-        # Raised from Documenter's 100 KiB default because `api/floorplan.md` is one
+        # Raised from Documenter's 100 KiB default because `api/geometry.md` is one
         # `@autodocs` block over a module that has outgrown a single page. The fix is to split
-        # it by concept, the way the Layout API is split into module/kinds/tree/paths/
-        # selection/domains; this only buys room until then. The hard limit that fails the
-        # build stays at Documenter's 200 KiB default, so the headroom is deliberately small.
+        # it by concept, the way the Tree API is split into module/kinds/tree/selection/
+        # domains; this only buys room until then. The hard limit that fails the build stays
+        # at Documenter's 200 KiB default, so the headroom is deliberately small.
         size_threshold_warn=150 * 2^10,
     ),
     pages=[
@@ -34,16 +36,17 @@ makedocs(;
             "Description" => "api/description.md",
             "Grammar" => "api/grammar.md",
             "Vocabulary" => "api/vocabulary.md",
-            "Layout" => [
-                "Overview" => "api/layout/module.md",
-                "Kinds" => "api/layout/kinds.md",
-                "Tree" => "api/layout/tree.md",
-                "Paths" => "api/layout/paths.md",
-                "Selection" => "api/layout/selection.md",
-                "Domains" => "api/layout/domains.md",
+            "Paths" => "api/paths.md",
+            "Tree" => [
+                "Overview" => "api/tree/module.md",
+                "Kinds" => "api/tree/kinds.md",
+                "Nodes" => "api/tree/tree.md",
+                "Selection" => "api/tree/selection.md",
+                "Domains" => "api/tree/domains.md",
             ],
             "Floorplan" => "api/floorplan.md",
             "Format" => "api/format.md",
+            "Geometry" => "api/geometry.md",
         ],
     ],
 )

@@ -2,9 +2,9 @@
 CurrentModule = CalvanaEngine
 ```
 
-# Layout — selection
+# Tree — selection
 
 ```@autodocs
-Modules = [Main.CalvanaEngine.Layout]
+Modules = [Main.CalvanaEngine.Tree]
 Pages = ["selection.jl"]
 ```

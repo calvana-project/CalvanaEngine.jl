@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Floorplan:
+using CalvanaEngine.Geometry:
     AARect,
     EAST,
     Footprint,
-    Layer,
     MX,
     MY,
     NORTH_EAST,
@@ -15,19 +14,14 @@ using CalvanaEngine.Floorplan:
     R180,
     SOUTH_EAST,
     SOUTH_WEST,
-    Site,
-    WEST,
-    bind!,
-    template
+    WEST
+using CalvanaEngine.Floorplan: Layer, Site, bind!, template
 using CalvanaEngine.Format: emit_floorplan, parse_floorplan
 using Test
 
 # What parity establishes is that the artifact re-parses -- never that the script can be
 # recovered. A loop, a variable pitch and a handle placement have no authored form and are not
 # meant to survive; templates, nesting and relative paths are, and are what this compares.
-
-"""A region of one rectangle."""
-_box(west, south, east, north) = Footprint(AARect(west, south, east, north))
 
 """
 Build the seven-die package: four uses of one compute unit, two of them mirrored, an I/O die

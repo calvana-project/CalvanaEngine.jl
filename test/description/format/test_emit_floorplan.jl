@@ -2,13 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Floorplan:
-    AARect, Footprint, Layer, MX, NORTH_WEST, SOUTH_WEST, Site, WEST, bind!, scale!
+using CalvanaEngine.Geometry: AARect, Footprint, MX, NORTH_WEST, SOUTH_WEST, WEST
+using CalvanaEngine.Floorplan: Layer, Site, bind!, scale!
 using CalvanaEngine.Format: emit_floorplan
 using Test
-
-"""A region of one rectangle."""
-_box(west, south, east, north) = Footprint(AARect(west, south, east, north))
 
 @testset "emit floorplan" begin
     @testset "a bound leaf writes its path and its region" begin

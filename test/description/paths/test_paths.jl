@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Layout:
+using CalvanaEngine.Tree:
     DEFAULT_TREE_KINDS,
     DEFAULT_KIND_TABLE,
     DEFAULT_PACKAGE_KINDS,
@@ -26,7 +26,7 @@ using CalvanaEngine.Layout:
     set_attribute!,
     tryresolve_node
 using CalvanaEngine.Vocabulary: ChipVocabulary
-using CalvanaEngine.Layout: NodePath
+using CalvanaEngine.Paths: NodePath
 using Test
 
 const TABLE = DEFAULT_KIND_TABLE

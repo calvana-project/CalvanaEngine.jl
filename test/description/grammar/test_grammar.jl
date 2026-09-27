@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Layout: NodeKind
+using CalvanaEngine.Tree: NodeKind
 using CalvanaEngine.Vocabulary: ClockDomain, VoltageDomain
 using Test
 
@@ -46,6 +46,6 @@ end
         String(CalvanaEngine.Grammar.VOCABULARY)
 end
 
-@testset "the root kind was spelled out in Layout instead of taken from Grammar" begin
-    @test CalvanaEngine.Layout.ROOT_KIND == NodeKind(CalvanaEngine.Grammar.ROOT)
+@testset "the root kind was spelled out in Tree instead of taken from Grammar" begin
+    @test CalvanaEngine.Tree.ROOT_KIND == NodeKind(CalvanaEngine.Grammar.ROOT)
 end

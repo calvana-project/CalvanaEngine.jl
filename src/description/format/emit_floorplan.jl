@@ -37,9 +37,9 @@ and `templates:` holds every reusable unit any placement refers to.
 
 # Examples
 ```jldoctest
-julia> plane = Floorplan.Layer(:DIE_0; extent=Floorplan.Footprint(Floorplan.AARect(0, 0, 8, 8)));
+julia> plane = Floorplan.Layer(:DIE_0; extent=Geometry.Footprint(Geometry.AARect(0, 0, 8, 8)));
 
-julia> push!(plane, Floorplan.Footprint(Floorplan.AARect(0, 0, 3, 5)); path="S0/CORE_0");
+julia> push!(plane, Geometry.Footprint(Geometry.AARect(0, 0, 3, 5)); path="S0/CORE_0");
 
 julia> print(emit_floorplan(plane))
 floorplan:
@@ -195,9 +195,9 @@ left out.
 """
 function _emit_body(io::IO, site::Floorplan.Site, depth::Int)
     pad = "  "^depth
-    site.origin == Floorplan.Point(0, 0) ||
+    site.origin == Geometry.Point(0, 0) ||
         println(io, pad, ORIGIN_KEY, ": ", _emit_point(site.origin))
-    site.orientation === Floorplan.R0 ||
+    site.orientation === Geometry.R0 ||
         println(io, pad, ORIENTATION_KEY, ": ", Symbol(site.orientation))
     claimed = site.extent
     claimed === nothing || println(io, pad, EXTENT_KEY, ": ", _emit_region(claimed))
@@ -233,34 +233,34 @@ function _emit_number(value::Real)
 end
 
 """
-    _emit_point(point::Floorplan.Point) -> String
+    _emit_point(point::Geometry.Point) -> String
 
 Render a point as the flow pair `[x, y]`.
 """
-function _emit_point(point::Floorplan.Point)
+function _emit_point(point::Geometry.Point)
     return string("[", _emit_number(point.x), ", ", _emit_number(point.y), "]")
 end
 
 """
-    _emit_rect(rect::Floorplan.AARect) -> String
+    _emit_rect(rect::Geometry.AARect) -> String
 
 Render a rectangle as the flow list `[west, south, east, north]`.
 """
-function _emit_rect(rect::Floorplan.AARect)
+function _emit_rect(rect::Geometry.AARect)
     parts = (rect.west, rect.south, rect.east, rect.north)
     return string("[", join((_emit_number(part) for part in parts), ", "), "]")
 end
 
 """
-    _emit_region(region::Floorplan.Footprint) -> String
+    _emit_region(region::Geometry.Footprint) -> String
 
 Render a region as its rectangles — four numbers for one, a flow list of them for several.
 
 A region is normalised when it is built, so which rectangles appear is a property of the
 region and not of how it was drawn.
 """
-function _emit_region(region::Floorplan.Footprint)
-    parts = Floorplan.rects(region)
+function _emit_region(region::Geometry.Footprint)
+    parts = Geometry.rects(region)
     length(parts) == 1 && return _emit_rect(only(parts))
     return string("[", join((_emit_rect(part) for part in parts), ", "), "]")
 end

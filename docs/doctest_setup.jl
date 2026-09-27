@@ -25,9 +25,9 @@ DocMeta.setdocmeta!(
             Subdivision,
             VoltageDomain,
             declare!
-        using CalvanaEngine.Layout:
+        using CalvanaEngine.Paths: NodePath
+        using CalvanaEngine.Tree:
             NodeKind,
-            NodePath,
             Selection,
             add_node!,
             resolved_attribute,
@@ -36,13 +36,12 @@ DocMeta.setdocmeta!(
             resolve_node,
             select,
             voltage_domain
-        using CalvanaEngine.Description: Floorplan
-        using CalvanaEngine.Floorplan:
+        using CalvanaEngine: Floorplan, Geometry
+        using CalvanaEngine.Geometry:
             AARect,
             CENTRE,
             EAST,
             Footprint,
-            Layer,
             HANDLES,
             Handle,
             MX,
@@ -63,27 +62,23 @@ DocMeta.setdocmeta!(
             SOUTH_EAST,
             SOUTH_WEST,
             Segment,
-            Site,
             WEST,
             area,
-            bind!,
             bounds,
             distance,
             handle_origin,
             handle_point,
             height,
             isreflection,
-            isbound,
             opposite,
-            orient!,
             overlaps,
             pieces,
             scale,
-            scale!,
             transform,
             translate,
-            translate!,
             width
+        using CalvanaEngine.Floorplan:
+            Layer, Site, bind!, isbound, orient!, scale!, translate!
         using CalvanaEngine.Format:
             emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
     end;

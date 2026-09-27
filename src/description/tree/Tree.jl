@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    Layout
+    Tree
 
 The logical tree: [`ChipTree`](@ref) and its [`Node`](@ref)s, the [`KindTable`](@ref) saying
 which kind may nest inside which, attributes that inherit down the tree, [`NodePath`](@ref)
@@ -13,11 +13,12 @@ throws from [`add_node!`](@ref) rather than from a later pass. [`validate_tree`]
 the checks only a finished tree can make: an empty domain, or a node two domains claim.
 
 `CalvanaEngine` exports [`ChipTree`](@ref); reach the rest by qualifying them as
-`CalvanaEngine.Layout.select`, or by importing them by name.
+`CalvanaEngine.Tree.select`, or by importing them by name.
 """
-module Layout
+module Tree
 
 using ..Grammar
+using ..Paths: NodePath
 using ..Vocabulary
 using ..Vocabulary:
     AbstractTypedSymbol,
@@ -44,7 +45,6 @@ public AbstractPredicate,
     NamePattern,
     Node,
     NodeKind,
-    NodePath,
     PathPattern,
     ROOT_KIND,
     Selection,
@@ -91,9 +91,8 @@ Supertype of the conditions a [`Selection`](@ref) can apply to a node it has mat
 abstract type AbstractPredicate end
 
 include("kinds.jl")
-include("paths.jl")
 include("selection.jl")
 include("tree.jl")
 include("domains.jl")
 
-end # module Layout
+end # module Tree

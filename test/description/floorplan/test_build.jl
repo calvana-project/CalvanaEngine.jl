@@ -2,12 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Floorplan:
+using CalvanaEngine.Geometry:
     AARect,
     CENTRE,
     EAST,
     Footprint,
-    Layer,
     MX,
     MY,
     NORTH_EAST,
@@ -18,11 +17,13 @@ using CalvanaEngine.Floorplan:
     R180,
     SOUTH_EAST,
     SOUTH_WEST,
-    Site,
     WEST,
     area,
+    bounds
+using CalvanaEngine.Floorplan:
+    Layer,
+    Site,
     bind!,
-    bounds,
     extent,
     footprint,
     geometry,
@@ -32,9 +33,6 @@ using CalvanaEngine.Floorplan:
     template,
     translate!
 using Test
-
-"""A region of one rectangle, for tests that do not care what shape it is."""
-_box(west, south, east, north) = Footprint(AARect(west, south, east, north))
 
 """A layer big enough that nothing in these tests runs out of room."""
 _plane() = Layer(:DIE_PLANE_0; extent=_box(0, 0, 50, 30))

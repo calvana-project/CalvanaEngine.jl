@@ -67,12 +67,12 @@ Throws `ArgumentError`, listing every collision at once, if a name is:
 
 # Examples
 ```jldoctest
-julia> table = CalvanaEngine.Layout.KindTable();
+julia> table = CalvanaEngine.Tree.KindTable();
 
-julia> CalvanaEngine.Layout.level(table, NodeKind(:block))
+julia> CalvanaEngine.Tree.level(table, NodeKind(:block))
 5
 
-julia> CalvanaEngine.Layout.isclosed(table, NodeKind(:substrate))
+julia> CalvanaEngine.Tree.isclosed(table, NodeKind(:substrate))
 true
 ```
 """

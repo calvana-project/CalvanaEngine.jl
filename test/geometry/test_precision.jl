@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Floorplan:
+using CalvanaEngine.Geometry:
     AARect,
     AbstractFootprint,
     AbstractRect,
@@ -16,7 +16,7 @@ using CalvanaEngine.Floorplan:
     overlaps,
     pieces,
     width
-import CalvanaEngine.Floorplan: handle_point, rects
+import CalvanaEngine.Geometry: handle_point, rects
 using Test
 
 # A second region implementation, standing in for the ones that are foreseen -- a different

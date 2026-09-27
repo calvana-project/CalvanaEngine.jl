@@ -216,15 +216,15 @@ function _read_site(
             ),
         )
     site = Floorplan.Site(
-        path === nothing ? Floorplan.NodePath("") : path,
+        path === nothing ? Paths.NodePath("") : path,
         nothing,
-        Floorplan.Point(0, 0),
+        Geometry.Point(0, 0),
         orientation,
         extent,
         footprint,
         Floorplan.Site[],
         _read_subdivision(get(entry, SUBDIVISION_KEY, nothing), here),
-        Floorplan._canonical(
+        Geometry._canonical(
             _read_number(get(entry, VERTICAL_COUPLING_KEY, 1), VERTICAL_COUPLING_KEY, here)
         ),
         nothing,
@@ -249,7 +249,7 @@ function _read_placed_unit(
     units::_Units,
     path,
     placement,
-    orientation::Floorplan.Orientation,
+    orientation::Geometry.Orientation,
     context::AbstractString,
 )
     for key in
@@ -266,7 +266,7 @@ function _read_placed_unit(
     return push!(
         parent,
         unit;
-        path=path === nothing ? Floorplan.NodePath("") : path,
+        path=path === nothing ? Paths.NodePath("") : path,
         orientation=orientation,
         placement...,
     )
@@ -350,7 +350,7 @@ function _build_unit(body, units::_Units, name::AbstractString)
         footprint,
         Floorplan.Site[],
         _read_subdivision(get(body, SUBDIVISION_KEY, nothing), context),
-        Floorplan._canonical(
+        Geometry._canonical(
             _read_number(
                 get(body, VERTICAL_COUPLING_KEY, 1), VERTICAL_COUPLING_KEY, context
             ),
@@ -397,7 +397,7 @@ one in another subtree is in another frame.
 """
 function _read_of(value, siblings::Vector{Floorplan.Site}, context::AbstractString)
     value === nothing && return nothing
-    wanted = Floorplan.NodePath(_as_scalar_string(value, OF_KEY))
+    wanted = Paths.NodePath(_as_scalar_string(value, OF_KEY))
     for site in siblings
         site.path == wanted && return site
     end
@@ -419,26 +419,26 @@ Return a `path:` as a `NodePath`, or `nothing` where it was left out.
 """
 function _read_path(value, context::AbstractString)
     value === nothing && return nothing
-    return Floorplan.NodePath(_as_scalar_string(value, PATH_KEY))
+    return Paths.NodePath(_as_scalar_string(value, PATH_KEY))
 end
 
 """
-    _read_orientation(value, context::AbstractString) -> Floorplan.Orientation
+    _read_orientation(value, context::AbstractString) -> Geometry.Orientation
 
 Return an `orientation:` as a value, `R0` where it was left out.
 """
 function _read_orientation(value, context::AbstractString)
-    value === nothing && return Floorplan.R0
-    return Floorplan.Orientation(_as_scalar_string(value, ORIENTATION_KEY))
+    value === nothing && return Geometry.R0
+    return Geometry.Orientation(_as_scalar_string(value, ORIENTATION_KEY))
 end
 
 """
-    _read_handle(value, key::AbstractString, context::AbstractString) -> Floorplan.Handle
+    _read_handle(value, key::AbstractString, context::AbstractString) -> Geometry.Handle
 
 Return one of the handle form's two handles, `key` naming which for the error.
 """
 function _read_handle(value, key::AbstractString, context::AbstractString)
-    return Floorplan.Handle(_as_scalar_string(value, "the `$(key):` of $(context)"))
+    return Geometry.Handle(_as_scalar_string(value, "the `$(key):` of $(context)"))
 end
 
 """
@@ -479,19 +479,19 @@ function _read_number(value, key::AbstractString, context::AbstractString)
 end
 
 """
-    _read_point(value, context::AbstractString) -> Floorplan.Point
+    _read_point(value, context::AbstractString) -> Geometry.Point
 
 Return a point written as the pair `[x, y]`, the origin where it was left out.
 """
 function _read_point(value, context::AbstractString)
-    value === nothing && return Floorplan.Point(0, 0)
+    value === nothing && return Geometry.Point(0, 0)
     (value isa AbstractVector && length(value) == 2) || throw(
         ArgumentError(
             "a point of $(context) is written as the two numbers `[x, y]`, got " *
             _describe_value(value),
         ),
     )
-    return Floorplan.Point(
+    return Geometry.Point(
         _read_number(value[1], ORIGIN_KEY, context),
         _read_number(value[2], ORIGIN_KEY, context),
     )
@@ -515,16 +515,16 @@ function _read_region(value, key::AbstractString, context::AbstractString)
             _describe_value(value),
         ),
     )
-    isempty(value) && return Floorplan.Footprint()
+    isempty(value) && return Geometry.Footprint()
     first(value) isa AbstractVector ||
-        return Floorplan.Footprint(_read_rect(value, key, context))
-    return Floorplan.Footprint(
-        Floorplan.AARect[_read_rect(part, key, context) for part in value]
+        return Geometry.Footprint(_read_rect(value, key, context))
+    return Geometry.Footprint(
+        Geometry.AARect[_read_rect(part, key, context) for part in value]
     )
 end
 
 """
-    _read_rect(value, key::AbstractString, context::AbstractString) -> Floorplan.AARect
+    _read_rect(value, key::AbstractString, context::AbstractString) -> Geometry.AARect
 
 Return one rectangle written as `[west, south, east, north]`.
 
@@ -539,7 +539,7 @@ function _read_rect(value, key::AbstractString, context::AbstractString)
             _describe_value(value),
         ),
     )
-    return Floorplan.AARect(
+    return Geometry.AARect(
         _read_number(value[1], key, context),
         _read_number(value[2], key, context),
         _read_number(value[3], key, context),

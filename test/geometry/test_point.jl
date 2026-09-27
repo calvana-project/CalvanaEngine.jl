@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Floorplan:
+using CalvanaEngine.Geometry:
     AbstractPoint,
     Coordinate,
     MX,

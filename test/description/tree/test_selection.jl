@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Layout:
+using CalvanaEngine.Tree:
     NamePattern, PathPattern, Selection, SelectionUnion, matches, nodes
 using Test
 
@@ -194,7 +194,7 @@ end
     end
 end
 
-using CalvanaEngine.Layout:
+using CalvanaEngine.Tree:
     AbstractSelection, DomainDefinition, HasAttribute, HasKind, NodeKind, SelectionUnion
 
 # Tests below are named for the defect they pin, so a failure reads as "that bug is

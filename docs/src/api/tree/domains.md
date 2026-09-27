@@ -2,9 +2,9 @@
 CurrentModule = CalvanaEngine
 ```
 
-# Layout — domains
+# Tree — domains
 
 ```@autodocs
-Modules = [Main.CalvanaEngine.Layout]
+Modules = [Main.CalvanaEngine.Tree]
 Pages = ["domains.jl"]
 ```

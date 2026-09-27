@@ -4,7 +4,7 @@
 """
     Format
 
-The YAML reader and writer over `Layout.ChipTree` and over a floorplan's layers.
+The YAML reader and writer over `Tree.ChipTree` and over a floorplan's layers.
 
 [`load_config`](@ref) and [`parse_config`](@ref) build a tree from a file or a string;
 [`emit_config`](@ref) writes one back out. A document has six sections — `vocabulary`,
@@ -76,9 +76,11 @@ using ..Vocabulary:
     _symbol_tag,
     declare!,
     declared_symbols
+using ...Geometry
 using ..Floorplan
-using ..Layout
-using ..Layout:
+using ..Paths
+using ..Tree
+using ..Tree:
     AbstractSelection,
     ChipTree,
     DEFAULT_PACKAGE_KINDS,

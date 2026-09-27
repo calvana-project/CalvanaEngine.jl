@@ -10,12 +10,13 @@ Everything that turns a chip description into a validated in-memory tree, and th
 |---|---|
 | [`Grammar`](@ref) | the words the format spends on structure — section names and keys |
 | [`Vocabulary`](@ref) | typed symbols and the table that declares them |
-| [`Layout`](@ref) | the logical tree: kinds, nodes, attributes, paths, selection, domains |
+| [`Paths`](@ref) | the address of a node, written as its names from the root down |
+| [`Tree`](@ref) | the logical tree: kinds, nodes, attributes, selection, domains |
 | [`Floorplan`](@ref) | where the tree's leaves sit on the stack's layers |
 | [`Format`](@ref) | the YAML reader and writer over a tree |
 
-Reach a submodule's `public` names by qualifying them — `Description.Layout.select`, or
-`CalvanaEngine.Layout.select` through the alias in [`CalvanaEngine`](@ref).
+Reach a submodule's `public` names by qualifying them — `Description.Tree.select`, or
+`CalvanaEngine.Tree.select` through the alias in [`CalvanaEngine`](@ref).
 """
 module Description
 
@@ -24,10 +25,11 @@ module Description
 # not exist yet.
 include("grammar/Grammar.jl")
 include("vocabulary/Vocabulary.jl")
-include("layout/Layout.jl")
+include("paths/Paths.jl")
+include("tree/Tree.jl")
 include("floorplan/Floorplan.jl")
 include("format/Format.jl")
 
-public Floorplan, Format, Grammar, Layout, Vocabulary
+public Floorplan, Format, Grammar, Paths, Tree, Vocabulary
 
 end # module Description

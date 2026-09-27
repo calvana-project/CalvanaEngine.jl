@@ -246,17 +246,17 @@ Throws `ArgumentError` for a pattern it cannot read:
 
 # Examples
 ```jldoctest
-julia> pattern = CalvanaEngine.Layout.PathPattern("COMPUTE/*");
+julia> pattern = CalvanaEngine.Tree.PathPattern("COMPUTE/*");
 
-julia> CalvanaEngine.Layout.matches(pattern, [:COMPUTE, :CORE_0])
+julia> CalvanaEngine.Tree.matches(pattern, [:COMPUTE, :CORE_0])
 true
 
-julia> CalvanaEngine.Layout.matches(pattern, [:COMPUTE, :CORE_0, :ALU])
+julia> CalvanaEngine.Tree.matches(pattern, [:COMPUTE, :CORE_0, :ALU])
 false
 
-julia> deep = CalvanaEngine.Layout.PathPattern("COMPUTE/**");
+julia> deep = CalvanaEngine.Tree.PathPattern("COMPUTE/**");
 
-julia> CalvanaEngine.Layout.matches(deep, [:COMPUTE])
+julia> CalvanaEngine.Tree.matches(deep, [:COMPUTE])
 true
 ```
 """

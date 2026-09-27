@@ -2,14 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Floorplan: AARect, Footprint, MX, MY, Point, R0, template
+using CalvanaEngine.Geometry: AARect, Footprint, MX, MY, Point, R0
+using CalvanaEngine.Floorplan: template
 using CalvanaEngine.Format: parse_floorplan
-using CalvanaEngine.Layout: NodePath
+using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Vocabulary: Subdivision
 using Test
-
-"""A region of one rectangle."""
-_box(west, south, east, north) = Footprint(AARect(west, south, east, north))
 
 """The single layer of the floorplan document `text`."""
 _layer(text) = only(parse_floorplan(text))

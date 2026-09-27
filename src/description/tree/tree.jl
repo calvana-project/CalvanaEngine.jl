@@ -83,7 +83,7 @@ julia> tree = ChipTree(ChipVocabulary());
 
 julia> socket = add_node!(tree, "", :SOCKET_1, :socket);
 
-julia> CalvanaEngine.Layout.path(socket)
+julia> CalvanaEngine.Tree.path(socket)
 NodePath("/SOCKET_1")
 ```
 """

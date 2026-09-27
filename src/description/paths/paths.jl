@@ -35,7 +35,8 @@ julia> NodePath("A") == NodePath("/A")
 false
 ```
 
-See also [`resolve_node`](@ref) and [`path`](@ref).
+See also [`resolve_node`](@ref CalvanaEngine.Description.Tree.resolve_node) and
+[`path`](@ref CalvanaEngine.Description.Tree.path).
 """
 struct NodePath
     "The names along the path, outermost first, without the root."

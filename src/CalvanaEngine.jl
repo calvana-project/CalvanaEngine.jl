@@ -8,7 +8,8 @@ Core computational engine of the Calvana family.
 
 [`Description`](@ref) holds the chip description layer: a vocabulary of typed symbols, the
 logical tree, and the YAML format over both. Its submodules are aliased here, so
-`CalvanaEngine.Layout` and `CalvanaEngine.Description.Layout` name the same module.
+`CalvanaEngine.Tree` and `CalvanaEngine.Description.Tree` name the same module.
+[`Geometry`](@ref) holds the shapes a floorplan is drawn with.
 
 A description is normally written as YAML and read with [`load_config`](@ref), which returns
 a [`ChipTree`](@ref). Those two are the only exported names; every other name is `public`,
@@ -20,11 +21,12 @@ using CalvanaEngine                                  # ChipTree, load_config
 tree = load_config("chip.yaml")
 CalvanaEngine.voltage_domain(tree, "SOCKET_0/CCD_0/CORE_0")
 
-using CalvanaEngine.Layout: select, resolved_attribute
+using CalvanaEngine.Tree: select, resolved_attribute
 ```
 """
 module CalvanaEngine
 
+include("geometry/Geometry.jl")
 include("description/Description.jl")
 
 using .Description: Description
@@ -34,7 +36,8 @@ using .Description: Description
 # behind it is untouched.
 const Grammar = Description.Grammar
 const Vocabulary = Description.Vocabulary
-const Layout = Description.Layout
+const Paths = Description.Paths
+const Tree = Description.Tree
 const Floorplan = Description.Floorplan
 const Format = Description.Format
 
@@ -48,12 +51,12 @@ using .Description.Vocabulary:
     declare!,
     declared_symbols,
     isdeclared
-using .Description.Layout:
+using .Description.Paths: NodePath
+using .Description.Tree:
     ChipTree,
     KindTable,
     Node,
     NodeKind,
-    NodePath,
     Selection,
     add_node!,
     resolved_attribute,
@@ -74,8 +77,10 @@ export ChipTree, load_config
 public Description,
     Floorplan,
     Format,
+    Geometry,
     Grammar,
-    Layout,
+    Paths,
+    Tree,
     Vocabulary,
     ChipVocabulary,
     Class,

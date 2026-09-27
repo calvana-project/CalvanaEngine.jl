@@ -255,7 +255,7 @@ function _build_node!(tree::ChipTree, parent::Node, entry; packages::Bool)
     for key in sort!([String(k) for k in keys(entry)])
         (Symbol(key) === kind_key || key == CONTAINS_KEY) && continue
         value = _coerce_attribute(Symbol(key), entry[key], "`$(_node_context(node))`")
-        Layout.set_attribute!(tree, node, Symbol(key), value)
+        Tree.set_attribute!(tree, node, Symbol(key), value)
     end
     for child in _as_list(get(entry, CONTAINS_KEY, []), "`$(CONTAINS_KEY)` of `$(name)`")
         _build_node!(tree, node, child; packages=packages)
@@ -276,7 +276,7 @@ whether the entry came from `package:`, and `name` only words the message.
 function _check_section_placement(
     tree::ChipTree, kind::Symbol, name::Symbol, parent::Node, packages::Bool
 )
-    Layout.isroot(parent) || return nothing
+    Tree.isroot(parent) || return nothing
     ispackage = haspackagekind(tree.kinds, kind)
     if packages && !ispackage
         throw(
@@ -301,7 +301,7 @@ end
 
 Return `node`'s path, for the "at `/S0/CORE_0`" part of a parse error message.
 """
-_node_context(node::Node) = string(Layout.path(node))
+_node_context(node::Node) = string(Tree.path(node))
 
 """
     _coerce_attribute(key::Symbol, raw, context::AbstractString) -> AbstractTypedSymbol
@@ -370,7 +370,7 @@ function _apply_overrides!(tree::ChipTree, section)
             ),
         )
         node = try
-            Layout.resolve_node(tree, path)
+            Tree.resolve_node(tree, path)
         catch exception
             exception isa ArgumentError || rethrow()
             throw(ArgumentError("`$(OVERRIDES_SECTION).$(path)`: " * exception.msg))
@@ -379,7 +379,7 @@ function _apply_overrides!(tree::ChipTree, section)
             value = _coerce_attribute(
                 Symbol(key), body[key], "`$(OVERRIDES_SECTION).$(path)`"
             )
-            Layout.set_attribute!(tree, node, Symbol(key), value)
+            Tree.set_attribute!(tree, node, Symbol(key), value)
         end
     end
     return nothing
@@ -491,7 +491,7 @@ Throws `ArgumentError` if:
 - an attribute key or value is rejected by the vocabulary.
 """
 function _build_one_selection(::ChipTree, entry::AbstractString, ::AbstractString)
-    return Selection(PathPattern(entry), Layout.AbstractPredicate[])
+    return Selection(PathPattern(entry), Tree.AbstractPredicate[])
 end
 
 function _build_one_selection(tree::ChipTree, entry, context::AbstractString)
@@ -502,7 +502,7 @@ function _build_one_selection(tree::ChipTree, entry, context::AbstractString)
     )
     haskey(entry, PATH_KEY) ||
         throw(ArgumentError("`$(context)` entry is missing its `path` key"))
-    predicates = Layout.AbstractPredicate[]
+    predicates = Tree.AbstractPredicate[]
     if haskey(entry, KIND_KEY)
         kind = Symbol(_as_scalar_string(entry[KIND_KEY], "$(context).kind"))
         push!(predicates, HasKind(resolve_kind(tree.kinds, kind)))

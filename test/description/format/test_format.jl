@@ -3,7 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine.Format: load_config
-using CalvanaEngine.Layout:
+using CalvanaEngine.Tree:
     KindTable, Selection, domain_members, nodes, own_attributes, path, set_attribute!
 using CalvanaEngine.Vocabulary: declared_symbols
 using Test
@@ -720,7 +720,7 @@ end
     @test declared_symbols(tree.vocabulary, Class) == [:core]
 end
 
-using CalvanaEngine.Layout: ChipTree, KindTable, add_node!, nodes
+using CalvanaEngine.Tree: ChipTree, KindTable, add_node!, nodes
 using CalvanaEngine.Vocabulary: ChipVocabulary
 
 # Tests below are named for the defect they pin, so a failure reads as "that bug is

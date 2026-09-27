@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Layout:
+using CalvanaEngine.Tree:
     DOMAIN_ATTRIBUTES, Selection, domain_members, set_attribute!, validate_tree
-using CalvanaEngine.Layout: domain_of
+using CalvanaEngine.Tree: domain_of
 using Test
 
 # Conflict warnings are off here by design: most of these testsets deliberately construct a
@@ -296,7 +296,7 @@ end
 end
 
 using CalvanaEngine.Vocabulary: Class, declared_symbols
-using CalvanaEngine.Layout: Selection
+using CalvanaEngine.Tree: Selection
 
 # Tests below are named for the defect they pin, so a failure reads as "that bug is
 # back" rather than "some behaviour changed".

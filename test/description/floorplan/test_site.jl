@@ -2,12 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Floorplan:
+using CalvanaEngine.Geometry:
     AARect,
     CENTRE,
     EAST,
     Footprint,
-    Layer,
     MX,
     MY,
     NORTH_WEST,
@@ -16,10 +15,12 @@ using CalvanaEngine.Floorplan:
     R180,
     SOUTH_EAST,
     SOUTH_WEST,
-    Site,
     WEST,
+    bounds
+using CalvanaEngine.Floorplan:
+    Layer,
+    Site,
     bind!,
-    bounds,
     extent,
     footprint,
     geometry,
@@ -28,11 +29,8 @@ using CalvanaEngine.Floorplan:
     scale!,
     template,
     translate!
-using CalvanaEngine.Layout: NodePath
+using CalvanaEngine.Paths: NodePath
 using Test
-
-"""A region of one rectangle, for tests that do not care what shape it is."""
-_box(west, south, east, north) = Footprint(AARect(west, south, east, north))
 
 @testset "site" begin
     @testset "a site states at least one thing about its node" begin

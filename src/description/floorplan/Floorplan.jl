@@ -8,90 +8,47 @@ Where the leaves of a logical tree sit on the layers of a stack, and the words t
 
 | Holds | |
 |---|---|
-| [`Coordinate`](@ref) | the precision every floorplan number is held at |
-| [`Orientation`](@ref) | the eight positions an axis-aligned shape can be placed in |
-| [`Handle`](@ref) | the nine named points one thing is positioned against another by |
-| [`Point`](@ref) | one point, and [`Segment`](@ref) the straight run between two |
-| [`AARect`](@ref) | one axis-aligned rectangle, the primitive a region is stored as |
-| [`Footprint`](@ref) | a region of one layer, and the operations over it |
-| `tolerance.jl` | what "close enough" means, gathered in one place |
+| [`Site`](@ref) | one entry of a floorplan: a frame, a region, and the sites it holds |
+| [`Layer`](@ref) | the root of what a floorplan puts on one layer of the stack |
+
+The shapes a site is drawn with are [`Geometry`](@ref)'s.
 
 A floorplan is authored and read against a tree but does not contain one: it names nodes by
 path, and a path is syntax until something resolves it.
 
-Nothing here is exported — qualify a name as `CalvanaEngine.Floorplan.R90`, or import it by
+Nothing here is exported — qualify a name as `CalvanaEngine.Floorplan.Site`, or import it by
 name.
 """
 module Floorplan
 
-using ..Layout: NodePath
-using ..Vocabulary: Subdivision
-
-include("precision.jl")
-include("orientation.jl")
-include("point.jl")
-include("handle.jl")
-include("aarect.jl")
-include("footprint.jl")
-include("placement.jl")
-include("site.jl")
-include("build.jl")
-include("tolerance.jl")
-
-public AARect,
+using ...Geometry:
+    AARect,
     AbstractFootprint,
-    AbstractPoint,
-    AbstractRect,
     CENTRE,
     Coordinate,
-    EAST,
     Footprint,
-    HANDLES,
     Handle,
-    Layer,
-    MX,
-    MXR90,
-    MY,
-    MYR90,
-    NORTH,
-    NORTH_EAST,
-    NORTH_WEST,
-    ORIENTATIONS,
     Orientation,
     Point,
     R0,
-    R180,
-    R270,
-    R90,
-    SOUTH,
-    SOUTH_EAST,
     SOUTH_WEST,
-    Segment,
-    Site,
     WEST,
     area,
-    bind!,
     bounds,
-    distance,
-    extent,
-    footprint,
-    geometry,
     handle_origin,
-    handle_point,
-    height,
-    isbound,
-    isreflection,
-    opposite,
-    orient!,
-    overlaps,
-    pieces,
-    rects,
     scale,
-    scale!,
-    template,
     transform,
     translate,
-    translate!,
-    width
+    _canonical,
+    _check_scale,
+    _fixed_point
+using ..Paths: NodePath
+using ..Vocabulary: Subdivision
+
+include("site.jl")
+include("build.jl")
+
+public Layer,
+    Site, bind!, extent, footprint, geometry, isbound, orient!, scale!, template, translate!
 
 end # module Floorplan

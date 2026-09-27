@@ -64,7 +64,7 @@ Everything else is `public` — documented and supported, but reached by qualify
 using CalvanaEngine                              # ChipTree, load_config
 
 CalvanaEngine.voltage_domain(tree, "SOCKET_0/CCD_0/CORE_0")
-using CalvanaEngine.Layout: select, attribute    # the query surface, by name
+using CalvanaEngine.Tree: select, attribute    # the query surface, by name
 ```
 
 Names generic enough to collide in a caller's namespace — `select`, `attribute`, `path`,

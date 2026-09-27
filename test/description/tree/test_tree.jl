@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Layout:
+using CalvanaEngine.Tree:
     DEFAULT_TREE_KINDS,
     DEFAULT_KIND_TABLE,
     DEFAULT_PACKAGE_KINDS,
@@ -176,7 +176,7 @@ end
     end
 end
 
-using CalvanaEngine.Layout: ChipTree, resolve_node
+using CalvanaEngine.Tree: ChipTree, resolve_node
 
 # Tests below are named for the defect they pin, so a failure reads as "that bug is
 # back" rather than "some behaviour changed".
