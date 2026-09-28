@@ -39,6 +39,7 @@ const Vocabulary = Description.Vocabulary
 const Paths = Description.Paths
 const Tree = Description.Tree
 const Floorplan = Description.Floorplan
+const Stack = Description.Stack
 const Format = Description.Format
 
 using .Description.Vocabulary:
@@ -63,6 +64,7 @@ public Description,
     Geometry,
     Grammar,
     Paths,
+    Stack,
     Tree,
     Vocabulary,
     ChipVocabulary,

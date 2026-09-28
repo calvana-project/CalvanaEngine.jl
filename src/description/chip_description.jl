@@ -1,0 +1,76 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    ChipDescription(vocabulary::ChipVocabulary, tree::ChipTree, stack::ChipStack)
+    ChipDescription(tree::ChipTree, stack::ChipStack=ChipStack())
+
+A chip document as read: the names it declares, its logical tree and its stack.
+
+`tree` must be built against `vocabulary`, the very object and not an equal copy: a vocabulary
+that is not strict declares a name where it is first used, and a document has one
+`vocabulary:` section to write the names back to. The second form takes the tree's
+vocabulary.
+
+Two descriptions are equal when their vocabularies, trees and stacks are.
+
+Throws `ArgumentError` for a tree built against another vocabulary object.
+
+# Examples
+```jldoctest
+julia> description = parse_config(\"\"\"
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+       stack:
+         - layer: DIE
+           material: silicon
+           thickness: 0.7
+           datum: true
+       tree:
+         - socket: S0
+       \"\"\");
+
+julia> collect(keys(description.stack.layers))
+1-element Vector{Symbol}:
+ :DIE
+
+julia> ChipDescription(ChipVocabulary(), description.tree, description.stack)
+ERROR: ArgumentError: the tree is built against another vocabulary object; build it against this one, or leave the vocabulary out to take the tree's
+[...]
+```
+"""
+struct ChipDescription
+    "The names the document declares; the tree is built against this object."
+    vocabulary::ChipVocabulary
+    "The logical tree."
+    tree::ChipTree
+    "The stack: materials and layers."
+    stack::ChipStack
+
+    # Validates: the arguments are the fields, so a check in an outer constructor would leave
+    # the generated one as a way around it.
+    function ChipDescription(vocabulary::ChipVocabulary, tree::ChipTree, stack::ChipStack)
+        tree.vocabulary === vocabulary || throw(
+            ArgumentError(
+                "the tree is built against another vocabulary object; build it against " *
+                "this one, or leave the vocabulary out to take the tree's",
+            ),
+        )
+        return new(vocabulary, tree, stack)
+    end
+end
+
+function ChipDescription(tree::ChipTree, stack::ChipStack=ChipStack())
+    return ChipDescription(tree.vocabulary, tree, stack)
+end
+
+function Base.:(==)(a::ChipDescription, b::ChipDescription)
+    return a.vocabulary == b.vocabulary && a.tree == b.tree && a.stack == b.stack
+end
+
+function Base.hash(description::ChipDescription, h::UInt)
+    h = hash(:ChipDescription, h)
+    h = hash(description.vocabulary, h)
+    h = hash(description.tree, h)
+    return hash(description.stack, h)
+end

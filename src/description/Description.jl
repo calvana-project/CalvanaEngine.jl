@@ -4,7 +4,8 @@
 """
     Description
 
-Everything that turns a chip description into a validated in-memory tree, and the tree itself.
+The two documents a chip is described in, and what reading them builds: the chip document's
+[`ChipDescription`](@ref), holding its vocabulary, logical tree and stack, and the floorplan.
 
 | Submodule | Holds |
 |---|---|
@@ -13,7 +14,8 @@ Everything that turns a chip description into a validated in-memory tree, and th
 | [`Paths`](@ref) | the address of a node, written as its names from the root down |
 | [`Tree`](@ref) | the logical tree: kinds, nodes, attributes, selection, domains |
 | [`Floorplan`](@ref) | where the tree's leaves sit on the stack's layers |
-| [`Format`](@ref) | the YAML reader and writer over a tree |
+| [`Stack`](@ref) | the layers, what each is made of, and what it rests on |
+| [`Format`](@ref) | the YAML reader and writer of both documents |
 
 Reach a submodule's `public` names by qualifying them — `Description.Tree.select`, or
 `CalvanaEngine.Tree.select` through the alias in [`CalvanaEngine`](@ref).
@@ -28,8 +30,19 @@ include("vocabulary/Vocabulary.jl")
 include("paths/Paths.jl")
 include("tree/Tree.jl")
 include("floorplan/Floorplan.jl")
+include("stack/Stack.jl")
+
+using .Vocabulary: ChipVocabulary
+using .Tree: ChipTree
+using .Stack: ChipStack
+
+include("chip_description.jl")
 include("format/Format.jl")
 
-public Floorplan, Format, Grammar, Paths, Tree, Vocabulary
+# --- the chip document ------------------------------------------------------------------
+public ChipDescription
+
+# --- submodules -------------------------------------------------------------------------
+public Floorplan, Format, Grammar, Paths, Stack, Tree, Vocabulary
 
 end # module Description

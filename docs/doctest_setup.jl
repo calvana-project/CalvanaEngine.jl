@@ -90,6 +90,9 @@ DocMeta.setdocmeta!(
             transform!,
             translate!,
             validate_floorplan
+        using CalvanaEngine.Stack:
+            ChipStack, Interface, Layer, Material, elevation, validate_stack
+        using CalvanaEngine.Description: ChipDescription
         using CalvanaEngine.Format:
             emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
     end;
