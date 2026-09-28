@@ -74,7 +74,8 @@ templates:
         footprint: [0.2, 2.5, 3.2, 7.5]
 ```
 
-`docs/src/description-layer.md` is the reference for the chip description.
+The pages under `docs/src/description/` are the reference for both documents: the overview for
+what they share, and a page each for the tree, the stack and the floorplan.
 """
 module Format
 

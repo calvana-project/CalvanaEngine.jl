@@ -1,0 +1,239 @@
+# The description
+
+```@meta
+DocTestSetup = :(using CalvanaEngine)
+```
+
+A chip is described in two YAML documents, and read into structures the rest of the engine
+builds on. This page says what the two documents are, how to reach them from Julia, the rules
+both follow, and what every word on these pages means. The pages after it take one concept each:
+[the logical tree](tree.md), [the stack](stack.md) and [the floorplan](floorplan.md).
+
+The description holds **names and no indices**. Nothing in it is numbered; integers are assigned
+later, when a description is compiled into the model a simulation runs. The rule the package is
+built around is *the runtime never learns a name, and the description never learns an index.*
+
+## Two documents
+
+| Document | Holds | Its sections |
+|---|---|---|
+| **the chip document** | the names a chip declares, what it is built from, and how it is organised | `vocabulary:`, `materials:`, `stack:`, `voltage_domains:`, `clock_domains:`, `tree:`, `overrides:` |
+| **the floorplan** | where the parts of the chip sit, on each layer of its stack | `vocabulary:`, `floorplan:`, `templates:` |
+
+Each section belongs to one concept, and each concept has its page:
+
+| Section | Concept | Page |
+|---|---|---|
+| `vocabulary:` of the chip document, `tree:`, `overrides:`, `voltage_domains:`, `clock_domains:` | the logical tree | [The logical tree](tree.md) |
+| `materials:`, `stack:` | the stack | [The stack](stack.md) |
+| the whole floorplan document | the floorplan | [The floorplan](floorplan.md) |
+
+**Two names join the documents, and each is only a name.** A floorplan names a
+[*Node*](@ref glossary-tree) of the tree by its *Path*, and a [*Layer*](@ref glossary-stack) of
+the stack by the layer's name. So each document is read on its own: a floorplan is read without
+a tree, and a path in it stays a path until something resolves it. Checking the two documents
+against each other is the job of compile. [Future features](future.md) lists what that covers.
+
+## Two ways in, one representation
+
+What a document is read into is the canonical form. The YAML is one way to build it; Julia is the
+other. Anything a document can say, Julia can say, and the other way round: there are no
+reader-only features and no format-only defaults.
+
+```julia
+using CalvanaEngine
+
+description = load_config("chip.yaml")              # a ChipDescription
+floorplan = CalvanaEngine.load_floorplan("floorplan.yaml")
+
+write("expanded.yaml", CalvanaEngine.emit_config(description))   # back out, canonically
+```
+
+| | The chip document | The floorplan |
+|---|---|---|
+| is read into | `ChipDescription`: its `vocabulary`, its `tree`, a `ChipTree`, and its `stack`, a `ChipStack` | `ChipFloorplan`: each layer's root `Site`, by the layer's name |
+| from a file | `load_config(path)` | `load_floorplan(path)` |
+| from a string | `parse_config(text)` | `parse_floorplan(text)` |
+| written with | `emit_config(description)` | `emit_floorplan(floorplan)` |
+| checked with | `validate_tree`, `validate_stack` | `validate_floorplan` |
+
+Every reader runs the checks at the end, so a document that reads is whole. `emit_floorplan`
+runs `validate_floorplan` before it writes, and `emit_config` runs `validate_stack`.
+
+### Reaching a name
+
+`CalvanaEngine` exports three names: `ChipDescription`, `ChipTree` and `load_config`. It also
+publishes the submodules, the other types the documents are read into (`ChipFloorplan`,
+`ChipStack`, `ChipVocabulary`), and the readers and writers of both documents. Every other name
+is public in its submodule, reached by qualifying it or importing it by name:
+
+```julia
+using CalvanaEngine                                   # ChipDescription, ChipTree, load_config
+
+CalvanaEngine.Tree.voltage_domain(description.tree, "SOCKET_0/CCD_0/CORE_0")
+using CalvanaEngine.Tree: select, resolved_attribute  # by name
+```
+
+| Module | Holds |
+|---|---|
+| `Geometry` | *Regions* and *Shapes* in the plane, *Orientations* and *Handles* |
+| `Grammar` | the words the documents spend on structure |
+| `Vocabulary` | *Typed symbols*, and the table that declares them |
+| `Paths` | `NodePath`, the address of a *Node* |
+| `Tree` | the logical tree |
+| `Stack` | *Materials* and *Layers* |
+| `Floorplan` | *Sites*, and the floorplan they make up |
+| `Format` | the readers and writers of both documents |
+
+## Writing a document
+
+Both documents follow the same rules.
+
+- **Sections may be written in any order**, and any may be left out; a missing section is
+  empty.
+- **A key the document does not define is an error** that names every key it does define, at
+  the top level and inside every section. A section quietly skipped because a word was misspelled
+  is the worst outcome available.
+- **A key written twice in one mapping is an error**, naming the key and where it is. So is a key
+  that overrides one merged in with YAML's `<<:`: merges are not supported.
+- **A name is a plain scalar.** A word that YAML would read as something else is quoted:
+  `"NO"`, `"on"` or `"true"` as a name, since YAML reads them as booleans unquoted. A name
+  written as a bare boolean is an error saying so.
+
+### How the keywords were chosen
+
+**Position says what a key governs, and word class says what it is.** Nouns name things;
+anything that is not a thing is not a noun.
+
+| Class | Word class | Examples |
+|---|---|---|
+| **Section** | a noun, plural when it holds independently named things | `vocabulary:`, `tree:`, `materials:`, `stack:`, `templates:` |
+| **Kind**: what level a node is | a singular noun | `socket:`, `chiplet:`, `block:` |
+| **Attribute**: what a node has | a singular noun | `class:`, `power_model:` |
+| **Entry**: one named item of a list | a singular noun | `layer:`, `material:` |
+| **Structure**: how entries relate | a verb | `contains:` |
+| **Reference**: where something comes from, or what it rests on | a preposition | `from:`, `of:`, `at:`, `on:`, `below:`, `with:` |
+| **Filter**: which nodes are meant | a participle | `matching:` |
+| **Flag**: a permission or a state | an adjective, or `allow_` | `strict:`, `datum:`, `allow_empty:` |
+
+Every line reads straight through as a sentence: `chiplet: CCD_0`, `contains:`, `on: DIE`,
+`from: ccd`.
+
+### Reserved words
+
+Every word the chip document spends on structure is reserved: it may not name a *Kind*, since a
+kind is written as a key on a node and would collide with it. The two floorplan words `templates`
+and `from` are reserved too, so one word never means two things across the documents:
+
+```jldoctest
+julia> join(sort!(collect(CalvanaEngine.Grammar.RESERVED_WORDS)), ", ")
+"allow_empty, below, classes, clock_domains, conductivity, contains, datum, density, face, from, interface, kind, kinds, layer, matching, material, materials, on, overrides, path, power_models, root, specific_heat, stack, strict, subdivisions, templates, thickness, tree, vocabulary, voltage_domains, warn_conflicts, with"
+```
+
+## Writing a document back
+
+`emit_config` and `emit_floorplan` write the **canonical form** of what was read, not the file it
+was read from. The guarantee is about the structure: read, write and read again gives an *equal*
+description or floorplan, never an equal file.
+
+- **Comments are lost.** YAML comments are read and discarded, and a written document has none.
+- **Order is canonical**: sections in a fixed order, names sorted where the order carries
+  nothing.
+- **What each writer normalises** is on each concept's page.
+
+!!! danger "Writing is a data tool, not a way to save your work"
+    A file annotated `# do not merge with VC_CORE before the power budget is agreed` comes back
+    out of `emit_config` with that line gone, and no warning. There is deliberately no
+    `save_config`: write the result yourself, where the line says what it does,
+
+    ```julia
+    write("expanded.yaml", CalvanaEngine.emit_config(description))
+    ```
+
+    and not over a hand-written file you care about.
+
+Writing is for: proving a reader loses nothing, writing out what was built in Julia and has no
+document, and showing what a description expanded to.
+
+## Glossary
+
+One word, one concept. A word below means exactly what its row says across these pages and the
+package's docstrings; where the text means the concept, the word is written as a term, *Leaf*,
+and where it means the ordinary English word, plainly. The last column names the confusion worth
+ruling out.
+
+### [The documents](@id glossary-documents)
+
+| Term | Means | Not |
+|---|---|---|
+| *Chip document* | the YAML document holding a chip's vocabulary, materials, stack, domains, tree and overrides | the floorplan |
+| *Floorplan* | the YAML document saying where the parts of a chip sit on each layer, and the `ChipFloorplan` it is read into | the stack |
+| *Description* | what the two documents describe together, and the Julia structures they are read into | either document alone |
+
+### [The tree](@id glossary-tree)
+
+| Term | Means | Not |
+|---|---|---|
+| *Node* | one entry of the logical tree | a *Tile* |
+| *Root* | the implicit *Node* every *Path* starts from; no document writes it | a socket |
+| *Leaf* | a *Node* with no children, whatever its *Kind*: what carries a *Footprint* and power | the kind `block`, which is a level |
+| *Kind* | a *Node*'s level in the tree, such as `socket` or `block`, declared in order under `kinds:` | what the node is, which is its *Class*; a Julia type |
+| *Class* | what a *Node* is, such as `core`, `cache` or `phy`, written as the `class` attribute | where it sits, which is its *Kind* |
+| *Path* | a *Node*'s names from the *Root* down, joined by `/`; *absolute* with a leading `/`, *relative* without one | a *Selection*, which may match many |
+| *Typed symbol* | a declared name wrapped in the type saying what it names: `VoltageDomain(:VC2)` | a bare Julia `Symbol` |
+| *Vocabulary* | the *Typed symbols* a chip document declares, each under its type | the words a document spends on structure, which are reserved |
+| *Attribute* | one of the engine's fixed keys, set on a *Node* with a *Typed symbol* as its value | anything a document can declare |
+| *Own* and *Resolved* | set on the *Node* itself; inherited from the nearest ancestor that sets it | interchangeable: `own_attributes` and `resolved_attribute` ask different questions |
+| *Selection* | a path pattern and conditions, naming a set of *Nodes* | the nodes it matches, which are its members |
+| *Domain* | a voltage or a clock rail a *Node* is on | any set cut across the tree, which is a *Membership set* |
+| *Membership set* | a set of *Nodes* named by *Selection*, with a per-node override and a precedence rule | a *Domain*, which is one instance of it |
+
+### [The plane](@id glossary-plane)
+
+| Term | Means | Not |
+|---|---|---|
+| *Region* | a set of points in a *Layer*'s plane, held as a finite union of axis-aligned rectangles; possibly disconnected, possibly with holes | a *Shape*, which is connected |
+| *Shape* | one connected drawing primitive; every *Shape* is a *Region* | a *Region* of several |
+| *Rect* | an axis-aligned rectangle, `AARect`, named by its four edges: the one *Shape* | a rectangle at an angle |
+| *Coordinate* | the number a position, a distance or an area is held in: `Float64`, in no unit the package fixes | a count |
+| *Area* | the measure of a *Region* | the *Region* itself |
+| *Bounding box* | the smallest *Rect* containing a *Region* | an *Extent* |
+| *Frame* | the coordinate system a *Site*'s own fields are read in, placed in its parent's by an origin and an *Orientation* | a *Node* |
+| *Orientation* | one of eight ways to place a *Shape* without resizing it: four turns, counter-clockwise, and four reflections | a sequence of operations |
+| *Handle* | one of nine named points of a *Bounding box*: its corners, the middles of its edges, its centre | a *Node* |
+| *Site* | one entry of a *Floorplan*: what it says about one *Node*, or a *Frame* holding other *Sites* | a *Node* |
+| *Bound* and *Unbound* | a *Site* with a *Path*, naming a *Node*; a *Site* with none, naming nothing | |
+| *Template* | a *Site* written once, under a name, to be placed in several places | its *Placements* |
+| *Placement* | a *Site* whose geometry is a *Template*'s, read in its own *Frame* | the *Template* |
+| *Footprint* | the *Region* a *Leaf* occupies on one *Layer* | an *Extent* |
+| *Extent* | the *Region* a *Site* claims: declared, or computed from what it holds | its *Bounding box*; a *Footprint*, which is occupied rather than claimed |
+| *Claim* | the *Extent* of the *Site* naming a *Node*, in the global *Frame* | an *Outline* |
+| *Outline* | the *Extent* of an *Unbound* *Site* or of a *Layer*: area drawn around, claimed by no *Node* | a *Claim* |
+| *Tolerance* | the distance a *Floorplan* declares for its comparisons | an error bound on a solution |
+| *Adjacency distance* | the largest distance at which two *Footprints* count as adjacent, declared by a *Floorplan* | a gap written between two *Sites* |
+
+### [The stack](@id glossary-stack)
+
+| Term | Means | Not |
+|---|---|---|
+| *Stack* | the chip's *Layers*, what each is made of, and what each rests on | the *Floorplan*, which says what each layer covers in the plane |
+| *Layer* | one slab of the *Stack*: one *Material*, one thickness, resting on another *Layer* or a *Datum*. Its plane is the *Floorplan*'s layer of the same name | a *Kind*; a *Tier* |
+| *Datum* | a *Layer* whose bottom is at *Elevation* `0`; a *Stack* may have several | the lowest *Layer*, which may hang below a *Datum* |
+| *Elevation* | the height of a *Layer*'s bottom face, found from what it rests on | a value anyone writes |
+| *Material* | the thermal properties a *Layer* or an *Interface* is made of: conductivity, density, specific heat | a *Layer* |
+| *Interface* | a thin film on a *Layer*'s face, such as a thermal paste, added to that face's *Contacts* | a *Layer*: it has no height and no *Tiles* |
+| *Contact* | two *Layers* meeting, one's top at the other's bottom, found from their *Elevations* | anything a document writes |
+
+### [Compile](@id glossary-compile)
+
+Words these pages use for what compile makes of a *Description*.
+
+| Term | Means | Not |
+|---|---|---|
+| *Tile* | one thermal state in the compiled model | a *Node*, and never a "thermal node" |
+| *Subdivision* | the named scheme cutting a *Footprint*, or a *Layer*'s *Outline*, into *Tiles* | a count |
+| *Tier* | one of description, compile and runtime | a *Layer* |
+
+```@meta
+DocTestSetup = nothing
+```

@@ -22,16 +22,16 @@ makedocs(;
         canonical="https://calvana-project.github.io/CalvanaEngine.jl",
         edit_link="main",
         assets=String[],
-        # Raised from Documenter's 100 KiB default because `api/geometry.md` is one
-        # `@autodocs` block over a module that has outgrown a single page. The fix is to split
-        # it by concept, the way the Tree API is split into module/kinds/tree/selection/
-        # domains; this only buys room until then. The hard limit that fails the build stays
-        # at Documenter's 200 KiB default, so the headroom is deliberately small.
-        size_threshold_warn=150 * 2^10,
     ),
     pages=[
         "Home" => "index.md",
-        "The description layer" => "description-layer.md",
+        "The description" => [
+            "Overview" => "description/overview.md",
+            "The logical tree" => "description/tree.md",
+            "The stack" => "description/stack.md",
+            "The floorplan" => "description/floorplan.md",
+            "Future features" => "description/future.md",
+        ],
         "API" => [
             "CalvanaEngine" => "api/engine.md",
             "Description" => "api/description.md",
