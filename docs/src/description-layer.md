@@ -684,7 +684,7 @@ merely inherit them.
 
 Every YAML block in this section is a complete document, and the test suite parses all of them.
 
-### A — two sockets, package kinds, skipped levels, inheritance, union, override
+### A — two sockets, skipped levels, inheritance, union, override
 
 ```yaml
 vocabulary:
@@ -694,12 +694,6 @@ vocabulary:
   classes: [core, cache, phy, memory, uncore]
   power_models: [cmos_7nm, cmos_12nm, sram_7nm]
   subdivisions: [grid_2x2]
-
-package:
-  - heatsink: HS_MAIN
-  - tim: TIM_TOP
-  - lid: LID
-  - substrate: PKG_SUB
 
 tree:
   - socket: SOCKET_0

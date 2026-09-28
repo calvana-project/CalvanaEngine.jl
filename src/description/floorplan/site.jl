@@ -80,6 +80,34 @@ mutable struct Site
     vertical_coupling::Coordinate
     "The template this site is a placement of, or `nothing` where it carries its own geometry."
     from::Union{Nothing,Site}
+
+    # Narrows the arguments to the field types. Without it Julia also defines a form that
+    # converts every argument, and JET analyses that form with arguments of any type.
+    function Site(
+        path::Union{Nothing,NodePath},
+        name::Union{Nothing,Symbol},
+        origin::Point,
+        orientation::Orientation,
+        extent::Union{Nothing,AARegion,Symbol},
+        footprint::Union{Nothing,AARegion},
+        contains::Vector{Site},
+        subdivision::Union{Nothing,Subdivision},
+        vertical_coupling::Coordinate,
+        from::Union{Nothing,Site},
+    )
+        return new(
+            path,
+            name,
+            origin,
+            orientation,
+            extent,
+            footprint,
+            contains,
+            subdivision,
+            vertical_coupling,
+            from,
+        )
+    end
 end
 
 function Site(;
@@ -112,8 +140,7 @@ function Site(;
     coupling = vertical_coupling === nothing ? 1 : vertical_coupling
     coupling < 0 && throw(
         ArgumentError(
-            "`vertical_coupling` multiplies a conductance, so it cannot be negative; got " *
-            "$(coupling)",
+            "`vertical_coupling` multiplies a conductance, so it cannot be negative; got $(coupling)",
         ),
     )
     return Site(

@@ -3,103 +3,88 @@
 
 using CalvanaEngine
 using CalvanaEngine.Geometry:
-    AARect,
-    EAST,
-    Footprint,
-    MX,
-    MY,
-    NORTH_EAST,
-    NORTH_WEST,
-    Point,
-    R180,
-    SOUTH_EAST,
-    SOUTH_WEST,
-    WEST
-using CalvanaEngine.Floorplan: Layer, Site, bind!, template
+    AARect, EAST, MX, MY, NORTH_EAST, NORTH_WEST, Point, R180, SOUTH_EAST, SOUTH_WEST, WEST
+using CalvanaEngine.Floorplan: ChipFloorplan, Site, template
 using CalvanaEngine.Format: emit_floorplan, parse_floorplan
 using Test
 
-# What parity establishes is that the artifact re-parses -- never that the script can be
-# recovered. A loop, a variable pitch and a handle placement have no authored form and are not
+# What parity establishes is that the artifact re-reads, never that the script can be
+# recovered. A loop, a variable pitch and a handle placement have no written form and are not
 # meant to survive; templates, nesting and relative paths are, and are what this compares.
 
 """
-Build the seven-die package: four uses of one compute unit, two of them mirrored, an I/O die
-with an L-shaped region, and two memory stacks placed against the ends of the interposer.
+Build the seven-die package: four placements of one compute die, two of them mirrored, an
+I/O die with an L-shaped region, and two memory stacks placed against the ends of the
+interposer.
 """
 function _seven_die_package()
-    core = _box(0, 0, 3.0, 5.0)
-    slice = _box(0, 0, 3.2, 2.0)
-    stack = _box(0, 0, 4.0, 22.0)
     pitch_x, pitch_y = 3.4, 5.4
-
-    ccd = Site(; name=:ccd, extent=_box(0, 0, 14, 13.5))
+    ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 13.5))
     for row in 0:1, col in 0:3
-        push!(
-            ccd,
-            core;
+        core = Site(;
             path="CORE_$(col + 4row)",
+            footprint=AARect(0, 0, 3.0, 5.0),
             origin=(0.2 + pitch_x * col, 2.5 + pitch_y * row),
         )
+        push!(ccd, core)
     end
     for col in 0:3
-        push!(ccd, slice; path="L3_SLICE_$(col)", origin=(0.2 + pitch_x * col, 0.2))
+        slice = Site(;
+            path="L3_SLICE_$(col)",
+            footprint=AARect(0, 0, 3.2, 2.0),
+            origin=(0.2 + pitch_x * col, 0.2),
+        )
+        push!(ccd, slice)
     end
 
-    iod = Site(; name=:iod, extent=_box(0, 0, 8, 27))
+    iod = Site(; name=:iod, extent=AARect(0, 0, 8, 27))
     phy_north = _box(0, 21, 2, 27)
-    push!(iod, _box(0, 0, 8, 6); path="PHY_SOUTH")
-    push!(iod, phy_north; path="PHY_NORTH")
-    push!(iod, setdiff(_box(0, 6, 8, 27), phy_north); path="UNCORE/FABRIC")
+    push!(iod, Site(; path="PHY_SOUTH", footprint=AARect(0, 0, 8, 6)))
+    push!(iod, Site(; path="PHY_NORTH", footprint=phy_north))
+    push!(
+        iod, Site(; path="UNCORE/FABRIC", footprint=setdiff(_box(0, 6, 8, 27), phy_north))
+    )
 
-    plane = Layer(:DIE_PLANE_0; extent=_box(0, 0, 50, 30))
-    ccd0 = push!(plane, ccd; path="SOCKET_0/CCD_0", origin=(6, 1.5))
+    die = Site(; extent=AARect(0, 0, 50, 30))
+    ccd0 = Site(; from=ccd, path="SOCKET_0/CCD_0", origin=(6, 1.5))
+    push!(die, ccd0)
+    ccd1 = Site(; from=ccd, path="SOCKET_0/CCD_1", orientation=MX)
+    push!(die, ccd1; handle=SOUTH_WEST, of=ccd0, at=NORTH_WEST)
+    iod0 = Site(; from=iod, path="SOCKET_0/IOD")
+    push!(die, iod0; handle=SOUTH_WEST, of=ccd0, at=SOUTH_EAST, offset=1)
+    ccd2 = Site(; from=ccd, path="SOCKET_0/CCD_2", orientation=MY)
+    push!(die, ccd2; handle=SOUTH_WEST, of=iod0, at=SOUTH_EAST, offset=1)
+    ccd3 = Site(; from=ccd, path="SOCKET_0/CCD_3", orientation=R180)
+    push!(die, ccd3; handle=SOUTH_EAST, of=ccd2, at=NORTH_EAST)
+    stack() = AARect(0, 0, 4.0, 22.0)
     push!(
-        plane,
-        ccd;
-        path="SOCKET_0/CCD_1",
-        orientation=MX,
-        handle=SOUTH_WEST,
-        of=ccd0,
-        at=NORTH_WEST,
-    )
-    iod0 = push!(
-        plane, iod; path="SOCKET_0/IOD", handle=SOUTH_WEST, of=ccd0, at=SOUTH_EAST, gap=1
-    )
-    ccd2 = push!(
-        plane,
-        ccd;
-        path="SOCKET_0/CCD_2",
-        orientation=MY,
-        handle=SOUTH_WEST,
-        of=iod0,
-        at=SOUTH_EAST,
-        gap=1,
+        die,
+        Site(; path="SOCKET_0/HBM_0", footprint=stack());
+        handle=WEST,
+        at=WEST,
+        offset=(1, 0),
     )
     push!(
-        plane,
-        ccd;
-        path="SOCKET_0/CCD_3",
-        orientation=R180,
-        handle=SOUTH_EAST,
-        of=ccd2,
-        at=NORTH_EAST,
+        die,
+        Site(; path="SOCKET_0/HBM_1", footprint=stack());
+        handle=EAST,
+        at=EAST,
+        offset=(-1, 0),
     )
-    west = push!(plane, stack; handle=WEST, of=plane, at=WEST, offset=(1, 0))
-    east = push!(plane, stack; handle=EAST, of=plane, at=EAST, offset=(-1, 0))
-    bind!(west, "SOCKET_0/HBM_0")
-    bind!(east, "SOCKET_0/HBM_1")
-    return plane
+    return ChipFloorplan(; layers=Dict(:DIE_PLANE_0 => die))
 end
 
+"""The root of the one layer of `floorplan`."""
+_only_root(floorplan) = only(values(floorplan.layers))
+
 @testset "floorplan parity" begin
-    @testset "a built floorplan emits a document that re-parses to the same document" begin
+    @testset "a built floorplan writes a document that reads back to the same document" begin
         written = emit_floorplan(_seven_die_package())
         @test emit_floorplan(parse_floorplan(written)) == written
     end
 
     @testset "the structure worth losing is what comes back" begin
-        plane = only(parse_floorplan(emit_floorplan(_seven_die_package())))
+        plane = _only_root(parse_floorplan(emit_floorplan(_seven_die_package())))
         paths = [string(site.path) for site in plane.contains]
         @test paths == [
             "SOCKET_0/CCD_0",
@@ -110,14 +95,14 @@ end
             "SOCKET_0/HBM_0",
             "SOCKET_0/HBM_1",
         ]
-        # Four placements of one unit come back as four uses of one site, not as four copies.
+        # Four placements of one template come back as four uses of one site, not as copies.
         uses = [template(site) for site in plane.contains if template(site) !== nothing]
         @test length(uses) == 5
         @test length(unique(objectid, uses)) == 2
     end
 
     @testset "the coordinates a person worked out by hand come back unchanged" begin
-        plane = only(parse_floorplan(emit_floorplan(_seven_die_package())))
+        plane = _only_root(parse_floorplan(emit_floorplan(_seven_die_package())))
         by_path = Dict(string(site.path) => site for site in plane.contains)
         # Under `MX` a frame's origin is its north-west corner, which is the number the
         # declarative form had to work out by hand.
@@ -133,7 +118,7 @@ end
     end
 
     @testset "an L drawn as a difference comes back as the region, not the keystrokes" begin
-        plane = only(parse_floorplan(emit_floorplan(_seven_die_package())))
+        plane = _only_root(parse_floorplan(emit_floorplan(_seven_die_package())))
         iod = only(site for site in plane.contains if string(site.path) == "SOCKET_0/IOD")
         fabric = only(
             child for
@@ -172,7 +157,7 @@ end
         @test occursin("origin: [3, 0]", once)
     end
 
-    @testset "a document the writer never writes still re-parses" begin
+    @testset "a document the writer would not write still reads back" begin
         # Two layers, a multi-rectangle region, a subdivision and a non-default coupling --
         # none of which the seven-die package exercises together.
         authored = """

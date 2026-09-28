@@ -44,8 +44,7 @@ struct ChipFloorplan
     )
         adjacency_distance >= 0 || throw(
             ArgumentError(
-                "`adjacency_distance` is a distance, so it cannot be negative or NaN; got " *
-                "$(adjacency_distance)",
+                "`adjacency_distance` is a distance, so it cannot be negative or NaN; got $(adjacency_distance)",
             ),
         )
         (tolerance === nothing || tolerance >= 0) ||

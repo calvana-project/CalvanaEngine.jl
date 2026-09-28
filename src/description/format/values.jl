@@ -1,0 +1,190 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# Every value either document spells, read and written side by side: each `_read` method has
+# its `_emit` beneath it, so a spelling is changed in one place and the round trip is visible
+# in one screen.
+
+"""
+    _read(T::Type, value, context::AbstractString) -> T
+
+Return `value`, as YAML handed it over, as a `T`.
+
+`context` says where the value was written, as ``"the `origin:` of `/S0/A`"``, and every
+error names it. Throws `ArgumentError` for a value that is not a `T` as written.
+"""
+function _read end
+
+"""
+    _emit(value) -> String
+
+Return `value` as the YAML text [`_read`](@ref) reads back to it: a flow scalar or a flow
+list.
+"""
+function _emit end
+
+"""
+    _field(T::Type, entry::AbstractDict, key, context::AbstractString, default=nothing)
+
+Return `entry[key]` read as a `T`, or `default` where the key is left out or null.
+
+`key` is a spelling, a `Symbol` or a string, and the error names it: ``"the `key:` of
+<context>"``.
+"""
+function _field(
+    ::Type{T}, entry::AbstractDict, key, context::AbstractString, default=nothing
+) where {T}
+    value = get(entry, String(key), nothing)
+    value === nothing && return default
+    return _read(T, value, "the `$(key):` of $(context)")
+end
+
+# --- names ------------------------------------------------------------------------------
+
+# `Bool` is refused before `Integer`, which it would otherwise pass: YAML reads `true` and
+# `false` in any capitalisation as one value, so `True` and `"true"` would reach the model as
+# the same name and collide.
+function _read(::Type{String}, value, context::AbstractString)
+    value isa AbstractString && return String(value)
+    value isa Bool && throw(
+        ArgumentError(
+            "$(context) is the boolean `$(value)`, not a name; YAML reads `true` and " *
+            "`false` in any capitalisation as booleans, so quote it to use it as a name",
+        ),
+    )
+    value isa Integer && return string(value)
+    return throw(ArgumentError("$(context) must be a plain name, got a $(typeof(value))"))
+end
+_emit(text::AbstractString) = _scalar(text)
+
+function _read(::Type{Symbol}, value, context::AbstractString)
+    return Symbol(_read(String, value, context))
+end
+_emit(name::Symbol) = _scalar(String(name))
+
+function _read(::Type{T}, value, context::AbstractString) where {T<:AbstractTypedSymbol}
+    return T(_read(Symbol, value, context))
+end
+_emit(name::AbstractTypedSymbol) = _emit(name.name)
+
+# From a string only: `NodePath(Symbol("/A/B"))` would be one relative segment holding
+# slashes, not the absolute path written.
+function _read(::Type{NodePath}, value, context::AbstractString)
+    text = _read(String, value, context)
+    return _within(() -> NodePath(text), context)
+end
+_emit(path::NodePath) = _scalar(string(path))
+
+function _read(
+    ::Type{T}, value, context::AbstractString
+) where {T<:Union{Orientation,Handle}}
+    text = _read(String, value, context)
+    return _within(() -> T(text), context)
+end
+_emit(orientation::Orientation) = _emit(Symbol(orientation))
+
+_emit(names::AbstractVector) = "[" * join((_emit(name) for name in names), ", ") * "]"
+
+# --- flags and numbers ------------------------------------------------------------------
+
+function _read(::Type{Bool}, value, context::AbstractString)
+    value isa Bool && return value
+    return throw(ArgumentError("$(context) must be true or false, got a $(typeof(value))"))
+end
+_emit(flag::Bool) = string(flag)
+
+# `Bool` is refused before `Real`, which it would otherwise pass: `true` reaching a
+# coordinate as a 1 is a number the document never wrote.
+function _read(::Type{Real}, value, context::AbstractString)
+    value isa Bool &&
+        throw(ArgumentError("$(context) is the boolean `$(value)`, not a number"))
+    value isa Real && return value
+    return throw(ArgumentError("$(context) must be a number, got a $(typeof(value))"))
+end
+
+# `[6, 1.5]` reads as it was written; `[6.0, 1.5]` is the same value spelled as the storage
+# happens to hold it.
+function _emit(number::Real)
+    isinteger(number) && isfinite(number) && return string(Int(number))
+    return string(number)
+end
+
+# --- geometry ---------------------------------------------------------------------------
+
+function _read(::Type{Point}, value, context::AbstractString)
+    (value isa AbstractVector && length(value) == 2) || throw(
+        ArgumentError(
+            "$(context) is written as the two numbers `[x, y]`, got " *
+            _describe_value(value),
+        ),
+    )
+    return Point(_read(Real, value[1], context), _read(Real, value[2], context))
+end
+_emit(point::Point) = _emit([point.x, point.y])
+
+function _read(::Type{AARect}, value, context::AbstractString)
+    (value isa AbstractVector && length(value) == 4) || throw(
+        ArgumentError(
+            "a rectangle of $(context) is written as the four numbers " *
+            "`[west, south, east, north]`, got " *
+            _describe_value(value),
+        ),
+    )
+    edges = [_read(Real, edge, context) for edge in value]
+    return _within(() -> AARect(edges...), context)
+end
+_emit(rect::AARect) = _emit([rect.west, rect.south, rect.east, rect.north])
+
+# One rectangle and several are told apart by the first element: a number begins the four
+# edges of one, and a list begins the first of several.
+function _read(::Type{AARegion}, value, context::AbstractString)
+    value isa AbstractVector || throw(
+        ArgumentError(
+            "$(context) is written as four numbers, or as a list of them, got " *
+            _describe_value(value),
+        ),
+    )
+    isempty(value) && return AARegion()
+    first(value) isa AbstractVector || return AARegion(_read(AARect, value, context))
+    return AARegion(AARect[_read(AARect, part, context) for part in value])
+end
+function _emit(region::AARegion)
+    rects = shapes(region)
+    length(rects) == 1 && return _emit(only(rects))
+    return "[" * join((_emit(rect) for rect in rects), ", ") * "]"
+end
+
+"""
+    _read_extent(value, context::AbstractString) -> Union{AARegion,Symbol}
+
+Return a declared `extent:`: a region, or the word written in its place as a `Symbol`, which
+[`Site`](@ref) then checks.
+"""
+function _read_extent(value, context::AbstractString)
+    value isa AbstractString && return Symbol(value)
+    return _read(AARegion, value, context)
+end
+
+"""
+    _read_offset(value, context::AbstractString) -> Union{Point,Real}
+
+Return a handle placement's `offset:`: a pair, as a displacement, or a number, as a
+clearance.
+"""
+function _read_offset(value, context::AbstractString)
+    value isa AbstractVector && return _read(Point, value, context)
+    return _read(Real, value, context)
+end
+
+"""
+    _describe_value(value) -> String
+
+Return a short phrase naming what was written where something else was expected.
+
+A list is described by its length, because its type says nothing a reader of the document
+would recognise.
+"""
+function _describe_value(value)
+    value isa AbstractVector && return "a list of $(length(value))"
+    return "a $(typeof(value))"
+end

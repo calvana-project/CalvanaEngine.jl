@@ -19,6 +19,7 @@ holding YAML `String` keys converts at its own boundary, for example with
 | [`DOMAIN`](@ref) | a domain definition |
 | [`SELECTION`](@ref) | a selection entry, beyond its attribute filters |
 | [`FLOORPLAN_DOCUMENT`](@ref) | the floorplan document's top level |
+| [`FLOORPLAN_VOCABULARY`](@ref) | its `vocabulary:` section |
 | [`LAYER`](@ref) | a `layer:` entry |
 | [`SITE`](@ref) | a site |
 | [`PLACEMENT`](@ref) | the handle form of a site's `origin:` |
@@ -36,7 +37,7 @@ module Grammar
 public DOCUMENT, VOCABULARY, NODE, DOMAIN, SELECTION, ROOT
 
 # --- the floorplan document -------------------------------------------------------------
-public FLOORPLAN_DOCUMENT, LAYER, SITE, PLACEMENT
+public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, SITE, PLACEMENT
 
 # --- reserved words ---------------------------------------------------------------------
 public RESERVED_WORDS, isreserved
@@ -108,9 +109,19 @@ const ROOT = :root
     FLOORPLAN_DOCUMENT
 
 The top-level keys of a floorplan document, by role, in the order the writer emits them:
-the layers, and the reusable units placements refer to by name.
+the floorplan's own settings, the layers, and the reusable units placements refer to by name.
 """
-const FLOORPLAN_DOCUMENT = (floorplan=:floorplan, templates=:templates)
+const FLOORPLAN_DOCUMENT = (
+    vocabulary=DOCUMENT.vocabulary, floorplan=:floorplan, templates=:templates
+)
+
+"""
+    FLOORPLAN_VOCABULARY
+
+The keys of a floorplan document's `vocabulary:` section, by role: the largest distance at
+which two footprints count as adjacent, and the tolerance for the floorplan's comparisons.
+"""
+const FLOORPLAN_VOCABULARY = (adjacency_distance=:adjacency_distance, tolerance=:tolerance)
 
 """
     LAYER
@@ -131,10 +142,10 @@ const SITE = (
     orientation=:orientation,
     extent=LAYER.extent,
     footprint=:footprint,
-    contains=NODE.contains,
     subdivision=:subdivision,
     vertical_coupling=:vertical_coupling,
     template=:from,
+    contains=NODE.contains,
 )
 
 """
