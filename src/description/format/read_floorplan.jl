@@ -169,7 +169,7 @@ end
 Return one `layer:` entry as its name and its root site, with everything on it.
 
 The root is an unbound site at the global origin whose declared extent is the layer's
-outline. Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an
+outline, and whose subdivision, if written, cuts that outline into tiles. Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an
 entry with no `layer:` name.
 """
 function _read_layer(entry, templates::_Templates)
@@ -190,7 +190,8 @@ function _read_layer(entry, templates::_Templates)
     else
         _read_extent(written, "the `$(words.extent):` of $(context)")
     end
-    root = _within(() -> Site(; extent=extent), context)
+    subdivision = _field(Subdivision, body, words.subdivision, context)
+    root = _within(() -> Site(; extent=extent, subdivision=subdivision), context)
     _read_contains!(root, get(body, String(words.contains), nothing), templates, context)
     return name => root
 end

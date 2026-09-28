@@ -35,6 +35,12 @@ the third column says so — those are the confusions worth naming.
 | **membership set** | a set defined by selection, with per-node override and a precedence rule | a domain, which is one instance of it |
 | **selection** | a path pattern plus predicates | the nodes it returns, which are its *members* |
 | **node** | one entry in the tree | a leaf, a block, or a tile |
+| **stack** | the chip's layers, what each is made of, and what each rests on | the floorplan, which says what each layer covers in the plane |
+| **layer** | one slab of the stack: one material, one thickness, resting on another layer or a datum | a kind; a layer's name is a value, joined to the floorplan's layer of the same name |
+| **datum** | a layer whose bottom is at elevation `0`, resting on nothing | the stack's bottom layer, which may be hung below a datum |
+| **elevation** | the height of a layer's bottom face, found from what it rests on | a field anyone writes; it is always derived |
+| **material** | the thermal properties a layer or an interface is made of: conductivity, density, specific heat | a layer, which is a slab of a material |
+| **interface** | a thin film on a layer's face, such as a thermal paste, added to that face's contacts | a layer: it has no height and no tiles of its own |
 
 A new noun in the codebase belongs in this table in the same change that introduces it. If the
 right word is already taken, that is a signal the concept needs a different name — not that the

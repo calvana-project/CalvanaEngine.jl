@@ -39,6 +39,19 @@ function _field(
     return _read(T, value, "the `$(key):` of $(context)")
 end
 
+"""
+    _required(T::Type, entry::AbstractDict, key, context::AbstractString)
+
+Return `entry[key]` read as a `T`, as [`_field`](@ref) does, where the key must be written.
+
+Throws `ArgumentError` naming `key` and `context` where it is left out or null.
+"""
+function _required(::Type{T}, entry::AbstractDict, key, context::AbstractString) where {T}
+    value = _field(T, entry, key, context)
+    value === nothing && throw(ArgumentError("$(context) has no `$(key):`"))
+    return value
+end
+
 # --- names ------------------------------------------------------------------------------
 
 # `Bool` is refused before `Integer`, which it would otherwise pass: YAML reads `true` and
@@ -104,8 +117,12 @@ end
 
 # `[6, 1.5]` reads as it was written; `[6.0, 1.5]` is the same value spelled as the storage
 # happens to hold it.
+# YAML spells an infinity `.inf` and `-.inf`; Julia's `Inf` would read back as a string. A
+# whole number is written as an integer only while one holds it exactly.
 function _emit(number::Real)
-    isinteger(number) && isfinite(number) && return string(Int(number))
+    isinf(number) && return number > 0 ? ".inf" : "-.inf"
+    isnan(number) && return ".nan"
+    isinteger(number) && abs(number) <= maxintfloat() && return string(Int(number))
     return string(number)
 end
 

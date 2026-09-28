@@ -5,6 +5,7 @@ using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, MX, NORTH_WEST, SOUTH_WEST
 using CalvanaEngine.Floorplan: ChipFloorplan, Site, scale!
 using CalvanaEngine.Format: emit_floorplan, parse_floorplan
+using CalvanaEngine.Vocabulary: Subdivision
 using Test
 
 """Return a floorplan whose one layer, `D`, is `root`."""
@@ -167,4 +168,16 @@ end
     push!(die, Site(; from=first, path="/S/A"))
     push!(die, Site(; from=second, path="/S/B"))
     @test_throws "2 different templates are named `dup`" emit_floorplan(_holding(die))
+end
+
+@testset "a body layer's subdivision is written on its layer entry" begin
+    root = Site(; extent=AARect(-10, -10, 30, 30), subdivision=Subdivision(:grid_4x4))
+    written = emit_floorplan(ChipFloorplan(; layers=Dict(:HEATSINK => root)))
+    @test written == """
+    floorplan:
+      - layer: HEATSINK
+        extent: [-10, -10, 30, 30]
+        subdivision: grid_4x4
+    """
+    @test emit_floorplan(parse_floorplan(written)) == written
 end

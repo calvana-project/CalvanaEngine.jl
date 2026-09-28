@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# A later rework could hold materials and thicknesses apart from the graph of vertical supports.
+# A later rework could hold materials and thicknesses apart from the vertical support graph.
 """
     ChipStack()
 

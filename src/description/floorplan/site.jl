@@ -25,8 +25,9 @@ positions what it holds.
 - **`name`** makes the site a template, which other sites place with `from`.
 - **`from`** makes the site a *placement* of that template: its footprint, extent and the
   sites it holds are the template's, read in this site's frame.
-- **`subdivision`** overrides how the footprint is split into tiles, and
-  **`vertical_coupling`** multiplies vertical conduction through the site, `1` where not given.
+- **`subdivision`** overrides how the footprint is split into tiles; on a layer's root, it
+  cuts the layer's outline instead (see [`ChipFloorplan`](@ref)). **`vertical_coupling`**
+  multiplies vertical conduction through the site, `1` where not given.
 
 A rectangle is accepted wherever a region is, and every region is held as an `AARegion`. A
 site may hold and state nothing while it is built; `push!` adds the sites it holds.
@@ -74,7 +75,7 @@ mutable struct Site
     footprint::Union{Nothing,AARegion}
     "The sites this one holds, in the order they were added."
     const contains::Vector{Site}
-    "The subdivision overriding how the footprint splits into tiles, or `nothing`."
+    "The subdivision splitting the footprint, or a layer's outline, into tiles, or `nothing`."
     subdivision::Union{Nothing,Subdivision}
     "The multiplier on vertical conduction through this site."
     vertical_coupling::Coordinate

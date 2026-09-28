@@ -15,12 +15,15 @@ holding YAML `String` keys converts at its own boundary, for example with
 |---|---|
 | [`DOCUMENT`](@ref) | the chip document's top level |
 | [`VOCABULARY`](@ref) | its `vocabulary:` section |
+| [`MATERIAL`](@ref) | a material's definition under `materials:` |
+| [`STACK_LAYER`](@ref) | an entry of `stack:` |
+| [`INTERFACE`](@ref) | an entry of a stack layer's `interface:` |
 | [`NODE`](@ref) | a tree node, beyond its kind and its attributes |
 | [`DOMAIN`](@ref) | a domain definition |
 | [`SELECTION`](@ref) | a selection entry, beyond its attribute filters |
 | [`FLOORPLAN_DOCUMENT`](@ref) | the floorplan document's top level |
 | [`FLOORPLAN_VOCABULARY`](@ref) | its `vocabulary:` section |
-| [`LAYER`](@ref) | a `layer:` entry |
+| [`LAYER`](@ref) | a floorplan's `layer:` entry |
 | [`SITE`](@ref) | a site |
 | [`PLACEMENT`](@ref) | the handle form of a site's `origin:` |
 
@@ -34,7 +37,7 @@ module Grammar
 # the file to it.
 
 # --- the chip document ------------------------------------------------------------------
-public DOCUMENT, VOCABULARY, NODE, DOMAIN, SELECTION, ROOT
+public DOCUMENT, VOCABULARY, MATERIAL, STACK_LAYER, INTERFACE, NODE, DOMAIN, SELECTION, ROOT
 
 # --- the floorplan document -------------------------------------------------------------
 public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, SITE, PLACEMENT
@@ -45,14 +48,18 @@ public RESERVED_WORDS, isreserved
 """
     DOCUMENT
 
-The top-level keys of a chip document, by role, in the order the writer emits them.
+The top-level keys of a chip document, by role, in the order the writer emits them: the
+names declared, the physical chip, then the logical chip with its rules weakest first, domain
+membership before the tree and the tree before `overrides:`.
 """
 const DOCUMENT = (
     vocabulary=:vocabulary,
-    tree=:tree,
-    overrides=:overrides,
+    materials=:materials,
+    stack=:stack,
     voltage_domains=:voltage_domains,
     clock_domains=:clock_domains,
+    tree=:tree,
+    overrides=:overrides,
 )
 
 """
@@ -73,6 +80,43 @@ const VOCABULARY = (
     classes=:classes,
     power_models=:power_models,
     subdivisions=:subdivisions,
+)
+
+"""
+    MATERIAL
+
+The keys of a material's definition under `materials:`, by role, in the order the writer emits
+them. All three are required.
+"""
+const MATERIAL = (
+    conductivity=:conductivity, density=:density, specific_heat=:specific_heat
+)
+
+"""
+    STACK_LAYER
+
+The keys of an entry of `stack:`, by role, in the order the writer emits them. `name` is the
+key holding the layer's name, which a floorplan's layer entry shares; exactly one of `datum`,
+`on` and `below` says where the layer sits.
+"""
+const STACK_LAYER = (
+    name=:layer,
+    material=:material,
+    thickness=:thickness,
+    datum=:datum,
+    on=:on,
+    below=:below,
+    interface=:interface,
+)
+
+"""
+    INTERFACE
+
+The keys of an entry of a stack layer's `interface:`, by role, in the order the writer emits
+them: the face it is on, the layers it is for, and the film's material and thickness.
+"""
+const INTERFACE = (
+    face=:face, with=:with, material=STACK_LAYER.material, thickness=STACK_LAYER.thickness
 )
 
 """
@@ -126,9 +170,13 @@ const FLOORPLAN_VOCABULARY = (adjacency_distance=:adjacency_distance, tolerance=
 """
     LAYER
 
-The keys of a `layer:` entry, by role. `name` is the key holding the layer's name.
+The keys of a floorplan's `layer:` entry, by role, in the order the writer emits them. `name`
+is the key holding the layer's name, which the stack's entry for the layer shares;
+`subdivision` cuts the extent of a layer holding no bound site into tiles.
 """
-const LAYER = (name=:layer, extent=:extent, contains=NODE.contains)
+const LAYER = (
+    name=STACK_LAYER.name, extent=:extent, subdivision=:subdivision, contains=NODE.contains
+)
 
 """
     SITE
@@ -142,7 +190,7 @@ const SITE = (
     orientation=:orientation,
     extent=LAYER.extent,
     footprint=:footprint,
-    subdivision=:subdivision,
+    subdivision=LAYER.subdivision,
     vertical_coupling=:vertical_coupling,
     template=:from,
     contains=NODE.contains,
@@ -178,7 +226,16 @@ kind.
 """
 const RESERVED_WORDS = Set{Symbol}(
     Iterators.flatten((
-        DOCUMENT, VOCABULARY, NODE, DOMAIN, SELECTION, (ROOT,), _RESERVED_FLOORPLAN_WORDS
+        DOCUMENT,
+        VOCABULARY,
+        MATERIAL,
+        STACK_LAYER,
+        INTERFACE,
+        NODE,
+        DOMAIN,
+        SELECTION,
+        (ROOT,),
+        _RESERVED_FLOORPLAN_WORDS,
     )),
 )
 

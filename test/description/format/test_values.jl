@@ -47,3 +47,18 @@ _round_trip(T, value) = _read(T, _parse_yaml("value: $(_emit(value))\n")["value"
         @test_throws "is the boolean `true`, not a name" _read(String, true, "x")
     end
 end
+
+# Tests below are named for the defect they pin.
+
+@testset "an infinity was written as `Inf`, which YAML reads back as a string" begin
+    @test _emit(Inf) == ".inf"
+    @test _round_trip(Real, Inf) == Inf
+    @test _round_trip(Real, -Inf) == -Inf
+    @test isnan(_round_trip(Real, NaN))
+end
+
+@testset "a whole number too large for an `Int` was converted to one, which threw" begin
+    @test _round_trip(Real, 1e20) == 1e20
+    @test _emit(6.0) == "6"
+    @test _emit(2.0^53) == "9007199254740992"
+end

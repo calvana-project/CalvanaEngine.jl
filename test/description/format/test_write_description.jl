@@ -45,33 +45,34 @@ clock_domains:
 _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
 
 @testset "writing a chip description" begin
-    tree = parse_config(_WRITTEN)
+    description = parse_config(_WRITTEN)
 
     @testset "read → write → read gives an equal tree" begin
-        @test parse_config(emit_config(tree)) == tree
+        @test parse_config(emit_config(description)) == description
     end
 
     @testset "writing is deterministic" begin
-        @test emit_config(tree) == emit_config(tree)
-        @test emit_config(parse_config(emit_config(tree))) == emit_config(tree)
+        @test emit_config(description) == emit_config(description)
+        @test emit_config(parse_config(emit_config(description))) ==
+            emit_config(description)
     end
 
     @testset "only own attributes are written, not inherited ones" begin
         # `power_model: cmos` is set once on the socket and must not be repeated below it.
-        @test count("power_model: cmos", emit_config(tree)) == 1
+        @test count("power_model: cmos", emit_config(description)) == 1
     end
 
     @testset "every section is written, in the grammar's order" begin
         grammar = [String(word) for word in CalvanaEngine.Grammar.DOCUMENT]
-        @test _sections(emit_config(tree)) == grammar
-        empty = ChipTree(ChipVocabulary())
+        @test _sections(emit_config(description)) == grammar
+        empty = ChipDescription(ChipTree(ChipVocabulary()))
         @test _sections(emit_config(empty)) == grammar
         @test parse_config(emit_config(empty)) == empty
     end
 
     @testset "every vocabulary key is written, in the grammar's order" begin
-        written = emit_config(tree)
-        body = split(split(written, "\ntree:")[1], "\n")[2:end]
+        written = emit_config(description)
+        body = split(split(written, "\nmaterials:")[1], "\n")[2:end]
         keys_ = [strip(split(line, ":")[1]) for line in body]
         @test keys_ == [String(word) for word in CalvanaEngine.Grammar.VOCABULARY]
     end
@@ -95,8 +96,8 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
 
     @testset "a written file reads back" begin
         file = joinpath(mktempdir(), "chip.yaml")
-        write(file, emit_config(tree))
-        @test load_config(file) == tree
+        write(file, emit_config(description))
+        @test load_config(file) == description
     end
 
     @testset "a tree built in code survives a round trip" begin
@@ -111,7 +112,7 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
             :block;
             attributes=Dict(:subdivision => Subdivision(:grid_2x2)),
         )
-        @test parse_config(emit_config(built)) == built
+        @test parse_config(emit_config(ChipDescription(built))) == ChipDescription(built)
     end
 
     @testset "a declared kind list is written and read back" begin
@@ -142,7 +143,8 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
             matching:
               - path: "S0/CORE_[0-9]"
         """)
-        @test _names(domain_members(globbed, VoltageDomain, :VC2)) == ["CORE_0", "CORE_1"]
+        @test _names(domain_members(globbed.tree, VoltageDomain, :VC2)) ==
+            ["CORE_0", "CORE_1"]
         @test parse_config(emit_config(globbed)) == globbed
     end
 
@@ -156,8 +158,8 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
         define_domain!(
             built, VoltageDomain, :VC2, Selection("S0/*"; kind=:block) | Selection("S0/B")
         )
-        @test count("- path:", emit_config(built)) == 2
-        @test parse_config(emit_config(built)) == built
+        @test count("- path:", emit_config(ChipDescription(built))) == 2
+        @test parse_config(emit_config(ChipDescription(built))) == ChipDescription(built)
     end
 
     @testset "names that YAML would misread stay strings" begin
@@ -167,9 +169,9 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
         socket = add_node!(built, "", :SOCKET_1, :socket)
         add_node!(built, socket, :CORE_0, :block)
         define_domain!(built, VoltageDomain, :NO, Selection("SOCKET_1/**"; kind=:block))
-        written = emit_config(built)
+        written = emit_config(ChipDescription(built))
         @test occursin("\"NO\"", written)
-        @test parse_config(written) == built
+        @test parse_config(written) == ChipDescription(built)
     end
 
     @testset "the conflict setting survives a round trip" begin
@@ -190,7 +192,7 @@ end
     tree = ChipTree(ChipVocabulary(); kinds=KindTable([:socket, :no]))
     socket = add_node!(tree, "", :S0, :socket)
     add_node!(tree, socket, :N0, :no)
-    @test parse_config(emit_config(tree)) == tree
+    @test parse_config(emit_config(ChipDescription(tree))).tree == tree
 end
 
 @testset "the writer's order was a list of calls the grammar did not drive" begin
@@ -203,5 +205,102 @@ end
     tree = ChipTree(ChipVocabulary())
     add_node!(tree, "", :S1, :socket)
     add_node!(tree, "", :S0, :socket)
-    @test [node.name for node in descendants(parse_config(emit_config(tree)))] == [:S1, :S0]
+    again = parse_config(emit_config(ChipDescription(tree))).tree
+    @test [node.name for node in descendants(again)] == [:S1, :S0]
+end
+
+# --- materials and the stack ------------------------------------------------------------
+
+const _STACK_WRITTEN = """
+materials:
+  silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+  copper: {conductivity: 400, density: 8960, specific_heat: 385}
+  paste: {conductivity: 5, density: 2600, specific_heat: 800}
+  ambient: {conductivity: 25, density: .inf, specific_heat: .inf}
+stack:
+  - layer: IOD
+    material: silicon
+    thickness: 0.7
+    datum: true
+    interface:
+      - {face: top, with: [LID], material: paste, thickness: 0.2}
+  - layer: BOARD
+    material: silicon
+    thickness: 1.6
+    below: CCD_0
+  - layer: CCD_0
+    material: silicon
+    thickness: 0.7
+    datum: true
+  - layer: LID
+    material: copper
+    thickness: 1
+    on: CCD_0
+    interface: {face: bottom, with: [CCD_0], material: paste, thickness: 0.1}
+  - layer: AIR
+    material: ambient
+    thickness: 10
+    on: LID
+"""
+
+@testset "writing materials and the stack" begin
+    description = parse_config(_STACK_WRITTEN)
+    written = emit_config(description)
+
+    @testset "read → write → read gives an equal stack" begin
+        @test parse_config(written) == description
+        @test emit_config(parse_config(written)) == written
+    end
+
+    @testset "materials are written by name, one line each, infinities as `.inf`" begin
+        @test occursin(
+            """
+            materials:
+              ambient: {conductivity: 25, density: .inf, specific_heat: .inf}
+              copper: {conductivity: 400, density: 8960, specific_heat: 385}
+              paste: {conductivity: 5, density: 2600, specific_heat: 800}
+              silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+            stack:
+            """,
+            written,
+        )
+    end
+
+    @testset "layers are written from the highest down, by name at one elevation" begin
+        order = [m.captures[1] for m in eachmatch(r"^  - layer: (\w+)$"m, written)]
+        @test order == ["AIR", "LID", "CCD_0", "IOD", "BOARD"]
+    end
+
+    @testset "each entry says where it sits, and its interfaces one line each" begin
+        @test occursin(
+            """
+              - layer: LID
+                material: copper
+                thickness: 1
+                on: CCD_0
+                interface:
+                  - {face: bottom, with: [CCD_0], material: paste, thickness: 0.1}
+            """,
+            written,
+        )
+        @test occursin(
+            "  - layer: IOD\n    material: silicon\n    thickness: 0.7\n    datum: true\n",
+            written,
+        )
+        @test occursin("    below: CCD_0\n", written)
+    end
+
+    @testset "a description with no stack writes empty sections" begin
+        empty = emit_config(ChipDescription(ChipTree(ChipVocabulary())))
+        @test occursin("materials:\n  {}\nstack:\n  []\n", empty)
+    end
+
+    @testset "a stack the checks refuse is not written" begin
+        stack = parse_config(_STACK_WRITTEN).stack
+        stack.layers[:LOOSE] = CalvanaEngine.Stack.Layer(
+            :LOOSE; material=:copper, thickness=1, on=:NOPE
+        )
+        broken = ChipDescription(ChipTree(ChipVocabulary()), stack)
+        @test_throws "rests on `NOPE`" emit_config(broken)
+    end
 end

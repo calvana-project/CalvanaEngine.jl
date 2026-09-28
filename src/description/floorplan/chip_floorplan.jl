@@ -8,7 +8,9 @@ A chip's floorplan: for each layer of its stack, by the layer's name, the root [
 holding everything placed on that layer.
 
 A layer's root is an unbound site at the global origin: its frame is the frame every layer
-shares, and a region it declares as its extent is the layer's outline.
+shares, and a region it declares as its extent is the layer's outline. On a layer holding no
+site that names a node, such as a heatsink's, the root's subdivision cuts that outline into
+tiles.
 
 - **`adjacency_distance`** is the largest distance at which two footprints still count as
   adjacent; `Inf` means no cap.
@@ -87,7 +89,8 @@ Throws `ArgumentError`, naming the layer and the site:
 - for a footprint on a site that names no node;
 - for an absolute path that does not start with the path of the node named by the nearest
   site above it;
-- for two sites on one layer naming one node.
+- for two sites on one layer naming one node;
+- for a layer's root with a subdivision, on a layer holding a site that names a node.
 
 # Examples
 ```jldoctest
@@ -113,7 +116,15 @@ function validate_floorplan(floorplan::ChipFloorplan)
         root = floorplan.layers[layer]
         _check_root(layer, root)
         _check_held!(held, checked, Site[], root, layer)
-        _check_site!(Dict{NodePath,Site}(), root, NodePath(Symbol[], true), layer)
+        named = Dict{NodePath,Site}()
+        _check_site!(named, root, NodePath(Symbol[], true), layer)
+        (root.subdivision === nothing || isempty(named)) || throw(
+            ArgumentError(
+                "layer `$(layer)` has a subdivision and holds sites naming nodes; a " *
+                "layer's subdivision cuts the extent of a layer whose tiles come from no " *
+                "node, so give it to the sites instead",
+            ),
+        )
     end
     return floorplan
 end

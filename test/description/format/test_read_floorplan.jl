@@ -589,3 +589,27 @@ end
         extent: [0, 0, 2, 2]
     """)
 end
+
+@testset "a body layer's subdivision is read from its layer entry" begin
+    floorplan = parse_floorplan("""
+    floorplan:
+      - layer: HEATSINK
+        extent: [-10, -10, 30, 30]
+        subdivision: grid_4x4
+    """)
+    @test floorplan.layers[:HEATSINK].subdivision == Subdivision(:grid_4x4)
+end
+
+@testset "a layer's subdivision beside a site naming a node is refused" begin
+    @test_throws "layer `DIE` has a subdivision and holds sites naming nodes" parse_floorplan(
+        """
+floorplan:
+  - layer: DIE
+    extent: [0, 0, 10, 10]
+    subdivision: grid_4x4
+    contains:
+      - path: /S0/CORE_0
+        footprint: [0, 0, 3, 5]
+"""
+    )
+end

@@ -86,7 +86,7 @@ struct Interface
     material::Symbol
     "The film's thickness."
     thickness::Float64
-    "The layers across the face whose contacts the film covers, sorted; empty for all of them."
+    "The layers across the face whose contacts the film covers, sorted; empty for every one."
     with::Vector{Symbol}
 
     # Validates and canonicalises: the arguments are the fields, and `with` is sorted, so two
@@ -144,9 +144,9 @@ Exactly one of three says where it sits:
 - **`on`**: its bottom rests on the top of the layer named `on`.
 - **`below`**: its top rests against the bottom of the layer named `below`.
 
-**`material`** names a [`Material`](@ref) of the stack. **`interfaces`** are the films on its
-faces, at most one covering each contact; see [`Interface`](@ref). They are held sorted by face
-and then by the layers they name, so their order carries nothing.
+**`material`** names a [`Material`](@ref) of the stack. **`interfaces`** are the films on
+its faces, at most one covering each contact; see [`Interface`](@ref). They are held sorted
+by face and then by the layers they name, so their order carries nothing.
 
 What the layer covers in the plane is the floorplan's layer of the same name.
 

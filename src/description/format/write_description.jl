@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The writer for the chip description: it turns a `ChipTree` back into the YAML document that
-# `parse_config` reads.
+# The writer for the chip description: it turns a `ChipDescription` back into the YAML
+# document that `parse_config` reads.
 #
 # It prints the YAML itself rather than handing a dictionary to YAML.jl's writer. The round
 # trip needs three things that writer does not give: sections in a fixed order, block style
@@ -10,33 +10,46 @@
 # come back as `false`. Reading stays YAML.jl's job.
 
 """
-    emit_config(tree::ChipTree) -> String
+    emit_config(description::ChipDescription) -> String
 
-Render `tree` as a canonical chip description.
+Render `description` as a canonical chip description.
 
 The output is fully expanded: every section appears, in a fixed order, with defaults written
 out.
 
-- **Sections** are `vocabulary:`, `tree:`, `overrides:`, `voltage_domains:` and
-  `clock_domains:`, always in that order. An empty one is written as `[]` or `{}`, never
-  omitted.
+- **Sections** are `vocabulary:`, `materials:`, `stack:`, `voltage_domains:`,
+  `clock_domains:`, `tree:` and `overrides:`, always in that order. An empty one is written as
+  `[]` or `{}`, never omitted.
 - **Vocabulary** lists both flags, the kinds and every declared symbol, whether or not the
   source set them.
+- **Materials** are sorted by name, one line each.
+- **Stack entries** are written from the highest layer down, by name where two are at one
+  elevation, each with `datum: true` or what it rests on, and its interfaces one line each.
 - **Attributes** appear only on the node where they were set, sorted by key, so an
   `overrides:` section comes back written onto the nodes it named, and `overrides:` itself
   is always empty.
 - **Children** keep their authored order; domains are sorted by name.
 
-[`parse_config`](@ref) reads the result back to a tree equal to `tree`.
+[`parse_config`](@ref) reads the result back to a description equal to `description`.
+
+Throws whatever [`validate_stack`](@ref CalvanaEngine.Description.Stack.validate_stack)
+throws, before writing anything.
 
 !!! warning "Comments in the source document are not preserved"
     Write the result where losing them is intended, never over a hand-authored file.
 
 # Examples
 ```jldoctest
-julia> tree = parse_config(\"\"\"
+julia> description = parse_config(\"\"\"
        vocabulary:
          power_models: [cmos, sram]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+       stack:
+         - layer: DIE
+           material: silicon
+           thickness: 0.7
+           datum: true
        tree:
          - socket: S0
            power_model: cmos
@@ -46,7 +59,7 @@ julia> tree = parse_config(\"\"\"
          /S0/B0: {power_model: sram}
        \"\"\");
 
-julia> print(emit_config(tree))
+julia> print(emit_config(description))
 vocabulary:
   strict: true
   warn_conflicts: true
@@ -56,6 +69,17 @@ vocabulary:
   classes: []
   power_models: [cmos, sram]
   subdivisions: []
+materials:
+  silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+stack:
+  - layer: DIE
+    material: silicon
+    thickness: 0.7
+    datum: true
+voltage_domains:
+  {}
+clock_domains:
+  {}
 tree:
   - socket: S0
     power_model: cmos
@@ -64,29 +88,27 @@ tree:
         power_model: sram
 overrides:
   {}
-voltage_domains:
-  {}
-clock_domains:
-  {}
 ```
 """
-function emit_config(tree::ChipTree)
+function emit_config(description::ChipDescription)
+    validate_stack(description.stack)
     io = IOBuffer()
     for (role, word) in pairs(Grammar.DOCUMENT)
         println(io, word, ":")
-        _SECTION_WRITERS[role](io, tree)
+        _SECTION_WRITERS[role](io, description)
     end
     return String(take!(io))
 end
 
 """
-    _emit_vocabulary(io::IO, tree::ChipTree)
+    _emit_vocabulary(io::IO, description::ChipDescription)
 
-Write the body of `vocabulary:`: both flags, the kinds and every declared name list, in the
-grammar's order.
+Write the body of `vocabulary:`: both flags, the tree's kinds and every declared name list, in
+the grammar's order.
 """
-function _emit_vocabulary(io::IO, tree::ChipTree)
-    vocabulary = tree.vocabulary
+function _emit_vocabulary(io::IO, description::ChipDescription)
+    vocabulary = description.vocabulary
+    tree = description.tree
     for (role, word) in pairs(Grammar.VOCABULARY)
         value = if role === :strict
             vocabulary.strict
@@ -178,6 +200,84 @@ function _emit_domains(io::IO, definitions::AbstractDict)
     return nothing
 end
 
+# --- materials and the stack ------------------------------------------------------------
+
+"""
+    _emit_materials(io::IO, materials::AbstractDict{Symbol,Material})
+
+Write the body of `materials:`: each material's properties on one line, sorted by name, or
+`{}`.
+"""
+function _emit_materials(io::IO, materials::AbstractDict{Symbol,Material})
+    isempty(materials) && println(io, "  {}")
+    words = Grammar.MATERIAL
+    for name in sort!(collect(keys(materials)))
+        material = materials[name]
+        values = (
+            conductivity=material.conductivity,
+            density=material.density,
+            specific_heat=material.specific_heat,
+        )
+        properties = join(
+            ("$(words[role]): $(_emit(values[role]))" for role in keys(words)), ", "
+        )
+        println(io, "  ", _emit(name), ": {", properties, "}")
+    end
+    return nothing
+end
+
+"""
+    _emit_stack(io::IO, stack::ChipStack)
+
+Write the body of `stack:`: one entry per layer, from the highest down and by name where two
+are at one elevation, or `[]`.
+
+Each entry writes the layer's name, material and thickness, then `datum: true` or the layer
+it rests on, then its interfaces, one flow mapping each.
+"""
+function _emit_stack(io::IO, stack::ChipStack)
+    words = Grammar.STACK_LAYER
+    isempty(stack.layers) && println(io, "  []")
+    placed = [(elevation(stack, name), name) for name in keys(stack.layers)]
+    sort!(placed; lt=(a, b) -> a[1] > b[1] || (a[1] == b[1] && a[2] < b[2]))
+    for (_, name) in placed
+        layer = stack.layers[name]
+        println(io, "  - ", words.name, ": ", _emit(name))
+        println(io, "    ", words.material, ": ", _emit(layer.material))
+        println(io, "    ", words.thickness, ": ", _emit(layer.thickness))
+        on = layer.on
+        below = layer.below
+        if on !== nothing
+            println(io, "    ", words.on, ": ", _emit(on))
+        elseif below !== nothing
+            println(io, "    ", words.below, ": ", _emit(below))
+        else
+            println(io, "    ", words.datum, ": ", _emit(true))
+        end
+        isempty(layer.interfaces) && continue
+        println(io, "    ", words.interface, ":")
+        for interface in layer.interfaces
+            println(io, "      - ", _emit_interface(interface))
+        end
+    end
+    return nothing
+end
+
+"""
+    _emit_interface(interface::Interface) -> String
+
+Return `interface` as a flow mapping: its face, the layers it is for where it names any, and
+its material and thickness.
+"""
+function _emit_interface(interface::Interface)
+    words = Grammar.INTERFACE
+    parts = ["$(words.face): $(_emit(interface.face))"]
+    isempty(interface.with) || push!(parts, "$(words.with): $(_emit(interface.with))")
+    push!(parts, "$(words.material): $(_emit(interface.material))")
+    push!(parts, "$(words.thickness): $(_emit(interface.thickness))")
+    return "{" * join(parts, ", ") * "}"
+end
+
 """
     _SECTION_WRITERS
 
@@ -189,8 +289,11 @@ grammar's order is the order written, and a section with no writer fails every w
 """
 const _SECTION_WRITERS = (
     vocabulary=_emit_vocabulary,
-    tree=_emit_tree,
-    overrides=_emit_overrides,
-    voltage_domains=(io, tree) -> _emit_domains(io, tree.voltage_domains),
-    clock_domains=(io, tree) -> _emit_domains(io, tree.clock_domains),
+    materials=(io, description) -> _emit_materials(io, description.stack.materials),
+    stack=(io, description) -> _emit_stack(io, description.stack),
+    voltage_domains=(io, description) ->
+        _emit_domains(io, description.tree.voltage_domains),
+    clock_domains=(io, description) -> _emit_domains(io, description.tree.clock_domains),
+    tree=(io, description) -> _emit_tree(io, description.tree),
+    overrides=(io, description) -> _emit_overrides(io, description.tree),
 )

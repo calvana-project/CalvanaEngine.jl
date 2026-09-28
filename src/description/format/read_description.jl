@@ -2,19 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The reader builds through the public constructive API, `add_node!`, `set_attribute!`,
-# `define_domain!` and `Selection`, so that a document can say nothing a script cannot.
+# `define_domain!`, `Selection`, `Material`, `Layer` and `push!`, so that a document can say
+# nothing a script cannot.
 
 """
-    parse_config(text::AbstractString; warn_conflicts=nothing) -> ChipTree
+    parse_config(text::AbstractString; warn_conflicts=nothing) -> ChipDescription
 
-Build and validate a tree from the chip description in `text`.
+Build and validate the chip description in `text`: its vocabulary, its tree and its stack.
 
 `warn_conflicts`, unless left `nothing`, overrides the document's own
 `vocabulary.warn_conflicts`, which decides whether a node whose domain membership disagrees
 with its own domain attribute is warned about. Under a vocabulary that is not `strict`, an
 undeclared symbol is declared as it is met and warned about instead of rejected.
 
-An empty document is read as a tree with no nodes, the default kinds and nothing declared.
+Stack entries may be written in any order: each layer is added after the layer it rests on.
+
+An empty document is read as a description with no nodes, the default kinds, nothing declared
+and an empty stack.
 
 # Errors
 
@@ -25,11 +29,17 @@ Throws `ArgumentError` for:
 - an entry that is not `<kind>: <name>`;
 - an override naming no node;
 - a symbol undeclared under a strict vocabulary;
-- a domain whose selection matches nothing without `allow_empty`.
+- a domain whose selection matches nothing without `allow_empty`;
+- a material missing one of its properties, or with one that is not positive;
+- a stack entry naming a layer twice, resting on a layer no entry writes, resting on others
+  in a cycle, or naming a material `materials:` does not define;
+- anything `Layer`, `Interface` or
+  [`validate_stack`](@ref CalvanaEngine.Description.Stack.validate_stack) refuses, such as
+  an interface on a face that meets no layer.
 
 # Examples
 ```jldoctest
-julia> tree = parse_config(\"\"\"
+julia> description = parse_config(\"\"\"
        vocabulary:
          classes: [core]
        tree:
@@ -39,46 +49,48 @@ julia> tree = parse_config(\"\"\"
                class: core
        \"\"\");
 
-julia> resolved_attribute(resolve_node(tree, "/S0/B0"), :class)
+julia> resolved_attribute(resolve_node(description.tree, "/S0/B0"), :class)
 Class(:core)
 ```
 """
 function parse_config(text::AbstractString; warn_conflicts::Union{Nothing,Bool}=nothing)
     document = _as_document(_parse_yaml(text), "a chip description")
-    return _read_chiptree(document, warn_conflicts)
+    return _read_description(document, warn_conflicts)
 end
 
 """
-    load_config(path::AbstractString; warn_conflicts=nothing) -> ChipTree
+    load_config(path::AbstractString; warn_conflicts=nothing) -> ChipDescription
 
-Build and validate a tree from the chip description in the file at `path`.
+Build and validate the chip description in the file at `path`.
 
 Reads the file and then behaves as [`parse_config`](@ref), `warn_conflicts` included.
 Throws `SystemError` if `path` cannot be opened.
 """
 function load_config(path::AbstractString; warn_conflicts::Union{Nothing,Bool}=nothing)
     document = _as_document(_load_yaml(path), "a chip description")
-    return _read_chiptree(document, warn_conflicts)
+    return _read_description(document, warn_conflicts)
 end
 
 # The section order is a dependency order, each section referring only back along it: nodes
-# need the kinds, overrides need the nodes, domains need both.
+# need the kinds, overrides need the nodes, domains need both, and layers need the materials.
+# It is not the order the writer uses, which follows the document's reading.
 """
-    _read_chiptree(document::AbstractDict, warn_conflicts) -> ChipTree
+    _read_description(document::AbstractDict, warn_conflicts) -> ChipDescription
 
-Build a validated tree from a chip description that YAML has already read into a dictionary.
+Build a validated description from a chip description that YAML has already read into a
+dictionary.
 
 The sections are read in dependency order: vocabulary, tree, overrides, voltage domains, clock
-domains. When a document holds several errors, the one reported is the first in that order,
-which need not be the first in the file.
+domains, materials, stack. When a document holds several errors, the one reported is the
+first in that order, which need not be the first in the file.
 
 A missing section counts as empty. `warn_conflicts` replaces the document's own
 `vocabulary.warn_conflicts` unless it is `nothing`.
 
 Throws `ArgumentError` for an unknown top-level section, and passes on whatever the section
-readers and `validate_tree` throw.
+readers, `validate_tree` and `validate_stack` throw.
 """
-function _read_chiptree(document::AbstractDict, warn_conflicts::Union{Nothing,Bool})
+function _read_description(document::AbstractDict, warn_conflicts::Union{Nothing,Bool})
     sections = Grammar.DOCUMENT
     _check_keys(document, sections, "the document", "section")
     vocabulary, kinds = _read_vocabulary(
@@ -93,7 +105,13 @@ function _read_chiptree(document::AbstractDict, warn_conflicts::Union{Nothing,Bo
     for (role, T) in pairs(_DOMAIN_TYPES)
         _read_domains!(tree, T, get(document, String(sections[role]), nothing))
     end
-    return validate_tree(tree)
+    validate_tree(tree)
+    stack = ChipStack()
+    merge!(
+        stack.materials, _read_materials(get(document, String(sections.materials), nothing))
+    )
+    _read_stack!(stack, get(document, String(sections.stack), nothing))
+    return ChipDescription(vocabulary, tree, validate_stack(stack))
 end
 
 """
@@ -359,4 +377,176 @@ function _read_selection_entry(tree::ChipTree, entry, context::AbstractString)
     return _within(
         () -> Selection(pattern; kind=kind, attributes=attributes), "`$(context)`"
     )
+end
+
+# --- materials and the stack ------------------------------------------------------------
+
+"""
+    _read_materials(section) -> Dict{Symbol,Material}
+
+Return the materials a `materials:` section defines, by name.
+
+A `section` of `nothing` defines none. Throws `ArgumentError` for a section or a definition
+that is not a mapping, an unknown key, a property left out or not a number, and whatever
+`Material` refuses.
+"""
+function _read_materials(section)
+    materials = Dict{Symbol,Material}()
+    section === nothing && return materials
+    words = Grammar.MATERIAL
+    entries = _as_mapping(section, "`$(Grammar.DOCUMENT.materials)`")
+    for name in sort!([String(k) for k in keys(entries)])
+        context = "material `$(name)`"
+        body = _as_mapping(entries[name], context)
+        _check_keys(body, words, context, "key")
+        conductivity = _required(Real, body, words.conductivity, context)
+        density = _required(Real, body, words.density, context)
+        specific_heat = _required(Real, body, words.specific_heat, context)
+        materials[Symbol(name)] = _within(
+            () -> Material(conductivity, density, specific_heat), context
+        )
+    end
+    return materials
+end
+
+"""
+    _read_stack!(stack::ChipStack, section)
+
+Add the layers a `stack:` section writes to `stack`, each after the layer it rests on.
+
+A `section` of `nothing` adds none. Throws `ArgumentError` for a layer written twice, a
+support no entry writes, layers resting on each other in a cycle, and whatever reading an
+entry or `push!` throws.
+"""
+function _read_stack!(stack::ChipStack, section)
+    section === nothing && return nothing
+    top = "`$(Grammar.DOCUMENT.stack)`"
+    layers = Dict{Symbol,Layer}()
+    for entry in _as_list(section, top)
+        layer = _read_stack_layer(entry)
+        haskey(layers, layer.name) && throw(
+            ArgumentError(
+                "$(top) writes the layer `$(layer.name)` twice; a layer is written once"
+            ),
+        )
+        layers[layer.name] = layer
+    end
+    for name in _support_order(layers)
+        push!(stack, layers[name])
+    end
+    return nothing
+end
+
+"""
+    _support_order(layers::Dict{Symbol,Layer}) -> Vector{Symbol}
+
+Return the names of `layers` in an order where every layer comes after the layer it rests on,
+and otherwise in the order of their names.
+
+Throws `ArgumentError` for a layer resting on one not in `layers`, and naming the chain where
+layers rest on each other in a cycle.
+"""
+function _support_order(layers::Dict{Symbol,Layer})
+    order = Symbol[]
+    visiting = Symbol[]
+    function visit(name::Symbol)
+        name in order && return nothing
+        if name in visiting
+            cycle = visiting[something(findfirst(==(name), visiting)):end]
+            throw(
+                ArgumentError(
+                    "the layers of `$(Grammar.DOCUMENT.stack)` rest on each other in a " *
+                    "cycle: " *
+                    join(("`$(layer)`" for layer in cycle), " → ") *
+                    " → `$(name)`",
+                ),
+            )
+        end
+        layer = layers[name]
+        support = layer.on === nothing ? layer.below : layer.on
+        if support !== nothing
+            haskey(layers, support) || throw(
+                ArgumentError(
+                    "layer `$(name)` rests on `$(support)`, which no entry of " *
+                    "`$(Grammar.DOCUMENT.stack)` writes",
+                ),
+            )
+            push!(visiting, name)
+            visit(support)
+            pop!(visiting)
+        end
+        push!(order, name)
+        return nothing
+    end
+    foreach(visit, sort!(collect(keys(layers))))
+    return order
+end
+
+"""
+    _read_stack_layer(entry) -> Layer
+
+Return the layer one entry of `stack:` writes, with its interfaces.
+
+# Errors
+
+Throws `ArgumentError` for:
+
+- an entry that is not a mapping, an unknown key, or no `layer:`;
+- a material or a thickness left out, or a value that does not read as what its key holds;
+- `datum: false`, since a layer that is not a datum says what it rests on;
+- whatever `Layer` and `Interface` refuse.
+"""
+function _read_stack_layer(entry)
+    words = Grammar.STACK_LAYER
+    body = _as_mapping(entry, "an entry of `$(Grammar.DOCUMENT.stack)`")
+    _check_keys(body, words, "a stack entry", "key")
+    haskey(body, String(words.name)) || throw(
+        ArgumentError(
+            "an entry of `$(Grammar.DOCUMENT.stack)` has no `$(words.name):`, so it names " *
+            "no layer",
+        ),
+    )
+    name = _read(Symbol, body[String(words.name)], "the `$(words.name):` of a stack entry")
+    context = "layer `$(name)`"
+    material = _required(Symbol, body, words.material, context)
+    thickness = _required(Real, body, words.thickness, context)
+    datum = _field(Bool, body, words.datum, context, false)
+    (datum || !haskey(body, String(words.datum))) || throw(
+        ArgumentError(
+            "$(context) writes `$(words.datum): false`; leave `$(words.datum):` out, and " *
+            "say what the layer rests on with `$(words.on):` or `$(words.below):`",
+        ),
+    )
+    on = _field(Symbol, body, words.on, context)
+    below = _field(Symbol, body, words.below, context)
+    here = "the `$(words.interface):` of $(context)"
+    interfaces = Interface[
+        _read_interface(item, here) for
+        item in _as_list(get(body, String(words.interface), []), here)
+    ]
+    return Layer(name; material, thickness, datum, on, below, interfaces)
+end
+
+"""
+    _read_interface(entry, context::AbstractString) -> Interface
+
+Return the interface one entry of a layer's `interface:` writes.
+
+Throws `ArgumentError` for an entry that is not a mapping, an unknown key, a face, material or
+thickness left out, a value that does not read as what its key holds, and whatever
+`Interface` refuses.
+"""
+function _read_interface(entry, context::AbstractString)
+    words = Grammar.INTERFACE
+    here = "an entry of $(context)"
+    body = _as_mapping(entry, here)
+    _check_keys(body, words, here, "key")
+    face = _required(Symbol, body, words.face, context)
+    material = _required(Symbol, body, words.material, context)
+    thickness = _required(Real, body, words.thickness, context)
+    with = Symbol[
+        _read(Symbol, layer, "the `$(words.with):` of $(context)") for
+        layer in _as_list(get(body, String(words.with), []), context)
+    ]
+    return _within(() -> Interface(face; material, thickness, with), context)
 end

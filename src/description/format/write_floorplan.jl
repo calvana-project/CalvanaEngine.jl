@@ -30,9 +30,10 @@ Throws `ArgumentError`, before writing anything:
 - for whatever makes the sites of a layer something that cannot be read back or compiled: a
   layer's root with a path, an origin or an orientation; a site that states nothing; an
   unbound site with a footprint; an absolute path that does not start with the path of the
-  node above it; two sites naming one node on a layer; one site held in two places;
-- for a layer's root carrying a subdivision, a vertical coupling or a template, which a
-  layer does not write;
+  node above it; two sites naming one node on a layer; one site held in two places; a
+  layer's root with a subdivision on a layer holding a site that names a node;
+- for a layer's root carrying a vertical coupling or a template, which a layer does not
+  write;
 - for a template with no name, two templates with one name, and a template carrying a path,
   an origin or an orientation, which its placements carry.
 
@@ -92,11 +93,11 @@ end
 """
     _emit_layers(io::IO, floorplan::ChipFloorplan, templates)
 
-Write `floorplan:`, one entry per layer in the order of their names, each with its outline
-and the sites on it.
+Write `floorplan:`, one entry per layer in the order of their names, each with its outline,
+its subdivision and the sites on it.
 
-Throws `ArgumentError` for a root carrying a subdivision, a vertical coupling other than `1`,
-or a template, none of which a layer entry writes.
+Throws `ArgumentError` for a root carrying a vertical coupling other than `1` or a template,
+neither of which a layer entry writes.
 """
 function _emit_layers(io::IO, floorplan::ChipFloorplan, _)
     words = Grammar.LAYER
@@ -104,19 +105,17 @@ function _emit_layers(io::IO, floorplan::ChipFloorplan, _)
     isempty(floorplan.layers) && println(io, "  []")
     for name in sort!(collect(keys(floorplan.layers)))
         root = floorplan.layers[name]
-        (
-            root.subdivision === nothing &&
-            root.vertical_coupling == 1 &&
-            root.from === nothing
-        ) || throw(
+        (root.vertical_coupling == 1 && root.from === nothing) || throw(
             ArgumentError(
-                "the root of layer `$(name)` carries a subdivision, a vertical coupling " *
-                "or a template, which a layer does not write; give them to a site on it",
+                "the root of layer `$(name)` carries a vertical coupling or a template, " *
+                "which a layer does not write; give them to a site on it",
             ),
         )
         println(io, "  - ", words.name, ": ", _emit(name))
         outline = root.extent
         outline === nothing || println(io, "    ", words.extent, ": ", _emit(outline))
+        split = root.subdivision
+        split === nothing || println(io, "    ", words.subdivision, ": ", _emit(split))
         isempty(root.contains) && continue
         println(io, "    ", words.contains, ":")
         for site in root.contains

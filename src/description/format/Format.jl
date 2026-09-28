@@ -10,7 +10,7 @@ There are two documents, and each is read and written on its own:
 
 | Document | Holds | Read with | Written with |
 |---|---|---|---|
-| chip description | the logical tree: its vocabulary, nodes, overrides and domains | [`load_config`](@ref), [`parse_config`](@ref) | [`emit_config`](@ref) |
+| chip description | the names it declares, its materials and stack, and its logical tree with its domains and overrides | [`load_config`](@ref), [`parse_config`](@ref) | [`emit_config`](@ref) |
 | floorplan | each layer of the stack and what sits on it, with the templates they reuse | [`load_floorplan`](@ref), [`parse_floorplan`](@ref) | [`emit_floorplan`](@ref) |
 
 A `load_*` function reads a file and the matching `parse_*` function reads a string; both
@@ -27,6 +27,18 @@ vocabulary:
   clock_domains: [CD1]
   classes: [core]
   power_models: [sram_5nm]
+materials:
+  silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+  copper: {conductivity: 400, density: 8960, specific_heat: 385}
+stack:
+  - layer: LID
+    material: copper
+    thickness: 1
+    on: DIE_0
+  - layer: DIE_0
+    material: silicon
+    thickness: 0.7
+    datum: true
 tree:
   - socket: SOCKET_1
     contains:
@@ -99,6 +111,8 @@ using ..Tree:
     set_attribute!,
     validate_tree
 using ..Floorplan: ChipFloorplan, Site, footprint, haspath, template, validate_floorplan
+using ..Stack: ChipStack, Interface, Layer, Material, elevation, validate_stack
+import ..ChipDescription
 
 # --- the chip description ---------------------------------------------------------------
 public emit_config, load_config, parse_config
@@ -133,8 +147,8 @@ const _DOMAIN_TYPES = (voltage_domains=VoltageDomain, clock_domains=ClockDomain)
 
 include("yaml.jl")
 include("values.jl")
-include("read_chiptree.jl")
-include("write_chiptree.jl")
+include("read_description.jl")
+include("write_description.jl")
 include("read_floorplan.jl")
 include("write_floorplan.jl")
 

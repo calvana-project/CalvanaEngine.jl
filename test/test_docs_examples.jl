@@ -45,12 +45,12 @@ end
             end
             # Example C is non-strict on purpose and warns as documented; silence it
             # here rather than adding a test dependency just to assert on log level.
-            tree = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
+            description = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
                 parse_config(block)
             end
-            @test tree isa ChipTree
+            @test description isa ChipDescription
             # A documented example that cannot round-trip is a broken example.
-            @test parse_config(emit_config(tree)) == tree
+            @test parse_config(emit_config(description)) == description
         end
     end
 end

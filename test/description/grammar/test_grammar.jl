@@ -43,3 +43,15 @@ end
 @testset "the root kind was spelled out in Tree instead of taken from Grammar" begin
     @test CalvanaEngine.Tree.ROOT_KIND == NodeKind(CalvanaEngine.Grammar.ROOT)
 end
+
+@testset "a layer's name was spelled once per document, so the two could drift apart" begin
+    @test CalvanaEngine.Grammar.LAYER.name === CalvanaEngine.Grammar.STACK_LAYER.name
+    @test CalvanaEngine.Grammar.INTERFACE.material ===
+        CalvanaEngine.Grammar.STACK_LAYER.material
+end
+
+@testset "a kind could take a word the stack spends on structure" begin
+    for word in (:materials, :stack, :layer, :thickness, :datum, :interface, :conductivity)
+        @test CalvanaEngine.Grammar.isreserved(word)
+    end
+end

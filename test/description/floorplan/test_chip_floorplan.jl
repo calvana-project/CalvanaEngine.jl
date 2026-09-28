@@ -4,6 +4,7 @@
 using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, AARegion, Point, R90, WEST, EAST
 using CalvanaEngine.Floorplan: ChipFloorplan, Site, bind!, extent, validate_floorplan
+using CalvanaEngine.Vocabulary: Subdivision
 using Test
 
 # The worked example: one layer, a chiplet holding one core directly and one inside an
@@ -210,4 +211,17 @@ _one_layer(root) = ChipFloorplan(; layers=Dict(:DIE => root))
         @test occursin("/S0/C1/CORE_1", message)
         @test occursin("/S0/C0", message)
     end
+end
+
+@testset "a layer's subdivision is for a layer whose tiles come from no node" begin
+    # A heatsink: an outline and a subdivision, and no site naming a node.
+    body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_4x4))
+    push!(body, Site(; extent=AARect(0, 0, 10, 10)))
+    @test validate_floorplan(_one_layer(body)) isa ChipFloorplan
+    # On a layer holding sites that name nodes, the two subdivisions would contradict.
+    floorplan, s = _example()
+    s.die.subdivision = Subdivision(:grid_4x4)
+    @test_throws "has a subdivision and holds sites naming nodes" validate_floorplan(
+        floorplan
+    )
 end
