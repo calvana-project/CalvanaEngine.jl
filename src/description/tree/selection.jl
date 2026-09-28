@@ -593,7 +593,7 @@ function _keyword_form(selection::Selection)
 end
 
 # A domain concept, kept in this file because `ChipTree`'s fields are typed on it and
-# `tree.jl` is included before `domains.jl`.
+# `chip_tree.jl` is included before `domains.jl`.
 """
     DomainDefinition(selection::AbstractSelection; allow_empty=false)
     DomainDefinition(selection::AbstractSelection, allow_empty::Bool)

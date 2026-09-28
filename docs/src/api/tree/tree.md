@@ -6,5 +6,5 @@ CurrentModule = CalvanaEngine
 
 ```@autodocs
 Modules = [Main.CalvanaEngine.Tree]
-Pages = ["tree/tree.jl"]
+Pages = ["tree/chip_tree.jl"]
 ```

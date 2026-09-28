@@ -72,7 +72,7 @@ abstract type AbstractPredicate end
 
 include("kinds.jl")
 include("selection.jl")
-include("tree.jl")
+include("chip_tree.jl")
 include("domains.jl")
 
 end # module Tree

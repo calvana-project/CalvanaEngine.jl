@@ -12,7 +12,7 @@ paths, and a floorplan carries them to say which node each of its sites describe
 """
 module Paths
 
-include("paths.jl")
+include("node_path.jl")
 
 public NodePath
 
