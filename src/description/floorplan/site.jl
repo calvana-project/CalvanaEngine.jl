@@ -1,134 +1,132 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Mutable, and holding an immutable layer above it, because that is the shape the logical tree
-# already has for the same job: a node is edited in place and the tree that owns it is not.
-# Immutability belongs to geometry, where equality means the region; an authored node is the
-# thing an edit rewrites, so it mirrors the tree rather than the footprint.
+# Mutable because that is the shape the logical tree already has for the same job: a node is
+# edited in place. Immutability belongs to geometry, where equality means the region; an
+# authored site is the thing an edit rewrites, so it mirrors the tree rather than the region.
 """
-    Site(; path=nothing, name=nothing, origin=Point(0, 0), orientation=R0, extent=nothing,
-         footprint=nothing, subdivision=nothing, vertical_coupling=1)
+    Site(; path=nothing, name=nothing, origin=Point(0, 0), orientation=R0, footprint=nothing,
+         extent=nothing, subdivision=nothing, vertical_coupling=nothing, from=nothing)
 
-One node of a floorplan: what the floorplan says about one node of a logical tree.
+One entry of a floorplan: what it says about one node of the logical tree, or a frame that
+positions what it holds.
 
-`path` is **relative** — it names a tree node counting from the parent site's node, so a site
-holding `CORE_0` names a different node under each parent it is placed beneath. A site whose
-path is `nothing` is *unbound*: it carries geometry and names nothing, which is enough to draw
-and not enough to compile. Binding is complete once a site's path is absolute, whether it was
-given one or every ancestor supplied a segment of it.
+- **`path`** names the node. A relative path is read from the node named by the nearest site
+  above that has a path, or from the root where none has, so a site with path `CORE_0` names a
+  different core under each parent. A site with no path is *unbound*: it names no node, and
+  the paths of the sites it holds are read through it, from the site above.
+- **`origin`** and **`orientation`** place the site's frame in its parent's: a point `p` of
+  the site is `origin + transform(p, orientation)` in the parent. Every region of the site and
+  every site it holds is read in that frame, so one region value is different silicon under a
+  different parent.
+- **`footprint`** is the region the node occupies. Only a leaf's site carries one.
+- **`extent`** is the region the site claims, as declared: a region, or `:boundingbox` for the
+  box around what the site holds. [`extent`](@ref) returns the claim, declared or not.
+- **`name`** makes the site a template, which other sites place with `from`.
+- **`from`** makes the site a *placement* of that template: its footprint, extent and the
+  sites it holds are the template's, read in this site's frame.
+- **`subdivision`** overrides how the footprint is split into tiles, and
+  **`vertical_coupling`** multiplies vertical conduction through the site, `1` where not given.
 
-`origin` and `orientation` fix this site's frame against its parent's, and `footprint` and
-`extent` are read in that frame — so the same footprint value is different silicon under a
-different parent.
+A rectangle is accepted wherever a region is, and every region is held as an `AARegion`. A
+site may hold and state nothing while it is built; `push!` adds the sites it holds.
 
-Both regions are [`Footprint`](@ref)s. A rectangle is how one is drawn, so a single-rectangle
-region is written `Footprint(AARect(0, 0, 3, 5))`.
+# Errors
 
-- **A footprint is what the node occupies**, and requires the path to reach a tree leaf.
-- **An extent is what a node claims**, may take in area no descendant occupies, and any node
-  may carry one.
-- **`name`** is what a reusable unit is called where it is written out, and is not a path. A
-  named site is written as a template and every use of it as a reference to that template.
+Throws `ArgumentError` for:
 
-Throws `ArgumentError` if none of `footprint`, `extent` and a child is given: a site that
-states nothing is a mistake rather than a default.
+- the empty path, since leaving `path` out is how a site names no node;
+- an `extent` that is a `Symbol` other than `:boundingbox`;
+- a `footprint`, `extent`, `subdivision` or `vertical_coupling` beside `from`, since a
+  placement takes all four from its template;
+- a negative `vertical_coupling`.
 
-Note that a site is mutable and is not copied when it is placed, so two names for one site
-are one site. [`push!`](@ref) returns the site it added, which is the thing an edit then
-changes.
+Note that a site is mutable and is never copied when it is added: `push!` inserts the site
+itself, so an edit to it after adding it is an edit to the floorplan.
 
 # Examples
 ```jldoctest
-julia> core = Site(; path="CORE_0", footprint=Footprint(AARect(0, 0, 3, 5)));
+julia> core = Site(; name=:core, footprint=AARect(0, 0, 3, 5));
 
-julia> core.origin
-Point(0.0, 0.0)
+julia> placed = Site(; from=core, path="CORE_1", origin=(4, 0), orientation=R90);
+
+julia> footprint(placed)
+AARegion(AARect(0.0, 0.0, 3.0, 5.0))
+
+julia> haspath(core), haspath(placed)
+(false, true)
 ```
 
-See also [`push!`](@ref), [`bind!`](@ref), [`Layer`](@ref) and [`Footprint`](@ref).
+See also [`ChipFloorplan`](@ref), [`bind!`](@ref) and [`extent`](@ref).
 """
 mutable struct Site
-    "Relative to the parent site's node; `nothing` until bound."
+    "The path naming this site's node, or `nothing` for a site that names none."
     path::Union{Nothing,NodePath}
-    "What this unit is called where it is written out; `nothing` unless it is reused."
+    "The template name this site is placed by, or `nothing` for a site that is no template."
     name::Union{Nothing,Symbol}
-    "Where this site's frame sits in its parent's."
+    "The point of the parent's frame where this site's frame has its origin."
     origin::Point
     "This site's frame orientation, against its parent's."
     orientation::Orientation
-    "The region this site claims, in its own frame."
-    extent::Union{Nothing,Footprint}
-    "The region this site occupies, in its own frame."
-    footprint::Union{Nothing,Footprint}
-    "Child sites, in authored order."
+    "The declared extent: a region in this site's frame, `:boundingbox`, or `nothing`."
+    extent::Union{Nothing,AARegion,Symbol}
+    "The region this site's node occupies, in this site's frame, or `nothing`."
+    footprint::Union{Nothing,AARegion}
+    "The sites this one holds, in the order they were added."
     const contains::Vector{Site}
-    "Overrides how this footprint splits into tiles."
+    "The subdivision overriding how the footprint splits into tiles, or `nothing`."
     subdivision::Union{Nothing,Subdivision}
-    "The local correction to vertical conduction."
+    "The multiplier on vertical conduction through this site."
     vertical_coupling::Coordinate
-    "The site this one is a use of, or `nothing` where it carries its own geometry."
+    "The template this site is a placement of, or `nothing` where it carries its own geometry."
     from::Union{Nothing,Site}
-
-    # Takes its fields on trust: it exists so the type has one construction point, and every
-    # caller here comes through the keyword constructor below, which is where the checks are.
-    function Site(
-        path::Union{Nothing,NodePath},
-        name::Union{Nothing,Symbol},
-        origin::Point,
-        orientation::Orientation,
-        extent::Union{Nothing,Footprint},
-        footprint::Union{Nothing,Footprint},
-        contains::Vector{Site},
-        subdivision::Union{Nothing,Subdivision},
-        vertical_coupling::Coordinate,
-        from::Union{Nothing,Site},
-    )
-        return new(
-            path,
-            name,
-            origin,
-            orientation,
-            extent,
-            footprint,
-            contains,
-            subdivision,
-            vertical_coupling,
-            from,
-        )
-    end
 end
 
 function Site(;
-    path=nothing,
-    name=nothing,
-    origin=Point(0, 0),
+    path::Union{Nothing,NodePath,AbstractString,Symbol}=nothing,
+    name::Union{Nothing,Symbol,AbstractString}=nothing,
+    origin::Union{Point,Tuple{Real,Real}}=Point(0, 0),
     orientation::Orientation=R0,
-    extent=nothing,
     footprint=nothing,
-    subdivision=nothing,
-    vertical_coupling::Real=1,
+    extent=nothing,
+    subdivision::Union{Nothing,Subdivision}=nothing,
+    vertical_coupling::Union{Nothing,Real}=nothing,
+    from::Union{Nothing,Site}=nothing,
 )
-    stated = _site_path(path)
-    given_extent = _site_region(extent, "extent")
-    given_footprint = _site_region(footprint, "footprint")
-    given_extent === nothing &&
-        given_footprint === nothing &&
-        throw(
+    if from !== nothing
+        stated = [
+            field for (field, value) in (
+                :footprint => footprint,
+                :extent => extent,
+                :subdivision => subdivision,
+                :vertical_coupling => vertical_coupling,
+            ) if value !== nothing
+        ]
+        isempty(stated) || throw(
             ArgumentError(
-                "a site states nothing: give it a `footprint`, an `extent`, or children"
+                "a placement takes its geometry from its template, so it cannot also carry " *
+                join(("`$(field)`" for field in stated), ", "),
             ),
         )
+    end
+    coupling = vertical_coupling === nothing ? 1 : vertical_coupling
+    coupling < 0 && throw(
+        ArgumentError(
+            "`vertical_coupling` multiplies a conductance, so it cannot be negative; got " *
+            "$(coupling)",
+        ),
+    )
     return Site(
-        stated,
+        _site_path(path),
         name === nothing ? nothing : Symbol(name),
-        Point(origin),
+        convert(Point, origin),
         orientation,
-        given_extent,
-        given_footprint,
+        _site_extent(extent),
+        _site_region(footprint, "footprint"),
         Site[],
         subdivision,
-        _canonical(vertical_coupling),
-        nothing,
+        Coordinate(coupling),
+        from,
     )
 end
 
@@ -136,93 +134,77 @@ end
     _site_path(path) -> Union{Nothing,NodePath}
 
 Return `path` as a [`NodePath`](@ref), passing `nothing` through unchanged.
+
+Throws `ArgumentError` for the empty path, which names no node: a site that names none has no
+path at all.
 """
 _site_path(::Nothing) = nothing
-_site_path(path::NodePath) = path
-_site_path(path::AbstractString) = NodePath(path)
-_site_path(path::Symbol) = NodePath(String(path))
+_site_path(path::AbstractString) = _site_path(NodePath(path))
+_site_path(path::Symbol) = _site_path(NodePath(String(path)))
+function _site_path(path::NodePath)
+    (path.absolute || !isempty(path)) || throw(
+        ArgumentError(
+            "the empty path names no node; leave the path out, or give `nothing`, for a " *
+            "site that names none",
+        ),
+    )
+    return path
+end
 
 """
-    _site_region(region, field::AbstractString) -> Union{Nothing,Footprint}
+    _site_region(region, field::AbstractString) -> Union{Nothing,AARegion}
 
-Return `region` as a [`Footprint`](@ref), passing `nothing` through unchanged.
+Return `region`, a rectangle or a region, as an `AARegion`, passing `nothing` through.
 
-`field` names the keyword in the error, so a rectangle handed to `extent` is reported against
-`extent` rather than against a type the caller did not write.
+`field` names the keyword in the error, so a value the site cannot hold is reported against
+the keyword the caller wrote.
 """
 _site_region(::Nothing, ::AbstractString) = nothing
-_site_region(region::Footprint, ::AbstractString) = region
-_site_region(region::AbstractFootprint, ::AbstractString) = Footprint(region)
+_site_region(region::Union{AARect,AARegion}, ::AbstractString) = AARegion(region)
 function _site_region(region, field::AbstractString)
     return throw(
-        ArgumentError(
-            "`$(field)` takes a region, got $(typeof(region)); a rectangle becomes one with " *
-            "`Footprint(rect)`",
-        ),
+        ArgumentError("`$(field)` takes a rectangle or a region, got $(typeof(region))")
     )
 end
 
 """
-    Layer(name::Symbol; extent=nothing)
+    _site_extent(extent) -> Union{Nothing,AARegion,Symbol}
 
-One layer of the stack, and the root of everything the floorplan puts on it.
+Return a declared extent as a [`Site`](@ref) holds it: a region, `:boundingbox`, or
+`nothing`.
 
-A layer is one material, one thickness, at one elevation, over a region — what it is made of
-and where it sits vertically are the stack's business and not the floorplan's, so only its
-name reaches here. Several layers may share an elevation side by side.
-
-`extent` is the region the layer covers, and is what a placement against the layer itself
-reads its handles on — *against this end of the interposer* needs the layer to have ends.
-
-A layer is immutable and the sites under it are not, which is the same split the logical tree
-makes: what is edited is a node, not the thing that owns it.
-
-# Examples
-```jldoctest
-julia> plane = Layer(:DIE_PLANE_0; extent=Footprint(AARect(0, 0, 50, 30)));
-
-julia> plane.name
-:DIE_PLANE_0
-```
-
-See also [`Site`](@ref) and [`push!`](@ref).
+Throws `ArgumentError` for any other `Symbol`.
 """
-struct Layer
-    "Names the stack layer this floorplan is laid on."
-    name::Symbol
-    "The region the layer covers, in the global frame."
-    extent::Union{Nothing,Footprint}
-    "Root sites, in authored order."
-    contains::Vector{Site}
-
-    # Takes its fields on trust, for the reason `Site`'s inner constructor does.
-    function Layer(name::Symbol, extent::Union{Nothing,Footprint}, contains::Vector{Site})
-        return new(name, extent, contains)
-    end
+function _site_extent(extent::Symbol)
+    extent === :boundingbox || throw(
+        ArgumentError(
+            "`extent` takes a region or `:boundingbox`, the one word it knows; got " *
+            ":$(extent)",
+        ),
+    )
+    return extent
 end
-
-function Layer(name; extent=nothing)
-    return Layer(Symbol(name), _site_region(extent, "extent"), Site[])
-end
+_site_extent(extent) = _site_region(extent, "extent")
 
 """
     template(site::Site) -> Union{Nothing,Site}
 
-Return the site `site` is a use of, or `nothing` where it carries its own geometry.
+Return the template `site` is a placement of, or `nothing` if `site` carries its own
+geometry.
 
-A placement records the reference rather than a copy, so editing the frame it sits in — its
-origin, its orientation, its path — leaves it a use of that template. Editing anything inside
-it takes a copy first and the reference is gone.
+The result may itself be a placement of another template; [`geometry`](@ref) follows the
+chain to the site that holds the geometry.
 """
 template(site::Site) = site.from
 
 """
     geometry(site::Site) -> Site
 
-Return the site whose geometry `site` shows, following a template reference.
+Return the site that holds the geometry `site` shows.
 
-A placement carries a frame and a path and no geometry of its own, so its extent, footprint
-and children are the template's, read in the placement's frame.
+That is `site` itself when it carries its own geometry. For a placement it is the template at
+the end of its chain of references, whose footprint, extent and held sites are drawn in
+`site`'s frame, not in the template's.
 """
 function geometry(site::Site)
     source = site.from
@@ -230,92 +212,103 @@ function geometry(site::Site)
 end
 
 """
-    extent(site::Site) -> Union{Nothing,Footprint}
-    extent(layer::Layer) -> Union{Nothing,Footprint}
+    footprint(site::Site) -> Union{Nothing,AARegion}
 
-Return the region claimed, in the site's own frame, following a template reference.
-"""
-extent(site::Site) = geometry(site).extent
-extent(layer::Layer) = layer.extent
-
-"""
-    footprint(site::Site) -> Union{Nothing,Footprint}
-
-Return the region occupied, in the site's own frame, following a template reference.
+Return the region `site`'s node occupies, in `site`'s own frame, following a template
+reference, or `nothing` where it has none.
 """
 footprint(site::Site) = geometry(site).footprint
 
 """
-    isbound(site::Site) -> Bool
+    _declared_extent(site::Site) -> Union{Nothing,AARegion,Symbol}
 
-Return whether `site` names a tree node outright.
+Return the extent `site` declares, following a template reference: a region, `:boundingbox`,
+or `nothing`.
 
-Binding is complete when a path is absolute. A site whose path is relative names a node only
-once every ancestor has supplied its segment, and a site with no path names nothing at all —
-which is legitimate geometry, and enough to draw.
+Unlike [`extent`](@ref), this does not change as sites are added below `site`.
 """
-function isbound(site::Site)
-    bound = site.path
-    return bound !== nothing && bound.absolute
-end
+_declared_extent(site::Site) = geometry(site).extent
 
-# The two are read the same way -- a layer's frame is the frame its root sites live in, and a
-# site's frame is the frame its children live in -- so the handle rule needs one accessor and
-# not a branch at every call site.
 """
-    _frame_extent(parent) -> AARect
+    extent(site::Site) -> AARegion
 
-Return the rectangle a handle on `parent` is read on, in the frame `parent`'s children sit in.
+Return the region `site` claims, in its own frame.
 
-Throws `ArgumentError` where nothing states the size: a site with children and no extent has
-a size that depends on where its children are, and reading a handle on their bounding box
-would silently differ from the extent by however much area the site claims and nobody
-occupies.
+- **Declared as a region**, it is that region, whatever the site holds.
+- **Declared as `:boundingbox`**, it is the bounding box of what the site holds.
+- **Not declared**, it is what the site holds and nothing around it: the empty region for a
+  site that holds nothing.
+
+What a site holds is its own footprint and the extent of each site it contains, carried into
+its frame by that site's origin and orientation. A placement holds what its template holds.
+The result is computed on each call, so it follows every edit made below `site`.
+
+# Examples
+```jldoctest
+julia> group = Site(; origin=(10, 0));
+
+julia> push!(group, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5)));
+
+julia> push!(group, Site(; path="CORE_1", footprint=AARect(0, 0, 3, 5), origin=(4, 0)));
+
+julia> extent(group)
+AARegion(AARect(0.0, 0.0, 3.0, 5.0), AARect(4.0, 0.0, 7.0, 5.0))
+```
 """
-function _frame_extent(layer::Layer)
-    layer.extent === nothing && throw(
-        ArgumentError(
-            "$(_describe(layer)) has no extent, so it has no handles; give it an `extent`",
-        ),
-    )
-    return bounds(layer.extent)
-end
-
-function _frame_extent(site::Site)
-    claimed = extent(site)
-    region = claimed === nothing ? footprint(site) : claimed
-    region === nothing && throw(
-        ArgumentError(
-            "$(_describe(site)) has no extent, so it has no handles; give it an `extent`",
-        ),
-    )
-    return bounds(region)
+function extent(site::Site)
+    declared = _declared_extent(site)
+    declared isa AARegion && return declared
+    held = _contents(geometry(site))
+    (declared === :boundingbox && !isempty(held)) || return held
+    return AARegion(boundingbox(held))
 end
 
 """
-    _placed_extent(site::Site) -> AARect
+    _contents(site::Site) -> AARegion
 
-Return the rectangle a handle on `site` is read on, in the frame `site`'s **parent** sits in.
-
-The site's own orientation is applied and then its origin, which is what makes a handle mean
-the same thing whichever way the site is turned.
+Return the union of `site`'s own footprint and the extents of the sites it holds, in `site`'s
+frame, without following a template reference.
 """
-function _placed_extent(site::Site)
-    turned = transform(site.orientation, _frame_extent(site))
-    return translate(turned, site.origin.x, site.origin.y)
+function _contents(site::Site)
+    own = site.footprint
+    held = own === nothing ? AARegion() : own
+    for child in site.contains
+        held = held ∪ _to_parent(extent(child), child)
+    end
+    return held
 end
 
 """
-    _describe(parent) -> String
+    _to_parent(region, site::Site)
 
-Return a short name for `parent`, for an error message that has to say which one.
+Return `region`, written in `site`'s frame, as it is in the frame of `site`'s parent: turned
+by `site`'s orientation about `site`'s own origin, then moved to that origin.
 """
-_describe(layer::Layer) = "layer `$(layer.name)`"
+function _to_parent(region, site::Site)
+    return translate(transform(region, site.orientation), site.origin)
+end
+
+"""
+    haspath(site::Site) -> Bool
+
+Return whether `site` names a node, through a path given by `Site(; path)` or
+[`bind!`](@ref).
+
+A relative path names a node only through the sites above it, so `true` does not say which
+node. A site without a path is unbound: it positions what it holds and names nothing.
+"""
+haspath(site::Site) = site.path !== nothing
+
+"""
+    _describe(site::Site) -> String
+
+Return a short name for `site`, for an error message that has to say which one.
+"""
 function _describe(site::Site)
     named = site.name
-    named === nothing || return "site `$(named)`"
+    named === nothing || return "template `$(named)`"
     bound = site.path
-    bound === nothing || return "the site at `$(bound)`"
+    bound === nothing || return "the site at `$(string(bound))`"
     return "an unbound site"
 end
 
@@ -330,11 +323,5 @@ function Base.show(io::IO, site::Site)
     source = site.from
     source === nothing || print(io, ", from=", _describe(source))
     isempty(site.contains) || print(io, ", ", length(site.contains), " contained")
-    return print(io, ")")
-end
-
-function Base.show(io::IO, layer::Layer)
-    print(io, "Layer(", repr(layer.name))
-    isempty(layer.contains) || print(io, ", ", length(layer.contains), " contained")
     return print(io, ")")
 end

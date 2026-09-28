@@ -165,7 +165,8 @@ end
 """
     _separation(mine::Handle, theirs::Handle) -> Point
 
-Return the unit direction a gap between two boxes runs in, when `mine` is placed at `theirs`.
+Return the unit direction a clearance between two boxes runs in, when `mine` is placed at
+`theirs`.
 
 An axis separates the two when the step along it is opposite on the two handles and non-zero
 on `theirs`: *my west side against your east side* is eastward. Exactly one such axis is
@@ -184,21 +185,37 @@ function _separation(mine::Handle, theirs::Handle)
         ArgumentError(
             "`$(mine)` against `$(theirs)` names " *
             (count == 0 ? "no direction" : "two directions") *
-            " to separate along, so a gap between them is undefined; give an offset instead",
+            " to separate along, so a clearance between them is undefined; give the " *
+            "offset as a pair instead",
         ),
     )
     return Point(east, north)
 end
 
-# Both boxes are read in the frame the result is expressed in, which means the caller has
-# already applied the placed thing's own orientation. Reading a handle before the orientation
-# instead would make `handle_origin` return a different point for the same two handles under
-# a mirror, so turning something would move it as well, and the two handles would then be
-# read under two different rules inside one call.
 """
-    handle_origin(extent, handle::Handle, target, at::Handle; offset=Point(0, 0), gap=0) -> Point
+    _displacement(offset, mine::Handle, theirs::Handle) -> Point
 
-Return where a frame's origin goes so that `handle` on `extent` lands on `at` on `target`.
+Return `offset` as a displacement: a [`Point`](@ref) or a pair as it stands, a number as that
+clearance along the one direction `mine` placed at `theirs` names.
+
+A number of zero is returned as no displacement whatever the handles, since it asks for none.
+"""
+_displacement(offset::Point, ::Handle, ::Handle) = offset
+_displacement(offset::Tuple{Real,Real}, ::Handle, ::Handle) = Point(offset)
+function _displacement(offset::Real, mine::Handle, theirs::Handle)
+    iszero(offset) && return Point(0, 0)
+    return _separation(mine, theirs) * offset
+end
+
+# Both boxes are read in the frame the result is expressed in: `extent` already turned by the
+# orientation of whatever is being placed, and `target` where it sits. Reading a handle before
+# the turn instead would give a different point for the same two handles under a mirror, so
+# turning something would also move it.
+"""
+    handle_origin(extent, handle::Handle, target, at::Handle; offset=Point(0, 0)) -> Point
+
+Return where a frame's origin goes so that `handle` on `extent` lands on `at` on `target`,
+moved by `offset`.
 
 `extent` and `target` are shapes or regions, each read on its [`boundingbox`](@ref), in the
 frame the result is expressed in. `extent` is what is being placed, already turned under
@@ -206,22 +223,23 @@ whatever orientation it carries, and `target` is what it is placed against, as t
 result is the point to translate by, so the same two handles give the same placement whichever
 orientation the placed thing has.
 
-- **`gap`** separates the two along the direction the handles name, so it never carries a
-  sign: *my west side against your east side* is eastward. Only some pairs name a single
-  direction: a centre on a centre names none and two diagonally opposite corners name two.
-- **`offset`** displaces the result in the frame's own axes, and does carry a sign. It is a
-  [`Point`](@ref), or the pair `(x, y)` an author is likelier to write.
+`offset` is one of:
 
-The two compose, so `gap = 1, offset = (0, 2)` is *one clear and two up*.
+- **a pair or a [`Point`](@ref)**, a displacement in the frame's own axes;
+- **a number**, a clearance along the one direction the two handles name, away from `target`
+  and negative to overlap. *My west side against your east side* names east, so `offset = 1`
+  there is `offset = (1, 0)`, and on the other side, *my east side against your west side*, it
+  is `(-1, 0)`: moving a part to the other side of its neighbour changes the handles and not
+  the sign.
 
-Throws `ArgumentError` if a non-zero `gap` is given between two handles that name no single
-direction. A `gap` of zero is never rejected, because nothing was asked for.
+Throws `ArgumentError` for a non-zero number between two handles that name no single
+direction: a centre on a centre names none, and two diagonally opposite corners name two.
 
 # Examples
 ```jldoctest
 julia> part = AARect(0.0, 0.0, 4.0, 2.0); against = AARect(0.0, 0.0, 10.0, 10.0);
 
-julia> handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; gap = 1)
+julia> handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset = 1)
 Point(11.0, 0.0)
 
 julia> handle_origin(part, CENTRE, against, CENTRE)
@@ -235,12 +253,8 @@ function handle_origin(
     handle::Handle,
     target::AbstractRegion,
     at::Handle;
-    offset=Point(0, 0),
-    gap::Real=0,
+    offset::Union{Point,Tuple{Real,Real},Real}=Point(0, 0),
 )
-    landing = translate(handle_point(target, at), offset)
-    if !iszero(gap)
-        landing = landing + _separation(handle, at) * gap
-    end
+    landing = handle_point(target, at) + _displacement(offset, handle, at)
     return landing - handle_point(extent, handle)
 end

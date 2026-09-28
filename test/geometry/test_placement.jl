@@ -71,8 +71,8 @@ _placed(extent, origin) = translate(extent, (origin.x, origin.y))
     end
 
     @testset "a mirrored placement resolves to the origin its frame sits at" begin
-        # Under `MX` a part extends south of its frame origin, so the origin is the northern
-        # edge -- a number an author would otherwise derive by hand from the orientation.
+        # Under `MX` a part extends south of its frame origin, so the origin is on its northern
+        # edge. Without handles an author would work that number out from the orientation.
         extent = AARect(0, 0, 14, 13.5)
         against = AARect(6, 1.5, 20, 15)
         origin = handle_origin(transform(extent, MX), SOUTH_WEST, against, NORTH_WEST)
@@ -89,65 +89,75 @@ _placed(extent, origin) = translate(extent, (origin.x, origin.y))
             plain + Point(3, -1)
     end
 
-    @testset "a gap separates along the direction the two handles name" begin
+    @testset "a number offset is a clearance along the direction the handles name" begin
         part = AARect(0, 0, 4, 2)
         against = AARect(0, 0, 10, 10)
-        @test handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; gap=1) == Point(11, 0)
-        @test handle_origin(part, SOUTH_EAST, against, SOUTH_WEST; gap=1) == Point(-5, 0)
-        @test handle_origin(part, SOUTH_WEST, against, NORTH_WEST; gap=1) == Point(0, 11)
-        @test handle_origin(part, NORTH_WEST, against, SOUTH_WEST; gap=1) == Point(0, -3)
+        @test handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset=1) == Point(11, 0)
+        @test handle_origin(part, SOUTH_EAST, against, SOUTH_WEST; offset=1) == Point(-5, 0)
+        @test handle_origin(part, SOUTH_WEST, against, NORTH_WEST; offset=1) == Point(0, 11)
+        @test handle_origin(part, NORTH_WEST, against, SOUTH_WEST; offset=1) == Point(0, -3)
     end
 
-    @testset "a gap never carries a sign, whichever side the part goes on" begin
+    @testset "a clearance carries no sign, whichever side the part goes on" begin
         # Moving a part to the other side of its neighbour changes one word, not a sign.
         part = AARect(0, 0, 4, 2)
         against = AARect(0, 0, 10, 10)
-        east = _placed(part, handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; gap=1))
-        west = _placed(part, handle_origin(part, SOUTH_EAST, against, SOUTH_WEST; gap=1))
+        east = _placed(part, handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset=1))
+        west = _placed(part, handle_origin(part, SOUTH_EAST, against, SOUTH_WEST; offset=1))
         @test east.west - against.east == 1
         @test against.west - west.east == 1
     end
 
-    @testset "a gap and an offset compose rather than exclude each other" begin
+    @testset "a negative clearance overlaps the two" begin
         part = AARect(0, 0, 4, 2)
         against = AARect(0, 0, 10, 10)
-        @test handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; gap=1, offset=(0, 2)) ==
-            Point(11, 2)
+        @test handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset=-1) == Point(9, 0)
+    end
+
+    @testset "a clearance is the pair along its one axis" begin
+        # The direction is always one axis, so a clearance and a displacement across it are
+        # one pair, and the keyword that used to carry the clearance is gone.
+        part = AARect(0, 0, 4, 2)
+        against = AARect(0, 0, 10, 10)
+        @test handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset=0.5) ==
+            handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset=(0.5, 0))
+        @test_throws MethodError handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; gap=1)
     end
 
     @testset "opposite edge midpoints separate, and opposite corners do not" begin
-        # `opposite` is diametrically across the extent, which for a corner reverses both
-        # axes at once -- two separation directions, not one. Only the four edge midpoints
-        # reverse exactly one, so only they take a gap.
+        # `opposite` is diametrically across the box, which for a corner reverses both axes
+        # at once: two directions, not one. Only the four edge midpoints reverse exactly
+        # one, so only they take a clearance.
         part = AARect(0, 0, 4, 2)
         against = AARect(0, 0, 10, 10)
         for at in (WEST, EAST, SOUTH, NORTH)
-            @test handle_origin(part, opposite(at), against, at; gap=1) isa Point
+            @test handle_origin(part, opposite(at), against, at; offset=1) isa Point
         end
         for at in (SOUTH_WEST, SOUTH_EAST, NORTH_WEST, NORTH_EAST)
-            @test_throws ArgumentError handle_origin(part, opposite(at), against, at; gap=1)
+            @test_throws ArgumentError handle_origin(
+                part, opposite(at), against, at; offset=1
+            )
         end
     end
 
-    @testset "a gap is rejected between handles that name no single direction" begin
-        # A centre on a centre names none; diagonally opposite corners name two; an inset --
-        # my west edge against your west edge -- names none either, because neither separates.
+    @testset "a clearance is refused between handles that name no single direction" begin
+        # A centre on a centre names none; diagonally opposite corners name two; an inset,
+        # my west edge against your west edge, names none either, because neither separates.
         part = AARect(0, 0, 4, 2)
         against = AARect(0, 0, 10, 10)
-        @test_throws ArgumentError handle_origin(part, CENTRE, against, CENTRE; gap=1)
+        @test_throws ArgumentError handle_origin(part, CENTRE, against, CENTRE; offset=1)
         @test_throws ArgumentError handle_origin(
-            part, SOUTH_WEST, against, NORTH_EAST; gap=1
+            part, SOUTH_WEST, against, NORTH_EAST; offset=1
         )
-        @test_throws ArgumentError handle_origin(part, WEST, against, WEST; gap=1)
-        @test_throws ArgumentError handle_origin(part, SOUTH, against, CENTRE; gap=1)
+        @test_throws ArgumentError handle_origin(part, WEST, against, WEST; offset=1)
+        @test_throws ArgumentError handle_origin(part, SOUTH, against, CENTRE; offset=1)
     end
 
-    @testset "a zero gap is never rejected, because nothing was asked for" begin
-        # The default has to be usable with every handle pair, or centring would throw.
+    @testset "a zero clearance is never refused, because nothing was asked for" begin
         part = AARect(0, 0, 4, 2)
         against = AARect(0, 0, 10, 10)
         for handle in HANDLES, at in HANDLES
-            @test handle_origin(part, handle, against, at; gap=0) ==
+            @test handle_origin(part, handle, against, at; offset=0) ==
                 handle_origin(part, handle, against, at)
         end
     end

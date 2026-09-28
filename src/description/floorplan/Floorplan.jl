@@ -4,51 +4,59 @@
 """
     Floorplan
 
-Where the leaves of a logical tree sit on the layers of a stack, and the words that say so.
+Where the parts of a chip sit on the layers of its stack, written against the logical tree.
 
-| Holds | |
+A [`ChipFloorplan`](@ref) holds one root [`Site`](@ref) per layer, by the layer's name. The
+sites below a root are the floorplan's entries: each may name a node of the logical tree by
+path, and says where it sits and what region it occupies or claims. Sites nest, and a site
+inside another is drawn in its parent's frame.
+
+| File | Holds |
 |---|---|
-| [`Site`](@ref) | one entry of a floorplan: a frame, a region, and the sites it holds |
-| [`Layer`](@ref) | the root of what a floorplan puts on one layer of the stack |
+| `site.jl` | [`Site`](@ref), and what can be read off one: [`extent`](@ref), [`footprint`](@ref), [`haspath`](@ref) |
+| `placement.jl` | where a site placed by handle goes, and the box its handles are read on |
+| `edit.jl` | the verbs that build and change a floorplan: `push!`, [`bind!`](@ref), [`translate!`](@ref), [`orient!`](@ref), [`transform!`](@ref), [`scale!`](@ref) |
+| `chip_floorplan.jl` | [`ChipFloorplan`](@ref), and the check that its sites form a floorplan that can be written and compiled |
 
-The shapes a site is drawn with are [`Geometry`](@ref)'s.
+The shapes a site is drawn with are [`Geometry`](@ref CalvanaEngine.Geometry)'s. A floorplan
+does not contain a tree: it names nodes by path, and a path is only syntax until something
+resolves it against a tree.
 
-A floorplan is authored and read against a tree but does not contain one: it names nodes by
-path, and a path is syntax until something resolves it.
-
-Nothing here is exported — qualify a name as `CalvanaEngine.Floorplan.Site`, or import it by
+Nothing here is exported: qualify a name as `CalvanaEngine.Floorplan.Site`, or import it by
 name.
 """
 module Floorplan
 
 using ...Geometry:
     AARect,
-    AbstractFootprint,
+    AARegion,
     CENTRE,
     Coordinate,
-    Footprint,
     Handle,
     Orientation,
     Point,
     R0,
-    SOUTH_WEST,
-    WEST,
-    area,
-    bounds,
+    boundingbox,
     handle_origin,
+    handle_point,
     scale,
     transform,
-    translate,
-    _canonical,
-    _check_scale,
-    _fixed_point
+    translate
 using ..Paths: NodePath
 using ..Vocabulary: Subdivision
 
 include("site.jl")
-include("build.jl")
+include("placement.jl")
+include("edit.jl")
+include("chip_floorplan.jl")
 
-public Layer,
-    Site, bind!, extent, footprint, geometry, isbound, orient!, scale!, template, translate!
+# --- types ------------------------------------------------------------------------------
+public ChipFloorplan, Site
+
+# --- reading a site ---------------------------------------------------------------------
+public extent, footprint, geometry, haspath, template
+
+# --- editing ----------------------------------------------------------------------------
+public bind!, orient!, scale!, transform!, translate!
 
 end # module Floorplan

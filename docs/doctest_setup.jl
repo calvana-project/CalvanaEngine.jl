@@ -77,7 +77,18 @@ DocMeta.setdocmeta!(
             translate,
             width
         using CalvanaEngine.Floorplan:
-            Layer, Site, bind!, isbound, orient!, scale!, translate!
+            ChipFloorplan,
+            Site,
+            bind!,
+            extent,
+            footprint,
+            geometry,
+            haspath,
+            orient!,
+            scale!,
+            template,
+            transform!,
+            translate!
         using CalvanaEngine.Format:
             emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
     end;
