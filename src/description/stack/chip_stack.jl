@@ -9,8 +9,8 @@ A chip's stack: the materials it is built from, and its layers, each by name.
 
 - **Materials** are written into `stack.materials` directly: a material names nothing else,
   so there is nothing to check as one is added.
-- **Layers** are added with `push!`, which checks each against the stack so far.
-  [`validate_stack`](@ref) then checks what needs every layer in view.
+- **Layers** are added with `push!`, in any order: a layer may name a support added after
+  it. [`validate_stack`](@ref) then checks what needs every layer in view.
 
 # Examples
 ```jldoctest
@@ -56,28 +56,23 @@ end
 
 Add `layer` to `stack`, and return `stack`.
 
-A layer is added after the layer it rests on, so a stack is built from its datums outwards,
-as a tree is built from its root down. The interfaces are checked by
-[`validate_stack`](@ref), since a face may meet a layer added later.
+Layers may be added in any order, so `push!(stack, lid, die)` holds a lid resting `on` the
+die as well as `push!(stack, die, lid)` does. What the layer rests on and its interfaces are
+checked by [`validate_stack`](@ref), since both may name a layer added later.
 
-Throws `ArgumentError` for a name the stack already holds, a support it does not hold, and a
-material, of the layer or of one of its interfaces, that it does not hold.
+Throws `ArgumentError` for a name the stack already holds, and for a material, of the layer
+or of one of its interfaces, that it does not hold.
 """
 function Base.push!(stack::ChipStack, layer::Layer)
     haskey(stack.layers, layer.name) &&
         throw(ArgumentError("the stack already has a layer `$(layer.name)`"))
-    support = _support(layer)
-    (support === nothing || haskey(stack.layers, support)) || throw(
-        ArgumentError(
-            "layer `$(layer.name)` rests on `$(support)`, which the stack does not hold; " *
-            "add a layer after the layer it rests on",
-        ),
-    )
     _check_materials(stack, layer)
     stack.layers[layer.name] = layer
     return stack
 end
 
+# A walk rather than a recursion, so that a cycle, which layers added in any order can form,
+# is an error naming it and not a stack overflow.
 """
     elevation(stack::ChipStack, name::Symbol) -> Float64
 
@@ -87,7 +82,9 @@ otherwise found from what the layer rests on and the thicknesses along the way.
 Its top face is at `elevation(stack, name) + stack.layers[name].thickness`. A layer hung
 `below` another may be at a negative elevation.
 
-Throws `ArgumentError` for a name the stack does not hold.
+Throws `ArgumentError` for a name the stack does not hold, and, naming the layers, for a
+support along the way that the stack does not hold and for layers resting on each other in a
+cycle.
 
 # Examples
 ```jldoctest
@@ -106,16 +103,34 @@ julia> elevation(stack, :BASE)
 function elevation(stack::ChipStack, name::Symbol)
     layer = get(stack.layers, name, nothing)
     layer === nothing && throw(ArgumentError("the stack has no layer `$(name)`"))
-    on = layer.on
-    on === nothing || return elevation(stack, on) + stack.layers[on].thickness
-    below = layer.below
-    below === nothing || return elevation(stack, below) - layer.thickness
-    return 0.0
+    chain = Symbol[name]
+    z = 0.0
+    while (support = _support(layer)) !== nothing
+        if support in chain
+            cycle = chain[something(findfirst(==(support), chain)):end]
+            throw(
+                ArgumentError(
+                    "layers rest on each other in a cycle: " *
+                    join(("`$(held)`" for held in cycle), " → ") *
+                    " → `$(support)`",
+                ),
+            )
+        end
+        next = get(stack.layers, support, nothing)
+        next === nothing && throw(
+            ArgumentError(
+                "layer `$(last(chain))` rests on `$(support)`, which the stack does not hold",
+            ),
+        )
+        z += layer.on === nothing ? -layer.thickness : next.thickness
+        push!(chain, support)
+        layer = next
+    end
+    return z
 end
 
-# The checks `push!` cannot make, because they need every layer in view, and a first pass
-# over the supports, which `push!` guarantees but a direct write to `stack.layers` does not:
-# `elevation` would recurse for ever on a cycle.
+# The checks `push!` cannot make, because they need every layer in view. The supports are
+# checked by computing every elevation, which walks each one's chain down to its datum.
 """
     validate_stack(stack::ChipStack) -> ChipStack
 
@@ -134,9 +149,9 @@ writes.
 
 Throws `ArgumentError`, naming the layer:
 
-- for a layer held under another name, a support the stack does not hold, or layers resting
-  on each other in a cycle, which only a direct write to `stack.layers` can leave;
+- for a layer held under another name, which only a direct write to `stack.layers` can leave;
 - for a material, of a layer or of an interface, that the stack does not hold;
+- for a support the stack does not hold, or layers resting on each other in a cycle;
 - for an interface on a face that meets no layer, or naming in `with` a layer its face does
   not meet;
 - for a contact covered by two interfaces, one on each of its faces.
@@ -167,7 +182,6 @@ function validate_stack(stack::ChipStack)
         layer.name === name || throw(
             ArgumentError("the stack holds layer `$(layer.name)` under the name `$(name)`"),
         )
-        _check_support_chain(stack, layer)
         _check_materials(stack, layer)
     end
     bottoms = Dict(name => elevation(stack, name) for name in names)
@@ -203,38 +217,6 @@ function _check_materials(stack::ChipStack, layer::Layer)
                 (isempty(held) ? "none" : join(("`$(name)`" for name in held), ", ")),
             ),
         )
-    end
-    return nothing
-end
-
-"""
-    _check_support_chain(stack::ChipStack, layer::Layer)
-
-Validate that the layers `layer` rests on, followed down to a datum, are all in `stack` and
-never return to one already passed.
-"""
-function _check_support_chain(stack::ChipStack, layer::Layer)
-    chain = Symbol[layer.name]
-    support = _support(layer)
-    while support !== nothing
-        if support in chain
-            cycle = chain[something(findfirst(==(support), chain)):end]
-            throw(
-                ArgumentError(
-                    "layers rest on each other in a cycle: " *
-                    join(("`$(name)`" for name in cycle), " → ") *
-                    " → `$(support)`",
-                ),
-            )
-        end
-        next = get(stack.layers, support, nothing)
-        next === nothing && throw(
-            ArgumentError(
-                "layer `$(last(chain))` rests on `$(support)`, which the stack does not hold",
-            ),
-        )
-        push!(chain, support)
-        support = _support(next)
     end
     return nothing
 end

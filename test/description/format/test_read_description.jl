@@ -767,7 +767,7 @@ end
     end
 
     @testset "a support no entry writes, and supports in a cycle" begin
-        @test_throws "layer `BOARD` rests on `DIE`, which no entry of `stack` writes" parse_config(
+        @test_throws "layer `BOARD` rests on `DIE`, which the stack does not hold" parse_config(
             _stacked("below: CCD_0", "below: DIE")
         )
         cycle = _stacked(

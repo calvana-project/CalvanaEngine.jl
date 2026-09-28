@@ -15,7 +15,7 @@ Build and validate the chip description in `text`: its vocabulary, its tree and 
 with its own domain attribute is warned about. Under a vocabulary that is not `strict`, an
 undeclared symbol is declared as it is met and warned about instead of rejected.
 
-Stack entries may be written in any order: each layer is added after the layer it rests on.
+Stack entries may be written in any order, whatever they rest on.
 
 An empty document is read as a description with no nodes, the default kinds, nothing declared
 and an empty stack.
@@ -412,74 +412,25 @@ end
 """
     _read_stack!(stack::ChipStack, section)
 
-Add the layers a `stack:` section writes to `stack`, each after the layer it rests on.
+Add the layers a `stack:` section writes to `stack`, in the order written.
 
-A `section` of `nothing` adds none. Throws `ArgumentError` for a layer written twice, a
-support no entry writes, layers resting on each other in a cycle, and whatever reading an
-entry or `push!` throws.
+A `section` of `nothing` adds none. Throws `ArgumentError` for a layer written twice, and
+whatever reading an entry or `push!` throws. What each layer rests on is checked afterwards,
+by `validate_stack`.
 """
 function _read_stack!(stack::ChipStack, section)
     section === nothing && return nothing
     top = "`$(Grammar.DOCUMENT.stack)`"
-    layers = Dict{Symbol,Layer}()
     for entry in _as_list(section, top)
         layer = _read_stack_layer(entry)
-        haskey(layers, layer.name) && throw(
+        haskey(stack.layers, layer.name) && throw(
             ArgumentError(
                 "$(top) writes the layer `$(layer.name)` twice; a layer is written once"
             ),
         )
-        layers[layer.name] = layer
-    end
-    for name in _support_order(layers)
-        push!(stack, layers[name])
+        push!(stack, layer)
     end
     return nothing
-end
-
-"""
-    _support_order(layers::Dict{Symbol,Layer}) -> Vector{Symbol}
-
-Return the names of `layers` in an order where every layer comes after the layer it rests on,
-and otherwise in the order of their names.
-
-Throws `ArgumentError` for a layer resting on one not in `layers`, and naming the chain where
-layers rest on each other in a cycle.
-"""
-function _support_order(layers::Dict{Symbol,Layer})
-    order = Symbol[]
-    visiting = Symbol[]
-    function visit(name::Symbol)
-        name in order && return nothing
-        if name in visiting
-            cycle = visiting[something(findfirst(==(name), visiting)):end]
-            throw(
-                ArgumentError(
-                    "the layers of `$(Grammar.DOCUMENT.stack)` rest on each other in a " *
-                    "cycle: " *
-                    join(("`$(layer)`" for layer in cycle), " → ") *
-                    " → `$(name)`",
-                ),
-            )
-        end
-        layer = layers[name]
-        support = layer.on === nothing ? layer.below : layer.on
-        if support !== nothing
-            haskey(layers, support) || throw(
-                ArgumentError(
-                    "layer `$(name)` rests on `$(support)`, which no entry of " *
-                    "`$(Grammar.DOCUMENT.stack)` writes",
-                ),
-            )
-            push!(visiting, name)
-            visit(support)
-            pop!(visiting)
-        end
-        push!(order, name)
-        return nothing
-    end
-    foreach(visit, sort!(collect(keys(layers))))
-    return order
 end
 
 """

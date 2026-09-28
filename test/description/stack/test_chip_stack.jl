@@ -73,12 +73,33 @@ _paste(face, with=Symbol[]) = Interface(face; material=:paste, thickness=0.1, wi
         )
     end
 
-    @testset "push! refuses a support the stack does not hold yet" begin
-        stack = _materials()
-        @test_throws "which the stack does not hold" push!(
-            stack, Layer(:LID; material=:cu, thickness=1, on=:DIE)
+    @testset "push! takes a layer before the layer it rests on" begin
+        lid = Layer(:LID; material=:cu, thickness=1, on=:DIE)
+        die = Layer(:DIE; material=:si, thickness=0.7, datum=true)
+        stack = push!(_materials(), lid, die)
+        @test elevation(stack, :LID) == 0.7
+        @test validate_stack(stack) === stack
+        @test stack == push!(_materials(), die, lid)
+    end
+
+    @testset "a cycle of supports overflowed the call stack in elevation" begin
+        stack = push!(
+            _materials(),
+            Layer(:A; material=:cu, thickness=1, on=:B),
+            Layer(:B; material=:cu, thickness=1, on=:A),
         )
-        @test isempty(stack.layers)
+        @test_throws "layers rest on each other in a cycle: `A` → `B` → `A`" elevation(
+            stack, :A
+        )
+        @test_throws "in a cycle" validate_stack(stack)
+    end
+
+    @testset "a support the stack does not hold is refused where it is needed" begin
+        stack = push!(_materials(), Layer(:LID; material=:cu, thickness=1, on=:DIE))
+        @test_throws "layer `LID` rests on `DIE`, which the stack does not hold" elevation(
+            stack, :LID
+        )
+        @test_throws "rests on `DIE`, which the stack does not hold" validate_stack(stack)
     end
 
     @testset "push! refuses a material the stack does not hold" begin
@@ -160,15 +181,6 @@ end
     end
 
     @testset "what only a direct write to the layers can leave is caught" begin
-        stack = _package()
-        stack.layers[:LOOSE] = Layer(:LOOSE; material=:cu, thickness=1, on=:NOPE)
-        @test_throws "rests on `NOPE`, which the stack does not hold" validate_stack(stack)
-
-        stack = _package()
-        stack.layers[:A] = Layer(:A; material=:cu, thickness=1, on=:B)
-        stack.layers[:B] = Layer(:B; material=:cu, thickness=1, on=:A)
-        @test_throws "in a cycle" validate_stack(stack)
-
         stack = _package()
         stack.layers[:ALIAS] = stack.layers[:LID]
         @test_throws "under the name `ALIAS`" validate_stack(stack)
