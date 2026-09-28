@@ -11,16 +11,19 @@ logical tree, the stack, the floorplan, and the YAML format over them. Its submo
 aliased here, so `CalvanaEngine.Tree` and `CalvanaEngine.Description.Tree` name the same
 module. [`Geometry`](@ref) holds the shapes a floorplan is drawn with.
 
-A chip description is normally written as YAML and read with [`load_config`](@ref), which
-returns a [`ChipDescription`](@ref) holding the vocabulary, the [`ChipTree`](@ref) and the
-stack. Those three are the only exported names; every other name is `public`, reached by
-qualifying it or importing it by name.
+A chip is described in two YAML documents. The chip document is read with
+[`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the vocabulary, the
+[`ChipTree`](@ref) and the stack; those three are the exported names. The floorplan is read
+with [`load_floorplan`](@ref). This module also publishes the other types a document is read into and
+the functions that read and write both documents; every other name is reached through its
+submodule, by qualifying it or importing it by name.
 
 ```julia
-using CalvanaEngine                                  # ChipDescription, ChipTree, load_config
+using CalvanaEngine                           # ChipDescription, ChipTree, load_config
 
 description = load_config("chip.yaml")
 CalvanaEngine.Tree.voltage_domain(description.tree, "SOCKET_0/CCD_0/CORE_0")
+floorplan = CalvanaEngine.load_floorplan("floorplan.yaml")
 
 using CalvanaEngine.Tree: select, resolved_attribute
 ```
@@ -43,48 +46,22 @@ const Floorplan = Description.Floorplan
 const Stack = Description.Stack
 const Format = Description.Format
 
-using .Description.Vocabulary:
-    ChipVocabulary,
-    Class,
-    ClockDomain,
-    PowerModel,
-    Subdivision,
-    VoltageDomain,
-    declare!,
-    declared_symbols,
-    isdeclared
-using .Description.Paths: NodePath
-using .Description.Tree: ChipTree, KindTable, Node, NodeKind, Selection
+using .Description.Vocabulary: ChipVocabulary
+using .Description.Tree: ChipTree
+using .Description.Floorplan: ChipFloorplan
 using .Description.Stack: ChipStack
-using .Description.Format: emit_config, load_config, parse_config
+using .Description.Format:
+    emit_config, emit_floorplan, load_config, load_floorplan, parse_config, parse_floorplan
 
 export ChipDescription, ChipTree, load_config
 
-public Description,
-    Floorplan,
-    Format,
-    Geometry,
-    Grammar,
-    Paths,
-    Stack,
-    Tree,
-    Vocabulary,
-    ChipStack,
-    ChipVocabulary,
-    Class,
-    ClockDomain,
-    KindTable,
-    Node,
-    NodeKind,
-    NodePath,
-    PowerModel,
-    Selection,
-    Subdivision,
-    VoltageDomain,
-    declare!,
-    declared_symbols,
-    emit_config,
-    isdeclared,
-    parse_config
+# --- submodules -------------------------------------------------------------------------
+public Description, Floorplan, Format, Geometry, Grammar, Paths, Stack, Tree, Vocabulary
+
+# --- what the documents are read into ---------------------------------------------------
+public ChipFloorplan, ChipStack, ChipVocabulary
+
+# --- reading and writing the documents --------------------------------------------------
+public emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
 
 end
