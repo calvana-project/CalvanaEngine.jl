@@ -217,9 +217,6 @@ _match_segment(segment::Symbol, name::Symbol) = segment === name
 _match_segment(::AnySegment, ::Symbol) = true
 _match_segment(segment::NamePattern, name::Symbol) = occursin(segment.matcher, String(name))
 
-# No `AnyDepth` method here, and adding one would not help: `**` spans a variable number of
-# segments, so `_match_from` has to handle it rather than ask about one name.
-
 """
     PathPattern(str::AbstractString)
     PathPattern(segments::Vector{PatternSegment})
@@ -300,7 +297,8 @@ function PathPattern(str::AbstractString)
         if isempty(part)
             throw(
                 ArgumentError(
-                    "empty segment at position $(index) in pattern `$(str)`; segments must be non-empty and separated by a single `/`",
+                    "empty segment at position $(index) in pattern `$(str)`; segments " *
+                    "must be non-empty and separated by a single `/`",
                 ),
             )
         end

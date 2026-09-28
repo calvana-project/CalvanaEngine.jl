@@ -8,8 +8,8 @@ Shapes and regions in the plane, and the words for placing one against another.
 
 A *Region* is any set of points in a layer's plane. A *Shape* is one connected drawing
 primitive, and every shape is a region, so every operation on regions accepts a shape. The
-one shape so far is [`AARect`](@ref), and the one composite region is [`AARegion`](@ref), a
-region held as axis-aligned rectangles.
+shape is [`AARect`](@ref), and the composite region is [`AARegion`](@ref), a region held as
+axis-aligned rectangles.
 
 | Holds | |
 |---|---|

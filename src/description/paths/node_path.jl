@@ -73,7 +73,8 @@ function NodePath(str::AbstractString)
         if isempty(part)
             throw(
                 ArgumentError(
-                    "empty segment at position $(index) in path `$(str)`; segments must be non-empty and separated by a single `/`",
+                    "empty segment at position $(index) in path `$(str)`; segments must " *
+                    "be non-empty and separated by a single `/`",
                 ),
             )
         end

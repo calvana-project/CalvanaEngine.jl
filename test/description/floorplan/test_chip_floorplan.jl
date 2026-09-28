@@ -41,9 +41,6 @@ function _example()
     return floorplan, (; die, a, b, c, d, e, f)
 end
 
-"""Return a floorplan holding `root` as its one layer, `DIE`."""
-_one_layer(root) = ChipFloorplan(; layers=Dict(:DIE => root))
-
 @testset "chip floorplan" begin
     @testset "a floorplan holds each layer's root by name" begin
         floorplan = ChipFloorplan()

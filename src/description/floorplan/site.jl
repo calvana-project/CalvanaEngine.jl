@@ -141,7 +141,8 @@ function Site(;
     coupling = vertical_coupling === nothing ? 1 : vertical_coupling
     coupling < 0 && throw(
         ArgumentError(
-            "`vertical_coupling` multiplies a conductance, so it cannot be negative; got $(coupling)",
+            "`vertical_coupling` multiplies a conductance, so it cannot be negative; " *
+            "got $(coupling)",
         ),
     )
     return Site(

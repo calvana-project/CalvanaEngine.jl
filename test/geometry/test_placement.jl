@@ -27,16 +27,13 @@ using CalvanaEngine.Geometry:
     translate
 using Test
 
-"""Where `extent` ends up when placed at `origin`."""
-_placed(extent, origin) = translate(extent, (origin.x, origin.y))
-
 @testset "placement" begin
     @testset "a handle placement puts my handle exactly on theirs" begin
         part = AARect(0, 0, 4, 2)
         against = AARect(1, 3, 11, 13)
         for handle in HANDLES, at in HANDLES
             origin = handle_origin(part, handle, against, at)
-            landed = _placed(part, origin)
+            landed = translate(part, origin)
             @test handle_point(landed, handle) == handle_point(against, at)
         end
     end
@@ -51,7 +48,7 @@ _placed(extent, origin) = translate(extent, (origin.x, origin.y))
         for orientation in ORIENTATIONS
             placed = transform(extent, orientation)
             origin = handle_origin(placed, SOUTH_WEST, against, NORTH_WEST)
-            landed = _placed(placed, origin)
+            landed = translate(placed, origin)
             @test handle_point(landed, SOUTH_WEST) == handle_point(against, NORTH_WEST)
         end
     end
@@ -64,7 +61,7 @@ _placed(extent, origin) = translate(extent, (origin.x, origin.y))
         against = AARect(6, 1.5, 20, 15)
         boxes = map((R0, R180, MX, MY)) do orientation
             placed = transform(extent, orientation)
-            return _placed(placed, handle_origin(placed, SOUTH_WEST, against, NORTH_WEST))
+            return translate(placed, handle_origin(placed, SOUTH_WEST, against, NORTH_WEST))
         end
         @test all(box -> box == first(boxes), boxes)
         @test first(boxes) == AARect(6, 15, 20, 28.5)
@@ -102,8 +99,12 @@ _placed(extent, origin) = translate(extent, (origin.x, origin.y))
         # Moving a part to the other side of its neighbour changes one word, not a sign.
         part = AARect(0, 0, 4, 2)
         against = AARect(0, 0, 10, 10)
-        east = _placed(part, handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset=1))
-        west = _placed(part, handle_origin(part, SOUTH_EAST, against, SOUTH_WEST; offset=1))
+        east = translate(
+            part, handle_origin(part, SOUTH_WEST, against, SOUTH_EAST; offset=1)
+        )
+        west = translate(
+            part, handle_origin(part, SOUTH_EAST, against, SOUTH_WEST; offset=1)
+        )
         @test east.west - against.east == 1
         @test against.west - west.east == 1
     end

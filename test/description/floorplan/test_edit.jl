@@ -32,9 +32,6 @@ using CalvanaEngine.Floorplan:
     translate!
 using Test
 
-"""A layer's root big enough that nothing in these tests runs out of room."""
-_plane() = Site(; extent=AARect(0, 0, 50, 30))
-
 """A site holding `site` alone, so its extent is `site`'s as its parent sees it."""
 _holding(site) = push!(Site(), site)
 

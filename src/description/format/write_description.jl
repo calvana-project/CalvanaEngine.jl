@@ -213,15 +213,15 @@ function _emit_materials(io::IO, materials::AbstractDict{Symbol,Material})
     words = Grammar.MATERIAL
     for name in sort!(collect(keys(materials)))
         material = materials[name]
-        values = (
+        properties = (
             conductivity=material.conductivity,
             density=material.density,
             specific_heat=material.specific_heat,
         )
-        properties = join(
-            ("$(words[role]): $(_emit(values[role]))" for role in keys(words)), ", "
+        written = join(
+            ("$(words[role]): $(_emit(properties[role]))" for role in keys(words)), ", "
         )
-        println(io, "  ", _emit(name), ": {", properties, "}")
+        println(io, "  ", _emit(name), ": {", written, "}")
     end
     return nothing
 end
@@ -271,11 +271,11 @@ its material and thickness.
 """
 function _emit_interface(interface::Interface)
     words = Grammar.INTERFACE
-    parts = ["$(words.face): $(_emit(interface.face))"]
-    isempty(interface.with) || push!(parts, "$(words.with): $(_emit(interface.with))")
-    push!(parts, "$(words.material): $(_emit(interface.material))")
-    push!(parts, "$(words.thickness): $(_emit(interface.thickness))")
-    return "{" * join(parts, ", ") * "}"
+    fields = ["$(words.face): $(_emit(interface.face))"]
+    isempty(interface.with) || push!(fields, "$(words.with): $(_emit(interface.with))")
+    push!(fields, "$(words.material): $(_emit(interface.material))")
+    push!(fields, "$(words.thickness): $(_emit(interface.thickness))")
+    return "{" * join(fields, ", ") * "}"
 end
 
 """

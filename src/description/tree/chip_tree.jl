@@ -183,8 +183,9 @@ function resolve_node(node::Node, path::NodePath)
             available = [String(c.name) for c in current.children]
             throw(
                 ArgumentError(
-                    "no node `$(segment)` under `$(_display(current))` while resolving `$(string(path))`" *
-                    " (resolved as far as `$(string(reached))`); available children are " *
+                    "no node `$(segment)` under `$(_display(current))` while resolving " *
+                    "`$(string(path))` (resolved as far as `$(string(reached))`); available " *
+                    "children are " *
                     (isempty(available) ? "none" : join(("`" .* available .* "`"), ", ")),
                 ),
             )
@@ -258,7 +259,9 @@ _display(node::Node) = string(NodePath(node))
 # elsewhere or not at all; the glob characters would be read as a pattern by `Selection`
 # rather than matched literally.
 """
-Characters a node name may not contain, because a path could not carry them.
+    _ILLEGAL_NAME_CHARS
+
+The characters a node name may not contain, because a path could not carry them.
 """
 const _ILLEGAL_NAME_CHARS = ('/', '*', '?', '[', ']')
 
@@ -312,7 +315,9 @@ Throws `ArgumentError` if:
 - `kind` is not one the tree's [`KindTable`](@ref) declares;
 - `kind` may not nest inside the parent's kind;
 - `parent` already has a child called `name`;
-- an attribute key or value is rejected by the tree's vocabulary. The node is not added in that case: nothing is left behind by a failed call.
+- an attribute key or value is rejected by the tree's vocabulary.
+
+Nothing is left behind by a failed call: the node is added only once every check passes.
 
 # Examples
 ```jldoctest
@@ -349,7 +354,8 @@ function add_node!(
     if _child_named(parent, name) !== nothing
         throw(
             ArgumentError(
-                "`$(_display(parent))` already has a child named `$(name)`; sibling names must be unique",
+                "`$(_display(parent))` already has a child named `$(name)`; sibling " *
+                "names must be unique",
             ),
         )
     end
@@ -575,7 +581,8 @@ function select(tree::ChipTree, selection::AbstractSelection; allow_empty::Bool=
     if isempty(result) && !allow_empty
         throw(
             ArgumentError(
-                "selection `$(_describe(selection))` matched no nodes; if that is intended pass `allow_empty=true`",
+                "selection `$(_describe(selection))` matched no nodes; if that is " *
+                "intended pass `allow_empty=true`",
             ),
         )
     end

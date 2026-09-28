@@ -196,32 +196,29 @@ function _templates(floorplan::ChipFloorplan)
     for name in sort!(collect(keys(floorplan.layers)))
         _collect_templates!(found, floorplan.layers[name].contains)
     end
-    for template in found
-        template.name === nothing && throw(
+    for unit in found
+        unit.name === nothing && throw(
             ArgumentError(
                 "a template has no name, so no placement can refer to it; give it a " *
                 "`name` when it is built",
             ),
         )
-        twins = count(other -> other.name === template.name, found)
+        twins = count(other -> other.name === unit.name, found)
         twins == 1 || throw(
             ArgumentError(
-                "$(twins) different templates are named `$(template.name)`, and a document " *
+                "$(twins) different templates are named `$(unit.name)`, and a document " *
                 "would read them back as one; give each its own name",
             ),
         )
-        (
-            template.path === nothing &&
-            template.origin == Point(0, 0) &&
-            template.orientation === R0
-        ) || throw(
-            ArgumentError(
-                "the template `$(template.name)` has a path, an origin or an " *
-                "orientation, which its placements carry and a document does not write",
-            ),
-        )
+        (unit.path === nothing && unit.origin == Point(0, 0) && unit.orientation === R0) ||
+            throw(
+                ArgumentError(
+                    "the template `$(unit.name)` has a path, an origin or an " *
+                    "orientation, which its placements carry and a document does not write",
+                ),
+            )
     end
-    return sort!(found; by=template -> String(something(template.name)))
+    return sort!(found; by=unit -> String(something(unit.name)))
 end
 
 """

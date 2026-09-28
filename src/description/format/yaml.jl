@@ -184,6 +184,12 @@ function _within(build, context::AbstractString)
     end
 end
 
+"""
+    _SAFE_SCALAR
+
+The scalars [`_scalar`](@ref) may write unquoted: a letter, `_` or `/` first, then letters,
+digits and `_./*-`. A word YAML reads as a boolean or null is quoted even so.
+"""
 const _SAFE_SCALAR = r"^[A-Za-z_/][A-Za-z0-9_./*-]*$"
 
 """

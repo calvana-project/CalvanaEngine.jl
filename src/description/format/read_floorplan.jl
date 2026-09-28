@@ -169,8 +169,10 @@ end
 Return one `layer:` entry as its name and its root site, with everything on it.
 
 The root is an unbound site at the global origin whose declared extent is the layer's
-outline, and whose subdivision, if written, cuts that outline into tiles. Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an
-entry with no `layer:` name.
+outline, and whose subdivision, if written, cuts that outline into tiles.
+
+Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an entry with
+no `layer:` name.
 """
 function _read_layer(entry, templates::_Templates)
     words = Grammar.LAYER
@@ -474,10 +476,10 @@ function _template(templates::_Templates, name::AbstractString)
         ),
     )
     push!(templates.building, name)
-    template = _read_template(templates.bodies[name], templates, name)
+    body = _read_template(templates.bodies[name], templates, name)
     pop!(templates.building)
-    templates.built[name] = template
-    return template
+    templates.built[name] = body
+    return body
 end
 
 """
@@ -513,10 +515,10 @@ function _read_template(body, templates::_Templates, name::AbstractString)
     end
     fields = _site_fields(entries, context)
     from = source === nothing ? nothing : _template(templates, source)
-    template = _within(() -> Site(; name=name, fields..., from=from), context)
+    built = _within(() -> Site(; name=name, fields..., from=from), context)
     _read_contains!(
-        template, get(entries, String(words.contains), nothing), templates, context
+        built, get(entries, String(words.contains), nothing), templates, context
     )
-    _check_states(template, context)
-    return template
+    _check_states(built, context)
+    return built
 end

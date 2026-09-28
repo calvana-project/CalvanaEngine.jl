@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# `CalvanaEngine` exports two names by design, so the examples import the rest the way a user
-# does. Keep this list in step with what the docstrings actually use.
+# `CalvanaEngine` exports only the chip document's entry names, so the examples import the
+# rest the way a user does. Keep this list in step with what the docstrings actually use.
 #
 # This lives in its own file because `doctest(CalvanaEngine)` on a bare REPL applies no setup
 # at all: without it every example that uses an unexported name fails with `UndefVarError`,

@@ -8,12 +8,6 @@ using CalvanaEngine.Format: emit_floorplan, parse_floorplan
 using CalvanaEngine.Vocabulary: Subdivision
 using Test
 
-"""Return a floorplan whose one layer, `D`, is `root`."""
-_holding(root) = ChipFloorplan(; layers=Dict(:D => root))
-
-"""A layer's root with room for everything these tests place."""
-_die() = Site(; extent=AARect(0, 0, 50, 30))
-
 @testset "writing a floorplan" begin
     @testset "a bound leaf writes its path and its region" begin
         die = Site(; extent=AARect(0, 0, 8, 8))
@@ -29,9 +23,9 @@ _die() = Site(; extent=AARect(0, 0, 50, 30))
     end
 
     @testset "a default is left out, so a document says what was set" begin
-        die = _die()
+        die = _plane()
         push!(die, Site(; path="A", footprint=AARect(0, 0, 3, 5)))
-        written = emit_floorplan(_holding(die))
+        written = emit_floorplan(_one_layer(die))
         @test !occursin("origin:", written)
         @test !occursin("orientation:", written)
         @test !occursin("vertical_coupling:", written)
@@ -39,37 +33,37 @@ _die() = Site(; extent=AARect(0, 0, 50, 30))
     end
 
     @testset "an unbound site is written without a path" begin
-        die = _die()
+        die = _plane()
         outline = Site(; extent=AARect(30, 0, 50, 30))
         push!(outline, Site(; path="/S1/HBM_0", footprint=AARect(0, 0, 8, 10)))
         push!(die, outline)
-        written = emit_floorplan(_holding(die))
+        written = emit_floorplan(_one_layer(die))
         @test occursin("      - extent: [30, 0, 50, 30]\n        contains:\n", written)
         @test emit_floorplan(parse_floorplan(written)) == written
     end
 
     @testset "an extent is written as declared, boundingbox included" begin
-        die = _die()
+        die = _plane()
         group = Site(; extent=:boundingbox)
         push!(group, Site(; path="/S0/A", footprint=AARect(0, 0, 1, 1)))
         push!(die, group)
-        written = emit_floorplan(_holding(die))
+        written = emit_floorplan(_one_layer(die))
         @test occursin("extent: boundingbox", written)
         @test emit_floorplan(parse_floorplan(written)) == written
     end
 
     @testset "a whole number loses the trailing zero its storage carries" begin
-        die = _die()
+        die = _plane()
         push!(die, Site(; path="A", footprint=AARect(0, 0, 3, 5), origin=(6, 1.5)))
-        @test occursin("origin: [6, 1.5]", emit_floorplan(_holding(die)))
+        @test occursin("origin: [6, 1.5]", emit_floorplan(_one_layer(die)))
     end
 
     @testset "a region of several rectangles is written as a list" begin
-        die = _die()
+        die = _plane()
         notched = setdiff(_box(0, 0, 8, 8), _box(0, 6, 2, 8))
         push!(die, Site(; path="A", footprint=notched))
         @test occursin(
-            "footprint: [[0, 0, 2, 6], [2, 0, 8, 8]]", emit_floorplan(_holding(die))
+            "footprint: [[0, 0, 2, 6], [2, 0, 8, 8]]", emit_floorplan(_one_layer(die))
         )
     end
 
@@ -98,12 +92,12 @@ _die() = Site(; extent=AARect(0, 0, 50, 30))
     @testset "a placement is written as a reference, and its template once" begin
         unit = Site(; name=:ccd, extent=AARect(0, 0, 14, 13.5))
         push!(unit, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5), origin=(0.2, 2.5)))
-        die = _die()
+        die = _plane()
         first = Site(; from=unit, path="/S0/CCD_0", origin=(6, 1.5))
         push!(die, first)
         second = Site(; from=unit, path="/S0/CCD_1", orientation=MX)
         push!(die, second; handle=SOUTH_WEST, of=first, at=NORTH_WEST)
-        written = emit_floorplan(_holding(die))
+        written = emit_floorplan(_one_layer(die))
         @test count("from: ccd", written) == 2
         @test count("extent: [0, 0, 14, 13.5]", written) == 1
         # A mirrored placement writes the origin its frame sits at.
@@ -114,12 +108,12 @@ _die() = Site(; extent=AARect(0, 0, 50, 30))
     @testset "a scaled placement is written out, because it is no longer the template" begin
         unit = Site(; name=:ccd, extent=AARect(0, 0, 10, 10))
         push!(unit, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5), origin=(1, 1)))
-        die = _die()
+        die = _plane()
         push!(die, Site(; from=unit, path="/S0/A"))
         changed = Site(; from=unit, path="/S0/B", origin=(20, 0))
         push!(die, changed)
         scale!(changed, 2; about=SOUTH_WEST)
-        written = emit_floorplan(_holding(die))
+        written = emit_floorplan(_one_layer(die))
         @test count("from: ccd", written) == 1
         @test occursin("extent: [0, 0, 20, 20]", written)
     end
@@ -127,35 +121,35 @@ end
 
 @testset "what writing a floorplan refuses" begin
     @testset "whatever the walk over a layer refuses" begin
-        die = _die()
+        die = _plane()
         push!(die, Site(; footprint=AARect(0, 0, 3, 5)))
-        @test_throws "has a footprint" emit_floorplan(_holding(die))
-        die = _die()
+        @test_throws "has a footprint" emit_floorplan(_one_layer(die))
+        die = _plane()
         push!(die, Site(; path="/A/B", footprint=AARect(0, 0, 3, 5)))
         push!(die, Site(; path="/A/B", footprint=AARect(4, 4, 6, 6)))
-        @test_throws "two sites name the node `/A/B`" emit_floorplan(_holding(die))
-        die = _die()
+        @test_throws "two sites name the node `/A/B`" emit_floorplan(_one_layer(die))
+        die = _plane()
         push!(die, Site(; path="/A"))
-        @test_throws "states nothing" emit_floorplan(_holding(die))
+        @test_throws "states nothing" emit_floorplan(_one_layer(die))
     end
 
     @testset "a template with no name" begin
         unit = Site(; extent=AARect(0, 0, 10, 10))
-        die = _die()
+        die = _plane()
         push!(die, Site(; from=unit, path="/S0/A"))
-        @test_throws "a template has no name" emit_floorplan(_holding(die))
+        @test_throws "a template has no name" emit_floorplan(_one_layer(die))
     end
 
     @testset "a template with a frame of its own" begin
         unit = Site(; name=:ccd, extent=AARect(0, 0, 10, 10), origin=(1, 1))
-        die = _die()
+        die = _plane()
         push!(die, Site(; from=unit, path="/S0/A"))
-        @test_throws "which its placements carry" emit_floorplan(_holding(die))
+        @test_throws "which its placements carry" emit_floorplan(_one_layer(die))
     end
 
     @testset "a root with what a layer does not write" begin
         root = Site(; extent=AARect(0, 0, 1, 1), vertical_coupling=2)
-        @test_throws "which a layer does not write" emit_floorplan(_holding(root))
+        @test_throws "which a layer does not write" emit_floorplan(_one_layer(root))
     end
 end
 
@@ -164,10 +158,10 @@ end
 @testset "two templates with one name were both written, and read back as one" begin
     first = Site(; name=:dup, footprint=AARect(0, 0, 1, 1))
     second = Site(; name=:dup, footprint=AARect(0, 0, 2, 2))
-    die = _die()
+    die = _plane()
     push!(die, Site(; from=first, path="/S/A"))
     push!(die, Site(; from=second, path="/S/B"))
-    @test_throws "2 different templates are named `dup`" emit_floorplan(_holding(die))
+    @test_throws "2 different templates are named `dup`" emit_floorplan(_one_layer(die))
 end
 
 @testset "a body layer's subdivision is written on its layer entry" begin
