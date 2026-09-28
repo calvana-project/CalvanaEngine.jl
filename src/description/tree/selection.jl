@@ -4,21 +4,21 @@
 """
     AnySegment()
 
-Pattern segment matching exactly one node name, written `*`.
+Pattern segment matching exactly one *Node* name, written `*`.
 """
 struct AnySegment end
 
 """
     AnyDepth()
 
-Pattern segment matching zero or more node names, written `**`.
+Pattern segment matching zero or more *Node* names, written `**`.
 """
 struct AnyDepth end
 
 """
     NamePattern(text::AbstractString; source=text)
 
-Pattern segment matching one node name against a glob written inside that name, such as
+Pattern segment matching one *Node* name against a glob written inside that name, such as
 `CORE_*`, `*_ROW`, `PHY_?` or `L[123]`.
 
 The glob is anchored: it has to match the name in full.
@@ -27,7 +27,7 @@ The glob is anchored: it has to match the name in full.
 - **`?`** matches exactly one character.
 - **`[…]`** matches one character of the class, ranges such as `0-9` included. A leading `!`
   or `^` negates the class, and a `]` written first in it is a literal `]`.
-- **None of the three match `/`**, so one `NamePattern` never covers two path segments.
+- **None of the three match `/`**, so one `NamePattern` never covers two *Path* segments.
 - **No escape character.** Note that a `\\` matches a backslash, and every character with
   no glob meaning matches itself.
 
@@ -58,7 +58,8 @@ Base.hash(pattern::NamePattern, h::UInt) = hash(pattern.text, h)
 """
     PatternSegment
 
-One segment of a [`PathPattern`](@ref): a literal name, a [`NamePattern`](@ref), `*`, or `**`.
+One segment of a [`PathPattern`](@ref): a literal name, a [`NamePattern`](@ref), `*`, or
+`**`.
 """
 const PatternSegment = Union{Symbol,NamePattern,AnySegment,AnyDepth}
 
@@ -76,7 +77,7 @@ const _GLOB_CHARS = ('*', '?', '[')
 """
     _glob_matcher(text::AbstractString, source::AbstractString) -> Regex
 
-Compile the glob `text` into an anchored regex matching one whole node name.
+Compile the glob `text` into an anchored regex matching one whole *Node* name.
 
 `*` becomes `[^/]*`, `?` becomes `[^/]`, a `[…]` class is copied across by
 [`_glob_class!`](@ref), and every other character matches literally. Throws `ArgumentError`
@@ -208,7 +209,7 @@ end
 """
     _match_segment(segment::PatternSegment, name::Symbol) -> Bool
 
-Return whether `segment` matches a single node name.
+Return whether `segment` matches a single *Node* name.
 
 Note that `AnyDepth` has no method here and raises `MethodError`: `**` spans a variable
 number of segments, so [`_match_from`](@ref) is what handles it.
@@ -224,37 +225,37 @@ _match_segment(segment::NamePattern, name::Symbol) = occursin(segment.matcher, S
     PathPattern(str::AbstractString)
     PathPattern(segments::Vector{PatternSegment})
 
-A glob over node paths, following the `globstar` convention.
+A glob over *Node* *Paths*, following the `globstar` convention.
 
 | Written | Matches |
 |---|---|
-| `NAME` | exactly that node name |
+| `NAME` | exactly that *Node* name |
 | `*` | exactly one segment, whatever it is named |
 | `**` | zero or more segments, so `A/**` includes `A` itself |
 | `CORE_*`, `*_ROW` | one segment, by a glob inside the name |
 | `PHY_?` | one segment, `?` standing for one character |
 | `L[123]`, `CORE_[0-9]` | one segment, with a character class; `[!…]` negates |
 
-A pattern is matched against a node's whole path from the root, so `COMPUTE/**` and
-`/COMPUTE/**` select the same nodes, while `COMPUTE` alone does not select `COMPUTE`'s
+A pattern is matched against a *Node*'s whole *Path* from the *Root*, so `COMPUTE/**` and
+`/COMPUTE/**` select the same *Nodes*, while `COMPUTE` alone does not select `COMPUTE`'s
 children. A leading `/` is dropped, and `string(::PathPattern)` gives the pattern back
 without it.
 
-- **Both ends are anchored**: every segment of the path has to be consumed, so `COMPUTE/*`
-  matches a path of exactly two segments and nothing longer.
+- **Both ends are anchored**: every segment of the *Path* has to be consumed, so `COMPUTE/*`
+  matches a *Path* of exactly two segments and nothing longer.
 - **Equality** is on the segments as written, so `X` and `[X]` are different patterns
   although they match the same name; `hash` follows `==`.
 - **The `Vector{PatternSegment}` form** takes the vector as given, neither copied nor
   checked, so it may repeat `**`, and an empty vector builds the pattern that matches only
-  the root.
+  the *Root*.
 
 # Errors
 
 Throws `ArgumentError` for a pattern it cannot read:
 
 - an empty segment, named by position, so `A//B` and `A/` are both rejected;
-- the empty pattern, `""` or `"/"`, which could only ever match the implicit root; `**` is
-  what selects every node;
+- the empty pattern, `""` or `"/"`, which could only ever match the implicit *Root*; `**` is
+  what selects every *Node*;
 - an unclosed `[` class inside a segment, quoting the whole pattern.
 
 # Examples
@@ -274,7 +275,7 @@ true
 ```
 """
 struct PathPattern
-    "The pattern's segments, one per `/`-separated piece, in path order."
+    "The pattern's segments, one per `/`-separated piece, in *Path* order."
     segments::Vector{PatternSegment}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -330,10 +331,10 @@ Base.hash(pattern::PathPattern, h::UInt) = hash(pattern.segments, h)
 """
     matches(pattern::PathPattern, segments::Vector{Symbol}) -> Bool
 
-Return whether `segments`, a node's path from the root, matches `pattern` end to end.
+Return whether `segments`, a *Node*'s *Path* from the *Root*, matches `pattern` end to end.
 
-Every name has to be consumed: without a `**`, a pattern matches only a path of its own
-length. The empty `segments` vector is the root, which only an all-`**` pattern matches.
+Every name has to be consumed: without a `**`, a pattern matches only a *Path* of its own
+length. The empty `segments` vector is the *Root*, which only an all-`**` pattern matches.
 """
 function matches(pattern::PathPattern, segments::Vector{Symbol})
     return _match_from(pattern.segments, 1, segments, 1)
@@ -377,13 +378,13 @@ end
 """
     HasKind(kind::NodeKind)
 
-Predicate holding for nodes whose kind is exactly `kind`.
+Predicate holding for *Nodes* whose *Kind* is exactly `kind`.
 
 Nothing checks that `kind` is one a [`KindTable`](@ref) declares; an undeclared one builds a
-predicate that no node satisfies.
+predicate that no *Node* satisfies.
 """
 struct HasKind <: AbstractPredicate
-    "The kind a node must carry, compared by name."
+    "The *Kind* a *Node* must carry, compared by name."
     kind::NodeKind
 end
 
@@ -393,21 +394,21 @@ Base.hash(predicate::HasKind, h::UInt) = hash(predicate.kind, hash(:HasKind, h))
 """
     HasAttribute(key::Symbol, value)
 
-Predicate holding for nodes whose resolved attribute `key` equals `value`.
+Predicate holding for *Nodes* whose resolved *Attribute* `key` equals `value`.
 
-Resolved means inherited: a node satisfies the predicate when the value was set on an ancestor
-and nothing lower down overrode it. A node for which `key` is set nowhere fails the predicate
-rather than raising.
+Resolved means inherited: a *Node* satisfies the predicate when the value was set on an
+ancestor and nothing lower down overrode it. A *Node* for which `key` is set nowhere fails
+the predicate rather than raising.
 
-`value` is compared with `==` against what the tree stores, and a tree stores a vocabulary
-attribute as a typed symbol: `HasAttribute(:power_model, PowerModel(:cmos))` can hold, while
-`HasAttribute(:power_model, :cmos)` matches nothing. The keyword form of
-[`Selection`](@ref) converts a plain name to the typed symbol for its key.
+`value` is compared with `==` against what the tree stores, and a tree stores a *Vocabulary*
+*Attribute* as a *Typed symbol*: `HasAttribute(:power_model, PowerModel(:cmos))` can hold,
+while `HasAttribute(:power_model, :cmos)` matches nothing. The keyword form of
+[`Selection`](@ref) converts a plain name to the *Typed symbol* for its key.
 """
 struct HasAttribute{V} <: AbstractPredicate
-    "The attribute key, resolved through inheritance at each node."
+    "The *Attribute* key, resolved through inheritance at each *Node*."
     key::Symbol
-    "The value the attribute must equal."
+    "The value the *Attribute* must equal."
     value::V
 end
 
@@ -421,31 +422,32 @@ end
     Selection(pattern::AbstractString; kind=nothing, attributes=Dict())
     Selection(pattern::PathPattern, predicates::Vector{AbstractPredicate})
 
-A rule naming a set of nodes: a path pattern, and conditions every selected node must also meet.
+A rule naming a set of *Nodes*: a path pattern, and conditions every selected *Node* must
+also meet.
 
 For example, `Selection("COMPUTE/**"; kind=:block, attributes=Dict(:class => :core))`
-selects the blocks under `COMPUTE` whose class is `core`.
+selects the blocks under `COMPUTE` whose *Class* is `core`.
 
 - **`kind`** is a `Symbol` or a [`NodeKind`](@ref); `nothing` adds no condition.
-- **`attributes`** maps an attribute key to the value it must resolve to, so an inherited
-  value counts. A `Symbol` or a string is converted to the typed symbol the key takes, so
+- **`attributes`** maps an *Attribute* key to the value it must resolve to, so an inherited
+  value counts. A `Symbol` or a string is converted to the *Typed symbol* the key takes, so
   `:class => :core` means `Class(:core)`.
-- **Order** of the conditions from the keyword form is the kind first, then the attributes
-  sorted by key, which keeps `==` independent of how `attributes` iterates.
-- **`|`** joins two selections into one that matches a node either matches.
-- **The pattern string** is read by [`PathPattern`](@ref), so a malformed or empty one throws
-  here rather than at the first match.
+- **Order** of the conditions from the keyword form is the *Kind* first, then the
+  *Attributes* sorted by key, which keeps `==` independent of how `attributes` iterates.
+- **`|`** joins two *Selections* into one that matches a *Node* either matches.
+- **The pattern string** is read by [`PathPattern`](@ref), so a malformed or empty one
+  throws here rather than at the first match.
 
-[`parts`](@ref) returns a selection as the keyword form's arguments.
+[`parts`](@ref) returns a *Selection* as the keyword form's arguments.
 
 # Errors
 
-Throws `ArgumentError` if the pattern cannot be read, if an attribute key is not one, or if
-its value is neither the key's type nor a name that converts to it.
+Throws `ArgumentError` if the pattern cannot be read, if an *Attribute* key is not one, or
+if its value is neither the key's type nor a name that converts to it.
 
 !!! note "Kinds and attribute names are not checked against a tree"
-    A misspelled `kind`, or a name no vocabulary declares, builds a selection that matches
-    nothing rather than throwing.
+    A misspelled `kind`, or a name no *Vocabulary* declares, builds a *Selection* that
+    matches nothing rather than throwing.
 
 # Examples
 ```jldoctest
@@ -458,9 +460,9 @@ true
 ```
 """
 struct Selection <: AbstractSelection
-    "The glob every selected node's path must match."
+    "The glob every selected *Node*'s *Path* must match."
     pattern::PathPattern
-    "The conditions that must all hold on a node the pattern matched; empty means none."
+    "The conditions that must all hold on a *Node* the pattern matched; empty means none."
     predicates::Vector{AbstractPredicate}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -490,11 +492,11 @@ end
 """
     _attribute_value(key::Symbol, value) -> AbstractTypedSymbol
 
-Return `value` as the typed symbol attribute `key` takes: unchanged if it already is one, and
-converted if it is a `Symbol` or a string naming one.
+Return `value` as the *Typed symbol* *Attribute* `key` takes: unchanged if it already is
+one, and converted if it is a `Symbol` or a string naming one.
 
 Throws `ArgumentError` naming the key and the type it takes for any other value, and for a
-key that is not an attribute.
+key that is not an *Attribute*.
 """
 function _attribute_value(key::Symbol, value)
     T = attribute_type(key; context="in a selection")
@@ -519,11 +521,11 @@ end
 """
     SelectionUnion(parts::Vector{AbstractSelection})
 
-The union of several selections: a node matching any part is selected.
+The union of several *Selections*: a *Node* matching any part is selected.
 
 `|` builds one and flattens as it goes, so `a | b | c` has three parts rather than two, in
 the order written. Parts are not deduplicated, but [`select`](@ref) filters the tree's
-nodes, so a node several parts match is still returned once.
+*Nodes*, so a *Node* several parts match is still returned once.
 
 # Examples
 ```jldoctest
@@ -534,7 +536,7 @@ julia> length(selection.parts)
 ```
 """
 struct SelectionUnion <: AbstractSelection
-    "The selections making up the union, in the order given."
+    "The *Selections* making up the union, in the order given."
     parts::Vector{AbstractSelection}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -563,16 +565,16 @@ end
 """
     parts(selection) -> Vector{NamedTuple}
 
-Return `selection` as the arguments of the keyword form of [`Selection`](@ref), one entry per
-part of a union joined with `|`, in order.
+Return `selection` as the arguments of the keyword form of [`Selection`](@ref), one entry
+per part of a union joined with `|`, in order.
 
 Each entry is `(; pattern, kind, attributes)`: the pattern as a `String` without its leading
-`/`, the kind's name or `nothing`, and a `Dict{Symbol,Any}` of the attribute conditions.
-Joining `Selection(p.pattern; kind=p.kind, attributes=p.attributes)` over the entries with `|`
-gives back a selection equal to `selection`.
+`/`, the *Kind*'s name or `nothing`, and a `Dict{Symbol,Any}` of the *Attribute* conditions.
+Joining `Selection(p.pattern; kind=p.kind, attributes=p.attributes)` over the entries with
+`|` gives back a *Selection* equal to `selection`.
 
-Throws `ArgumentError` for a selection built from conditions the keyword form cannot state,
-such as two kinds.
+Throws `ArgumentError` for a *Selection* built from conditions the keyword form cannot
+state, such as two *Kinds*.
 
 # Examples
 ```jldoctest
@@ -585,7 +587,7 @@ parts(selection::AbstractSelection) = map(_keyword_form, _flatten(selection))
 """
     _keyword_form(selection::Selection) -> NamedTuple
 
-Return one selection as the keyword form's arguments, the entry [`parts`](@ref) returns.
+Return one *Selection* as the keyword form's arguments, the entry [`parts`](@ref) returns.
 """
 function _keyword_form(selection::Selection)
     kind = nothing
@@ -618,18 +620,18 @@ end
     DomainDefinition(selection::AbstractSelection; allow_empty=false)
     DomainDefinition(selection::AbstractSelection, allow_empty::Bool)
 
-A domain's membership rule: the selection naming the nodes that belong to it.
+A *Domain*'s membership rule: the *Selection* naming the *Nodes* that belong to it.
 
 Unless `allow_empty=true`, [`domain_members`](@ref) and [`validate_tree`](@ref) throw
-`ArgumentError` when the selection matches no node.
+`ArgumentError` when the *Selection* matches no *Node*.
 
-Note that membership is the selection, not a list of nodes: it is matched again on every
-call, so nodes added after the domain was defined join it.
+Note that membership is the *Selection*, not a list of *Nodes*: it is matched again on every
+call, so *Nodes* added after the *Domain* was defined join it.
 """
 struct DomainDefinition
-    "The selection naming the domain's members."
+    "The *Selection* naming the *Domain*'s members."
     selection::AbstractSelection
-    "Whether the selection may match no node without that being an error."
+    "Whether the *Selection* may match no *Node* without that being an error."
     allow_empty::Bool
 end
 

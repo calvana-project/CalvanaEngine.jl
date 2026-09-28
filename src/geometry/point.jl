@@ -6,12 +6,12 @@
 
 A point in the plane, which is also a displacement.
 
-The two coordinates are held as [`Coordinate`](@ref) whatever they are written as. `x`
+The two *Coordinates* are held as [`Coordinate`](@ref) whatever they are written as. `x`
 increases to the east and `y` to the north, throughout the package.
 
-Points add and subtract as displacements do, and scale by a number on either side. A negative
-zero is stored as a positive one, so two points written the two ways are one point; they
-would otherwise compare equal and hash apart.
+Points add and subtract as displacements do, and scale by a number on either side. A
+negative zero is stored as a positive one, so two points written the two ways are one point;
+they would otherwise compare equal and hash apart.
 
 # Examples
 ```jldoctest
@@ -28,9 +28,9 @@ true
 See also [`handle_point`](@ref) and [`distance`](@ref).
 """
 struct Point
-    "How far east of the origin, the `x` coordinate."
+    "How far east of the origin, the `x` *Coordinate*."
     x::Coordinate
-    "How far north of the origin, the `y` coordinate."
+    "How far north of the origin, the `y` *Coordinate*."
     y::Coordinate
 
     # The canonicalisation is in here rather than in an outer constructor because there is no
@@ -61,8 +61,9 @@ Base.show(io::IO, point::Point) = print(io, "Point(", point.x, ", ", point.y, ")
 
 Return whether `a` and `b` are the same point to within a tolerance.
 
-Keywords are `isapprox`'s own. `atol` is the one to reach for, because coordinates are
-measurements and the interesting tolerance is an absolute distance rather than a relative one.
+Keywords are `isapprox`'s own. `atol` is the one to reach for, because *Coordinates* are
+measurements and the interesting tolerance is an absolute distance rather than a relative
+one.
 """
 function Base.isapprox(a::Point, b::Point; kwargs...)
     return isapprox(a.x, b.x; kwargs...) && isapprox(a.y, b.y; kwargs...)
@@ -82,7 +83,8 @@ Base.:/(point::Point, factor::Real) = Point(point.x / factor, point.y / factor)
 
 Return the straight-line distance between `a` and `b`.
 
-The result is in whatever unit the coordinates were written in; nothing here carries a unit.
+The result is in whatever unit the *Coordinates* were written in; nothing here carries a
+unit.
 
 # Examples
 ```jldoctest

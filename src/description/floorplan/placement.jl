@@ -8,15 +8,15 @@
 """
     _handle_box(site::Site) -> AARect
 
-Return the box that handles on `site` are read on, in `site`'s own frame: the bounding box of
-its declared extent, or of its footprint where it declares no extent region. A placement's
-is its template's.
+Return the box that *Handles* on `site` are read on, in `site`'s own *Frame*: the *Bounding
+box* of its declared *Extent*, or of its *Footprint* where it declares no *Extent* *Region*.
+A *Placement*'s is its *Template*'s.
 
-An extent declared as `:boundingbox` counts as none here, since it is computed from the sites
-`site` holds.
+An *Extent* declared as `:boundingbox` counts as none here, since it is computed from the
+*Sites* `site` holds.
 
-Throws `ArgumentError` for a site with neither, whose size would depend on where the sites it
-holds are.
+Throws `ArgumentError` for a *Site* with neither, whose size would depend on where the
+*Sites* it holds are.
 """
 function _handle_box(site::Site)
     declared = _declared_extent(site)
@@ -34,28 +34,28 @@ end
 """
     _placed_handle_box(site::Site) -> AARect
 
-Return [`_handle_box`](@ref) of `site` as it sits in its parent's frame, turned by its own
-orientation and then moved to its origin.
+Return [`_handle_box`](@ref) of `site` as it sits in its parent's *Frame*, turned by its own
+*Orientation* and then moved to its origin.
 """
 _placed_handle_box(site::Site) = _to_parent(_handle_box(site), site)
 
 """
     _handle_placement(parent::Site, site::Site, handle, of, at, offset) -> Point
 
-Return the origin that puts `site`'s `handle` on the `at` handle of `of`, moved by `offset`,
-in `parent`'s frame. `of` is `parent` itself or a site `parent` already holds.
+Return the origin that puts `site`'s `handle` on the `at` *Handle* of `of`, moved by
+`offset`, in `parent`'s *Frame*. `of` is `parent` itself or a *Site* `parent` already holds.
 
-`site`'s own handle is read after its orientation, so a handle names the same side of it
-whichever way it faces.
+`site`'s own *Handle* is read after its *Orientation*, so a *Handle* names the same side of
+it whichever way it faces.
 
 # Errors
 
 Throws `ArgumentError`:
 
 - if only one of `handle` and `at` is given, or `of` or `offset` without them;
-- if `of` is neither `parent` nor a site `parent` holds;
-- if `site` or the target has no handle box;
-- for a number `offset` between two handles that name no single direction.
+- if `of` is neither `parent` nor a *Site* `parent` holds;
+- if `site` or the target has no *Handle* box;
+- for a number `offset` between two *Handles* that name no single direction.
 """
 function _handle_placement(
     parent::Site,

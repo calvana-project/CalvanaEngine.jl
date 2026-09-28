@@ -5,16 +5,16 @@
     ChipDescription(vocabulary::ChipVocabulary, tree::ChipTree, stack::ChipStack)
     ChipDescription(tree::ChipTree, stack::ChipStack=ChipStack())
 
-A chip document as read: the names it declares, its logical tree and its stack.
+A *Chip document* as read: the names it declares, its logical tree and its *Stack*.
 
-`tree` must be built against `vocabulary`, the very object and not an equal copy: a vocabulary
-that is not strict declares a name where it is first used, and a document has one
-`vocabulary:` section to write the names back to. The second form takes the tree's
-vocabulary.
+`tree` must be built against `vocabulary`, the very object and not an equal copy: a
+*Vocabulary* that is not strict declares a name where it is first used, and a document has
+one `vocabulary:` section to write the names back to. The second form takes the tree's
+*Vocabulary*.
 
-Two descriptions are equal when their vocabularies, trees and stacks are.
+Two descriptions are equal when their vocabularies, trees and *Stacks* are.
 
-Throws `ArgumentError` for a tree built against another vocabulary object.
+Throws `ArgumentError` for a tree built against another *Vocabulary* object.
 
 # Examples
 ```jldoctest
@@ -44,7 +44,7 @@ struct ChipDescription
     vocabulary::ChipVocabulary
     "The logical tree."
     tree::ChipTree
-    "The stack: materials and layers."
+    "The *Stack*: *Materials* and *Layers*."
     stack::ChipStack
 
     # Validates: the arguments are the fields, so a check in an outer constructor would leave

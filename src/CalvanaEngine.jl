@@ -6,17 +6,17 @@
 
 Core computational engine of the Calvana family.
 
-[`Description`](@ref) holds the chip description layer: a vocabulary of typed symbols, the
-logical tree, the stack, the floorplan, and the YAML format over them. Its submodules are
-aliased here, so `CalvanaEngine.Tree` and `CalvanaEngine.Description.Tree` name the same
-module. [`Geometry`](@ref) holds the shapes a floorplan is drawn with.
+[`Description`](@ref) holds what a chip is described with: a *Vocabulary* of *Typed
+symbols*, the logical tree, the *Stack*, the *Floorplan*, and the YAML format over them. Its
+submodules are aliased here, so `CalvanaEngine.Tree` and `CalvanaEngine.Description.Tree`
+name the same module. [`Geometry`](@ref) holds the *Shapes* a *Floorplan* is drawn with.
 
-A chip is described in two YAML documents. The chip document is read with
-[`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the vocabulary, the
-[`ChipTree`](@ref) and the stack; those three are the exported names. The floorplan is read
-with [`load_floorplan`](@ref). This module also publishes the other types a document is read into and
-the functions that read and write both documents; every other name is reached through its
-submodule, by qualifying it or importing it by name.
+A chip is described in two YAML documents. The *Chip document* is read with
+[`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the *Vocabulary*,
+the [`ChipTree`](@ref) and the *Stack*; those three are the exported names. The *Floorplan*
+is read with [`load_floorplan`](@ref). This module also publishes the other types a document
+is read into and the functions that read and write both documents; every other name is
+reached through its submodule, by qualifying it or importing it by name.
 
 ```julia
 using CalvanaEngine                           # ChipDescription, ChipTree, load_config

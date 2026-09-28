@@ -39,8 +39,8 @@ end
 """
     _parse_yaml(text::AbstractString) -> Any
 
-Return the YAML document in `text` as dictionaries, lists and scalars, `nothing` for an empty
-one.
+Return the YAML document in `text` as dictionaries, lists and scalars, `nothing` for an
+empty one.
 
 Throws `ArgumentError` for a key written twice in one mapping, naming the key and where the
 mapping is.
@@ -59,8 +59,8 @@ _load_yaml(path::AbstractString) = _loaded(YAML.load_file, path)
 """
     _loaded(load, source::AbstractString) -> Any
 
-Return what `load`, YAML.jl's `load` or `load_file`, reads from `source`, with every mapping a
-plain `Dict{String,Any}` and a repeated key refused.
+Return what `load`, YAML.jl's `load` or `load_file`, reads from `source`, with every mapping
+a plain `Dict{String,Any}` and a repeated key refused.
 """
 function _loaded(load, source::AbstractString)
     # YAML.jl logs each repeated key as an error, with a dump of its parser's nodes. The key
@@ -77,8 +77,8 @@ end
 Return `value` with every `_Mapping` in it replaced by a `Dict{String,Any}`, `place` being
 where `value` sits in the document, as `tree[1].contains`, or empty for the whole document.
 
-Throws `ArgumentError` for a mapping that stored a key twice. A key that overrides one merged
-in with `<<:` is stored twice too, so the message names that cause as well.
+Throws `ArgumentError` for a mapping that stored a key twice. A key that overrides one
+merged in with `<<:` is stored twice too, so the message names that cause as well.
 """
 function _plain(mapping::_Mapping, place::AbstractString)
     isempty(mapping.repeated) || throw(
@@ -146,9 +146,9 @@ end
 
 Validate that every key of `mapping` is one of `allowed`.
 
-`allowed` is a collection of spellings, `Symbol`s or strings. The message lists the offending
-keys sorted and then `allowed` in its own order, worded by `what` and `noun` as `"<what> has
-1 unknown <noun>: ..."`.
+`allowed` is a collection of spellings, `Symbol`s or strings. The message lists the
+offending keys sorted and then `allowed` in its own order, worded by `what` and `noun` as
+`"<what> has 1 unknown <noun>: ..."`.
 """
 function _check_keys(
     mapping::AbstractDict, allowed, what::AbstractString, noun::AbstractString

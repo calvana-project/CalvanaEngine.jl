@@ -8,14 +8,15 @@
 """
     shapes(region) -> collection of shapes
 
-Return the shapes `region` is held as: shapes whose union is `region` and whose interiors are
-pairwise disjoint. A shape is its own only shape, so `shapes(rect) == (rect,)`.
+Return the *Shapes* `region` is held as: *Shapes* whose union is `region` and whose
+interiors are pairwise disjoint. A *Shape* is its own only *Shape*, so
+`shapes(rect) == (rect,)`.
 
 An [`AARegion`](@ref) returns its rectangles in its one canonical order, west to east and
-then south to north, so two equal regions return equal collections.
+then south to north, so two equal *Regions* return equal collections.
 
 !!! warning "The result may be the region's own storage"
-    Writing to it corrupts the region, which every operation and equality itself rely on.
+    Writing to it corrupts the *Region*, which every operation and equality itself rely on.
 """
 function shapes end
 
@@ -24,12 +25,12 @@ function shapes end
 
 Return the smallest axis-aligned rectangle containing `region`.
 
-Throws `ArgumentError` for an empty region, which has no bounding box rather than a
+Throws `ArgumentError` for an empty *Region*, which has no *Bounding box* rather than a
 degenerate one.
 
 !!! warning "A bounding box is not an extent"
     It is the smallest rectangle around what is there, so it drops exactly the unpopulated
-    area that a declared extent exists to keep.
+    area that a declared *Extent* exists to keep.
 
 # Examples
 ```jldoctest
@@ -44,7 +45,7 @@ function boundingbox end
 
 Return the area `region` covers, counting no point twice.
 
-The result is in the square of whatever unit the coordinates were written in; nothing here
+The result is in the square of whatever unit the *Coordinates* were written in; nothing here
 carries a unit.
 """
 function area end
@@ -55,8 +56,8 @@ function area end
 Return the point that `handle` names on the [`boundingbox`](@ref) of `region`.
 
 A corner is a corner of the box exactly; an edge midpoint and the centre are halfway along.
-Note that for a region with a notch at a corner, that corner's handle is a point the region
-does not contain.
+Note that for a *Region* with a notch at a corner, that corner's *Handle* is a point the
+*Region* does not contain.
 
 # Examples
 ```jldoctest
@@ -73,11 +74,11 @@ function handle_point end
     translate(x, offset::Point)
     translate(x, offset::Tuple{Real,Real})
 
-Return `x`, a point, shape or region, moved by `offset`: every point of it moves by the same
-amount, `offset.x` east and `offset.y` north.
+Return `x`, a point, *Shape* or *Region*, moved by `offset`: every point of it moves by the
+same amount, `offset.x` east and `offset.y` north.
 
-`offset` is a displacement, a [`Point`](@ref) or the pair `(x, y)`. The result has the type of
-`x`, except that a region may come back held as different rectangles.
+`offset` is a displacement, a [`Point`](@ref) or the pair `(x, y)`. The result has the type
+of `x`, except that a *Region* may come back held as different rectangles.
 
 # Examples
 ```jldoctest
@@ -92,17 +93,19 @@ function translate end
 
 Return `x` placed under `orientation`, turned or reflected about the point `about`.
 
-`x` is a point, a shape, a region or a [`Handle`](@ref). `about` is a [`Point`](@ref), or, for
-a shape or a region, a `Handle` read on its [`boundingbox`](@ref); `transform(rect, R90;
-about=CENTRE)` turns a rectangle in place. For a handle the result is the handle a named point
-becomes when what carries it is placed under `orientation`, and `about` does not apply.
+`x` is a point, a *Shape*, a *Region* or a [`Handle`](@ref). `about` is a [`Point`](@ref),
+or, for a *Shape* or a *Region*, a `Handle` read on its [`boundingbox`](@ref);
+`transform(rect, R90; about=CENTRE)` turns a rectangle in place. For a *Handle* the result
+is the *Handle* a named point becomes when what carries it is placed under `orientation`,
+and `about` does not apply.
 
-The default is the origin, where [`scale`](@ref) defaults to the centre, because frames compose
-through this function: a child's frame is its parent's turned about the parent's origin, so
-every turn in a chain of frames is about the same point.
+The default is the origin, where [`scale`](@ref) defaults to the centre, because *Frames*
+compose through this function: a child's *Frame* is its parent's turned about the parent's
+origin, so every turn in a chain of *Frames* is about the same point.
 
-An axis-aligned shape stays axis-aligned under all eight orientations. Note that its edges swap
-roles: what was the northern edge of a rectangle turned by [`R90`](@ref) is its western edge.
+An axis-aligned *Shape* stays axis-aligned under all eight *Orientations*. Note that its
+edges swap roles: what was the northern edge of a rectangle turned by [`R90`](@ref) is its
+western edge.
 
 # Examples
 ```jldoctest
@@ -122,12 +125,12 @@ function transform end
     scale(x, factor::Real; about=CENTRE)
     scale(x, factors::Tuple{Real,Real}; about=CENTRE)
 
-Return the shape or region `x` resized by `factor` in both axes, or by `factors[1]` in `x` and
-`factors[2]` in `y`, holding the point `about` still.
+Return the *Shape* or *Region* `x` resized by `factor` in both axes, or by `factors[1]` in
+`x` and `factors[2]` in `y`, holding the point `about` still.
 
 `about` is a [`Handle`](@ref) read on the [`boundingbox`](@ref) of `x`, or a [`Point`](@ref)
-anywhere in the frame. About `SOUTH_WEST` a shape grows north and east from that corner; about
-`CENTRE`, the default, it grows in every direction at once.
+anywhere in the *Frame*. About `SOUTH_WEST` a *Shape* grows north and east from that corner;
+about `CENTRE`, the default, it grows in every direction at once.
 
 A negative factor also mirrors `x` across the line through `about`, so
 `scale(rect, (-1, 1); about=p)` is `rect` reflected across the vertical line through `p`.

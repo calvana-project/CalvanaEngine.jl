@@ -13,19 +13,19 @@ holding YAML `String` keys converts at its own boundary, for example with
 
 | Group | Holds the keys of |
 |---|---|
-| [`DOCUMENT`](@ref) | the chip document's top level |
+| [`DOCUMENT`](@ref) | the *Chip document*'s top level |
 | [`VOCABULARY`](@ref) | its `vocabulary:` section |
-| [`MATERIAL`](@ref) | a material's definition under `materials:` |
+| [`MATERIAL`](@ref) | a *Material*'s definition under `materials:` |
 | [`STACK_LAYER`](@ref) | an entry of `stack:` |
-| [`INTERFACE`](@ref) | an entry of a stack layer's `interface:` |
-| [`NODE`](@ref) | a tree node, beyond its kind and its attributes |
-| [`DOMAIN`](@ref) | a domain definition |
-| [`SELECTION`](@ref) | a selection entry, beyond its attribute filters |
-| [`FLOORPLAN_DOCUMENT`](@ref) | the floorplan document's top level |
+| [`INTERFACE`](@ref) | an entry of a *Layer*'s `interface:` |
+| [`NODE`](@ref) | a tree *Node*, beyond its *Kind* and its *Attributes* |
+| [`DOMAIN`](@ref) | a *Domain* definition |
+| [`SELECTION`](@ref) | a *Selection* entry, beyond its *Attribute* filters |
+| [`FLOORPLAN_DOCUMENT`](@ref) | the *Floorplan* document's top level |
 | [`FLOORPLAN_VOCABULARY`](@ref) | its `vocabulary:` section |
-| [`LAYER`](@ref) | a floorplan's `layer:` entry |
-| [`SITE`](@ref) | a site |
-| [`PLACEMENT`](@ref) | the handle form of a site's `origin:` |
+| [`LAYER`](@ref) | a *Floorplan*'s `layer:` entry |
+| [`SITE`](@ref) | a *Site* |
+| [`PLACEMENT`](@ref) | the *Handle* form of a *Site*'s `origin:` |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it
 by name.
@@ -48,9 +48,9 @@ public RESERVED_WORDS, isreserved
 """
     DOCUMENT
 
-The top-level keys of a chip document, by role, in the order the writer emits them: the
-names declared, the physical chip, then the logical chip with its rules weakest first, domain
-membership before the tree and the tree before `overrides:`.
+The top-level keys of a *Chip document*, by role, in the order the writer emits them: the
+names declared, the physical chip, then the logical chip with its rules weakest first,
+*Domain* membership before the tree and the tree before `overrides:`.
 """
 const DOCUMENT = (
     vocabulary=:vocabulary,
@@ -65,11 +65,11 @@ const DOCUMENT = (
 """
     VOCABULARY
 
-The keys of a chip document's `vocabulary:` section, by role.
+The keys of a *Chip document*'s `vocabulary:` section, by role.
 
-`strict` and `warn_conflicts` are flags; `kinds` lists the tree's kinds outermost first; the
-others each declare the names one attribute may take. The two domain keys are spelled as the
-sections that define the domains' members.
+`strict` and `warn_conflicts` are flags; `kinds` lists the tree's *Kinds* outermost first;
+the others each declare the names one *Attribute* may take. The two *Domain* keys are
+spelled as the sections that define the *Domains*' members.
 """
 const VOCABULARY = (
     strict=:strict,
@@ -85,8 +85,8 @@ const VOCABULARY = (
 """
     MATERIAL
 
-The keys of a material's definition under `materials:`, by role, in the order the writer emits
-them. All three are required.
+The keys of a *Material*'s definition under `materials:`, by role, in the order the writer
+emits them. All three are required.
 """
 const MATERIAL = (
     conductivity=:conductivity, density=:density, specific_heat=:specific_heat
@@ -96,8 +96,8 @@ const MATERIAL = (
     STACK_LAYER
 
 The keys of an entry of `stack:`, by role, in the order the writer emits them. `name` is the
-key holding the layer's name, which a floorplan's layer entry shares; exactly one of `datum`,
-`on` and `below` says where the layer sits.
+key holding the *Layer*'s name, which a *Floorplan*'s *Layer* entry shares; exactly one of
+`datum`, `on` and `below` says where the *Layer* sits.
 """
 const STACK_LAYER = (
     name=:layer,
@@ -112,8 +112,8 @@ const STACK_LAYER = (
 """
     INTERFACE
 
-The keys of an entry of a stack layer's `interface:`, by role, in the order the writer emits
-them: the face it is on, the layers it is for, and the film's material and thickness.
+The keys of an entry of a *Layer*'s `interface:`, by role, in the order the writer emits
+them: the face it is on, the *Layers* it is for, and the film's *Material* and thickness.
 """
 const INTERFACE = (
     face=:face, with=:with, material=STACK_LAYER.material, thickness=STACK_LAYER.thickness
@@ -122,38 +122,39 @@ const INTERFACE = (
 """
     NODE
 
-The keys on a tree node that are structure rather than an attribute, by role.
+The keys on a tree *Node* that are structure rather than an *Attribute*, by role.
 """
 const NODE = (contains=:contains,)
 
 """
     DOMAIN
 
-The keys of a domain definition, by role: its selection entries, and whether it may match no
-node.
+The keys of a *Domain* definition, by role: its *Selection* entries, and whether it may
+match no *Node*.
 """
 const DOMAIN = (matching=:matching, allow_empty=:allow_empty)
 
 """
     SELECTION
 
-The keys of a selection entry that are not attribute filters, by role. Any other key on an
-entry filters by an attribute.
+The keys of a *Selection* entry that are not *Attribute* filters, by role. Any other key on
+an entry filters by an *Attribute*.
 """
 const SELECTION = (path=:path, kind=:kind)
 
 """
     ROOT
 
-The kind of the implicit root node, which no document may write.
+The *Kind* of the implicit *Root*, which no document may write.
 """
 const ROOT = :root
 
 """
     FLOORPLAN_DOCUMENT
 
-The top-level keys of a floorplan document, by role, in the order the writer emits them:
-the floorplan's own settings, the layers, and the reusable units placements refer to by name.
+The top-level keys of a *Floorplan* document, by role, in the order the writer emits them:
+the *Floorplan*'s own settings, the *Layers*, and the reusable units *Placements* refer to
+by name.
 """
 const FLOORPLAN_DOCUMENT = (
     vocabulary=DOCUMENT.vocabulary, floorplan=:floorplan, templates=:templates
@@ -162,17 +163,19 @@ const FLOORPLAN_DOCUMENT = (
 """
     FLOORPLAN_VOCABULARY
 
-The keys of a floorplan document's `vocabulary:` section, by role: the largest distance at
-which two footprints count as adjacent, and the tolerance for the floorplan's comparisons.
+The keys of a *Floorplan* document's `vocabulary:` section, by role: the largest distance at
+which two *Footprints* count as adjacent, and the *Tolerance* for the *Floorplan*'s
+comparisons.
 """
 const FLOORPLAN_VOCABULARY = (adjacency_distance=:adjacency_distance, tolerance=:tolerance)
 
 """
     LAYER
 
-The keys of a floorplan's `layer:` entry, by role, in the order the writer emits them. `name`
-is the key holding the layer's name, which the stack's entry for the layer shares;
-`subdivision` cuts the extent of a layer holding no bound site into tiles.
+The keys of a *Floorplan*'s `layer:` entry, by role, in the order the writer emits them.
+`name` is the key holding the *Layer*'s name, which the *Stack*'s entry for the *Layer*
+shares; `subdivision` cuts the *Outline* of a *Layer* holding no *Bound* *Site* into
+*Tiles*.
 """
 const LAYER = (
     name=STACK_LAYER.name, extent=:extent, subdivision=:subdivision, contains=NODE.contains
@@ -181,8 +184,8 @@ const LAYER = (
 """
     SITE
 
-The keys a floorplan site may carry, by role, in the order the writer emits them.
-`template` is the key naming the template a site is a placement of.
+The keys a *Site* may carry, by role, in the order the writer emits them.
+`template` is the key naming the *Template* a *Site* is a *Placement* of.
 """
 const SITE = (
     path=SELECTION.path,
@@ -199,8 +202,9 @@ const SITE = (
 """
     PLACEMENT
 
-The keys of the handle form of a site's `origin:`, by role: the handle on the site being
-placed, the sibling it is placed against, the handle on that sibling, and a displacement.
+The keys of the *Handle* form of a *Site*'s `origin:`, by role: the *Handle* on the *Site*
+being placed, the sibling it is placed against, the *Handle* on that sibling, and a
+displacement.
 """
 const PLACEMENT = (handle=:handle, target=:of, target_handle=:at, offset=:offset)
 
@@ -211,7 +215,7 @@ const PLACEMENT = (handle=:handle, target=:of, target_handle=:at, offset=:offset
 """
     _RESERVED_FLOORPLAN_WORDS
 
-The floorplan words that may not name a kind in a chip document either.
+The *Floorplan* words that may not name a *Kind* in a *Chip document* either.
 """
 const _RESERVED_FLOORPLAN_WORDS = (FLOORPLAN_DOCUMENT.templates, SITE.template)
 
@@ -221,8 +225,8 @@ const _RESERVED_FLOORPLAN_WORDS = (FLOORPLAN_DOCUMENT.templates, SITE.template)
 """
     RESERVED_WORDS
 
-Every word the chip document spends on structure, and so every word that may not name a
-kind.
+Every word the *Chip document* spends on structure, and so every word that may not name a
+*Kind*.
 """
 const RESERVED_WORDS = Set{Symbol}(
     Iterators.flatten((
@@ -242,7 +246,7 @@ const RESERVED_WORDS = Set{Symbol}(
 """
     isreserved(word::Symbol) -> Bool
 
-Return whether `word` is in [`RESERVED_WORDS`](@ref), and so may not name a kind.
+Return whether `word` is in [`RESERVED_WORDS`](@ref), and so may not name a *Kind*.
 
 # Examples
 ```jldoctest

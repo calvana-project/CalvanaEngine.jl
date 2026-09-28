@@ -4,11 +4,11 @@
 """
     DOMAIN_ATTRIBUTES
 
-The attribute key that carries each domain type: `VoltageDomain => :voltage_domain`,
+The *Attribute* key that carries each *Domain* type: `VoltageDomain => :voltage_domain`,
 `ClockDomain => :clock_domain`.
 
 Keyed by the type itself, so look one up as `DOMAIN_ATTRIBUTES[VoltageDomain]`. Setting that
-attribute on a node is what overrides membership; see [`domain_of`](@ref).
+*Attribute* on a *Node* is what overrides membership; see [`domain_of`](@ref).
 """
 const DOMAIN_ATTRIBUTES = Dict{Type,Symbol}(
     VoltageDomain => :voltage_domain, ClockDomain => :clock_domain
@@ -19,9 +19,9 @@ const DOMAIN_ATTRIBUTES = Dict{Type,Symbol}(
 """
     _domain_table(tree::ChipTree, ::Type{T}) -> Dict{Symbol,DomainDefinition}
 
-Return `tree`'s table of definitions for domain type `T`, keyed by domain name.
+Return `tree`'s table of definitions for *Domain* type `T`, keyed by *Domain* name.
 
-The table is the tree's own, so writing to it defines or replaces a domain. Throws
+The table is the tree's own, so writing to it defines or replaces a *Domain*. Throws
 `ArgumentError` naming `VoltageDomain` and `ClockDomain` for any other `T`.
 """
 _domain_table(tree::ChipTree, ::Type{VoltageDomain}) = tree.voltage_domains
@@ -39,18 +39,18 @@ end
 """
     define_domain!(tree, T, name::Symbol, selection; allow_empty=false) -> DomainDefinition
 
-Define the members of the domain `name` of type `T` as the nodes `selection` matches.
+Define the members of the *Domain* `name` of type `T` as the *Nodes* `selection` matches.
 
 `T` is [`VoltageDomain`](@ref) or [`ClockDomain`](@ref), and `selection` is an
 [`AbstractSelection`](@ref) or a pattern string. The definition is stored on `tree`,
-replacing any definition of the same name and type. With `allow_empty=true` the selection is
-allowed to match no node; otherwise [`domain_members`](@ref) and [`validate_tree`](@ref)
-throw for it.
+replacing any definition of the same name and type. With `allow_empty=true` the *Selection*
+is allowed to match no *Node*; otherwise [`domain_members`](@ref) and
+[`validate_tree`](@ref) throw for it.
 
-`name` is resolved against the tree's vocabulary here rather than at first use: a strict
-vocabulary throws `ArgumentError` for an undeclared domain at this call, and a non-strict
-one declares it here and warns. Throws `ArgumentError` naming the two domain types if `T` is
-neither of them. Nothing is stored when either check fails.
+`name` is resolved against the tree's *Vocabulary* here rather than at first use: a strict
+*Vocabulary* throws `ArgumentError` for an undeclared *Domain* at this call, and a
+non-strict one declares it here and warns. Throws `ArgumentError` naming the two *Domain*
+types if `T` is neither of them. Nothing is stored when either check fails.
 
 # Examples
 ```jldoctest
@@ -95,19 +95,19 @@ end
 """
     domain_members(tree, T, name::Symbol) -> Vector{Node}
 
-Return the nodes selected by the domain `name` of type `T`, in tree pre-order.
+Return the *Nodes* selected by the *Domain* `name` of type `T`, in tree pre-order.
 
-Note that this is membership only: a node whose own domain attribute resolves to a
-different domain still appears here, because the selection did match it.
+Note that this is membership only: a *Node* whose own *Domain* *Attribute* resolves to a
+different *Domain* still appears here, because the *Selection* did match it.
 [`domain_of`](@ref) is what applies the precedence.
 
 # Errors
 
 Throws `ArgumentError`:
 
-- naming the two domain types if `T` is neither of them;
-- naming the defined domains if `name` is not one of them;
-- naming `name` if the selection matches nothing and the definition did not set
+- naming the two *Domain* types if `T` is neither of them;
+- naming the defined *Domains* if `name` is not one of them;
+- naming `name` if the *Selection* matches nothing and the definition did not set
   `allow_empty`.
 """
 function domain_members(
@@ -146,26 +146,26 @@ end
 """
     domain_of(tree, T, node) -> Union{T,Nothing}
 
-Return the domain of type `T` that `node` belongs to, or `nothing`.
+Return the *Domain* of type `T` that `node` belongs to, or `nothing`.
 
 `T` is [`VoltageDomain`](@ref) or [`ClockDomain`](@ref), and `node` is a [`Node`](@ref), a
-[`NodePath`](@ref) or a path string.
+[`NodePath`](@ref) or a *Path* string.
 
-The node's resolved `voltage_domain` or `clock_domain` attribute decides, whether set on the
-node or inherited from an ancestor. Only when no such attribute is in force do the domain
-definitions matching the node decide: membership fills in what the attribute did not say and
-never overrules it. A disagreement between the two is not reported here;
+The *Node*'s resolved `voltage_domain` or `clock_domain` *Attribute* decides, whether set on
+the *Node* or inherited from an ancestor. Only when no such *Attribute* is in force do the
+*Domain* definitions matching the *Node* decide: membership fills in what the *Attribute*
+did not say and never overrules it. A disagreement between the two is not reported here;
 [`validate_tree`](@ref) reports it.
 
 # Errors
 
 Throws `ArgumentError`:
 
-- naming `node` and the domains when two definitions match it and no attribute settles the
-  question;
-- naming the attribute, the value and `node` when the attribute holds something that is not
-  a `T`;
-- naming the two domain types when `T` is neither of them.
+- naming `node` and the *Domains* when two definitions match it and no *Attribute* settles
+  the question;
+- naming the *Attribute*, the value and `node` when the *Attribute* holds something that is
+  not a `T`;
+- naming the two *Domain* types when `T` is neither of them.
 
 # Examples
 ```jldoctest
@@ -235,7 +235,7 @@ end
 """
     _matching_domains(tree, T, node) -> Vector{Symbol}
 
-Return the names of every domain of type `T` whose selection matches `node`, sorted.
+Return the names of every *Domain* of type `T` whose *Selection* matches `node`, sorted.
 """
 function _matching_domains(
     tree::ChipTree, ::Type{T}, node::Node
@@ -250,11 +250,12 @@ end
 """
     _warn_domain_conflict(tree, ::Type{T}, node::Node)
 
-Warn when `node`'s `T` attribute and its `T` membership name different domains.
+Warn when `node`'s `T` *Attribute* and its `T` membership name different *Domains*.
 
-Silent when no `T` attribute is in force at `node`, when no definition selects it, or when the
-definitions select exactly the attribute's domain. The message says whether the attribute was
-set on `node` or inherited and from where, that the attribute wins, and how to silence it.
+Silent when no `T` *Attribute* is in force at `node`, when no definition selects it, or when
+the definitions select exactly the *Attribute*'s *Domain*. The message says whether the
+*Attribute* was set on `node` or inherited and from where, that the *Attribute* wins, and
+how to silence it.
 """
 function _warn_domain_conflict(
     tree::ChipTree, ::Type{T}, node::Node
@@ -280,10 +281,10 @@ end
 """
     voltage_domain(tree, node) -> Union{VoltageDomain,Nothing}
 
-Return `node`'s voltage domain, or `nothing`.
+Return `node`'s voltage *Domain*, or `nothing`.
 
 Equivalent to `domain_of(tree, VoltageDomain, node)`. Note that the resolved
-`voltage_domain` attribute wins over domain membership. See [`domain_of`](@ref) for the
+`voltage_domain` *Attribute* wins over *Domain* membership. See [`domain_of`](@ref) for the
 errors and the full rules.
 """
 voltage_domain(tree::ChipTree, node) = domain_of(tree, VoltageDomain, node)
@@ -291,29 +292,30 @@ voltage_domain(tree::ChipTree, node) = domain_of(tree, VoltageDomain, node)
 """
     clock_domain(tree, node) -> Union{ClockDomain,Nothing}
 
-Return `node`'s clock domain, or `nothing`.
+Return `node`'s clock *Domain*, or `nothing`.
 
 Equivalent to `domain_of(tree, ClockDomain, node)`. Note that the resolved `clock_domain`
-attribute wins over domain membership. See [`domain_of`](@ref) for the errors and the full
-rules.
+*Attribute* wins over *Domain* membership. See [`domain_of`](@ref) for the errors and the
+full rules.
 """
 clock_domain(tree::ChipTree, node) = domain_of(tree, ClockDomain, node)
 
 """
     validate_tree(tree::ChipTree) -> ChipTree
 
-Check every domain definition and every node of `tree`, and return `tree`.
+Check every *Domain* definition and every *Node* of `tree`, and return `tree`.
 
-Throws `ArgumentError` on the first problem: a definition whose selection matches no node
-and did not set `allow_empty`, or a node claimed by two definitions of the same domain type
-with no attribute to settle it. Voltage domains are checked before clock domains and
-definitions in name order within each, so the same tree always fails on the same problem.
+Throws `ArgumentError` on the first problem: a definition whose *Selection* matches no
+*Node* and did not set `allow_empty`, or a *Node* claimed by two definitions of the same
+*Domain* type with no *Attribute* to settle it. Voltage *Domains* are checked before clock
+*Domains* and definitions in name order within each, so the same tree always fails on the
+same problem.
 
-It also warns about every node whose domain attribute disagrees with the domains its
-membership selects, once per node and domain type on every call, unless the tree's
-vocabulary was built with `warn_conflicts=false`. The attribute wins such a disagreement, so
-without the warning it would pass unseen: an attribute on a chiplet overrides every
-membership rule for the whole subtree below it.
+It also warns about every *Node* whose *Domain* *Attribute* disagrees with the *Domains* its
+membership selects, once per *Node* and *Domain* type on every call, unless the tree's
+*Vocabulary* was built with `warn_conflicts=false`. The *Attribute* wins such a
+disagreement, so without the warning it would pass unseen: an *Attribute* on a chiplet
+overrides every membership rule for the whole subtree below it.
 """
 function validate_tree(tree::ChipTree)
     for T in (VoltageDomain, ClockDomain)

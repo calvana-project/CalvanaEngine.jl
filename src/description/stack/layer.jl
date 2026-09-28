@@ -4,15 +4,15 @@
 """
     Material(; conductivity, density, specific_heat)
 
-The thermal properties of one material of a chip's stack.
+The thermal properties of one *Material* of a chip's *Stack*.
 
-- **`conductivity`** says how readily heat flows through the material.
-- **`density`** and **`specific_heat`**: their product is the heat the material stores per
+- **`conductivity`** says how readily heat flows through the *Material*.
+- **`density`** and **`specific_heat`**: their product is the heat the *Material* stores per
   unit of volume for each degree it warms.
 
 Each is a positive number, in no unit this package fixes. `density` and `specific_heat` may
-be `Inf`: such a material stores any heat without warming, which is how an ambient that takes
-the heat away is written.
+be `Inf`: such a *Material* stores any heat without warming, which is how an ambient that
+takes the heat away is written.
 
 Throws `ArgumentError` for a value that is zero, negative or `NaN`, and for an infinite
 `conductivity`.
@@ -29,11 +29,11 @@ Inf
 ```
 """
 struct Material
-    "How readily heat flows through the material."
+    "How readily heat flows through the *Material*."
     conductivity::Float64
-    "The material's mass per unit of volume; `Inf` for an ambient."
+    "The *Material*'s mass per unit of volume; `Inf` for an ambient."
     density::Float64
-    "The heat that warms a unit of the material's mass by one degree; `Inf` for an ambient."
+    "The heat that warms a unit of the *Material*'s mass by one degree; `Inf` for an ambient."
     specific_heat::Float64
 
     # Validates: the arguments are the fields, so a check in an outer constructor would leave
@@ -53,21 +53,21 @@ end
 """
     Interface(face::Symbol; material::Symbol, thickness::Real, with=Symbol[])
 
-A thin film on one face of a [`Layer`](@ref), such as a thermal paste or a bond line, added to
-the contacts that face makes.
+A thin film on one face of a [`Layer`](@ref), such as a thermal paste or a bond line, added
+to the *Contacts* that face makes.
 
 - **`face`** is `:top` or `:bottom`.
-- **`material`** names a [`Material`](@ref) of the stack, and **`thickness`** is the film's.
-  The film adds the resistance and the heat capacity of that much material to each contact it
-  covers. It has no height of its own: no layer's elevation changes for it.
-- **`with`** names the layers on the other side of the face whose contacts it covers. Left
-  empty, it covers every contact of the face.
+- **`material`** names a [`Material`](@ref) of the *Stack*, and **`thickness`** is the
+  film's. The film adds the resistance and the heat capacity of that much *Material* to each
+  *Contact* it covers. It has no height of its own: no *Layer*'s *Elevation* changes for it.
+- **`with`** names the *Layers* on the other side of the face whose *Contacts* it covers.
+  Left empty, it covers every *Contact* of the face.
 
 `with` is held sorted, so its order carries nothing.
 
 Throws `ArgumentError` for a face other than `:top` or `:bottom`, a thickness that is not
-positive and finite, and a layer named twice in `with`. Whether the stack holds `material` and
-the layers of `with` is checked by [`validate_stack`](@ref).
+positive and finite, and a *Layer* named twice in `with`. Whether the *Stack* holds
+`material` and the *Layers* of `with` is checked by [`validate_stack`](@ref).
 
 # Examples
 ```jldoctest
@@ -80,13 +80,13 @@ julia> paste.with
 ```
 """
 struct Interface
-    "The face of its layer the film is on: `:top` or `:bottom`."
+    "The face of its *Layer* the film is on: `:top` or `:bottom`."
     face::Symbol
-    "The name of the film's material."
+    "The name of the film's *Material*."
     material::Symbol
     "The film's thickness."
     thickness::Float64
-    "The layers across the face whose contacts the film covers, sorted; empty for every one."
+    "The *Layers* across the face whose *Contacts* the film covers, sorted; empty for every one."
     with::Vector{Symbol}
 
     # Validates and canonicalises: the arguments are the fields, and `with` is sorted, so two
@@ -135,32 +135,32 @@ end
     Layer(name::Symbol; material::Symbol, thickness::Real, datum=false, on=nothing,
           below=nothing, interfaces=Interface[])
 
-One layer of a chip's stack: a slab of one material, `thickness` thick, whose elevation
-follows from what it rests on.
+One *Layer* of a chip's *Stack*: a slab of one *Material*, `thickness` thick, whose
+*Elevation* follows from what it rests on.
 
 Exactly one of three says where it sits:
 
-- **`datum=true`**: its bottom is at elevation `0`. A stack may have several datums.
-- **`on`**: its bottom rests on the top of the layer named `on`.
-- **`below`**: its top rests against the bottom of the layer named `below`.
+- **`datum=true`**: its bottom is at *Elevation* `0`. A *Stack* may have several *Datums*.
+- **`on`**: its bottom rests on the top of the *Layer* named `on`.
+- **`below`**: its top rests against the bottom of the *Layer* named `below`.
 
-**`material`** names a [`Material`](@ref) of the stack. **`interfaces`** are the films on
-its faces, at most one covering each contact; see [`Interface`](@ref). They are held sorted
-by face and then by the layers they name, so their order carries nothing.
+**`material`** names a [`Material`](@ref) of the *Stack*. **`interfaces`** are the films on
+its faces, at most one covering each *Contact*; see [`Interface`](@ref). They are held
+sorted by face and then by the *Layers* they name, so their order carries nothing.
 
-What the layer covers in the plane is the floorplan's layer of the same name.
+What the *Layer* covers in the plane is the *Floorplan*'s *Layer* of the same name.
 
 # Errors
 
 Throws `ArgumentError` for:
 
 - a thickness that is not positive and finite;
-- none, or more than one, of `datum`, `on` and `below`, or a layer resting on itself;
-- two interfaces covering one contact: two on one face where either covers the whole face, or
-  one layer named by two on one face.
+- none, or more than one, of `datum`, `on` and `below`, or a *Layer* resting on itself;
+- two *Interfaces* covering one *Contact*: two on one face where either covers the whole
+  face, or one *Layer* named by two on one face.
 
-Whether the stack holds the material and the support is checked when the layer is added with
-`push!`.
+Whether the *Stack* holds the *Material* is checked when the *Layer* is added with `push!`,
+and whether it holds the support by [`validate_stack`](@ref).
 
 # Examples
 ```jldoctest
@@ -175,17 +175,17 @@ ERROR: ArgumentError: layer `LID` states none of `datum`, `on` and `below`; a la
 ```
 """
 struct Layer
-    "The layer's name, which its layer in the floorplan shares."
+    "The *Layer*'s name, which its *Layer* in the *Floorplan* shares."
     name::Symbol
-    "The name of the layer's material."
+    "The name of the *Layer*'s *Material*."
     material::Symbol
-    "The layer's thickness."
+    "The *Layer*'s thickness."
     thickness::Float64
-    "The layer whose top this layer's bottom rests on, or `nothing`."
+    "The *Layer* whose top this *Layer*'s bottom rests on, or `nothing`."
     on::Union{Nothing,Symbol}
-    "The layer whose bottom this layer's top rests against, or `nothing`."
+    "The *Layer* whose bottom this *Layer*'s top rests against, or `nothing`."
     below::Union{Nothing,Symbol}
-    "The films on the layer's faces, sorted by face and then by the layers they name."
+    "The films on the *Layer*'s faces, sorted by face and then by the *Layers* they name."
     interfaces::Vector{Interface}
 
     # Validates and canonicalises. A layer with neither `on` nor `below` is a datum; saying so
@@ -260,8 +260,9 @@ end
 """
     _check_faces(name::Symbol, interfaces::Vector{Interface})
 
-Validate that no two of the interfaces of layer `name` cover one contact from the same face:
-where a face carries several, none covers the whole face and no layer is named twice.
+Validate that no two of the *Interfaces* of *Layer* `name` cover one *Contact* from the same
+face: where a face carries several, none covers the whole face and no *Layer* is named
+twice.
 """
 function _check_faces(name::Symbol, interfaces::Vector{Interface})
     for face in (:bottom, :top)
@@ -291,8 +292,8 @@ end
 """
     _check_positive(what::AbstractString, value::Real; finite=true)
 
-Validate that `value` is positive, and finite unless `finite` is `false`, naming `what` in the
-`ArgumentError` thrown otherwise.
+Validate that `value` is positive, and finite unless `finite` is `false`, naming `what` in
+the `ArgumentError` thrown otherwise.
 """
 function _check_positive(what::AbstractString, value::Real; finite::Bool=true)
     value > 0 && (!finite || isfinite(value)) && return nothing

@@ -11,19 +11,19 @@
     NodePath(str::AbstractString)
     NodePath(segments::Symbol...)
 
-A path to a node, absolute or relative.
+A *Path* to a *Node*, absolute or relative.
 
-A path that starts with `/` is **absolute**: it is followed from the root of the tree, whichever
-node it is resolved against. A path without one is **relative**: it is followed from the node it
-is resolved against, so one relative path can name a different node from each starting point.
-The `Symbol...` form always builds a relative path. `"/"` names the root, and `""` names the
-starting point itself.
+A *Path* that starts with `/` is **absolute**: it is followed from the *Root* of the tree,
+whichever *Node* it is resolved against. A *Path* without one is **relative**: it is
+followed from the *Node* it is resolved against, so one relative *Path* can name a different
+*Node* from each starting point. The `Symbol...` form always builds a relative *Path*. `"/"`
+names the *Root*, and `""` names the starting point itself.
 
 - **Equality** covers the flag as well as the names, so `NodePath("A")` and `NodePath("/A")`
-  are different paths; `hash` follows `==`.
+  are different *Paths*; `hash` follows `==`.
 - **Iteration** yields the segments outermost first, so `length` counts them and `isempty`
   holds for `"/"` and `""` alike.
-- **`string`** returns the path as written, leading `/` included when it is absolute.
+- **`string`** returns the *Path* as written, leading `/` included when it is absolute.
 - **The `Vector{Symbol}` form** takes the vector as given, neither copied nor checked. Note
   that a segment may then hold a `/` that `string` renders as a separator.
 
@@ -33,8 +33,8 @@ Throws `ArgumentError`:
 
 - from the string form, naming the position of an empty segment, so `A//B` and `A/` are both
   rejected;
-- from the `Symbol...` form, for a segment that is empty or holds a `/`, since no path could
-  carry it.
+- from the `Symbol...` form, for a segment that is empty or holds a `/`, since no *Path*
+  could carry it.
 
 # Examples
 ```jldoctest
@@ -51,9 +51,9 @@ false
 See also [`resolve_node`](@ref CalvanaEngine.Description.Tree.resolve_node).
 """
 struct NodePath
-    "The names along the path, outermost first, without the root."
+    "The names along the *Path*, outermost first, without the *Root*."
     segments::Vector{Symbol}
-    "Whether the path was written with a leading `/`."
+    "Whether the *Path* was written with a leading `/`."
     absolute::Bool
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -91,7 +91,7 @@ end
 """
     _check_segment(segment::Symbol)
 
-Validate that `segment` can be one segment of a path: not empty, and holding no `/`.
+Validate that `segment` can be one segment of a *Path*: not empty, and holding no `/`.
 """
 function _check_segment(segment::Symbol)
     text = String(segment)

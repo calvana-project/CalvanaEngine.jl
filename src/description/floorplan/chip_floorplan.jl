@@ -4,18 +4,18 @@
 """
     ChipFloorplan(; layers=Dict{Symbol,Site}(), adjacency_distance=Inf, tolerance=nothing)
 
-A chip's floorplan: for each layer of its stack, by the layer's name, the root [`Site`](@ref)
-holding everything placed on that layer.
+A chip's *Floorplan*: for each *Layer* of its *Stack*, by the *Layer*'s name, the root
+[`Site`](@ref) holding everything placed on that *Layer*.
 
-A layer's root is an unbound site at the global origin: its frame is the frame every layer
-shares, and a region it declares as its extent is the layer's outline. On a layer holding no
-site that names a node, such as a heatsink's, the root's subdivision cuts that outline into
-tiles.
+A *Layer*'s root is an *Unbound* *Site* at the global origin: its *Frame* is the *Frame*
+every *Layer* shares, and a *Region* it declares as its *Extent* is the *Layer*'s *Outline*.
+On a *Layer* holding no *Site* that names a *Node*, such as a heatsink's, the root's
+*Subdivision* cuts that *Outline* into *Tiles*.
 
-- **`adjacency_distance`** is the largest distance at which two footprints still count as
+- **`adjacency_distance`** is the largest distance at which two *Footprints* still count as
   adjacent; `Inf` means no cap.
-- **`tolerance`** is the tolerance this floorplan declares for its comparisons, or `nothing`
-  where it declares none.
+- **`tolerance`** is the *Tolerance* this *Floorplan* declares for its comparisons, or
+  `nothing` where it declares none.
 
 Throws `ArgumentError` for a negative or `NaN` distance or tolerance.
 
@@ -32,11 +32,11 @@ Inf
 ```
 """
 struct ChipFloorplan
-    "Each layer's root site, by the layer's name."
+    "Each *Layer*'s root *Site*, by the *Layer*'s name."
     layers::Dict{Symbol,Site}
-    "The largest distance at which two footprints count as adjacent; `Inf` for no cap."
+    "The largest distance at which two *Footprints* count as adjacent; `Inf` for no cap."
     adjacency_distance::Coordinate
-    "The tolerance declared for this floorplan's comparisons, or `nothing` where none is."
+    "The *Tolerance* declared for this *Floorplan*'s comparisons, or `nothing` where none is."
     tolerance::Union{Nothing,Coordinate}
 
     # Validates: the arguments are the fields, so a check in an outer constructor would leave
@@ -71,27 +71,30 @@ end
 """
     validate_floorplan(floorplan::ChipFloorplan) -> ChipFloorplan
 
-Check the sites of every layer of `floorplan`, and return `floorplan`.
+Check the *Sites* of every *Layer* of `floorplan`, and return `floorplan`.
 
-These are the checks that need a whole layer in view, which adding one site at a time
-cannot make. Layers are checked in the order of their names, so the same floorplan always
-fails on the same problem. [`parse_floorplan`](@ref CalvanaEngine.Description.Format.parse_floorplan)
-runs it on every document it reads, and
+These are the checks that need a whole *Layer* in view, which adding one *Site* at a time
+cannot make. *Layers* are checked in the order of their names, so the same *Floorplan*
+always fails on the same problem.
+[`parse_floorplan`](@ref CalvanaEngine.Description.Format.parse_floorplan) runs it on every
+document it reads, and
 [`emit_floorplan`](@ref CalvanaEngine.Description.Format.emit_floorplan) before it writes.
 
 # Errors
 
-Throws `ArgumentError`, naming the layer and the site:
+Throws `ArgumentError`, naming the *Layer* and the *Site*:
 
-- for a layer's root with a path, an origin other than the global origin, or an
-  orientation other than `R0`;
-- for one site object held in two places, or a site that holds itself, however deeply;
-- for a site that states nothing: no footprint, no extent, no site held and no template;
-- for a footprint on a site that names no node;
-- for an absolute path that does not start with the path of the node named by the nearest
-  site above it;
-- for two sites on one layer naming one node;
-- for a layer's root with a subdivision, on a layer holding a site that names a node.
+- for a *Layer*'s root with a *Path*, an origin other than the global origin, or an
+  *Orientation* other than `R0`;
+- for one *Site* object held in two places, or a *Site* that holds itself, however deeply;
+- for a *Site* that states nothing: no *Footprint*, no *Extent*, no *Site* held and no
+  *Template*;
+- for a *Footprint* on a *Site* that names no *Node*;
+- for an absolute *Path* that does not start with the *Path* of the *Node* named by the
+  nearest *Site* above it;
+- for two *Sites* on one *Layer* naming one *Node*;
+- for a *Layer*'s root with a *Subdivision*, on a *Layer* holding a *Site* that names a
+  *Node*.
 
 # Examples
 ```jldoctest
@@ -133,7 +136,7 @@ end
 """
     _check_root(layer::Symbol, root::Site)
 
-Validate that `root` can be the root of `layer`: it names no node and its frame is the
+Validate that `root` can be the root of `layer`: it names no *Node* and its *Frame* is the
 global one.
 """
 function _check_root(layer::Symbol, root::Site)
@@ -152,11 +155,12 @@ end
 """
     _check_held!(held, checked, expanding::Vector{Site}, site::Site, layer::Symbol)
 
-Validate that `site`, and every site below it, is held in one place only, adding each to
-`held`, and that no template is placed inside itself.
+Validate that `site`, and every *Site* below it, is held in one place only, adding each to
+`held`, and that no *Template* is placed inside itself.
 
-A template's own sites are visited once, the first time one of its placements is reached,
-and recorded in `checked`; `expanding` holds the templates being visited, outermost first.
+A *Template*'s own *Sites* are visited once, the first time one of its *Placements* is
+reached, and recorded in `checked`; `expanding` holds the *Templates* being visited,
+outermost first.
 """
 function _check_held!(
     held::Base.IdSet{Site},
@@ -193,11 +197,11 @@ end
 """
     _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, layer::Symbol)
 
-Validate `site` and every site below it on `layer`, where `base` is the path of the node
-named by the nearest site above `site` that names one, `/` where none does, and record in
-`named` each node named.
+Validate `site` and every *Site* below it on `layer`, where `base` is the *Path* of the
+*Node* named by the nearest *Site* above `site` that names one, `/` where none does, and
+record in `named` each *Node* named.
 
-The sites are expected to form a tree, as [`_check_held!`](@ref) checks first.
+The *Sites* are expected to form a tree, as [`_check_held!`](@ref) checks first.
 """
 function _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, layer::Symbol)
     source = geometry(site)

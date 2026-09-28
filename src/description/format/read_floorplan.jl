@@ -8,22 +8,22 @@
 """
     parse_floorplan(text::AbstractString) -> ChipFloorplan
 
-Build the floorplan written in `text`.
+Build the *Floorplan* written in `text`.
 
-A floorplan is its own document, read without a tree: it names tree nodes by path, and a path
-is syntax until something resolves it. It has three sections, any of which may be absent:
-`vocabulary:` holds the floorplan's own settings, `floorplan:` its layers, and `templates:`
-the reusable units that `from:` names.
+A *Floorplan* is its own document, read without a tree: it names tree *Nodes* by *Path*, and
+a *Path* is syntax until something resolves it. It has three sections, any of which may be
+absent: `vocabulary:` holds the *Floorplan*'s own settings, `floorplan:` its *Layers*, and
+`templates:` the reusable units that `from:` names.
 
-- **A handle origin is resolved as it is read**, to the point it names, exactly as a script
-  placing the same site resolves it at the moment of the call. What survives a read is the
-  structure, nesting, relative paths and template references, and not the sentence a
-  coordinate was arrived at by.
-- **`of:` names a sibling in the same `contains:` list**, by the path it is written with, and
-  defaults to the parent. Siblings are added in the order their `of:` references require,
-  whatever order they are written in.
-- **A left-out field takes its default**: no path, which makes the site unbound, an origin of
-  `[0, 0]`, an orientation of `R0` and a vertical coupling of `1`.
+- **A *Handle* origin is resolved as it is read**, to the point it names, exactly as a
+  script placing the same *Site* resolves it at the moment of the call. What survives a read
+  is the structure, nesting, relative *Paths* and *Template* references, and not the
+  sentence a *Coordinate* was arrived at by.
+- **`of:` names a sibling in the same `contains:` list**, by the *Path* it is written with,
+  and defaults to the parent. Siblings are added in the order their `of:` references
+  require, whatever order they are written in.
+- **A left-out field takes its default**: no *Path*, which makes the *Site* *Unbound*, an
+  origin of `[0, 0]`, an *Orientation* of `R0` and a vertical coupling of `1`.
 
 # Errors
 
@@ -31,15 +31,16 @@ Throws `ArgumentError` for:
 
 - a document that is not a mapping of sections, an unknown section or key, or a key written
   twice in one mapping;
-- two layers with one name, or a layer entry with no `layer:`;
-- a value that does not read as what its key holds: a region, a point, an orientation, a
-  handle, a path, a number;
-- a site stating nothing, or an unbound site with a footprint;
-- an absolute path that does not start with the path of the node named by the nearest site
-  above it, or two sites on one layer naming one node;
-- a placement carrying anything but a path, an origin and an orientation;
-- a template writing a path, an origin or an orientation, which its placements carry;
-- a `from:` naming no template, or templates placing each other in a cycle;
+- two *Layers* with one name, or a *Layer* entry with no `layer:`;
+- a value that does not read as what its key holds: a *Region*, a point, an *Orientation*, a
+  *Handle*, a *Path*, a number;
+- a *Site* stating nothing, or an *Unbound* *Site* with a *Footprint*;
+- an absolute *Path* that does not start with the *Path* of the *Node* named by the nearest
+  *Site* above it, or two *Sites* on one *Layer* naming one *Node*;
+- a *Placement* carrying anything but a *Path*, an origin and an *Orientation*;
+- a *Template* writing a *Path*, an origin or an *Orientation*, which its *Placements*
+  carry;
+- a `from:` naming no *Template*, or *Templates* placing each other in a cycle;
 - an `of:` naming no sibling, or siblings placed against each other in a cycle;
 - anything `Site` or `push!` refuses, such as a negative vertical coupling.
 
@@ -67,7 +68,7 @@ end
 """
     load_floorplan(path::AbstractString) -> ChipFloorplan
 
-Build the floorplan written in the file at `path`.
+Build the *Floorplan* written in the file at `path`.
 
 Reads the file and then behaves as [`parse_floorplan`](@ref). Throws `SystemError` if `path`
 cannot be opened.
@@ -82,15 +83,15 @@ end
 """
     _Templates(section)
 
-The templates of a floorplan document, each built the first time a `from:` names it and kept,
-so every placement of one records the same site.
+The *Templates* of a *Floorplan* document, each built the first time a `from:` names it and
+kept, so every *Placement* of one records the same *Site*.
 """
 struct _Templates
-    "Each template's body as the document wrote it, by name."
+    "Each *Template*'s body as the document wrote it, by name."
     bodies::Dict{String,Any}
-    "The templates already built, by name."
+    "The *Templates* already built, by name."
     built::Dict{String,Site}
-    "The templates being built, outermost first, for the message naming a cycle."
+    "The *Templates* being built, outermost first, for the message naming a cycle."
     building::Vector{String}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -113,13 +114,13 @@ end
 """
     _read_floorplan(document::AbstractDict) -> ChipFloorplan
 
-Build a floorplan from a document that YAML has already read into a dictionary.
+Build a *Floorplan* from a document that YAML has already read into a dictionary.
 
-A missing section counts as empty, so the empty document is a floorplan with no layers. The
-result is checked with `validate_floorplan` before it is returned.
+A missing section counts as empty, so the empty document is a *Floorplan* with no *Layers*.
+The result is checked with `validate_floorplan` before it is returned.
 
-Throws `ArgumentError` for an unknown section, for two layers with one name, and whatever the
-readers of the settings, the layers and the sites, and `validate_floorplan`, throw.
+Throws `ArgumentError` for an unknown section, for two *Layers* with one name, and whatever
+the readers of the settings, the *Layers* and the *Sites*, and `validate_floorplan`, throw.
 """
 function _read_floorplan(document::AbstractDict)
     sections = Grammar.FLOORPLAN_DOCUMENT
@@ -147,11 +148,11 @@ end
 """
     _read_floorplan_vocabulary(section) -> NamedTuple
 
-Return a floorplan's `vocabulary:` section as the keywords of `ChipFloorplan`, holding only
-the settings it declares.
+Return a *Floorplan*'s `vocabulary:` section as the keywords of `ChipFloorplan`, holding
+only the settings it declares.
 
-Throws `ArgumentError` for a section that is not a mapping, an unknown key, and a setting that
-is not a number.
+Throws `ArgumentError` for a section that is not a mapping, an unknown key, and a setting
+that is not a number.
 """
 function _read_floorplan_vocabulary(section)
     section === nothing && return (;)
@@ -166,10 +167,10 @@ end
 """
     _read_layer(entry, templates::_Templates) -> Pair{Symbol,Site}
 
-Return one `layer:` entry as its name and its root site, with everything on it.
+Return one `layer:` entry as its name and its root *Site*, with everything on it.
 
-The root is an unbound site at the global origin whose declared extent is the layer's
-outline, and whose subdivision, if written, cuts that outline into tiles.
+The root is an *Unbound* *Site* at the global origin whose declared *Extent* is the
+*Layer*'s *Outline*, and whose *Subdivision*, if written, cuts that *Outline* into *Tiles*.
 
 Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an entry with
 no `layer:` name.
@@ -201,13 +202,13 @@ end
 """
     _read_contains!(parent::Site, section, templates::_Templates, context::AbstractString)
 
-Read a `contains:` list into `parent`, each site added where its placement says.
+Read a `contains:` list into `parent`, each *Site* added where its origin says.
 
-A site placed against a sibling with `of:` is added after that sibling, so the list is added
-in the order its `of:` references require and otherwise in the order written.
+A *Site* placed against a sibling with `of:` is added after that sibling, so the list is
+added in the order its `of:` references require and otherwise in the order written.
 
 Throws `ArgumentError` for an `of:` naming no sibling, siblings placed against each other in
-a cycle, two siblings written with one path, and whatever reading a site throws.
+a cycle, two siblings written with one *Path*, and whatever reading a *Site* throws.
 """
 function _read_contains!(
     parent::Site, section, templates::_Templates, context::AbstractString
@@ -231,9 +232,9 @@ end
 """
     _read_site(entry, templates::_Templates, context::AbstractString) -> NamedTuple
 
-Build the site one entry of a `contains:` list writes, with the sites it holds, and return it
-with its handle placement: `(; site, handle, of, at, offset)`, `of` being the path the entry
-names its target by, or `nothing`.
+Build the *Site* one entry of a `contains:` list writes, with the *Sites* it holds, and
+return it with its *Handle* placement: `(; site, handle, of, at, offset)`, `of` being the
+*Path* the entry names its target by, or `nothing`.
 
 # Errors
 
@@ -242,7 +243,7 @@ Throws `ArgumentError` for:
 - an entry that is not a mapping, or an unknown key;
 - a value that does not read as what its key holds;
 - `contains:` beside `from:`, and anything else `Site` refuses beside it;
-- a site that states nothing, or that has a footprint and no path.
+- a *Site* that states nothing, or that has a *Footprint* and no *Path*.
 """
 function _read_site(entry, templates::_Templates, context::AbstractString)
     words = Grammar.SITE
@@ -291,9 +292,9 @@ end
 """
     _site_fields(body::AbstractDict, context::AbstractString) -> NamedTuple
 
-Return the fields of a site's own geometry and frame that `body` writes, as keywords of
-`Site`: its orientation, extent, footprint, subdivision and vertical coupling, each left out
-where the document leaves it out.
+Return the fields of a *Site*'s own geometry and *Frame* that `body` writes, as keywords of
+`Site`: its *Orientation*, *Extent*, *Footprint*, *Subdivision* and vertical coupling, each
+left out where the document leaves it out.
 """
 function _site_fields(body::AbstractDict, context::AbstractString)
     words = Grammar.SITE
@@ -315,8 +316,8 @@ end
 """
     _check_states(site::Site, context::AbstractString)
 
-Validate that `site`, as one entry of a document, states something: a footprint, an extent,
-a site it holds, or a template.
+Validate that `site`, as one entry of a document, states something: a *Footprint*, an
+*Extent*, a *Site* it holds, or a *Template*.
 
 Throws `ArgumentError` naming `context` otherwise.
 """
@@ -339,11 +340,11 @@ end
 """
     _read_placement(origin::AbstractDict, context::AbstractString) -> NamedTuple
 
-Return the handle form of an `origin:` as `(; handle, of, at, offset)`, `of` being the path
-of the sibling it names, or `nothing` for the parent.
+Return the *Handle* form of an `origin:` as `(; handle, of, at, offset)`, `of` being the
+*Path* of the sibling it names, or `nothing` for the parent.
 
-Throws `ArgumentError` for an unknown key and for a value that does not read as a handle, a
-path, or an offset: a pair or a number.
+Throws `ArgumentError` for an unknown key and for a value that does not read as a *Handle*,
+a *Path*, or an offset: a pair or a number.
 """
 function _read_placement(origin::AbstractDict, context::AbstractString)
     words = Grammar.PLACEMENT
@@ -406,7 +407,7 @@ end
 
 Return the index of the entry written with `path`, which an `of:` names.
 
-Throws `ArgumentError` listing the paths written where none is, and where two siblings are
+Throws `ArgumentError` listing the *Paths* written where none is, and where two siblings are
 written with `path`.
 """
 function _sibling(entries, path::NodePath, context::AbstractString)
@@ -431,7 +432,7 @@ end
 """
     _describe_entry(site::Site, context::AbstractString) -> String
 
-Return how an error names `site`: by its path, or as an unbound site, followed by `of
+Return how an error names `site`: by its *Path*, or as an *Unbound* *Site*, followed by `of
 <context>` where `context` is not empty.
 """
 function _describe_entry(site::Site, context::AbstractString)
@@ -444,10 +445,10 @@ end
 """
     _template(templates::_Templates, name::AbstractString) -> Site
 
-Return the template called `name`, building it the first time it is asked for.
+Return the *Template* called `name`, building it the first time it is asked for.
 
-Throws `ArgumentError` naming `name` where no template is written under it, and naming the
-chain where templates place each other in a cycle.
+Throws `ArgumentError` naming `name` where no *Template* is written under it, and naming the
+chain where *Templates* place each other in a cycle.
 """
 function _template(templates::_Templates, name::AbstractString)
     built = get(templates.built, name, nothing)
@@ -485,11 +486,11 @@ end
 """
     _read_template(body, templates::_Templates, name::AbstractString) -> Site
 
-Build the template `name` from its `templates:` entry `body`.
+Build the *Template* `name` from its `templates:` entry `body`.
 
-A template is placed by reference, and each placement carries the path, the origin and the
-orientation, so a template writes none of them. Throws `ArgumentError` for a body that is
-not a mapping, one that writes any of those three, and one that states nothing.
+A *Template* is placed by reference, and each *Placement* carries the *Path*, the origin and
+the *Orientation*, so a *Template* writes none of them. Throws `ArgumentError` for a body
+that is not a mapping, one that writes any of those three, and one that states nothing.
 """
 function _read_template(body, templates::_Templates, name::AbstractString)
     words = Grammar.SITE

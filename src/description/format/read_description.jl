@@ -8,17 +8,19 @@
 """
     parse_config(text::AbstractString; warn_conflicts=nothing) -> ChipDescription
 
-Build and validate the chip description in `text`: its vocabulary, its tree and its stack.
+Build and validate the *Chip document* in `text`: its *Vocabulary*, its tree and its
+*Stack*.
 
 `warn_conflicts`, unless left `nothing`, overrides the document's own
-`vocabulary.warn_conflicts`, which decides whether a node whose domain membership disagrees
-with its own domain attribute is warned about. Under a vocabulary that is not `strict`, an
-undeclared symbol is declared as it is met and warned about instead of rejected.
+`vocabulary.warn_conflicts`, which decides whether a *Node* whose *Domain* membership
+disagrees with its own *Domain* *Attribute* is warned about. Under a *Vocabulary* that is
+not `strict`, an undeclared symbol is declared as it is met and warned about instead of
+rejected.
 
-Stack entries may be written in any order, whatever they rest on.
+*Stack* entries may be written in any order, whatever they rest on.
 
-An empty document is read as a description with no nodes, the default kinds, nothing declared
-and an empty stack.
+An empty document is read as a description with no *Nodes*, the default *Kinds*, nothing
+declared and an empty *Stack*.
 
 # Errors
 
@@ -27,15 +29,15 @@ Throws `ArgumentError` for:
 - a document that is not a mapping of sections;
 - an unknown section or key, or a key written twice in one mapping;
 - an entry that is not `<kind>: <name>`;
-- an override naming no node;
-- a symbol undeclared under a strict vocabulary;
-- a domain whose selection matches nothing without `allow_empty`;
-- a material missing one of its properties, or with one that is not positive;
-- a stack entry naming a layer twice, resting on a layer no entry writes, resting on others
-  in a cycle, or naming a material `materials:` does not define;
+- an override naming no *Node*;
+- a symbol undeclared under a strict *Vocabulary*;
+- a *Domain* whose *Selection* matches nothing without `allow_empty`;
+- a *Material* missing one of its properties, or with one that is not positive;
+- a *Stack* entry naming a *Layer* twice, resting on a *Layer* no entry writes, resting on
+  others in a cycle, or naming a *Material* `materials:` does not define;
 - anything `Layer`, `Interface` or
   [`validate_stack`](@ref CalvanaEngine.Description.Stack.validate_stack) refuses, such as
-  an interface on a face that meets no layer.
+  an *Interface* on a face that meets no *Layer*.
 
 # Examples
 ```jldoctest
@@ -61,7 +63,7 @@ end
 """
     load_config(path::AbstractString; warn_conflicts=nothing) -> ChipDescription
 
-Build and validate the chip description in the file at `path`.
+Build and validate the *Chip document* in the file at `path`.
 
 Reads the file and then behaves as [`parse_config`](@ref), `warn_conflicts` included.
 Throws `SystemError` if `path` cannot be opened.
@@ -77,12 +79,12 @@ end
 """
     _read_description(document::AbstractDict, warn_conflicts) -> ChipDescription
 
-Build a validated description from a chip description that YAML has already read into a
+Build a validated description from a *Chip document* that YAML has already read into a
 dictionary.
 
-The sections are read in dependency order: vocabulary, tree, overrides, voltage domains, clock
-domains, materials, stack. When a document holds several errors, the one reported is the
-first in that order, which need not be the first in the file.
+The sections are read in dependency order: *Vocabulary*, tree, overrides, voltage *Domains*,
+clock *Domains*, *Materials*, *Stack*. When a document holds several errors, the one
+reported is the first in that order, which need not be the first in the file.
 
 A missing section counts as empty. `warn_conflicts` replaces the document's own
 `vocabulary.warn_conflicts` unless it is `nothing`.
@@ -117,15 +119,16 @@ end
 """
     _read_vocabulary(section, warn_conflicts) -> (ChipVocabulary, KindTable)
 
-Read a `vocabulary:` section into the vocabulary and kind table the rest of the document is
-read against.
+Read a `vocabulary:` section into the *Vocabulary* and *Kind* table the rest of the document
+is read against.
 
-Every name listed under a name list is declared, so a strict vocabulary accepts exactly these
-later. `strict` and the document's own `warn_conflicts` default to `true`, and `kinds` to the
-engine's default kinds; a `warn_conflicts` other than `nothing` wins over the document's.
+Every name listed under a name list is declared, so a strict *Vocabulary* accepts exactly
+these later. `strict` and the document's own `warn_conflicts` default to `true`, and `kinds`
+to the engine's default *Kinds*; a `warn_conflicts` other than `nothing` wins over the
+document's.
 
-Throws `ArgumentError` for a section that is not a mapping, an unknown key, a flag that is not
-a boolean, a name that is not a plain scalar, and a kind list `KindTable` refuses.
+Throws `ArgumentError` for a section that is not a mapping, an unknown key, a flag that is
+not a boolean, a name that is not a plain scalar, and a *Kind* list `KindTable` refuses.
 """
 function _read_vocabulary(section, warn_conflicts::Union{Nothing,Bool})
     keys_ = Grammar.VOCABULARY
@@ -157,9 +160,9 @@ end
 """
     _read_node!(tree::ChipTree, parent::Node, entry) -> Node
 
-Add the node `entry` describes under `parent`, with everything below it, and return it.
+Add the *Node* `entry` describes under `parent`, with everything below it, and return it.
 
-- **Kind and name** come from the one key of `entry` that names a kind `tree` declares.
+- **Kind and name** come from the one key of `entry` that names a *Kind* `tree` declares.
 - **Attributes** are every other key but `contains:`, set in sorted key order.
 - **Children** are read from `contains:` in the order written, each depth first.
 
@@ -167,10 +170,10 @@ Add the node `entry` describes under `parent`, with everything below it, and ret
 
 Throws `ArgumentError` if:
 
-- `entry` is not a mapping, or has no kind key or more than one;
+- `entry` is not a mapping, or has no *Kind* key or more than one;
 - a name is not a plain scalar;
-- the kind may not nest under `parent`, or `parent` already has a child of that name;
-- an attribute key or value is rejected by the vocabulary.
+- the *Kind* may not nest under `parent`, or `parent` already has a child of that name;
+- an *Attribute* key or value is rejected by the *Vocabulary*.
 """
 function _read_node!(tree::ChipTree, parent::Node, entry)
     entry isa AbstractDict || throw(
@@ -204,10 +207,10 @@ end
 """
     _read_attribute!(tree::ChipTree, node::Node, key::AbstractString, value, context)
 
-Set the attribute `key` on `node` to the name `value` holds, read as the type `key` takes.
+Set the *Attribute* `key` on `node` to the name `value` holds, read as the type `key` takes.
 
 `context` says where it was written and opens every error. Throws `ArgumentError` for a key
-that is not an attribute, a value that is not a plain name, and a name the vocabulary
+that is not an *Attribute*, a value that is not a plain name, and a name the *Vocabulary*
 refuses.
 """
 function _read_attribute!(
@@ -224,14 +227,15 @@ end
 """
     _read_overrides!(tree::ChipTree, section) -> Nothing
 
-Apply an `overrides:` section, setting attributes on the nodes its paths name.
+Apply an `overrides:` section, setting *Attributes* on the *Nodes* its *Paths* name.
 
-Paths are applied in sorted order, and the keys under each path likewise, so one document
-always fails on the same entry. A `section` of `nothing` applies nothing. Each value is set
-on the named node itself, overriding what that node and everything below it would inherit.
+*Paths* are applied in sorted order, and the keys under each *Path* likewise, so one
+document always fails on the same entry. A `section` of `nothing` applies nothing. Each
+value is set on the named *Node* itself, overriding what that *Node* and everything below it
+would inherit.
 
-Throws `ArgumentError` for a section or a body that is not a mapping, a path that is malformed
-or names no node, and an attribute key or value the vocabulary refuses.
+Throws `ArgumentError` for a section or a body that is not a mapping, a *Path* that is
+malformed or names no *Node*, and an *Attribute* key or value the *Vocabulary* refuses.
 """
 function _read_overrides!(tree::ChipTree, section)
     section === nothing && return nothing
@@ -253,12 +257,12 @@ end
 """
     _read_domains!(tree::ChipTree, ::Type{T}, section) -> Nothing
 
-Define every domain of type `T` that `section` names, in sorted name order.
+Define every *Domain* of type `T` that `section` names, in sorted name order.
 
-A domain's body is the whole rule, `matching:` and an `allow_empty:` defaulting to `false`,
-or one selection entry alone: a path string, or a mapping carrying `path:`. A `section` of
-`nothing` defines nothing. The domain's name is resolved as it is defined: undeclared, it is
-refused under a strict vocabulary and declared with a warning otherwise.
+A *Domain*'s body is the whole rule, `matching:` and an `allow_empty:` defaulting to
+`false`, or one *Selection* entry alone: a *Path* string, or a mapping carrying `path:`. A
+`section` of `nothing` defines nothing. The *Domain*'s name is resolved as it is defined:
+undeclared, it is refused under a strict *Vocabulary* and declared with a warning otherwise.
 
 # Errors
 
@@ -267,7 +271,7 @@ Throws `ArgumentError` if:
 - `section` is not a mapping;
 - a rule carries a key that is not a rule key, or writes a rule key beside `path:`;
 - `allow_empty` is not a boolean;
-- a body yields no selection.
+- a body yields no *Selection*.
 """
 function _read_domains!(tree::ChipTree, ::Type{T}, section) where {T<:AbstractTypedSymbol}
     section === nothing && return nothing
@@ -316,8 +320,8 @@ end
 """
     _read_selection(tree::ChipTree, entries, context::AbstractString) -> AbstractSelection
 
-Return the selection `entries` describe: the one entry, or the entries joined with `|` in the
-order written.
+Return the *Selection* `entries` describe: the one entry, or the entries joined with `|` in
+the order written.
 
 `entries` may be one entry rather than a list. Throws `ArgumentError` naming `context` if it
 yields no entry at all.
@@ -339,20 +343,20 @@ end
 """
     _read_selection_entry(tree::ChipTree, entry, context::AbstractString) -> Selection
 
-Return the selection for one `matching:` entry: a bare path string, or a mapping whose `path:`
-is the pattern and whose other keys are conditions.
+Return the *Selection* for one `matching:` entry: a bare *Path* string, or a mapping whose
+`path:` is the pattern and whose other keys are conditions.
 
-A `kind:` is checked against the tree's kinds, and every other key filters on an attribute,
-its value checked against the vocabulary here rather than at first use: undeclared, it is
-refused under a strict vocabulary and declared with a warning otherwise.
+A `kind:` is checked against the tree's *Kinds*, and every other key filters on an
+*Attribute*, its value checked against the *Vocabulary* here rather than at first use:
+undeclared, it is refused under a strict *Vocabulary* and declared with a warning otherwise.
 
 # Errors
 
 Throws `ArgumentError` if:
 
 - `entry` is neither a string nor a mapping, or a mapping has no `path:`;
-- a kind or a name is undeclared;
-- an attribute key or value is rejected by the vocabulary.
+- a *Kind* or a name is undeclared;
+- an *Attribute* key or value is rejected by the *Vocabulary*.
 """
 function _read_selection_entry(::ChipTree, entry::AbstractString, context::AbstractString)
     return _within(() -> Selection(entry), "`$(context)`")
@@ -384,7 +388,7 @@ end
 """
     _read_materials(section) -> Dict{Symbol,Material}
 
-Return the materials a `materials:` section defines, by name.
+Return the *Materials* a `materials:` section defines, by name.
 
 A `section` of `nothing` defines none. Throws `ArgumentError` for a section or a definition
 that is not a mapping, an unknown key, a property left out or not a number, and whatever
@@ -412,11 +416,11 @@ end
 """
     _read_stack!(stack::ChipStack, section)
 
-Add the layers a `stack:` section writes to `stack`, in the order written.
+Add the *Layers* a `stack:` section writes to `stack`, in the order written.
 
-A `section` of `nothing` adds none. Throws `ArgumentError` for a layer written twice, and
-whatever reading an entry or `push!` throws. What each layer rests on is checked afterwards,
-by `validate_stack`.
+A `section` of `nothing` adds none. Throws `ArgumentError` for a *Layer* written twice, and
+whatever reading an entry or `push!` throws. What each *Layer* rests on is checked
+afterwards, by `validate_stack`.
 """
 function _read_stack!(stack::ChipStack, section)
     section === nothing && return nothing
@@ -436,15 +440,15 @@ end
 """
     _read_stack_layer(entry) -> Layer
 
-Return the layer one entry of `stack:` writes, with its interfaces.
+Return the *Layer* one entry of `stack:` writes, with its *Interfaces*.
 
 # Errors
 
 Throws `ArgumentError` for:
 
 - an entry that is not a mapping, an unknown key, or no `layer:`;
-- a material or a thickness left out, or a value that does not read as what its key holds;
-- `datum: false`, since a layer that is not a datum says what it rests on;
+- a *Material* or a thickness left out, or a value that does not read as what its key holds;
+- `datum: false`, since a *Layer* that is not a *Datum* says what it rests on;
 - whatever `Layer` and `Interface` refuse.
 """
 function _read_stack_layer(entry)
@@ -481,11 +485,11 @@ end
 """
     _read_interface(entry, context::AbstractString) -> Interface
 
-Return the interface one entry of a layer's `interface:` writes.
+Return the *Interface* one entry of a *Layer*'s `interface:` writes.
 
-Throws `ArgumentError` for an entry that is not a mapping, an unknown key, a face, material or
-thickness left out, a value that does not read as what its key holds, and whatever
-`Interface` refuses.
+Throws `ArgumentError` for an entry that is not a mapping, an unknown key, a face,
+*Material* or thickness left out, a value that does not read as what its key holds, and
+whatever `Interface` refuses.
 """
 function _read_interface(entry, context::AbstractString)
     words = Grammar.INTERFACE

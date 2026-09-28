@@ -4,22 +4,24 @@
 """
     Format
 
-The YAML documents a chip is described in: reading each into memory, and writing it back out.
+The YAML documents a chip is described in: reading each into memory, and writing it back
+out.
 
 There are two documents, and each is read and written on its own:
 
 | Document | Holds | Read with | Written with |
 |---|---|---|---|
-| chip description | the names it declares, its materials and stack, and its logical tree with its domains and overrides | [`load_config`](@ref), [`parse_config`](@ref) | [`emit_config`](@ref) |
-| floorplan | each layer of the stack and what sits on it, with the templates they reuse | [`load_floorplan`](@ref), [`parse_floorplan`](@ref) | [`emit_floorplan`](@ref) |
+| *Chip document* | the names it declares, its *Materials* and *Stack*, and its logical tree with its *Domains* and overrides | [`load_config`](@ref), [`parse_config`](@ref) | [`emit_config`](@ref) |
+| *Floorplan* | each *Layer* of the *Stack* and what sits on it, with the *Templates* they reuse | [`load_floorplan`](@ref), [`parse_floorplan`](@ref) | [`emit_floorplan`](@ref) |
 
 A `load_*` function reads a file and the matching `parse_*` function reads a string; both
-return the same thing. A floorplan names tree nodes by path, so it is read without a tree.
+return the same thing. A *Floorplan* names tree *Nodes* by *Path*, so it is read without a
+tree.
 
 In either document a key written twice in one mapping is an error, and so is a key that
 overrides one merged in with YAML's `<<:`, which these documents do not support.
 
-A chip description:
+A *Chip document*:
 
 ```yaml
 vocabulary:
@@ -56,7 +58,7 @@ overrides:
   /SOCKET_1/COMPUTE/TOP_ROW: {power_model: sram_5nm}
 ```
 
-A floorplan:
+A *Floorplan*:
 
 ```yaml
 floorplan:
@@ -74,8 +76,8 @@ templates:
         footprint: [0.2, 2.5, 3.2, 7.5]
 ```
 
-The pages under `docs/src/description/` are the reference for both documents: the overview for
-what they share, and a page each for the tree, the stack and the floorplan.
+The pages under `docs/src/description/` are the reference for both documents: the overview
+for what they share, and a page each for the tree, the *Stack* and the *Floorplan*.
 """
 module Format
 
@@ -124,7 +126,7 @@ public emit_floorplan, load_floorplan, parse_floorplan
 """
     _DECLARED
 
-The type each name list of a chip description's `vocabulary:` declares, by the role of its
+The type each name list of a *Chip document*'s `vocabulary:` declares, by the role of its
 key in `Grammar.VOCABULARY`.
 
 The reader and the writer both walk `Grammar.VOCABULARY` and look each list's role up here,
@@ -141,7 +143,7 @@ const _DECLARED = (
 """
     _DOMAIN_TYPES
 
-The domain type each domain section of a chip description defines, by the role of the
+The *Domain* type each *Domain* section of a *Chip document* defines, by the role of the
 section in `Grammar.DOCUMENT`.
 """
 const _DOMAIN_TYPES = (voltage_domains=VoltageDomain, clock_domains=ClockDomain)

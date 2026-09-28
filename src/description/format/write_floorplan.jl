@@ -8,34 +8,35 @@
 """
     emit_floorplan(floorplan::ChipFloorplan) -> String
 
-Render `floorplan` as a floorplan document.
+Render `floorplan` as a *Floorplan* document.
 
-- **Sites are written as built**: nesting, relative paths and template references all
-  survive. How the numbers were arrived at does not: a loop, a variable pitch and a handle
+- **Sites are written as built**: nesting, relative *Paths* and *Template* references all
+  survive. How the numbers were arrived at does not: a loop, a variable pitch and a *Handle*
   placement have no written form, so a script is the source of a parameterised design and
   this document is its artifact.
-- **Layers are written in the order of their names**, and templates likewise.
-- **Defaults are left out**, so a document says what was set: a site's path where it has
-  none, an origin of `[0, 0]`, an orientation of `R0`, a vertical coupling of `1`, and the
-  floorplan's settings where it declares none.
-- **An extent is written as declared**, a region or `boundingbox`, never as computed, so an
-  extent that follows what a site holds still follows it after a round trip.
-- **A region is written as its rectangles**: one as the four numbers `[west, south, east,
+- **Layers are written in the order of their names**, and *Templates* likewise.
+- **Defaults are left out**, so a document says what was set: a *Site*'s *Path* where it has
+  none, an origin of `[0, 0]`, an *Orientation* of `R0`, a vertical coupling of `1`, and the
+  *Floorplan*'s settings where it declares none.
+- **An *Extent* is written as declared**, a *Region* or `boundingbox`, never as computed, so
+  an *Extent* that follows what a *Site* holds still follows it after a round trip.
+- **A *Region* is written as its rectangles**: one as the four numbers `[west, south, east,
   north]`, several as a list of them.
 
 # Errors
 
 Throws `ArgumentError`, before writing anything:
 
-- for whatever makes the sites of a layer something that cannot be read back or compiled: a
-  layer's root with a path, an origin or an orientation; a site that states nothing; an
-  unbound site with a footprint; an absolute path that does not start with the path of the
-  node above it; two sites naming one node on a layer; one site held in two places; a
-  layer's root with a subdivision on a layer holding a site that names a node;
-- for a layer's root carrying a vertical coupling or a template, which a layer does not
-  write;
-- for a template with no name, two templates with one name, and a template carrying a path,
-  an origin or an orientation, which its placements carry.
+- for whatever makes the *Sites* of a *Layer* something that cannot be read back or
+  compiled: a *Layer*'s root with a *Path*, an origin or an *Orientation*; a *Site* that
+  states nothing; an *Unbound* *Site* with a *Footprint*; an absolute *Path* that does not
+  start with the *Path* of the *Node* above it; two *Sites* naming one *Node* on a *Layer*;
+  one *Site* held in two places; a *Layer*'s root with a *Subdivision* on a *Layer* holding
+  a *Site* that names a *Node*;
+- for a *Layer*'s root carrying a vertical coupling or a *Template*, which a *Layer* does
+  not write;
+- for a *Template* with no name, two *Templates* with one name, and a *Template* carrying a
+  *Path*, an origin or an *Orientation*, which its *Placements* carry.
 
 !!! warning "Comments in a source document are not preserved"
     Nothing here reads a document, so this writes a new one rather than updating one.
@@ -73,7 +74,7 @@ end
     _emit_floorplan_vocabulary(io::IO, floorplan::ChipFloorplan, templates)
 
 Write `vocabulary:` with the settings `floorplan` declares, or nothing where it declares
-none: an adjacency distance that is finite, and a tolerance that is set.
+none: an *Adjacency distance* that is finite, and a *Tolerance* that is set.
 """
 function _emit_floorplan_vocabulary(io::IO, floorplan::ChipFloorplan, _)
     words = Grammar.FLOORPLAN_VOCABULARY
@@ -93,11 +94,11 @@ end
 """
     _emit_layers(io::IO, floorplan::ChipFloorplan, templates)
 
-Write `floorplan:`, one entry per layer in the order of their names, each with its outline,
-its subdivision and the sites on it.
+Write `floorplan:`, one entry per *Layer* in the order of their names, each with its
+*Outline*, its *Subdivision* and the *Sites* on it.
 
-Throws `ArgumentError` for a root carrying a vertical coupling other than `1` or a template,
-neither of which a layer entry writes.
+Throws `ArgumentError` for a root carrying a vertical coupling other than `1` or a
+*Template*, neither of which a *Layer* entry writes.
 """
 function _emit_layers(io::IO, floorplan::ChipFloorplan, _)
     words = Grammar.LAYER
@@ -128,7 +129,7 @@ end
 """
     _emit_templates(io::IO, floorplan::ChipFloorplan, templates::Vector{Site})
 
-Write `templates:`, one body per template, or nothing where there are none.
+Write `templates:`, one body per *Template*, or nothing where there are none.
 """
 function _emit_templates(io::IO, ::ChipFloorplan, templates::Vector{Site})
     isempty(templates) && return nothing
@@ -143,8 +144,8 @@ end
 """
     _emit_site(io::IO, site::Site, lead::AbstractString, pad::AbstractString)
 
-Write `site`'s fields in the grammar's order, the first line opening with `lead` and the rest
-with `pad`, and the sites it holds as a `contains:` list below them.
+Write `site`'s fields in the grammar's order, the first line opening with `lead` and the
+rest with `pad`, and the *Sites* it holds as a `contains:` list below them.
 
 A field holding its default is left out.
 """
@@ -180,16 +181,17 @@ end
 """
     _templates(floorplan::ChipFloorplan) -> Vector{Site}
 
-Return every template a site of `floorplan` is a placement of, each once, in the order of
-their names.
+Return every *Template* a *Site* of `floorplan` is a *Placement* of, each once, in the order
+of their names.
 
 # Errors
 
 Throws `ArgumentError`:
 
-- for a template with no name, which a placement could not refer to;
-- for two templates with one name, which would read back as one;
-- for a template with a path, an origin or an orientation, which its placements carry.
+- for a *Template* with no name, which a *Placement* could not refer to;
+- for two *Templates* with one name, which would read back as one;
+- for a *Template* with a *Path*, an origin or an *Orientation*, which its *Placements*
+  carry.
 """
 function _templates(floorplan::ChipFloorplan)
     found = Site[]
@@ -224,8 +226,8 @@ end
 """
     _collect_templates!(found::Vector{Site}, sites) -> Vector{Site}
 
-Add to `found` every template the sites below `sites` are placements of, each object once,
-following the templates' own templates and the sites they hold.
+Add to `found` every *Template* the *Sites* below `sites` are *Placements* of, each object
+once, following the *Templates*' own *Templates* and the *Sites* they hold.
 """
 function _collect_templates!(found::Vector{Site}, sites)
     for site in sites
@@ -242,7 +244,7 @@ end
 """
     _FLOORPLAN_WRITERS
 
-The writer of each floorplan document section, by the role of the section in
+The writer of each *Floorplan* document section, by the role of the section in
 `Grammar.FLOORPLAN_DOCUMENT`.
 
 [`emit_floorplan`](@ref) walks `Grammar.FLOORPLAN_DOCUMENT` and looks each section up here,

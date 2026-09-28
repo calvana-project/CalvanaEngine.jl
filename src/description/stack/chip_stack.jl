@@ -5,12 +5,12 @@
 """
     ChipStack()
 
-A chip's stack: the materials it is built from, and its layers, each by name.
+A chip's *Stack*: the *Materials* it is built from, and its *Layers*, each by name.
 
-- **Materials** are written into `stack.materials` directly: a material names nothing else,
-  so there is nothing to check as one is added.
-- **Layers** are added with `push!`, in any order: a layer may name a support added after
-  it. [`validate_stack`](@ref) then checks what needs every layer in view.
+- **Materials** are written into `stack.materials` directly: a *Material* names nothing
+  else, so there is nothing to check as one is added.
+- **Layers** are added with `push!`, in any order: a *Layer* may name a support added after
+  it. [`validate_stack`](@ref) then checks what needs every *Layer* in view.
 
 # Examples
 ```jldoctest
@@ -27,9 +27,9 @@ julia> elevation(stack, :CAP)
 ```
 """
 struct ChipStack
-    "The materials the layers and their interfaces name, by name."
+    "The *Materials* the *Layers* and their *Interfaces* name, by name."
     materials::Dict{Symbol,Material}
-    "The layers, by name."
+    "The *Layers*, by name."
     layers::Dict{Symbol,Layer}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -56,12 +56,12 @@ end
 
 Add `layer` to `stack`, and return `stack`.
 
-Layers may be added in any order, so `push!(stack, lid, die)` holds a lid resting `on` the
-die as well as `push!(stack, die, lid)` does. What the layer rests on and its interfaces are
-checked by [`validate_stack`](@ref), since both may name a layer added later.
+*Layers* may be added in any order, so `push!(stack, lid, die)` holds a lid resting `on` the
+die as well as `push!(stack, die, lid)` does. What the *Layer* rests on and its *Interfaces*
+are checked by [`validate_stack`](@ref), since both may name a *Layer* added later.
 
-Throws `ArgumentError` for a name the stack already holds, and for a material, of the layer
-or of one of its interfaces, that it does not hold.
+Throws `ArgumentError` for a name the *Stack* already holds, and for a *Material*, of the
+*Layer* or of one of its *Interfaces*, that it does not hold.
 """
 function Base.push!(stack::ChipStack, layer::Layer)
     haskey(stack.layers, layer.name) &&
@@ -76,15 +76,15 @@ end
 """
     elevation(stack::ChipStack, name::Symbol) -> Float64
 
-Return the elevation of the bottom face of the layer called `name`: `0` for a datum, and
-otherwise found from what the layer rests on and the thicknesses along the way.
+Return the *Elevation* of the bottom face of the *Layer* called `name`: `0` for a *Datum*,
+and otherwise found from what the *Layer* rests on and the thicknesses along the way.
 
-Its top face is at `elevation(stack, name) + stack.layers[name].thickness`. A layer hung
-`below` another may be at a negative elevation.
+Its top face is at `elevation(stack, name) + stack.layers[name].thickness`. A *Layer* hung
+`below` another may be at a negative *Elevation*.
 
-Throws `ArgumentError` for a name the stack does not hold, and, naming the layers, for a
-support along the way that the stack does not hold and for layers resting on each other in a
-cycle.
+Throws `ArgumentError` for a name the *Stack* does not hold, and, naming the *Layers*, for a
+support along the way that the *Stack* does not hold and for *Layers* resting on each other
+in a cycle.
 
 # Examples
 ```jldoctest
@@ -134,27 +134,28 @@ end
 """
     validate_stack(stack::ChipStack) -> ChipStack
 
-Check that every layer of `stack` can be placed and that every interface covers a contact,
-and return `stack`.
+Check that every *Layer* of `stack` can be placed and that every *Interface* covers a
+*Contact*, and return `stack`.
 
-Two faces meet when they are at one elevation. The stack does not know where its layers lie
-in the plane, so two faces meeting here need not touch in the floorplan: where a face meets
-several layers, `with` names the ones an interface is for. Layers are checked in the order of
-their names, so the same stack always fails on the same problem.
-[`parse_config`](@ref CalvanaEngine.Description.Format.parse_config) runs it on every document
-it reads, and [`emit_config`](@ref CalvanaEngine.Description.Format.emit_config) before it
-writes.
+Two faces meet when they are at one *Elevation*. The *Stack* does not know where its
+*Layers* lie in the plane, so two faces meeting here need not touch in the *Floorplan*:
+where a face meets several *Layers*, `with` names the ones an *Interface* is for. *Layers*
+are checked in the order of their names, so the same *Stack* always fails on the same
+problem. [`parse_config`](@ref CalvanaEngine.Description.Format.parse_config) runs it on
+every document it reads, and
+[`emit_config`](@ref CalvanaEngine.Description.Format.emit_config) before it writes.
 
 # Errors
 
-Throws `ArgumentError`, naming the layer:
+Throws `ArgumentError`, naming the *Layer*:
 
-- for a layer held under another name, which only a direct write to `stack.layers` can leave;
-- for a material, of a layer or of an interface, that the stack does not hold;
-- for a support the stack does not hold, or layers resting on each other in a cycle;
-- for an interface on a face that meets no layer, or naming in `with` a layer its face does
-  not meet;
-- for a contact covered by two interfaces, one on each of its faces.
+- for a *Layer* held under another name, which only a direct write to `stack.layers` can
+  leave;
+- for a *Material*, of a *Layer* or of an *Interface*, that the *Stack* does not hold;
+- for a support the *Stack* does not hold, or *Layers* resting on each other in a cycle;
+- for an *Interface* on a face that meets no *Layer*, or naming in `with` a *Layer* its face
+  does not meet;
+- for a *Contact* covered by two *Interfaces*, one on each of its faces.
 
 # Examples
 ```jldoctest
@@ -196,14 +197,14 @@ end
 """
     _support(layer::Layer) -> Union{Nothing,Symbol}
 
-Return the name of the layer `layer` rests on or against, or `nothing` for a datum.
+Return the name of the *Layer* `layer` rests on or against, or `nothing` for a *Datum*.
 """
 _support(layer::Layer) = layer.on === nothing ? layer.below : layer.on
 
 """
     _check_materials(stack::ChipStack, layer::Layer)
 
-Validate that `stack` holds the material of `layer` and of each of its interfaces.
+Validate that `stack` holds the *Material* of `layer` and of each of its *Interfaces*.
 """
 function _check_materials(stack::ChipStack, layer::Layer)
     for material in
@@ -226,18 +227,18 @@ end
 """
     _meets(a::Float64, b::Float64, height::Float64) -> Bool
 
-Return whether the elevations `a` and `b` are one, in a stack `height` tall.
+Return whether the *Elevations* `a` and `b` are one, in a *Stack* `height` tall.
 """
 _meets(a::Float64, b::Float64, height::Float64) = abs(a - b) <= sqrt(eps(Float64)) * height
 
 """
     _cover!(covered, stack::ChipStack, bottoms, height, name::Symbol, interface::Interface)
 
-Validate that `interface`, on layer `name`, covers at least one contact and only contacts its
-face makes, and record each contact it covers in `covered`, keyed by the lower layer and then
-the upper one, with the layer carrying it.
+Validate that `interface`, on *Layer* `name`, covers at least one *Contact* and only
+*Contacts* its face makes, and record each *Contact* it covers in `covered`, keyed by the
+lower *Layer* and then the upper one, with the *Layer* carrying it.
 
-`bottoms` holds each layer's elevation, and `height` is the stack's.
+`bottoms` holds each *Layer*'s *Elevation*, and `height` is the *Stack*'s.
 """
 function _cover!(
     covered::Dict{Tuple{Symbol,Symbol},Symbol},

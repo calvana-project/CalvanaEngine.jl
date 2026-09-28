@@ -4,32 +4,35 @@
 """
     push!(parent::Site, site::Site; handle, of, at, offset) -> parent
 
-Add `site` itself to the sites `parent` holds, and return `parent`.
+Add `site` itself to the *Sites* `parent` holds, and return `parent`.
 
-Without keywords `site` keeps its own origin. With the handle form its origin is computed and
-written when it is added, and is not recomputed later:
+Without keywords `site` keeps its own origin. With the *Handle* form its origin is computed
+and written when it is added, and is not recomputed later:
 
-- **`handle`** names a handle of `site`, read on its declared extent or else its footprint,
-  after its orientation;
-- **`at`** names a handle of **`of`**, which is `parent` or a site `parent` already holds, and
-  defaults to `parent`;
-- **`offset`** moves `site` from where the two handles meet: a pair or a `Point` in
-  `parent`'s axes, or a number, a clearance along the one direction the two handles name,
+- **`handle`** names a *Handle* of `site`, read on its declared *Extent* or else its
+  *Footprint*, after its *Orientation*;
+- **`at`** names a *Handle* of **`of`**, which is `parent` or a *Site* `parent` already
+  holds, and defaults to `parent`;
+- **`offset`** moves `site` from where the two *Handles* meet: a pair or a `Point` in
+  `parent`'s axes, or a number, a clearance along the one direction the two *Handles* name,
   negative to overlap.
 
-A layer's root is a site too, so a site is added to a layer by pushing it onto the root.
+A *Layer*'s root is a *Site* too, so a *Site* is added to a *Layer* by pushing it onto the
+root.
 
-Note that pushing onto a placement first gives it its own copy of its template's geometry, so
-the new site lands on this placement alone and it stops being a placement.
+Note that pushing onto a *Placement* first gives it its own copy of its *Template*'s
+geometry, so the new *Site* lands on this *Placement* alone and it stops being a
+*Placement*.
 
 # Errors
 
 Throws `ArgumentError`:
 
 - if only one of `handle` and `at` is given, or `of` or `offset` without them;
-- if `of` is neither `parent` nor a site `parent` holds;
-- if `site` or `of` has no handle box: neither a declared extent region nor a footprint;
-- for a number `offset` between two handles that name no single direction, such as
+- if `of` is neither `parent` nor a *Site* `parent` holds;
+- if `site` or `of` has no *Handle* box: neither a declared *Extent* *Region* nor a
+  *Footprint*;
+- for a number `offset` between two *Handles* that name no single direction, such as
   `CENTRE` on `CENTRE`.
 
 # Examples
@@ -69,12 +72,12 @@ end
 """
     _materialise!(site::Site) -> Site
 
-Give `site` its own copy of the geometry it was showing, drop its template reference, and
+Give `site` its own copy of the geometry it was showing, drop its *Template* reference, and
 return it.
 
-Does nothing to a site that already carries its own. It runs before any edit that reaches
-inside a placement, so that editing one placement never reaches the template the others
-share.
+Does nothing to a *Site* that already carries its own. It runs before any edit that reaches
+inside a *Placement*, so that editing one *Placement* never reaches the *Template* the
+others share.
 """
 function _materialise!(site::Site)
     site.from === nothing && return site
@@ -94,10 +97,10 @@ end
 """
     _copy_subtree(site::Site) -> Site
 
-Return a copy of `site` and every site below it, sharing no site with the original.
+Return a copy of `site` and every *Site* below it, sharing no *Site* with the original.
 
-The regions are shared, being immutable values. A placement's template reference is shared
-too: a placement in the subtree stays a placement of the same template.
+The *Regions* are shared, being immutable values. A *Placement*'s *Template* reference is
+shared too: a *Placement* in the subtree stays a *Placement* of the same *Template*.
 """
 function _copy_subtree(site::Site)
     return Site(
@@ -117,13 +120,13 @@ end
 """
     bind!(site::Site, path) -> Site
 
-Give `site` the path naming its node, replacing any it had, and return it.
+Give `site` the *Path* naming its *Node*, replacing any it had, and return it.
 
 `path` is a string, a `Symbol` or a `NodePath`, relative or absolute as for [`Site`](@ref),
-or `nothing` to unbind the site, so that it names no node. A placement stays a placement: its
-path belongs to it, not to its template.
+or `nothing` to unbind the *Site*, so that it names no *Node*. A *Placement* stays a
+*Placement*: its *Path* belongs to it, not to its *Template*.
 
-Throws `ArgumentError` for the empty path.
+Throws `ArgumentError` for the empty *Path*.
 
 # Examples
 ```jldoctest
@@ -147,10 +150,10 @@ end
     translate!(site::Site, offset::Point) -> Site
     translate!(site::Site, offset::Tuple{Real,Real}) -> Site
 
-Move `site` by `offset` within its parent's frame, and return it.
+Move `site` by `offset` within its parent's *Frame*, and return it.
 
-Only the site's origin changes, so a placement stays a placement: moving it changes where it
-sits and never the geometry inside it.
+Only the *Site*'s origin changes, so a *Placement* stays a *Placement*: moving it changes
+where it sits and never the geometry inside it.
 """
 function translate!(site::Site, offset::Point)
     site.origin = translate(site.origin, offset)
@@ -161,13 +164,13 @@ translate!(site::Site, offset::Tuple{Real,Real}) = translate!(site, Point(offset
 """
     orient!(site::Site, orientation::Orientation) -> Site
 
-Set which way `site` faces, replacing its orientation, and return it.
+Set which way `site` faces, replacing its *Orientation*, and return it.
 
-Setting it twice leaves what was set last; [`transform!`](@ref) composes instead. The site's
-origin is untouched, so it turns about that origin.
+Setting it twice leaves what was set last; [`transform!`](@ref) composes instead. The
+*Site*'s origin is untouched, so it turns about that origin.
 
-Note that a site placed by handle does not re-resolve: turning a part after placing it is not
-the same as placing it turned.
+Note that a *Site* placed by *Handle* does not re-resolve: turning a part after placing it
+is not the same as placing it turned.
 """
 function orient!(site::Site, orientation::Orientation)
     site.orientation = orientation
@@ -177,16 +180,16 @@ end
 """
     transform!(site::Site, orientation::Orientation; about=site.origin) -> Site
 
-Place `site` under `orientation` on top of the orientation it already has, turned or
-reflected about the point `about` of its parent's frame, and return it.
+Place `site` under `orientation` on top of the *Orientation* it already has, turned or
+reflected about the point `about` of its parent's *Frame*, and return it.
 
-The new orientation is `orientation * site.orientation`, the existing one applied first.
-`about` is a `Point` in the parent's frame or a `Handle` read on the site as it sits there;
-about the default, the site's own origin, only the orientation changes. The sites it holds
-turn with it, since they are drawn in its frame.
+The new *Orientation* is `orientation * site.orientation`, the existing one applied first.
+`about` is a `Point` in the parent's *Frame* or a `Handle` read on the *Site* as it sits
+there; about the default, the *Site*'s own origin, only the *Orientation* changes. The
+*Sites* it holds turn with it, since they are drawn in its *Frame*.
 
-Throws `ArgumentError` for a `Handle` on a site with neither a declared extent region nor a
-footprint.
+Throws `ArgumentError` for a `Handle` on a *Site* with neither a declared *Extent* *Region*
+nor a *Footprint*.
 
 # Examples
 ```jldoctest
@@ -199,7 +202,7 @@ julia> transform!(core, R90; about=CENTRE); core.orientation
 R180
 ```
 
-See also [`orient!`](@ref), which replaces the orientation.
+See also [`orient!`](@ref), which replaces the *Orientation*.
 """
 function transform!(
     site::Site, orientation::Orientation; about::Union{Handle,Point}=site.origin
@@ -219,22 +222,22 @@ end
 
 Resize everything `site` holds by `factor`, holding the point `about` still, and return it.
 
-`about` is a point of `site`'s **own** frame, a `Point` or a `Handle` read on its declared
-extent or else its footprint. The site's origin is therefore untouched: what moves is what is
-inside it. Its regions scale, and the origins of the sites it holds scale with them, so parts
-that abutted still abut and a clearance of one becomes one of `factor`.
+`about` is a point of `site`'s **own** *Frame*, a `Point` or a `Handle` read on its declared
+*Extent* or else its *Footprint*. The *Site*'s origin is therefore untouched: what moves is
+what is inside it. Its *Regions* scale, and the origins of the *Sites* it holds scale with
+them, so parts that abutted still abut and a clearance of one becomes one of `factor`.
 
 !!! warning "A placement stops being a placement"
-    Scaling reaches inside, so `site`, and every placement below it, first takes its own copy
-    of its template's geometry. The template, and every other placement of it, are
-    untouched.
+    Scaling reaches inside, so `site`, and every *Placement* below it, first takes its own
+    copy of its *Template*'s geometry. The *Template*, and every other *Placement* of it,
+    are untouched.
 
 # Errors
 
 Throws `ArgumentError`:
 
 - unless `factor` is positive;
-- for a `Handle` on a site with neither a declared extent region nor a footprint.
+- for a `Handle` on a *Site* with neither a declared *Extent* *Region* nor a *Footprint*.
 
 # Examples
 ```jldoctest
@@ -248,7 +251,7 @@ julia> scale!(unit, 2; about=SOUTH_WEST); core.origin, footprint(core)
 (Point(8.0, 8.0), AARegion(AARect(0.0, 0.0, 4.0, 4.0)))
 ```
 
-See also `scale`, which returns a resized region.
+See also `scale`, which returns a resized *Region*.
 """
 function scale!(site::Site, factor::Real; about::Union{Handle,Point}=CENTRE)
     factor > 0 || throw(
@@ -264,12 +267,12 @@ end
 """
     _scale_about!(site::Site, factor::Real, fixed::Point) -> Site
 
-Scale `site`'s own regions and the frames of the sites it holds by `factor` about `fixed`, in
-place, `fixed` being in `site`'s own frame.
+Scale `site`'s own *Regions* and the *Frames* of the *Sites* it holds by `factor` about
+`fixed`, in place, `fixed` being in `site`'s own *Frame*.
 
-A held site's subtree then scales about that site's own origin, which composes: scaling a
-frame's origin about `fixed` and its contents about zero is the same map as scaling every
-point of the result about `fixed`.
+A held *Site*'s subtree then scales about that *Site*'s own origin, which composes: scaling
+a *Frame*'s origin about `fixed` and its contents about zero is the same map as scaling
+every point of the result about `fixed`.
 """
 function _scale_about!(site::Site, factor::Real, fixed::Point)
     _materialise!(site)

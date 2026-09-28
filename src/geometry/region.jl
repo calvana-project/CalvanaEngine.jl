@@ -6,24 +6,24 @@
     AARegion(rects::AARect...)
     AARegion()
 
-A region made of axis-aligned rectangles: any finite union of them, possibly disconnected and
-with holes.
+A *Region* made of axis-aligned rectangles: any finite union of them, possibly disconnected
+and with holes.
 
-**A region is normalised when it is built**, into the one decomposition its point set admits:
-maximal vertical strips, ordered west to east and then south to north. Two regions covering
-the same points therefore hold the same rectangles, compare equal and hash alike, however they
-were drawn. An L written as two rectangles and the same L written as three are the same
-region, and neither remembers how it arrived. Edges shared by two rectangles, and parts of no
-area, disappear.
+**A *Region* is normalised when it is built**, into the one decomposition its point set
+admits: maximal vertical strips, ordered west to east and then south to north. Two *Regions*
+covering the same points therefore hold the same rectangles, compare equal and hash alike,
+however they were drawn. An L written as two rectangles and the same L written as three are
+the same *Region*, and neither remembers how it arrived. Edges shared by two rectangles, and
+parts of no area, disappear.
 
 - **Set operations** are `union`, `intersect` and `setdiff`, with `∪` and `∩`. Each takes
-  rectangles or regions and returns an `AARegion`.
-- **[`area`](@ref)** measures it and **[`boundingbox`](@ref)** encloses it; its rectangles are
-  its [`shapes`](@ref).
+  rectangles or *Regions* and returns an `AARegion`.
+- **[`area`](@ref)** measures it and **[`boundingbox`](@ref)** encloses it; its rectangles
+  are its [`shapes`](@ref).
 
-An empty region is allowed, and is what `setdiff` returns when nothing is left. Note that it is
-not the same thing as a leaf having no footprint on a layer, which is an absence rather than an
-empty region.
+An empty *Region* is allowed, and is what `setdiff` returns when nothing is left. Note that
+it is not the same thing as a *Leaf* having no *Footprint* on a *Layer*, which is an absence
+rather than an empty *Region*.
 
 # Examples
 ```jldoctest
@@ -35,7 +35,7 @@ julia> area(AARect(0, 0, 2, 2) ∪ AARect(1, 1, 3, 3))
 ```
 """
 struct AARegion <: AbstractRegion
-    "The region's rectangles, normalised: maximal vertical strips, west to east, then south to north."
+    "The *Region*'s rectangles, normalised: maximal vertical strips, west to east, then south to north."
     rects::Vector{AARect}
 
     # Hides construction behind a trusted internal name, which takes the vector as already
@@ -65,10 +65,10 @@ end
 """
     _coordinates(rects::Vector{AARect}) -> (Vector{Coordinate}, Vector{Coordinate})
 
-Return the sorted distinct `x` and then `y` coordinates of every edge of `rects`.
+Return the sorted distinct `x` and then `y` *Coordinates* of every edge of `rects`.
 
 Consecutive pairs of each are the columns and rows of the grid the other helpers here work
-on, so there is one fewer of each than there are coordinates.
+on, so there is one fewer of each than there are *Coordinates*.
 """
 function _coordinates(rects::Vector{AARect})
     xs = Vector{Coordinate}(undef, 2 * length(rects))
@@ -88,8 +88,8 @@ end
 Set every cell of `occupied` that `rects` covers, and return it.
 
 Cells are indexed `[row, column]`, row `r` spanning `ys[r]` to `ys[r + 1]` and column `c`
-spanning `xs[c]` to `xs[c + 1]`. Every edge of every rectangle must appear in `xs` or `ys`, so
-that a rectangle covers whole cells and never part of one.
+spanning `xs[c]` to `xs[c + 1]`. Every edge of every rectangle must appear in `xs` or `ys`,
+so that a rectangle covers whole cells and never part of one.
 """
 function _mark!(
     occupied::BitMatrix,
@@ -110,7 +110,8 @@ end
 """
     _runs(occupied::BitMatrix, column::Int) -> Vector{Tuple{Int,Int}}
 
-Return the first and last row of each maximal run of set cells down `column`, south to north.
+Return the first and last row of each maximal run of set cells down `column`, south to
+north.
 """
 function _runs(occupied::BitMatrix, column::Int)
     found = Tuple{Int,Int}[]
@@ -135,8 +136,8 @@ end
 """
     _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMatrix) -> Vector{AARect}
 
-Return the set cells of `occupied` as maximal vertical strips, west to east and then south to
-north.
+Return the set cells of `occupied` as maximal vertical strips, west to east and then south
+to north.
 """
 function _merge(xs::Vector{Coordinate}, ys::Vector{Coordinate}, occupied::BitMatrix)
     columns = size(occupied, 2)
@@ -163,10 +164,10 @@ end
 """
     _normalise(rects::Vector{AARect}) -> Vector{AARect}
 
-Return the region `rects` covers as its one canonical set of rectangles.
+Return the *Region* `rects` covers as its one canonical set of rectangles.
 
 Overlaps are absorbed and shared edges dissolved, so the result is disjoint and depends only
-on the region covered.
+on the *Region* covered.
 """
 function _normalise(rects::Vector{AARect})
     isempty(rects) && return AARect[]
@@ -179,7 +180,7 @@ end
 """
     _AxisAligned
 
-The shapes and regions the strip form can combine: an [`AARect`](@ref) or an
+The *Shapes* and *Regions* the strip form can combine: an [`AARect`](@ref) or an
 [`AARegion`](@ref).
 """
 const _AxisAligned = Union{AARect,AARegion}
@@ -187,8 +188,8 @@ const _AxisAligned = Union{AARect,AARegion}
 """
     _combine(predicate, a::_AxisAligned, b::_AxisAligned) -> AARegion
 
-Return the region of every point where `predicate` holds of whether `a` and whether `b` covers
-it.
+Return the *Region* of every point where `predicate` holds of whether `a` and whether `b`
+covers it.
 """
 function _combine(predicate, a::_AxisAligned, b::_AxisAligned)
     left, right = collect(AARect, shapes(a)), collect(AARect, shapes(b))
@@ -203,14 +204,14 @@ end
 """
     union(a, b, rest...) -> AARegion
 
-Return the region covering every point that any of the rectangles or regions covers.
+Return the *Region* covering every point that any of the rectangles or *Regions* covers.
 """
 Base.union(a::_AxisAligned, b::_AxisAligned) = _combine(|, a, b)
 
 """
     intersect(a, b, rest...) -> AARegion
 
-Return the region covering every point that all of the rectangles or regions cover.
+Return the *Region* covering every point that all of the rectangles or *Regions* cover.
 
 Two that merely touch intersect in no area, which normalises away, so the result is empty
 rather than a zero-width sliver.
@@ -220,10 +221,10 @@ Base.intersect(a::_AxisAligned, b::_AxisAligned) = _combine(&, a, b)
 """
     setdiff(a, b, rest...) -> AARegion
 
-Return the region covering every point of `a` that none of the others covers.
+Return the *Region* covering every point of `a` that none of the others covers.
 
-Note that it can return an empty region, and one held as more rectangles than `a`: cutting a
-hole is what does that.
+Note that it can return an empty *Region*, and one held as more rectangles than `a`: cutting
+a hole is what does that.
 """
 function Base.setdiff(a::_AxisAligned, b::_AxisAligned)
     return _combine((left, right) -> left & !right, a, b)

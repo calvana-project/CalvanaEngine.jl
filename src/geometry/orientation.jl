@@ -15,7 +15,8 @@
 """
     Orientation
 
-One of the eight positions an axis-aligned shape can be placed in without changing its size.
+One of the eight positions an axis-aligned *Shape* can be placed in without changing its
+size.
 
 Rotations are **counter-clockwise** about the origin, with `x` increasing to the right and
 `y` increasing upwards:
@@ -37,12 +38,12 @@ and `MYR90` is `MY` followed by `R90`.
 
 - **`a * b`** applies `b` first and then `a`, the order matrix multiplication reads in. Note
   that the product does **not** commute: `R90 * MX` is `MXR90`, while `MX * R90` is `MYR90`.
-- **`inv(o)`** is the orientation undoing `o`, and **`one(Orientation)`** is `R0`.
+- **`inv(o)`** is the *Orientation* undoing `o`, and **`one(Orientation)`** is `R0`.
 - **`Orientation(name::Symbol)`** looks a value up by name.
 
 Compass spellings, such as `N`, `S`, `E`, `W`, `FN`, `FS`, `FE` and `FW`, are deliberately
-**not** accepted, because which rotation each one names depends on a sense that published sources
-disagree about. [`ORIENTATIONS`](@ref) lists the accepted values in the order above.
+**not** accepted, because which rotation each one names depends on a sense that published
+sources disagree about. [`ORIENTATIONS`](@ref) lists the accepted values in the order above.
 
 # Examples
 ```jldoctest
@@ -72,7 +73,7 @@ See also [`transform`](@ref) and [`isreflection`](@ref).
     MYR90 = 8
 end
 
-@doc "The identity orientation, mapping `(x, y)` to `(x, y)`." R0
+@doc "The identity *Orientation*, mapping `(x, y)` to `(x, y)`." R0
 @doc "A counter-clockwise quarter turn, mapping `(x, y)` to `(-y, x)`." R90
 @doc "A half turn, mapping `(x, y)` to `(-x, -y)`." R180
 @doc "A counter-clockwise three-quarter turn, mapping `(x, y)` to `(y, -x)`." R270
@@ -154,7 +155,7 @@ end
 """
     _COMPOSITION
 
-The product of every pair of orientations, indexed `[Int(a), Int(b)]` for `a * b`.
+The product of every pair of *Orientations*, indexed `[Int(a), Int(b)]` for `a * b`.
 """
 const _COMPOSITION = Orientation[
     _named(_product(_MATRICES[left], _MATRICES[right])) for left in 1:8, right in 1:8
@@ -173,7 +174,7 @@ const _INVERSES = Orientation[
     Orientation(name::Symbol) -> Orientation
     Orientation(name::AbstractString) -> Orientation
 
-Return the orientation written `name`.
+Return the *Orientation* written `name`.
 
 Throws `ArgumentError` naming the eight accepted spellings otherwise. Compass names such as
 `:N` or `:FE` are among the values rejected; [`Orientation`](@ref) says why.
@@ -204,11 +205,11 @@ Orientation(name::AbstractString) = Orientation(Symbol(name))
 """
     *(left::Orientation, right::Orientation) -> Orientation
 
-Return the orientation that applies `right` and then `left`.
+Return the *Orientation* that applies `right` and then `left`.
 
-That is the order matrix multiplication reads in, and it is the order frames compose down a
-containment path: a child written under a parent ends up at `parent * child`. Note that the
-product does not commute.
+That is the order matrix multiplication reads in, and it is the order *Frames* compose down
+a containment *Path*: a child written under a parent ends up at `parent * child`. Note that
+the product does not commute.
 
 # Examples
 ```jldoctest
@@ -224,14 +225,14 @@ Base.:*(left::Orientation, right::Orientation) = _COMPOSITION[Int(left), Int(rig
 """
     one(::Type{Orientation}) -> Orientation
 
-Return [`R0`](@ref), the orientation that leaves every point where it is.
+Return [`R0`](@ref), the *Orientation* that leaves every point where it is.
 """
 Base.one(::Type{Orientation}) = R0
 
 """
     inv(orientation::Orientation) -> Orientation
 
-Return the orientation undoing `orientation`, so that their product is [`R0`](@ref).
+Return the *Orientation* undoing `orientation`, so that their product is [`R0`](@ref).
 
 Every reflection is its own inverse; of the rotations only [`R0`](@ref) and [`R180`](@ref)
 are.
@@ -253,7 +254,7 @@ Base.inv(orientation::Orientation) = _INVERSES[Int(orientation)]
 Return whether `orientation` reverses handedness: whether it is one of the four whose name
 begins with `M`.
 
-A shape and its reflection cannot be brought together by any rotation, so this is what
+A *Shape* and its reflection cannot be brought together by any rotation, so this is what
 distinguishes an instance that has been flipped from one that has only been turned.
 
 # Examples

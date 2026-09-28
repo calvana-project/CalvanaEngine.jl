@@ -174,8 +174,8 @@ end
 """
     _read_extent(value, context::AbstractString) -> Union{AARegion,Symbol}
 
-Return a declared `extent:`: a region, or the word written in its place as a `Symbol`, which
-[`Site`](@ref) then checks.
+Return a declared `extent:`: a *Region*, or the word written in its place as a `Symbol`,
+which [`Site`](@ref) then checks.
 """
 function _read_extent(value, context::AbstractString)
     value isa AbstractString && return Symbol(value)
@@ -185,7 +185,7 @@ end
 """
     _read_offset(value, context::AbstractString) -> Union{Point,Real}
 
-Return a handle placement's `offset:`: a pair, as a displacement, or a number, as a
+Return a *Handle* placement's `offset:`: a pair, as a displacement, or a number, as a
 clearance.
 """
 function _read_offset(value, context::AbstractString)

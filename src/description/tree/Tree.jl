@@ -4,24 +4,26 @@
 """
     Tree
 
-The logical tree of a chip: how its parts are named, nested and grouped. It holds no geometry.
+The logical tree of a chip: how its parts are named, nested and grouped. It holds no
+geometry.
 
-A [`ChipTree`](@ref) is made of [`Node`](@ref)s. Each node has a name, unique among its
-siblings; a kind, which decides where it may nest; attributes, which its descendants inherit;
-and children, kept in the order they were added. Around the tree this module provides:
+A [`ChipTree`](@ref) is made of [`Node`](@ref)s. Each *Node* has a name, unique among its
+siblings; a *Kind*, which decides where it may nest; *Attributes*, which its descendants
+inherit; and children, kept in the order they were added. Around the tree this module
+provides:
 
-- [`KindTable`](@ref), the kinds a description declares and which may nest inside which;
-- [`resolve_node`](@ref), to follow a [`NodePath`](@ref) to the node it names;
-- [`Selection`](@ref), a pattern that names many nodes at once;
-- voltage and clock domains, whose members are named by selection.
+- [`KindTable`](@ref), the *Kinds* a description declares and which may nest inside which;
+- [`resolve_node`](@ref), to follow a [`NodePath`](@ref) to the *Node* it names;
+- [`Selection`](@ref), a pattern that names many *Nodes* at once;
+- voltage and clock *Domains*, whose members are named by *Selection*.
 
-A malformed tree is rejected while it is built: [`add_node!`](@ref) checks each node's kind,
-name and attributes as it adds it. [`validate_tree`](@ref) runs the checks that need the whole
-tree, such as a domain that selects no node.
+A malformed tree is rejected while it is built: [`add_node!`](@ref) checks each *Node*'s
+*Kind*, name and *Attributes* as it adds it. [`validate_tree`](@ref) runs the checks that
+need the whole tree, such as a *Domain* that selects no *Node*.
 
-Only [`ChipTree`](@ref) is exported from `CalvanaEngine`. Every other name here is public but
-must be qualified, as in `CalvanaEngine.Tree.select(tree, "**")`, or imported by name, as in
-`using CalvanaEngine.Tree: select`.
+Only [`ChipTree`](@ref) is exported from `CalvanaEngine`. Every other name here is public
+but must be qualified, as in `CalvanaEngine.Tree.select(tree, "**")`, or imported by name,
+as in `using CalvanaEngine.Tree: select`.
 """
 module Tree
 
@@ -59,14 +61,15 @@ public DomainDefinition,
 """
     AbstractSelection
 
-Supertype of the ways a set of nodes can be named without listing them.
+Supertype of the ways a set of *Nodes* can be named without listing them.
 """
 abstract type AbstractSelection end
 
 """
     AbstractPredicate
 
-Supertype of the conditions a [`Selection`](@ref) can apply to a node it has matched by path.
+Supertype of the conditions a [`Selection`](@ref) can apply to a *Node* it has matched by
+*Path*.
 """
 abstract type AbstractPredicate end
 

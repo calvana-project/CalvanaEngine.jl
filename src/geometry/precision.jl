@@ -19,10 +19,10 @@
 """
     Coordinate
 
-The number type every coordinate, distance and area in [`Geometry`](@ref) is held in.
+The number type every *Coordinate*, distance and area in [`Geometry`](@ref) is held in.
 
-This is not the precision the engine computes with; the two are free to differ and are set in
-different places.
+This is not the precision the engine computes with; the two are free to differ and are set
+in different places.
 
 !!! note "Changing this is a rebuild, not a runtime switch"
     It is a constant, so geometry cannot be held at two precisions at once.

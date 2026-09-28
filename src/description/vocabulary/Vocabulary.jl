@@ -6,8 +6,8 @@
 
 Typed names for the things a description refers to, and the table that declares them.
 
-Attribute keys are fixed ([`ATTRIBUTE_TYPES`](@ref)). A description declares the values those
-attributes may take, not new keys.
+*Attribute* keys are fixed ([`ATTRIBUTE_TYPES`](@ref)). A description declares the values
+those *Attributes* may take, not new keys.
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Vocabulary.declare!`, or import
 it by name.
@@ -30,13 +30,13 @@ public ChipVocabulary, declare!, declared_symbols, isdeclared, resolve!
 """
     AbstractTypedSymbol
 
-Supertype of the typed symbols. Each subtype wraps one `Symbol` in its `name` field.
+Supertype of the *Typed symbols*. Each subtype wraps one `Symbol` in its `name` field.
 
 Names are scoped per subtype: `:VC2` can be declared as both a `VoltageDomain` and a
 `ClockDomain`, and the two are unrelated.
 
 Build them with [`declare!`](@ref) or [`resolve!`](@ref). Note that calling a constructor
-directly skips the check against a vocabulary.
+directly skips the check against a *Vocabulary*.
 
 # Examples
 ```jldoctest
@@ -57,40 +57,41 @@ abstract type AbstractTypedSymbol end
 """
     VoltageDomain(name::Symbol)
 
-A power rail. The type of `voltage_domain` attribute values.
+A power rail. The type of `voltage_domain` *Attribute* values.
 """
 struct VoltageDomain <: AbstractTypedSymbol
-    "The voltage domain's name."
+    "The voltage *Domain*'s name."
     name::Symbol
 end
 
 """
     ClockDomain(name::Symbol)
 
-A clock. The type of `clock_domain` attribute values.
+A clock. The type of `clock_domain` *Attribute* values.
 """
 struct ClockDomain <: AbstractTypedSymbol
-    "The clock domain's name."
+    "The clock *Domain*'s name."
     name::Symbol
 end
 
 """
     Class(name::Symbol)
 
-What a node is, such as `:core`, `:cache` or `:phy`. The type of `class` attribute values.
+What a *Node* is, such as `:core`, `:cache` or `:phy`. The type of `class` *Attribute*
+values.
 
-A node's *Class* is separate from its *Kind*, which is its level in the tree. Classes never
-appear in a path.
+A *Node*'s *Class* is separate from its *Kind*, which is its level in the tree. *Classes*
+never appear in a *Path*.
 """
 struct Class <: AbstractTypedSymbol
-    "The class's name."
+    "The *Class*'s name."
     name::Symbol
 end
 
 """
     PowerModel(name::Symbol)
 
-The power model a node is evaluated with. The type of `power_model` attribute values.
+The power model a *Node* is evaluated with. The type of `power_model` *Attribute* values.
 
 Names a model the engine holds. A model's coefficients are not written here.
 """
@@ -102,29 +103,29 @@ end
 """
     Subdivision(name::Symbol)
 
-The scheme a node is discretized by. The type of `subdivision` attribute values.
+The scheme a *Node* is discretized by. The type of `subdivision` *Attribute* values.
 
 A scheme name, not a count: a bare number is not a legal value.
 """
 struct Subdivision <: AbstractTypedSymbol
-    "The subdivision scheme's name."
+    "The *Subdivision* scheme's name."
     name::Symbol
 end
 
 """
     ATTRIBUTE_TYPES
 
-The engine's attribute namespace: every attribute key, and the type its value must take.
+The engine's *Attribute* namespace: every *Attribute* key, and the type its value must take.
 
-Keys are not declarable. An unrecognised key is an error, not a new attribute.
+Keys are not declarable. An unrecognised key is an error, not a new *Attribute*.
 
 | Key | Value type | Meaning |
 |---|---|---|
-| `voltage_domain` | [`VoltageDomain`](@ref) | the rail this node is on; beats domain membership |
-| `clock_domain` | [`ClockDomain`](@ref) | the clock this node is on; beats domain membership |
-| `class` | [`Class`](@ref) | what the node is: core, cache, phy |
-| `power_model` | [`PowerModel`](@ref) | the power model to evaluate the node with |
-| `subdivision` | [`Subdivision`](@ref) | the scheme the node is discretized by |
+| `voltage_domain` | [`VoltageDomain`](@ref) | the rail this *Node* is on; beats *Domain* membership |
+| `clock_domain` | [`ClockDomain`](@ref) | the clock this *Node* is on; beats *Domain* membership |
+| `class` | [`Class`](@ref) | what the *Node* is: core, cache, phy |
+| `power_model` | [`PowerModel`](@ref) | the power model to evaluate the *Node* with |
+| `subdivision` | [`Subdivision`](@ref) | the scheme the *Node* is discretized by |
 
 # Examples
 ```jldoctest
@@ -147,28 +148,28 @@ const ATTRIBUTE_TYPES = Dict{Symbol,Type}(
 """
     isattribute(key::Symbol) -> Bool
 
-Return whether `key` is one of the engine's attribute keys.
+Return whether `key` is one of the engine's *Attribute* keys.
 """
 isattribute(key::Symbol) = haskey(ATTRIBUTE_TYPES, key)
 
 """
     attribute_keys() -> Vector{Symbol}
 
-Return every attribute key the engine defines, sorted.
+Return every *Attribute* key the engine defines, sorted.
 """
 attribute_keys() = sort!(collect(keys(ATTRIBUTE_TYPES)))
 
 """
     ChipVocabulary(; strict=true, warn_conflicts=true)
 
-The set of names a description may use. A new vocabulary declares none.
+The set of names a description may use. A new *Vocabulary* declares none.
 
 With `strict=true` an undeclared name throws wherever [`resolve!`](@ref) reaches it. With
 `strict=false` it is declared on the spot and warned about once: the second use of that name
 finds it declared and is silent.
 
-`warn_conflicts=true` warns when a node's domain membership disagrees with the
-`voltage_domain` or `clock_domain` attribute it resolves to.
+`warn_conflicts=true` warns when a *Node*'s *Domain* membership disagrees with the
+`voltage_domain` or `clock_domain` *Attribute* it resolves to.
 
 The struct is immutable but its declarations are not: [`declare!`](@ref) and
 [`resolve!`](@ref) add to the table in place. `==` and `hash` compare the flags and the
@@ -188,7 +189,7 @@ true
 struct ChipVocabulary
     "Whether an undeclared name throws instead of being declared where it is used."
     strict::Bool
-    "Whether a domain membership disagreeing with a domain attribute warns."
+    "Whether a *Domain* membership disagreeing with a *Domain* *Attribute* warns."
     warn_conflicts::Bool
     "The declared names, keyed by the symbol type they were declared as."
     symbols::Dict{DataType,Set{Symbol}}
@@ -237,7 +238,7 @@ end
 """
     declared_symbols(vocabulary, T::Type{<:AbstractTypedSymbol}) -> Vector{Symbol}
 
-Return the declared symbols of kind `T`, sorted, as a fresh vector.
+Return the names declared as type `T`, sorted, as a fresh vector.
 """
 function declared_symbols(
     vocabulary::ChipVocabulary, ::Type{T}
@@ -249,7 +250,7 @@ end
     isdeclared(vocabulary, T::Type{<:AbstractTypedSymbol}, name::Symbol) -> Bool
     isdeclared(vocabulary, symbol::AbstractTypedSymbol) -> Bool
 
-Return whether `name` has been declared as a symbol of kind `T`.
+Return whether `name` has been declared as type `T`.
 """
 function isdeclared(
     vocabulary::ChipVocabulary, ::Type{T}, name::Symbol
@@ -265,7 +266,7 @@ end
     declare!(vocabulary, T::Type{<:AbstractTypedSymbol}, name::Symbol) -> T
     declare!(vocabulary, symbol::AbstractTypedSymbol) -> typeof(symbol)
 
-Declare `name` as a symbol of kind `T` in `vocabulary` and return it wrapped in `T`.
+Declare `name` as type `T` in `vocabulary` and return it wrapped in `T`.
 
 Declaring an already-declared symbol changes nothing and still returns `T(name)`. Names are
 scoped per type, so declaring `:VC2` as a `VoltageDomain` leaves `ClockDomain(:VC2)`
@@ -333,7 +334,7 @@ end
 """
     attribute_type(key::Symbol; context="") -> Type
 
-Return the type the attribute `key` takes.
+Return the type the *Attribute* `key` takes.
 
 Throws `ArgumentError` listing every defined key if `key` is not one. A non-empty `context`
 says where the key was met and opens the message.
@@ -362,12 +363,12 @@ end
 """
     validate_attribute!(vocabulary, key::Symbol, value; context="") -> value
 
-Validate that `value` is a legal value for the attribute `key`, and return it.
+Validate that `value` is a legal value for the *Attribute* `key`, and return it.
 
 Checks both that `value` has the type `key` requires and that its name is declared in
 `vocabulary`. The message names every defined key when `key` is not one, and the expected
 and actual types when `value` has the wrong one. A non-empty `context` says where the
-attribute was met, such as ``"at `/S0`"``, and opens every message.
+*Attribute* was met, such as ``"at `/S0`"``, and opens every message.
 
 On a non-strict `vocabulary` an undeclared name is declared here and warned about rather
 than rejected, so this call can add to `vocabulary`.
@@ -396,7 +397,7 @@ end
 
 Return the set of names declared as type `T`, the table's own set rather than a copy.
 
-Throws `ArgumentError` if `T` is not a type a vocabulary declares.
+Throws `ArgumentError` if `T` is not a type a *Vocabulary* declares.
 """
 function _declared(vocabulary::ChipVocabulary, ::Type{T}) where {T}
     return get(vocabulary.symbols, T) do

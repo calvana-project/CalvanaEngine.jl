@@ -9,19 +9,20 @@
 
 An axis-aligned rectangle, named by the four edges that bound it.
 
-The four coordinates are held as [`Coordinate`](@ref), whatever they are written as. `west` is
-the coordinate of the western edge rather than the edge itself, and the other three read the
-same way. `x` increases to the east and `y` to the north, throughout the package.
+The four *Coordinates* are held as [`Coordinate`](@ref), whatever they are written as.
+`west` is the *Coordinate* of the western edge rather than the edge itself, and the other
+three read the same way. `x` increases to the east and `y` to the north, throughout the
+package.
 
-The keyword form builds a rectangle of that size with its south-west corner on the origin, the
-spelling for a shape drawn to be placed later.
+The keyword form builds a rectangle of that size with its south-west corner on the origin,
+the spelling for a *Shape* drawn to be placed later.
 
-An `AARect` is a shape, so it is also a region: [`area`](@ref), [`boundingbox`](@ref) and the
-set operations all take one, and a union or a difference of rectangles is an
+An `AARect` is a *Shape*, so it is also a *Region*: [`area`](@ref), [`boundingbox`](@ref)
+and the set operations all take one, and a union or a difference of rectangles is an
 [`AARegion`](@ref).
 
-Throws `ArgumentError` if either side is not positive, which is also what catches the corners
-being passed in the wrong order.
+Throws `ArgumentError` if either side is not positive, which is also what catches the
+corners being passed in the wrong order.
 
 # Examples
 ```jldoctest
@@ -36,13 +37,13 @@ AARect(0.0, 0.0, 3.0, 5.0)
 ```
 """
 struct AARect <: AbstractShape
-    "The coordinate of the western edge, the smaller of the two in `x`."
+    "The *Coordinate* of the western edge, the smaller of the two in `x`."
     west::Coordinate
-    "The coordinate of the southern edge, the smaller of the two in `y`."
+    "The *Coordinate* of the southern edge, the smaller of the two in `y`."
     south::Coordinate
-    "The coordinate of the eastern edge, the larger of the two in `x`."
+    "The *Coordinate* of the eastern edge, the larger of the two in `x`."
     east::Coordinate
-    "The coordinate of the northern edge, the larger of the two in `y`."
+    "The *Coordinate* of the northern edge, the larger of the two in `y`."
     north::Coordinate
 
     # Validates and canonicalises: the arguments are the fields, so an outer constructor would
@@ -87,7 +88,7 @@ end
 
 Return how far `rect` extends in `x`, always positive.
 
-Defined for a rectangle alone: the width of an L-shaped region has no single meaning, and
+Defined for a rectangle alone: the width of an L-shaped *Region* has no single meaning, and
 `width(boundingbox(region))` says which one is meant.
 """
 width(rect::AARect) = rect.east - rect.west
@@ -153,8 +154,8 @@ end
 """
     _fixed_point(region::AbstractRegion, about::Union{Handle,Point}) -> Point
 
-Return the point a transform or a scale about `about` holds still: a handle read on the
-bounding box of `region`, or the point itself.
+Return the point a transform or a scale about `about` holds still: a *Handle* read on the
+*Bounding box* of `region`, or the point itself.
 """
 _fixed_point(region::AbstractRegion, about::Handle) = handle_point(region, about)
 _fixed_point(::AbstractRegion, about::Point) = about

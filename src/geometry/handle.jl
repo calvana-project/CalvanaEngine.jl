@@ -6,22 +6,22 @@
 """
     Handle
 
-A named point on an axis-aligned bounding box: one of its four corners, the midpoint of one of
-its four edges, or its centre.
+A named point on an axis-aligned *Bounding box*: one of its four corners, the midpoint of
+one of its four edges, or its centre.
 
-A handle on any shape or region is read on its [`boundingbox`](@ref), with
-[`handle_point`](@ref). For a region with a notch in its south-west corner, the `SOUTH_WEST`
-handle is therefore a point the region does not contain.
+A *Handle* on any *Shape* or *Region* is read on its [`boundingbox`](@ref), with
+[`handle_point`](@ref). For a *Region* with a notch in its south-west corner, the
+`SOUTH_WEST` *Handle* is therefore a point the *Region* does not contain.
 
 The nine are `SOUTH_WEST`, `SOUTH`, `SOUTH_EAST`, `WEST`, `CENTRE`, `EAST`, `NORTH_WEST`,
-`NORTH` and `NORTH_EAST`; north is `+y` and east is `+x`. A handle is what one thing is placed
-against another by: *my north-east corner at your north-west corner* abuts two things, and *my
-centre at your centre* centres one on the other. Any other point of a box is a handle plus a
-displacement, so nine is the whole set.
+`NORTH` and `NORTH_EAST`; north is `+y` and east is `+x`. A *Handle* is what one thing is
+placed against another by: *my north-east corner at your north-west corner* abuts two
+things, and *my centre at your centre* centres one on the other. Any other point of a box is
+a *Handle* plus a displacement, so nine is the whole set.
 
-- **`transform(handle, orientation)`** gives the handle a named point becomes when what carries
-  it is placed under `orientation`.
-- **`opposite(handle)`** gives the handle diametrically across the box.
+- **`transform(handle, orientation)`** gives the *Handle* a named point becomes when what
+  carries it is placed under `orientation`.
+- **`opposite(handle)`** gives the *Handle* diametrically across the box.
 - **`Handle(name::Symbol)`** looks a value up by name.
 
 [`HANDLES`](@ref) lists them in the order above, which is bottom row first and then upwards.
@@ -95,8 +95,8 @@ end
 Return the [`Handle`](@ref) sitting `east` and `north` from the centre, each `-1`, `0` or
 `1`.
 
-Throws `AssertionError` for any other pair: no step of a handle, turned or negated, can give
-one, so it is a bug and not a caller's mistake.
+Throws `AssertionError` for any other pair: no step of a *Handle*, turned or negated, can
+give one, so it is a bug and not a caller's mistake.
 """
 function _handle(east::Integer, north::Integer)
     (east in -1:1 && north in -1:1) || throw(
@@ -111,7 +111,7 @@ end
     Handle(name::Symbol) -> Handle
     Handle(name::AbstractString) -> Handle
 
-Return the handle written `name`.
+Return the *Handle* written `name`.
 
 Throws `ArgumentError` naming the nine accepted spellings otherwise.
 
@@ -143,9 +143,9 @@ end
 """
     opposite(handle::Handle) -> Handle
 
-Return the handle diametrically across the box from `handle`.
+Return the *Handle* diametrically across the box from `handle`.
 
-[`CENTRE`](@ref) is opposite itself; every other handle is opposite a different one, so
+[`CENTRE`](@ref) is opposite itself; every other *Handle* is opposite a different one, so
 applying this twice returns what was given.
 
 # Examples
@@ -168,12 +168,12 @@ end
 Return the unit direction a clearance between two boxes runs in, when `mine` is placed at
 `theirs`.
 
-An axis separates the two when the step along it is opposite on the two handles and non-zero
-on `theirs`: *my west side against your east side* is eastward. Exactly one such axis is
-required.
+An axis separates the two when the step along it is opposite on the two *Handles* and
+non-zero on `theirs`: *my west side against your east side* is eastward. Exactly one such
+axis is required.
 
-Throws `ArgumentError` where none separates them, as a centre on a centre or a west edge on a
-west edge does, and where both do, as two diagonally opposite corners do.
+Throws `ArgumentError` where none separates them, as a centre on a centre or a west edge on
+a west edge does, and where both do, as two diagonally opposite corners do.
 """
 function _separation(mine::Handle, theirs::Handle)
     mine_east, mine_north = _steps(mine)
@@ -195,10 +195,11 @@ end
 """
     _displacement(offset, mine::Handle, theirs::Handle) -> Point
 
-Return `offset` as a displacement: a [`Point`](@ref) or a pair as it stands, a number as that
-clearance along the one direction `mine` placed at `theirs` names.
+Return `offset` as a displacement: a [`Point`](@ref) or a pair as it stands, a number as
+that clearance along the one direction `mine` placed at `theirs` names.
 
-A number of zero is returned as no displacement whatever the handles, since it asks for none.
+A number of zero is returned as no displacement whatever the *Handles*, since it asks for
+none.
 """
 _displacement(offset::Point, ::Handle, ::Handle) = offset
 _displacement(offset::Tuple{Real,Real}, ::Handle, ::Handle) = Point(offset)
@@ -214,25 +215,25 @@ end
 """
     handle_origin(extent, handle::Handle, target, at::Handle; offset=Point(0, 0)) -> Point
 
-Return where a frame's origin goes so that `handle` on `extent` lands on `at` on `target`,
+Return where a *Frame*'s origin goes so that `handle` on `extent` lands on `at` on `target`,
 moved by `offset`.
 
-`extent` and `target` are shapes or regions, each read on its [`boundingbox`](@ref), in the
-frame the result is expressed in. `extent` is what is being placed, already turned under
-whatever orientation it carries, and `target` is what it is placed against, as that sits. The
-result is the point to translate by, so the same two handles give the same placement whichever
-orientation the placed thing has.
+`extent` and `target` are *Shapes* or *Regions*, each read on its [`boundingbox`](@ref), in
+the *Frame* the result is expressed in. `extent` is what is being placed, already turned
+under whatever *Orientation* it carries, and `target` is what it is placed against, as that
+sits. The result is the point to translate by, so the same two *Handles* give the same
+placement whichever *Orientation* the placed thing has.
 
 `offset` is one of:
 
-- **a pair or a [`Point`](@ref)**, a displacement in the frame's own axes;
-- **a number**, a clearance along the one direction the two handles name, away from `target`
-  and negative to overlap. *My west side against your east side* names east, so `offset = 1`
-  there is `offset = (1, 0)`, and on the other side, *my east side against your west side*, it
-  is `(-1, 0)`: moving a part to the other side of its neighbour changes the handles and not
-  the sign.
+- **a pair or a [`Point`](@ref)**, a displacement in the *Frame*'s own axes;
+- **a number**, a clearance along the one direction the two *Handles* name, away from
+  `target` and negative to overlap. *My west side against your east side* names east, so
+  `offset = 1` there is `offset = (1, 0)`, and on the other side, *my east side against your
+  west side*, it is `(-1, 0)`: moving a part to the other side of its neighbour changes the
+  *Handles* and not the sign.
 
-Throws `ArgumentError` for a non-zero number between two handles that name no single
+Throws `ArgumentError` for a non-zero number between two *Handles* that name no single
 direction: a centre on a centre names none, and two diagonally opposite corners name two.
 
 # Examples

@@ -4,11 +4,12 @@
 """
     Paths
 
-[`NodePath`](@ref), the address of a node in a logical tree, written as its names from the root
-down.
+[`NodePath`](@ref), the address of a *Node* in a logical tree, written as its names from the
+*Root* down.
 
-A path is syntax: nothing here holds a tree or resolves a path against one. The tree resolves
-paths, and a floorplan carries them to say which node each of its sites describes.
+A *Path* is syntax: nothing here holds a tree or resolves a *Path* against one. The tree
+resolves *Paths*, and a *Floorplan* carries them to say which *Node* each of its *Sites*
+describes.
 """
 module Paths
 

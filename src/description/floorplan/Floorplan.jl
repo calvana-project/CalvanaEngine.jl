@@ -4,23 +4,24 @@
 """
     Floorplan
 
-Where the parts of a chip sit on the layers of its stack, written against the logical tree.
+Where the parts of a chip sit on the *Layers* of its *Stack*, written against the logical
+tree.
 
-A [`ChipFloorplan`](@ref) holds one root [`Site`](@ref) per layer, by the layer's name. The
-sites below a root are the floorplan's entries: each may name a node of the logical tree by
-path, and says where it sits and what region it occupies or claims. Sites nest, and a site
-inside another is drawn in its parent's frame.
+A [`ChipFloorplan`](@ref) holds one root [`Site`](@ref) per *Layer*, by the *Layer*'s name.
+The *Sites* below a root are the *Floorplan*'s entries: each may name a *Node* of the
+logical tree by *Path*, and says where it sits and what *Region* it occupies or claims.
+*Sites* nest, and a *Site* inside another is drawn in its parent's *Frame*.
 
 | File | Holds |
 |---|---|
 | `site.jl` | [`Site`](@ref), and what can be read off one: [`extent`](@ref), [`footprint`](@ref), [`haspath`](@ref) |
-| `placement.jl` | where a site placed by handle goes, and the box its handles are read on |
-| `edit.jl` | the verbs that build and change a floorplan: `push!`, [`bind!`](@ref), [`translate!`](@ref), [`orient!`](@ref), [`transform!`](@ref), [`scale!`](@ref) |
-| `chip_floorplan.jl` | [`ChipFloorplan`](@ref), and [`validate_floorplan`](@ref), which checks that its sites can be read back and compiled |
+| `placement.jl` | where a *Site* placed by *Handle* goes, and the box its *Handles* are read on |
+| `edit.jl` | the verbs that build and change a *Floorplan*: `push!`, [`bind!`](@ref), [`translate!`](@ref), [`orient!`](@ref), [`transform!`](@ref), [`scale!`](@ref) |
+| `chip_floorplan.jl` | [`ChipFloorplan`](@ref), and [`validate_floorplan`](@ref), which checks that its *Sites* can be read back and compiled |
 
-The shapes a site is drawn with are [`Geometry`](@ref CalvanaEngine.Geometry)'s. A floorplan
-does not contain a tree: it names nodes by path, and a path is only syntax until something
-resolves it against a tree.
+The *Shapes* a *Site* is drawn with are [`Geometry`](@ref CalvanaEngine.Geometry)'s. A
+*Floorplan* does not contain a tree: it names *Nodes* by *Path*, and a *Path* is only syntax
+until something resolves it against a tree.
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Floorplan.Site`, or import it by
 name.

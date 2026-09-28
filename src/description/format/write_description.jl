@@ -12,23 +12,24 @@
 """
     emit_config(description::ChipDescription) -> String
 
-Render `description` as a canonical chip description.
+Render `description` as a canonical *Chip document*.
 
 The output is fully expanded: every section appears, in a fixed order, with defaults written
 out.
 
 - **Sections** are `vocabulary:`, `materials:`, `stack:`, `voltage_domains:`,
-  `clock_domains:`, `tree:` and `overrides:`, always in that order. An empty one is written as
-  `[]` or `{}`, never omitted.
-- **Vocabulary** lists both flags, the kinds and every declared symbol, whether or not the
+  `clock_domains:`, `tree:` and `overrides:`, always in that order. An empty one is written
+  as `[]` or `{}`, never omitted.
+- **Vocabulary** lists both flags, the *Kinds* and every declared symbol, whether or not the
   source set them.
 - **Materials** are sorted by name, one line each.
-- **Stack entries** are written from the highest layer down, by name where two are at one
-  elevation, each with `datum: true` or what it rests on, and its interfaces one line each.
-- **Attributes** appear only on the node where they were set, sorted by key, so an
-  `overrides:` section comes back written onto the nodes it named, and `overrides:` itself
+- **Stack entries** are written from the highest *Layer* down, by name where two are at one
+  *Elevation*, each with `datum: true` or what it rests on, and its *Interfaces* one line
+  each.
+- **Attributes** appear only on the *Node* where they were set, sorted by key, so an
+  `overrides:` section comes back written onto the *Nodes* it named, and `overrides:` itself
   is always empty.
-- **Children** keep their authored order; domains are sorted by name.
+- **Children** keep their authored order; *Domains* are sorted by name.
 
 [`parse_config`](@ref) reads the result back to a description equal to `description`.
 
@@ -103,8 +104,8 @@ end
 """
     _emit_vocabulary(io::IO, description::ChipDescription)
 
-Write the body of `vocabulary:`: both flags, the tree's kinds and every declared name list, in
-the grammar's order.
+Write the body of `vocabulary:`: both flags, the tree's *Kinds* and every declared name
+list, in the grammar's order.
 """
 function _emit_vocabulary(io::IO, description::ChipDescription)
     vocabulary = description.vocabulary
@@ -127,7 +128,7 @@ end
 """
     _emit_tree(io::IO, tree::ChipTree)
 
-Write the body of `tree:`: the root's children and everything below them, or `[]`.
+Write the body of `tree:`: the *Root*'s children and everything below them, or `[]`.
 """
 function _emit_tree(io::IO, tree::ChipTree)
     isempty(tree.root.children) && println(io, "  []")
@@ -140,7 +141,7 @@ end
 """
     _emit_node(io::IO, node::Node, depth::Int)
 
-Write `node` and its subtree, with the attributes set on `node` itself sorted by key.
+Write `node` and its subtree, with the *Attributes* set on `node` itself sorted by key.
 
 `depth` is the number of two-space indents before the `- `; children are written two deeper.
 """
@@ -166,18 +167,18 @@ end
     _emit_overrides(io::IO, tree::ChipTree)
 
 Write the body of `overrides:`, which is always empty: an override is written back as an
-attribute of the node it named.
+*Attribute* of the *Node* it named.
 """
 _emit_overrides(io::IO, ::ChipTree) = (println(io, "  {}"); nothing)
 
 """
     _emit_domains(io::IO, definitions::AbstractDict)
 
-Write the body of a domain section: each domain's rule, sorted by name, or `{}` when there
-are none.
+Write the body of a *Domain* section: each *Domain*'s rule, sorted by name, or `{}` when
+there are none.
 
-Each rule writes `allow_empty:` and then `matching:`, one entry per part of the selection:
-its path, its kind if any, and its attribute conditions sorted by key.
+Each rule writes `allow_empty:` and then `matching:`, one entry per part of the *Selection*:
+its *Path*, its *Kind* if any, and its *Attribute* conditions sorted by key.
 """
 function _emit_domains(io::IO, definitions::AbstractDict)
     isempty(definitions) && println(io, "  {}")
@@ -205,7 +206,7 @@ end
 """
     _emit_materials(io::IO, materials::AbstractDict{Symbol,Material})
 
-Write the body of `materials:`: each material's properties on one line, sorted by name, or
+Write the body of `materials:`: each *Material*'s properties on one line, sorted by name, or
 `{}`.
 """
 function _emit_materials(io::IO, materials::AbstractDict{Symbol,Material})
@@ -229,11 +230,11 @@ end
 """
     _emit_stack(io::IO, stack::ChipStack)
 
-Write the body of `stack:`: one entry per layer, from the highest down and by name where two
-are at one elevation, or `[]`.
+Write the body of `stack:`: one entry per *Layer*, from the highest down and by name where
+two are at one *Elevation*, or `[]`.
 
-Each entry writes the layer's name, material and thickness, then `datum: true` or the layer
-it rests on, then its interfaces, one flow mapping each.
+Each entry writes the *Layer*'s name, *Material* and thickness, then `datum: true` or the
+*Layer* it rests on, then its *Interfaces*, one flow mapping each.
 """
 function _emit_stack(io::IO, stack::ChipStack)
     words = Grammar.STACK_LAYER
@@ -266,8 +267,8 @@ end
 """
     _emit_interface(interface::Interface) -> String
 
-Return `interface` as a flow mapping: its face, the layers it is for where it names any, and
-its material and thickness.
+Return `interface` as a flow mapping: its face, the *Layers* it is for where it names any,
+and its *Material* and thickness.
 """
 function _emit_interface(interface::Interface)
     words = Grammar.INTERFACE
@@ -281,7 +282,7 @@ end
 """
     _SECTION_WRITERS
 
-The writer of each chip description section's body, by the role of the section in
+The writer of each *Chip document* section's body, by the role of the section in
 `Grammar.DOCUMENT`.
 
 [`emit_config`](@ref) walks `Grammar.DOCUMENT` and looks each section up here, so the
