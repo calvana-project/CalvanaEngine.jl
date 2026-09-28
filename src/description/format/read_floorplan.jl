@@ -35,6 +35,8 @@ Throws `ArgumentError` for:
 - a value that does not read as what its key holds: a region, a point, an orientation, a
   handle, a path, a number;
 - a site stating nothing, or an unbound site with a footprint;
+- an absolute path that does not start with the path of the node named by the nearest site
+  above it, or two sites on one layer naming one node;
 - a placement carrying anything but a path, an origin and an orientation;
 - a template writing a path, an origin or an orientation, which its placements carry;
 - a `from:` naming no template, or templates placing each other in a cycle;
@@ -113,9 +115,11 @@ end
 
 Build a floorplan from a document that YAML has already read into a dictionary.
 
-A missing section counts as empty, so the empty document is a floorplan with no layers.
+A missing section counts as empty, so the empty document is a floorplan with no layers. The
+result is checked with `validate_floorplan` before it is returned.
+
 Throws `ArgumentError` for an unknown section, for two layers with one name, and whatever the
-readers of the settings, the layers and the sites throw.
+readers of the settings, the layers and the sites, and `validate_floorplan`, throw.
 """
 function _read_floorplan(document::AbstractDict)
     sections = Grammar.FLOORPLAN_DOCUMENT
@@ -137,7 +141,7 @@ function _read_floorplan(document::AbstractDict)
         )
         floorplan.layers[name] = root
     end
-    return floorplan
+    return validate_floorplan(floorplan)
 end
 
 """

@@ -16,7 +16,7 @@ inside another is drawn in its parent's frame.
 | `site.jl` | [`Site`](@ref), and what can be read off one: [`extent`](@ref), [`footprint`](@ref), [`haspath`](@ref) |
 | `placement.jl` | where a site placed by handle goes, and the box its handles are read on |
 | `edit.jl` | the verbs that build and change a floorplan: `push!`, [`bind!`](@ref), [`translate!`](@ref), [`orient!`](@ref), [`transform!`](@ref), [`scale!`](@ref) |
-| `chip_floorplan.jl` | [`ChipFloorplan`](@ref), and the check that its sites form a floorplan that can be written and compiled |
+| `chip_floorplan.jl` | [`ChipFloorplan`](@ref), and [`validate_floorplan`](@ref), which checks that its sites can be read back and compiled |
 
 The shapes a site is drawn with are [`Geometry`](@ref CalvanaEngine.Geometry)'s. A floorplan
 does not contain a tree: it names nodes by path, and a path is only syntax until something
@@ -51,7 +51,7 @@ include("edit.jl")
 include("chip_floorplan.jl")
 
 # --- types ------------------------------------------------------------------------------
-public ChipFloorplan, Site
+public ChipFloorplan, Site, validate_floorplan
 
 # --- reading a site ---------------------------------------------------------------------
 public extent, footprint, geometry, haspath, template

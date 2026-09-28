@@ -63,13 +63,18 @@ end
 
 # One function for every check that needs a whole layer, rather than one site, in view: a
 # site knows neither its parent nor the sites around it, so these can only run from the top.
-# It is run before a floorplan is written, so that what is written can be read back, and
-# before one is compiled.
+# Building a floorplan in code may pass through states that fail it, so it runs at the
+# boundaries instead: when a document is read, before one is written, and before compile.
 """
-    _check_sites(floorplan::ChipFloorplan)
+    validate_floorplan(floorplan::ChipFloorplan) -> ChipFloorplan
 
-Validate that the sites of every layer of `floorplan` form a floorplan that can be written
-and compiled, layer by layer in the order of their names.
+Check the sites of every layer of `floorplan`, and return `floorplan`.
+
+These are the checks that need a whole layer in view, which adding one site at a time
+cannot make. Layers are checked in the order of their names, so the same floorplan always
+fails on the same problem. [`parse_floorplan`](@ref CalvanaEngine.Description.Format.parse_floorplan)
+runs it on every document it reads, and
+[`emit_floorplan`](@ref CalvanaEngine.Description.Format.emit_floorplan) before it writes.
 
 # Errors
 
@@ -83,8 +88,25 @@ Throws `ArgumentError`, naming the layer and the site:
 - for an absolute path that does not start with the path of the node named by the nearest
   site above it;
 - for two sites on one layer naming one node.
+
+# Examples
+```jldoctest
+julia> floorplan = ChipFloorplan();
+
+julia> die = floorplan.layers[:DIE] = Site(; extent=AARect(0, 0, 20, 20));
+
+julia> chiplet = Site(; path="/S0/C0", extent=AARect(0, 0, 10, 10));
+
+julia> push!(die, chiplet);
+
+julia> push!(chiplet, Site(; path="/S0/C1/CORE_1", footprint=AARect(0, 0, 4, 6)));
+
+julia> validate_floorplan(floorplan)
+ERROR: ArgumentError: on layer `DIE`, `/S0/C1/CORE_1` does not start with `/S0/C0`, the node named by the nearest site above it
+[...]
+```
 """
-function _check_sites(floorplan::ChipFloorplan)
+function validate_floorplan(floorplan::ChipFloorplan)
     held = Base.IdSet{Site}()
     checked = Base.IdSet{Site}()
     for layer in sort!(collect(keys(floorplan.layers)))
@@ -93,7 +115,7 @@ function _check_sites(floorplan::ChipFloorplan)
         _check_held!(held, checked, Site[], root, layer)
         _check_site!(Dict{NodePath,Site}(), root, NodePath(Symbol[], true), layer)
     end
-    return nothing
+    return floorplan
 end
 
 """
@@ -163,7 +185,7 @@ Validate `site` and every site below it on `layer`, where `base` is the path of 
 named by the nearest site above `site` that names one, `/` where none does, and record in
 `named` each node named.
 
-The sites are expected to form a tree, as [`_check_held!`](@ref) checks.
+The sites are expected to form a tree, as [`_check_held!`](@ref) checks first.
 """
 function _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, layer::Symbol)
     source = geometry(site)

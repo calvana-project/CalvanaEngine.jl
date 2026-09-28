@@ -396,6 +396,33 @@ end
         """)
     end
 
+    @testset "an absolute path outside the node above it, when the document is read" begin
+        @test_throws "`/S0/C1/CORE_1` does not start with `/S0/C0`" parse_floorplan("""
+        floorplan:
+          - layer: DIE
+            contains:
+              - path: /S0/C0
+                extent: [0, 0, 20, 20]
+                contains:
+                  - path: /S0/C1/CORE_1
+                    footprint: [0, 0, 4, 6]
+        """)
+    end
+
+    @testset "two sites naming one node, when the document is read" begin
+        @test_throws "two sites name the node `/S0/C0/CORE_0`" parse_floorplan("""
+        floorplan:
+          - layer: DIE
+            contains:
+              - path: /S0/C0
+                contains:
+                  - path: CORE_0
+                    footprint: [0, 0, 4, 6]
+              - path: /S0/C0/CORE_0
+                footprint: [10, 10, 14, 16]
+        """)
+    end
+
     @testset "a footprint on an unbound site" begin
         @test_throws "has a footprint and no `path:`" parse_floorplan("""
         floorplan:

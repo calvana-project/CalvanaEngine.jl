@@ -59,9 +59,7 @@ floorplan:
 See also [`parse_floorplan`](@ref) and [`emit_config`](@ref).
 """
 function emit_floorplan(floorplan::ChipFloorplan)
-    # The walk is internal to `Floorplan`, where it holds every check that needs a whole
-    # layer in view; the writer is its other caller, since a written document must read back.
-    Floorplan._check_sites(floorplan)
+    validate_floorplan(floorplan)
     templates = _templates(floorplan)
     io = IOBuffer()
     for role in keys(Grammar.FLOORPLAN_DOCUMENT)

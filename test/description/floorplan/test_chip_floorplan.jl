@@ -3,7 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, AARegion, Point, R90, WEST, EAST
-using CalvanaEngine.Floorplan: ChipFloorplan, Site, bind!, extent, _check_sites
+using CalvanaEngine.Floorplan: ChipFloorplan, Site, bind!, extent, validate_floorplan
 using Test
 
 # The worked example: one layer, a chiplet holding one core directly and one inside an
@@ -75,77 +75,77 @@ _one_layer(root) = ChipFloorplan(; layers=Dict(:DIE => root))
         @test extent(s.c) == AARegion(AARect(0, 0, 4, 6))
         @test extent(s.a) == AARect(0, 0, 4, 6) ∪ AARect(5, 0, 11, 4)
         @test extent(s.e) == AARegion(AARect(30, 0, 50, 30))
-        @test _check_sites(floorplan) === nothing
+        @test validate_floorplan(floorplan) === floorplan
     end
 
     @testset "a layer's root names nothing and sits at the global origin" begin
         root = Site(; extent=AARect(0, 0, 10, 10), path="/S0")
-        @test_throws ArgumentError _check_sites(_one_layer(root))
+        @test_throws ArgumentError validate_floorplan(_one_layer(root))
         root = Site(; extent=AARect(0, 0, 10, 10), origin=(1, 0))
-        @test_throws ArgumentError _check_sites(_one_layer(root))
+        @test_throws ArgumentError validate_floorplan(_one_layer(root))
         root = Site(; extent=AARect(0, 0, 10, 10), orientation=R90)
-        @test_throws ArgumentError _check_sites(_one_layer(root))
+        @test_throws ArgumentError validate_floorplan(_one_layer(root))
     end
 
     @testset "a site that states nothing is refused" begin
         floorplan, s = _example()
         push!(s.a, Site(; path="CORE_2"))
-        @test_throws ArgumentError _check_sites(floorplan)
-        @test_throws ArgumentError _check_sites(_one_layer(Site()))
+        @test_throws ArgumentError validate_floorplan(floorplan)
+        @test_throws ArgumentError validate_floorplan(_one_layer(Site()))
     end
 
     @testset "a footprint on an unbound site is refused" begin
         # A footprint is what a node occupies, so it needs the node named.
         floorplan, s = _example()
         push!(s.e, Site(; footprint=AARect(0, 0, 1, 1)))
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
     end
 
     @testset "an unbound placement of a template with a footprint is refused" begin
         core = Site(; name=:core, footprint=AARect(0, 0, 1, 1))
         floorplan, s = _example()
         push!(s.a, Site(; from=core))
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
         bind!(s.a.contains[end], "CORE_2")
-        @test _check_sites(floorplan) === nothing
+        @test validate_floorplan(floorplan) === floorplan
     end
 
     @testset "an absolute path must start with its base" begin
         floorplan, s = _example()
         push!(s.a, Site(; path="/S0/C1/CORE_1", footprint=AARect(0, 0, 1, 1)))
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
     end
 
     @testset "an unbound site passes its base through" begin
         floorplan, s = _example()
         push!(s.c, Site(; path="/S1/X", footprint=AARect(0, 0, 1, 1)))
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
         floorplan, s = _example()
         push!(s.c, Site(; path="/S0/C0/CORE_9", footprint=AARect(0, 0, 1, 1)))
-        @test _check_sites(floorplan) === nothing
+        @test validate_floorplan(floorplan) === floorplan
     end
 
     @testset "starts with compares whole segments, not text" begin
         floorplan, s = _example()
         bind!(s.a, "/S0/C")
         push!(s.a, Site(; path="/S0/C0/CORE_9", footprint=AARect(0, 0, 1, 1)))
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
     end
 
     @testset "under no bound site any absolute path is accepted" begin
         floorplan, s = _example()
         push!(s.e, Site(; path="/ANYWHERE", footprint=AARect(0, 0, 1, 1)))
-        @test _check_sites(floorplan) === nothing
+        @test validate_floorplan(floorplan) === floorplan
     end
 
     @testset "one node is named by at most one site on a layer" begin
         floorplan, s = _example()
         push!(s.die, Site(; path="/S0/C0", extent=AARect(40, 0, 41, 1)))
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
         # A relative path and an absolute one naming the same node collide too.
         floorplan, s = _example()
         push!(s.a, Site(; path="/S0/C0/CORE_0", footprint=AARect(10, 10, 11, 11)))
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
     end
 
     @testset "the same node on two layers is two statements, not a conflict" begin
@@ -153,7 +153,7 @@ _one_layer(root) = ChipFloorplan(; layers=Dict(:DIE => root))
         other = Site(; extent=AARect(0, 0, 50, 30))
         push!(other, Site(; path="/S0/C0", extent=AARect(0, 0, 1, 1)))
         floorplan.layers[:INTERPOSER] = other
-        @test _check_sites(floorplan) === nothing
+        @test validate_floorplan(floorplan) === floorplan
     end
 
     @testset "a template with an absolute path, placed twice, names its node twice" begin
@@ -162,7 +162,7 @@ _one_layer(root) = ChipFloorplan(; layers=Dict(:DIE => root))
         root = Site(; extent=AARect(0, 0, 50, 30))
         push!(root, Site(; from=unit, path="/S0/C0"))
         push!(root, Site(; from=unit, path="/S0/C1", origin=(10, 0)))
-        @test_throws ArgumentError _check_sites(_one_layer(root))
+        @test_throws ArgumentError validate_floorplan(_one_layer(root))
     end
 
     @testset "a template with relative paths names a node under each placement" begin
@@ -171,36 +171,37 @@ _one_layer(root) = ChipFloorplan(; layers=Dict(:DIE => root))
         root = Site(; extent=AARect(0, 0, 50, 30))
         push!(root, Site(; from=unit, path="/S0/C0"))
         push!(root, Site(; from=unit, path="/S0/C1", origin=(10, 0)))
-        @test _check_sites(_one_layer(root)) === nothing
+        floorplan = _one_layer(root)
+        @test validate_floorplan(floorplan) === floorplan
     end
 
     @testset "one site object held in two places is refused" begin
         # Editing it would change both places at once, which no document can say.
         floorplan, s = _example()
         push!(s.e, s.b)
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
         floorplan, s = _example()
         floorplan.layers[:OTHER] = Site(; extent=AARect(0, 0, 1, 1))
         push!(floorplan.layers[:OTHER], s.a)
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
     end
 
     @testset "a site that holds itself is refused rather than walked forever" begin
         floorplan, s = _example()
         push!(s.b, s.a)
-        @test_throws ArgumentError _check_sites(floorplan)
+        @test_throws ArgumentError validate_floorplan(floorplan)
         unit = Site(; name=:unit)
         push!(unit, Site(; from=unit, path="INNER"))
         root = Site(; extent=AARect(0, 0, 50, 30))
         push!(root, Site(; from=unit, path="/S0"))
-        @test_throws ArgumentError _check_sites(_one_layer(root))
+        @test_throws ArgumentError validate_floorplan(_one_layer(root))
     end
 
     @testset "the refusal names the layer and the site" begin
         floorplan, s = _example()
         push!(s.a, Site(; path="/S0/C1/CORE_1", footprint=AARect(0, 0, 1, 1)))
         message = try
-            _check_sites(floorplan)
+            validate_floorplan(floorplan)
             ""
         catch error
             sprint(showerror, error)

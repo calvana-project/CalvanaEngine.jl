@@ -98,7 +98,7 @@ using ..Tree:
     resolve_node,
     set_attribute!,
     validate_tree
-using ..Floorplan: Floorplan, ChipFloorplan, Site, footprint, geometry, haspath, template
+using ..Floorplan: ChipFloorplan, Site, footprint, haspath, template, validate_floorplan
 
 # --- the chip description ---------------------------------------------------------------
 public emit_config, load_config, parse_config
