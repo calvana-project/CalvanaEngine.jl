@@ -609,6 +609,11 @@ end
 
 # A domain concept, kept in this file because `ChipTree`'s fields are typed on it and
 # `chip_tree.jl` is included before `domains.jl`.
+#
+# `selection` is typed abstractly on purpose, although a field is otherwise concrete: a domain
+# takes any selection, and matching one is chosen at run time anyway, since the conditions
+# inside a selection are of mixed types. A concrete field would repeat the list of selection
+# types here and buy speed only where a description is read, which is not where time is spent.
 """
     DomainDefinition(selection::AbstractSelection; allow_empty=false)
     DomainDefinition(selection::AbstractSelection, allow_empty::Bool)
