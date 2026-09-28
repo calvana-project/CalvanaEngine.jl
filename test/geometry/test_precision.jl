@@ -30,10 +30,17 @@ using Test
         @test AARect(0, 0, 1//2, 1).east isa Coordinate
     end
 
-    @testset "every type reports the precision it holds" begin
-        @test eltype(AARect) === Coordinate
-        @test eltype(Point) === Coordinate
-        @test eltype(AARegion) === Coordinate
+    @testset "every type stores its coordinates at the module's precision" begin
+        @test all(==(Coordinate), fieldtypes(Point))
+        @test all(==(Coordinate), fieldtypes(AARect))
+        @test fieldtypes(AARegion) == (Vector{AARect},)
+    end
+
+    @testset "types that do not iterate claimed an element type" begin
+        # `eltype` is the type iteration yields, and none of these iterates.
+        @test eltype(Point) === Any
+        @test eltype(AARect) === Any
+        @test eltype(AARegion) === Any
     end
 
     @testset "a region's shapes are its own vector" begin

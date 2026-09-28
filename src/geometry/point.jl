@@ -56,8 +56,6 @@ Base.:(==)(a::Point, b::Point) = a.x == b.x && a.y == b.y
 Base.hash(point::Point, h::UInt) = hash(point.y, hash(point.x, hash(:Point, h)))
 Base.show(io::IO, point::Point) = print(io, "Point(", point.x, ", ", point.y, ")")
 
-Base.eltype(::Type{Point}) = Coordinate
-
 """
     isapprox(a::Point, b::Point; kwargs...) -> Bool
 

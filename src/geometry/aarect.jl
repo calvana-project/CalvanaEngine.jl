@@ -82,8 +82,6 @@ function Base.show(io::IO, rect::AARect)
     return print(io, rect.east, ", ", rect.north, ")")
 end
 
-Base.eltype(::Type{AARect}) = Coordinate
-
 """
     width(rect::AARect) -> Coordinate
 

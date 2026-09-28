@@ -55,7 +55,6 @@ shapes(region::AARegion) = region.rects
 Base.:(==)(a::AARegion, b::AARegion) = a.rects == b.rects
 Base.hash(region::AARegion, h::UInt) = hash(region.rects, hash(:AARegion, h))
 Base.isempty(region::AbstractRegion) = isempty(shapes(region))
-Base.eltype(::Type{AARegion}) = Coordinate
 
 function Base.show(io::IO, region::AARegion)
     print(io, "AARegion(")
