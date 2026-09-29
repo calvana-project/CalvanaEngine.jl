@@ -6,102 +6,62 @@
 
 Core computational engine of the Calvana family.
 
-[`Description`](@ref) holds the chip description layer: a vocabulary of typed symbols, the
-logical tree, and the YAML format over both. Its submodules are aliased here, so
-`CalvanaEngine.Layout` and `CalvanaEngine.Description.Layout` name the same module.
+[`Description`](@ref) holds what a chip is described with: a *Vocabulary* of *Typed
+symbols*, the logical tree, the *Stack*, the *Floorplan*, and the YAML format over them. Its
+submodules are aliased here, so `CalvanaEngine.Tree` and `CalvanaEngine.Description.Tree`
+name the same module. [`Geometry`](@ref) holds the *Shapes* a *Floorplan* is drawn with.
 
-A description is normally written as YAML and read with [`load_config`](@ref), which returns
-a [`ChipTree`](@ref). Those two are the only exported names; every other name is `public`,
-reached by qualifying it or importing it by name.
+A chip is described in two YAML documents. The *Chip document* is read with
+[`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the *Vocabulary*,
+the [`ChipTree`](@ref) and the *Stack*; those three are the exported names. The *Floorplan*
+is read with [`load_floorplan`](@ref). This module also publishes the other types a document
+is read into and the functions that read and write both documents; every other name is
+reached through its submodule, by qualifying it or importing it by name.
 
 ```julia
-using CalvanaEngine                                  # ChipTree, load_config
+using CalvanaEngine                           # ChipDescription, ChipTree, load_config
 
-tree = load_config("chip.yaml")
-CalvanaEngine.voltage_domain(tree, "SOCKET_0/CCD_0/CORE_0")
+description = load_config("chip.yaml")
+CalvanaEngine.Tree.voltage_domain(description.tree, "SOCKET_0/CCD_0/CORE_0")
+floorplan = CalvanaEngine.load_floorplan("floorplan.yaml")
 
-using CalvanaEngine.Layout: select, resolved_attribute
+using CalvanaEngine.Tree: select, resolved_attribute
 ```
 """
 module CalvanaEngine
 
+include("geometry/Geometry.jl")
 include("description/Description.jl")
 
-using .Description: Description
+using .Description: Description, ChipDescription
 
 # These aliases are the path users write, so a name can move between submodules without
 # breaking a caller. Renaming or dropping one is a breaking change even if the submodule
 # behind it is untouched.
 const Grammar = Description.Grammar
 const Vocabulary = Description.Vocabulary
-const Layout = Description.Layout
+const Paths = Description.Paths
+const Tree = Description.Tree
+const Floorplan = Description.Floorplan
+const Stack = Description.Stack
 const Format = Description.Format
 
-using .Description.Vocabulary:
-    ChipVocabulary,
-    Class,
-    ClockDomain,
-    PowerModel,
-    Subdivision,
-    VoltageDomain,
-    declare!,
-    declared_symbols,
-    isdeclared
-using .Description.Layout:
-    ChipTree,
-    KindTable,
-    Node,
-    NodeKind,
-    NodePath,
-    Selection,
-    add_node!,
-    resolved_attribute,
-    clock_domain,
-    define_domain!,
-    domain_members,
-    domain_of,
-    nodes,
-    resolve_node,
-    select,
-    set_attribute!,
-    validate_tree,
-    voltage_domain
-using .Description.Format: emit_config, load_config, parse_config
+using .Description.Vocabulary: ChipVocabulary
+using .Description.Tree: ChipTree
+using .Description.Floorplan: ChipFloorplan
+using .Description.Stack: ChipStack
+using .Description.Format:
+    emit_config, emit_floorplan, load_config, load_floorplan, parse_config, parse_floorplan
 
-export ChipTree, load_config
+export ChipDescription, ChipTree, load_config
 
-public Description,
-    Format,
-    Grammar,
-    Layout,
-    Vocabulary,
-    ChipVocabulary,
-    Class,
-    ClockDomain,
-    KindTable,
-    Node,
-    NodeKind,
-    NodePath,
-    PowerModel,
-    Selection,
-    Subdivision,
-    VoltageDomain,
-    add_node!,
-    clock_domain,
-    declare!,
-    declared_symbols,
-    define_domain!,
-    domain_members,
-    domain_of,
-    emit_config,
-    isdeclared,
-    nodes,
-    parse_config,
-    resolve_node,
-    resolved_attribute,
-    select,
-    set_attribute!,
-    validate_tree,
-    voltage_domain
+# --- submodules -------------------------------------------------------------------------
+public Description, Floorplan, Format, Geometry, Grammar, Paths, Stack, Tree, Vocabulary
+
+# --- what the documents are read into ---------------------------------------------------
+public ChipFloorplan, ChipStack, ChipVocabulary
+
+# --- reading and writing the documents --------------------------------------------------
+public emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
 
 end

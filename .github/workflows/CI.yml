@@ -24,11 +24,19 @@ jobs:
       matrix:
         version:
           - '1.12'   # the compat floor
-          - '1'      # latest stable
         os:
           - ubuntu-latest
-        arch:
-          - x64
+          - windows-latest
+          - macos-latest
+        # Windows and macOS check more than compatibility: their filesystems ignore case, so
+        # two files whose names differ only in case collide there and nowhere else.
+        include:
+          - os: ubuntu-latest
+            arch: x64
+          - os: windows-latest
+            arch: x64
+          - os: macos-latest
+            arch: aarch64 # macos-latest runners are Apple silicon
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

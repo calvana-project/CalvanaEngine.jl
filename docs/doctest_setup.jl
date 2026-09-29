@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# `CalvanaEngine` exports two names by design, so the examples import the rest the way a user
-# does. Keep this list in step with what the docstrings actually use.
+# `CalvanaEngine` exports only the chip document's entry names, so the examples import the
+# rest the way a user does. Keep this list in step with what the docstrings actually use.
 #
 # This lives in its own file because `doctest(CalvanaEngine)` on a bare REPL applies no setup
 # at all: without it every example that uses an unexported name fails with `UndefVarError`,
@@ -25,9 +25,9 @@ DocMeta.setdocmeta!(
             Subdivision,
             VoltageDomain,
             declare!
-        using CalvanaEngine.Layout:
+        using CalvanaEngine.Paths: NodePath
+        using CalvanaEngine.Tree:
             NodeKind,
-            NodePath,
             Selection,
             add_node!,
             resolved_attribute,
@@ -35,8 +35,67 @@ DocMeta.setdocmeta!(
             define_domain!,
             resolve_node,
             select,
+            set_attribute!,
             voltage_domain
-        using CalvanaEngine.Format: emit_config, parse_config
+        using CalvanaEngine: Floorplan, Geometry
+        using CalvanaEngine.Geometry:
+            AARect,
+            AARegion,
+            CENTRE,
+            EAST,
+            HANDLES,
+            Handle,
+            MX,
+            MXR90,
+            MY,
+            MYR90,
+            NORTH,
+            NORTH_EAST,
+            NORTH_WEST,
+            ORIENTATIONS,
+            Orientation,
+            Point,
+            R0,
+            R90,
+            R180,
+            R270,
+            SOUTH,
+            SOUTH_EAST,
+            SOUTH_WEST,
+            WEST,
+            area,
+            boundingbox,
+            distance,
+            handle_origin,
+            handle_point,
+            height,
+            isreflection,
+            opposite,
+            scale,
+            shapes,
+            transform,
+            translate,
+            width
+        using CalvanaEngine.Floorplan:
+            ChipFloorplan,
+            Site,
+            bind!,
+            claims,
+            extent,
+            footprint,
+            geometry,
+            haspath,
+            orient!,
+            scale!,
+            template,
+            transform!,
+            translate!,
+            validate_floorplan
+        using CalvanaEngine.Stack:
+            ChipStack, Interface, Layer, Material, elevation, validate_stack
+        using CalvanaEngine.Description: ChipDescription
+        using CalvanaEngine.Format:
+            emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
     end;
     recursive=true,
 )

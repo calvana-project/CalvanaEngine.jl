@@ -4,53 +4,92 @@
 using CalvanaEngine
 using Test
 
-# Every ```yaml block in the reference page is a COMPLETE, loadable document, and this
-# test is what keeps that true. Fragments and grammar sketches use ```text instead, so
-# they are not picked up here.
-const DOC = joinpath(@__DIR__, "..", "docs", "src", "description-layer.md")
+# Every ```yaml block on the description pages is a whole document, and this test is what keeps
+# that true. Fragments and sketches use ```text instead, so they are not read here. A ```yaml
+# block followed directly by a ```text block starting `ArgumentError:` is an example that must
+# fail, and with that message.
+const PAGES = joinpath(@__DIR__, "..", "docs", "src", "description")
 
-"""Return every fenced ```yaml block in `path`, in order."""
-function yaml_blocks(path)
-    blocks = String[]
-    current = nothing
+"""Return every fenced block of the page at `path`, in order, as `(language, text)`."""
+function fenced_blocks(path)
+    blocks = Tuple{String,String}[]
+    language = nothing
+    lines = String[]
     for line in eachline(path)
-        if current === nothing
-            strip(line) == "```yaml" && (current = String[])
+        if language === nothing
+            startswith(line, "```") || continue
+            language = strip(line[4:end])
+            empty!(lines)
         elseif strip(line) == "```"
-            push!(blocks, join(current, "\n"))
-            current = nothing
+            push!(blocks, (language, join(lines, "\n")))
+            language = nothing
         else
-            push!(current, line)
+            push!(lines, line)
         end
     end
-    current === nothing || error("unterminated ```yaml block in $(path)")
+    language === nothing || error("unterminated ``` block in $(path)")
     return blocks
 end
 
-@testset "documented examples" begin
-    @test isfile(DOC)
-    blocks = yaml_blocks(DOC)
-
-    @testset "the page still carries its examples" begin
-        # A floor, not an exact count: adding an example must not require editing this.
-        @test length(blocks) >= 5
+"""Return each ```yaml block of `blocks` with the message it must fail with, or `nothing`."""
+function yaml_examples(blocks)
+    examples = Tuple{String,Union{Nothing,String}}[]
+    for (index, (language, text)) in enumerate(blocks)
+        language == "yaml" || continue
+        next = get(blocks, index + 1, ("", ""))
+        message = nothing
+        if next[1] == "text" && startswith(next[2], "ArgumentError: ")
+            message = chopprefix(first(split(next[2], '\n')), "ArgumentError: ")
+        end
+        push!(examples, (text, message))
     end
+    return examples
+end
 
-    @testset "every documented example parses" begin
-        for (index, block) in enumerate(blocks)
-            # Example D documents a failure, and must fail with the message the page shows.
-            if occursin("VC_B", block) && occursin("VC_A", block)
-                @test_throws "is claimed by 2 VoltageDomain selections" parse_config(block)
+"""Read `text` with `read`, with the warnings a non-strict example gives silenced."""
+function quietly(read, text)
+    return Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
+        return read(text)
+    end
+end
+
+# Each page holds one kind of document. A chip description read back is compared with the one
+# first read; a floorplan, which defines no `==`, by the text a second writing gives.
+const READERS = Dict(
+    "tree.md" => (CalvanaEngine.parse_config, CalvanaEngine.emit_config, :value),
+    "stack.md" => (CalvanaEngine.parse_config, CalvanaEngine.emit_config, :value),
+    "floorplan.md" => (CalvanaEngine.parse_floorplan, CalvanaEngine.emit_floorplan, :text),
+)
+
+@testset "documented examples" begin
+    pages = sort!(filter(endswith(".md"), readdir(PAGES)))
+    @test issubset(keys(READERS), pages)
+
+    for page in pages
+        examples = yaml_examples(fenced_blocks(joinpath(PAGES, page)))
+        @testset "$(page)" begin
+            if !haskey(READERS, page)
+                # A page with no reader of its own must not carry a document nobody reads.
+                @test isempty(examples)
                 continue
             end
-            # Example C is non-strict on purpose and warns as documented; silence it
-            # here rather than adding a test dependency just to assert on log level.
-            tree = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
-                parse_config(block)
+            @test !isempty(examples)
+            read, write, compared = READERS[page]
+            for (text, refused) in examples
+                if refused !== nothing
+                    @test_throws refused quietly(read, text)
+                    continue
+                end
+                first_read = quietly(read, text)
+                written = write(first_read)
+                again = quietly(read, written)
+                # A documented example that cannot round-trip is a broken example.
+                if compared === :value
+                    @test again == first_read
+                else
+                    @test write(again) == written
+                end
             end
-            @test tree isa ChipTree
-            # A documented example that cannot round-trip is a broken example.
-            @test parse_config(emit_config(tree)) == tree
         end
     end
 end

@@ -2,50 +2,56 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Layout: NodeKind
-using CalvanaEngine.Vocabulary: ClockDomain, VoltageDomain
+using CalvanaEngine.Tree: NodeKind
 using Test
 
 # Tests below are named for the defect they pin, so a failure reads as "that bug is
 # back" rather than "some behaviour changed".
 
-@testset "the reader and the key check could disagree if a section were renamed" begin
-    # Both sides must come from `Grammar`, so a rename moves them together.
-    @test CalvanaEngine.Format.PACKAGE_SECTION == String(CalvanaEngine.Grammar.PACKAGE)
-    @test CalvanaEngine.Format.TREE_SECTION == String(CalvanaEngine.Grammar.TREE)
-    @test CalvanaEngine.Format.PATH_KEY == String(CalvanaEngine.Grammar.PATH)
-    @test CalvanaEngine.Format.KIND_KEY == String(CalvanaEngine.Grammar.KIND)
-    @test all(
-        section in CalvanaEngine.Format.DOCUMENT_SECTIONS for section in (
-            CalvanaEngine.Format.PACKAGE_SECTION,
-            CalvanaEngine.Format.TREE_SECTION,
-            CalvanaEngine.Format.OVERRIDES_SECTION,
-        )
-    )
+"""
+    _symbol_literals(expression) -> Vector{Symbol}
+
+Return every quoted `Symbol` written in `expression`, in the order they appear. A field name
+after a dot, as in `NODE.contains`, is a reference rather than a spelling, and is skipped.
+"""
+function _symbol_literals(expression)
+    found = Symbol[]
+    walk(node::QuoteNode) = node.value isa Symbol && push!(found, node.value)
+    walk(node::Expr) = foreach(walk, node.head === :. ? node.args[1:1] : node.args)
+    walk(_) = nothing
+    walk(expression)
+    return found
 end
 
-@testset "`vocabulary:` keys were checked against Grammar but read by hardcoded string" begin
-    # Every key the check accepts must have a derived reader-side view, or a rename in
-    # `Grammar` leaves the section validated and silently unread.
-    views = Dict(
-        CalvanaEngine.Grammar.STRICT => CalvanaEngine.Format.STRICT_KEY,
-        CalvanaEngine.Grammar.WARN_CONFLICTS => CalvanaEngine.Format.WARN_CONFLICTS_KEY,
-        CalvanaEngine.Grammar.TREE_KINDS => CalvanaEngine.Format.TREE_KINDS_KEY,
-        CalvanaEngine.Grammar.PACKAGE_KINDS => CalvanaEngine.Format.PACKAGE_KINDS_KEY,
-        CalvanaEngine.Grammar.CLASSES => CalvanaEngine.Format.CLASSES_KEY,
-        CalvanaEngine.Grammar.POWER_MODELS => CalvanaEngine.Format.POWER_MODELS_KEY,
-        CalvanaEngine.Grammar.SUBDIVISIONS => CalvanaEngine.Format.SUBDIVISIONS_KEY,
-        CalvanaEngine.Grammar.VOLTAGE_DOMAINS =>
-            CalvanaEngine.Format._domain_section(VoltageDomain),
-        CalvanaEngine.Grammar.CLOCK_DOMAINS =>
-            CalvanaEngine.Format._domain_section(ClockDomain),
-    )
-    @test Set(keys(views)) == Set(CalvanaEngine.Grammar.VOCABULARY_KEYS)
-    @test all(String(key) == view for (key, view) in views)
-    @test CalvanaEngine.Format.VOCABULARY_SECTION ==
-        String(CalvanaEngine.Grammar.VOCABULARY)
+@testset "a word was spelled in two places, so renaming it took two edits" begin
+    source = joinpath(pkgdir(CalvanaEngine), "src", "description", "grammar", "Grammar.jl")
+    words = _symbol_literals(Meta.parseall(read(source, String)))
+    @test !isempty(words)
+    @test allunique(words)
 end
 
-@testset "the root kind was spelled out in Layout instead of taken from Grammar" begin
-    @test CalvanaEngine.Layout.ROOT_KIND == NodeKind(CalvanaEngine.Grammar.ROOT)
+@testset "a key is read by its role, whatever it is spelled" begin
+    @test CalvanaEngine.Grammar.PLACEMENT.target === :of
+    @test CalvanaEngine.Grammar.SITE.template === :from
+    @test map(String, CalvanaEngine.Grammar.SITE).template == "from"
+    # A word two groups share is one value, so the groups cannot drift apart.
+    @test CalvanaEngine.Grammar.LAYER.contains === CalvanaEngine.Grammar.NODE.contains
+    @test CalvanaEngine.Grammar.VOCABULARY.voltage_domains ===
+        CalvanaEngine.Grammar.DOCUMENT.voltage_domains
+end
+
+@testset "the root kind was spelled out in Tree instead of taken from Grammar" begin
+    @test CalvanaEngine.Tree.ROOT_KIND == NodeKind(CalvanaEngine.Grammar.ROOT)
+end
+
+@testset "a layer's name was spelled once per document, so the two could drift apart" begin
+    @test CalvanaEngine.Grammar.LAYER.name === CalvanaEngine.Grammar.STACK_LAYER.name
+    @test CalvanaEngine.Grammar.INTERFACE.material ===
+        CalvanaEngine.Grammar.STACK_LAYER.material
+end
+
+@testset "a kind could take a word the stack spends on structure" begin
+    for word in (:materials, :stack, :layer, :thickness, :datum, :interface, :conductivity)
+        @test CalvanaEngine.Grammar.isreserved(word)
+    end
 end

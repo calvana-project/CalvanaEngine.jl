@@ -13,10 +13,9 @@ using CalvanaEngine.Vocabulary:
     declare!,
     isattribute,
     isdeclared,
-    _symbol_tag,
-    resolve,
+    resolve!,
     declared_symbols,
-    validate_attribute
+    validate_attribute!
 using Test
 
 @testset "typed symbols" begin
@@ -42,12 +41,23 @@ using Test
         @test sizeof(VoltageDomain) == sizeof(Ptr{Nothing})
         @test fieldcount(VoltageDomain) == 1
     end
+end
 
-    @testset "_symbol_tag" begin
-        @test _symbol_tag(VoltageDomain) === :VoltageDomain
-        @test _symbol_tag(ClockDomain) === :ClockDomain
-        @test _symbol_tag(Class) === :Class
-    end
+"""A typed symbol that no attribute takes, so no vocabulary declares it."""
+struct Unlisted <: AbstractTypedSymbol
+    "The unlisted symbol's name."
+    name::Symbol
+end
+
+@testset "a vocabulary declares a name for every attribute's value type, and no other" begin
+    vocabulary = ChipVocabulary()
+    @test Set(keys(vocabulary.symbols)) == Set(values(ATTRIBUTE_TYPES))
+
+    # A typed symbol that no attribute takes is named in the message, with the ones that are.
+    @test_throws "`Unlisted` is not a type a vocabulary declares" isdeclared(
+        vocabulary, Unlisted, :x
+    )
+    @test_throws "`VoltageDomain`" declare!(vocabulary, Unlisted, :x)
 end
 
 @testset "strict vocabulary" begin
@@ -56,19 +66,19 @@ end
     @test vocabulary.warn_conflicts
 
     @testset "rejects an undeclared symbol" begin
-        @test_throws ArgumentError resolve(vocabulary, VoltageDomain, :VC2)
+        @test_throws ArgumentError resolve!(vocabulary, VoltageDomain, :VC2)
         # The message must name the kind and the symbol, not merely fail.
-        @test_throws "undeclared VoltageDomain `:VC2`" resolve(
+        @test_throws "undeclared VoltageDomain `:VC2`" resolve!(
             vocabulary, VoltageDomain, :VC2
         )
-        @test_throws "declared are none" resolve(vocabulary, VoltageDomain, :VC2)
+        @test_throws "declared are none" resolve!(vocabulary, VoltageDomain, :VC2)
     end
 
     @testset "accepts a declared symbol" begin
         @test declare!(vocabulary, VoltageDomain, :VC2) == VoltageDomain(:VC2)
         @test isdeclared(vocabulary, VoltageDomain, :VC2)
         @test isdeclared(vocabulary, VoltageDomain(:VC2))
-        @test resolve(vocabulary, VoltageDomain, :VC2) == VoltageDomain(:VC2)
+        @test resolve!(vocabulary, VoltageDomain, :VC2) == VoltageDomain(:VC2)
     end
 
     @testset "declaring twice is a no-op" begin
@@ -78,12 +88,12 @@ end
 
     @testset "kinds are separate namespaces" begin
         @test !isdeclared(vocabulary, ClockDomain, :VC2)
-        @test_throws "undeclared ClockDomain `:VC2`" resolve(vocabulary, ClockDomain, :VC2)
+        @test_throws "undeclared ClockDomain `:VC2`" resolve!(vocabulary, ClockDomain, :VC2)
     end
 
     @testset "the message lists what is declared" begin
         declare!(vocabulary, VoltageDomain, :VC3)
-        @test_throws "`:VC2`, `:VC3`" resolve(vocabulary, VoltageDomain, :VC_2)
+        @test_throws "`:VC2`, `:VC3`" resolve!(vocabulary, VoltageDomain, :VC_2)
     end
 end
 
@@ -91,17 +101,17 @@ end
     vocabulary = ChipVocabulary(; strict=false)
 
     @testset "registers an undeclared symbol, warning once" begin
-        @test_logs (:warn, r"registering undeclared VoltageDomain `:VC2`") resolve(
+        @test_logs (:warn, r"registering undeclared VoltageDomain `:VC2`") resolve!(
             vocabulary, VoltageDomain, :VC2
         )
         @test isdeclared(vocabulary, VoltageDomain, :VC2)
         # Second use of the same symbol is silent: the warning is per symbol registered.
-        @test_logs resolve(vocabulary, VoltageDomain, :VC2)
-        @test_logs resolve(vocabulary, VoltageDomain, :VC2)
+        @test_logs resolve!(vocabulary, VoltageDomain, :VC2)
+        @test_logs resolve!(vocabulary, VoltageDomain, :VC2)
     end
 
     @testset "a different symbol warns again" begin
-        @test_logs (:warn, r"registering undeclared VoltageDomain `:VC_2`") resolve(
+        @test_logs (:warn, r"registering undeclared VoltageDomain `:VC_2`") resolve!(
             vocabulary, VoltageDomain, :VC_2
         )
         # This is the typo case the warning exists for: both now exist.
@@ -109,7 +119,7 @@ end
     end
 
     @testset "each kind warns independently" begin
-        @test_logs (:warn, r"registering undeclared ClockDomain `:VC2`") resolve(
+        @test_logs (:warn, r"registering undeclared ClockDomain `:VC2`") resolve!(
             vocabulary, ClockDomain, :VC2
         )
     end
@@ -135,23 +145,23 @@ end
 
     @testset "validates values against the built-in type" begin
         declare!(vocabulary, Class, :core)
-        @test validate_attribute(vocabulary, :class, Class(:core)) == Class(:core)
-        @test_throws "expects a value of type `$(Class)`" validate_attribute(
+        @test validate_attribute!(vocabulary, :class, Class(:core)) == Class(:core)
+        @test_throws "expects a value of type `$(Class)`" validate_attribute!(
             vocabulary, :class, :core
         )
     end
 
     @testset "a typed-symbol value is checked against the vocabulary too" begin
         # An attribute must not be able to smuggle in an undeclared symbol.
-        @test_throws "undeclared Class `:cache`" validate_attribute(
+        @test_throws "undeclared Class `:cache`" validate_attribute!(
             vocabulary, :class, Class(:cache)
         )
     end
 end
 
 @testset "the vocabulary's own namespaces are disjoint" begin
-    # Item 14 rests on this: kinds are checked against these two sets, so the two sets had
-    # better not overlap each other either.
+    # Kinds are checked against both of these sets, so the two must not overlap each other
+    # either, or a word could be refused as a kind for two different reasons.
     @test isempty(intersect(keys(ATTRIBUTE_TYPES), Grammar.RESERVED_WORDS))
 
     # Every attribute value is a declared symbol. A key whose value were a bare `Symbol` or
@@ -164,20 +174,12 @@ end
     @test !Grammar.isreserved(:chiplet)
 
     # The grammar is written once and the reserved set is derived from it. If a key were ever
-    # added to one of the lists and forgotten in the set, the format would accept a word the
-    # kind check still believed was free — silently, until a description collided with it.
-    @test all(in(Grammar.RESERVED_WORDS), Grammar.DOCUMENT_SECTIONS)
-    @test all(in(Grammar.RESERVED_WORDS), Grammar.VOCABULARY_KEYS)
-    @test all(in(Grammar.RESERVED_WORDS), Grammar.NODE_KEYS)
-    @test all(in(Grammar.RESERVED_WORDS), Grammar.DOMAIN_KEYS)
-    @test all(in(Grammar.RESERVED_WORDS), Grammar.SELECTION_KEYS)
-
-    # The format reader's `String` views must be exactly the grammar, not a second copy.
-    @test Format.DOCUMENT_SECTIONS == String.(Grammar.DOCUMENT_SECTIONS)
-    @test Format.VOCABULARY_KEYS == String.(Grammar.VOCABULARY_KEYS)
-    @test Format.SELECTION_KEYS == Set(String.(Grammar.SELECTION_KEYS))
-    @test Format.CONTAINS_KEY == String(Grammar.CONTAINS)
-    @test Format.MATCHING_KEY == String(Grammar.MATCHING)
+    # added to one of the groups and forgotten in the set, the format would accept a word the
+    # kind check still believed was free, silently, until a description collided with it.
+    for group in (Grammar.DOCUMENT, Grammar.VOCABULARY, Grammar.NODE, Grammar.DOMAIN)
+        @test all(in(Grammar.RESERVED_WORDS), group)
+    end
+    @test all(in(Grammar.RESERVED_WORDS), Grammar.SELECTION)
     @test isattribute(:class)
     @test !isattribute(:chiplet)
 end
