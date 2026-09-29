@@ -217,7 +217,7 @@ function _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, la
         ),
     )
     path = site.path
-    here = if path === nothing
+    if path === nothing
         source.footprint === nothing || throw(
             ArgumentError(
                 "on layer `$(layer)`, an unbound site under `$(string(base))` has a " *
@@ -225,7 +225,6 @@ function _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, la
                 "node's path",
             ),
         )
-        base
     elseif path.absolute
         _startswith(path, base) || throw(
             ArgumentError(
@@ -233,10 +232,8 @@ function _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, la
                 "`$(string(base))`, the node named by the nearest site above it",
             ),
         )
-        path
-    else
-        NodePath(vcat(base.segments, path.segments), true)
     end
+    here = _named(site, base)
     if path !== nothing
         haskey(named, here) && throw(
             ArgumentError("on layer `$(layer)`, two sites name the node `$(string(here))`"),
@@ -247,6 +244,98 @@ function _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, la
         _check_site!(named, child, here, layer)
     end
     return nothing
+end
+
+"""
+    _named(site::Site, base::NodePath) -> NodePath
+
+Return the *Path* of the *Node* `site` names, read from `base`, the *Node* named by the
+nearest *Site* above it, or `base` itself for an *Unbound* *Site*.
+
+Checks nothing: [`_check_site!`](@ref) checks that an absolute *Path* starts with `base`.
+"""
+function _named(site::Site, base::NodePath)
+    path = site.path
+    path === nothing && return base
+    path.absolute && return path
+    return NodePath(vcat(base.segments, path.segments), true)
+end
+
+"""
+    claims(floorplan::ChipFloorplan, layer::Symbol) -> Dict{NodePath,AARegion}
+
+Return the *Claim* of each *Node* a *Site* names on `layer`, by the *Node*'s absolute
+*Path*: the *Site*'s *Extent*, carried into the global *Frame* through its own origin and
+*Orientation* and those of every *Site* above it.
+
+A *Template* placed twice names two *Nodes*, one under each *Placement*, and each has its
+own *Claim*. The *Paths* are read from the floorplan alone: whether the tree holds each
+*Node*, and whether it is a *Leaf*, is not checked here.
+
+Runs [`validate_floorplan`](@ref) first.
+
+# Errors
+
+Throws `ArgumentError` if `layer` is not a *Layer* of `floorplan`, naming those that are,
+and for anything `validate_floorplan` refuses.
+
+# Examples
+```jldoctest
+julia> floorplan = ChipFloorplan();
+
+julia> die = floorplan.layers[:DIE] = Site(; extent=AARect(0, 0, 20, 10));
+
+julia> ccd = Site(; path="/S0/CCD_1", origin=(12, 1), orientation=R180);
+
+julia> push!(ccd, Site(; path="CORE_0", origin=(-6, -8), footprint=AARect(0, 0, 3, 5)));
+
+julia> push!(die, ccd);
+
+julia> claims(floorplan, :DIE)[NodePath("/S0/CCD_1/CORE_0")]
+AARegion(AARect(15.0, 4.0, 18.0, 9.0))
+```
+"""
+function claims(floorplan::ChipFloorplan, layer::Symbol)
+    validate_floorplan(floorplan)
+    haskey(floorplan.layers, layer) || throw(
+        ArgumentError(
+            "the floorplan has no layer `$(layer)`; its layers are " * join(
+                ("`$(name)`" for name in sort!(collect(keys(floorplan.layers)))), ", "
+            ),
+        ),
+    )
+    found = Dict{NodePath,AARegion}()
+    _claims!(found, floorplan.layers[layer], NodePath(Symbol[], true), Point(0, 0), R0)
+    return found
+end
+
+"""
+    _claims!(found, site::Site, base::NodePath, origin::Point, orientation::Orientation)
+
+Record in `found` the *Claim* of each *Node* named at or below `site`, where `base` is as
+for [`_named`](@ref), and `origin` and `orientation` carry `site`'s *Frame* into the global
+one.
+"""
+function _claims!(
+    found::Dict{NodePath,AARegion},
+    site::Site,
+    base::NodePath,
+    origin::Point,
+    orientation::Orientation,
+)
+    here = _named(site, base)
+    site.path === nothing ||
+        (found[here] = translate(transform(extent(site), orientation), origin))
+    for child in geometry(site).contains
+        _claims!(
+            found,
+            child,
+            here,
+            origin + transform(child.origin, orientation),
+            orientation * child.orientation,
+        )
+    end
+    return found
 end
 
 """

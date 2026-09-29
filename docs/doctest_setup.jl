@@ -80,6 +80,7 @@ DocMeta.setdocmeta!(
             ChipFloorplan,
             Site,
             bind!,
+            claims,
             extent,
             footprint,
             geometry,

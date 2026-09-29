@@ -17,7 +17,7 @@ logical tree by *Path*, and says where it sits and what *Region* it occupies or 
 | `site.jl` | [`Site`](@ref), and what can be read off one: [`extent`](@ref), [`footprint`](@ref), [`haspath`](@ref) |
 | `placement.jl` | where a *Site* placed by *Handle* goes, and the box its *Handles* are read on |
 | `edit.jl` | the verbs that build and change a *Floorplan*: `push!`, [`bind!`](@ref), [`translate!`](@ref), [`orient!`](@ref), [`transform!`](@ref), [`scale!`](@ref) |
-| `chip_floorplan.jl` | [`ChipFloorplan`](@ref), and [`validate_floorplan`](@ref), which checks that its *Sites* can be read back and compiled |
+| `chip_floorplan.jl` | [`ChipFloorplan`](@ref); [`validate_floorplan`](@ref), which checks that its *Sites* can be read back and compiled; and [`claims`](@ref), where each named *Node* lands |
 
 The *Shapes* a *Site* is drawn with are [`Geometry`](@ref CalvanaEngine.Geometry)'s. A
 *Floorplan* does not contain a tree: it names *Nodes* by *Path*, and a *Path* is only syntax
@@ -52,7 +52,7 @@ include("edit.jl")
 include("chip_floorplan.jl")
 
 # --- types ------------------------------------------------------------------------------
-public ChipFloorplan, Site, validate_floorplan
+public ChipFloorplan, Site, claims, validate_floorplan
 
 # --- reading a site ---------------------------------------------------------------------
 public extent, footprint, geometry, haspath, template

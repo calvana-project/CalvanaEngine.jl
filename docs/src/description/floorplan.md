@@ -156,7 +156,9 @@ An *Extent* is computed on each call from what is there, so it follows every edi
 
 The *Extent* of a *Bound* *Site*, in the global *Frame*, is its *Node*'s
 [*Claim*](@ref glossary-plane). The *Extent* of an *Unbound* *Site*, or of a *Layer*, is an
-*Outline*: area drawn around, claimed by no *Node*.
+*Outline*: area drawn around, claimed by no *Node*. `claims(floorplan, layer)` returns every
+*Claim* on a *Layer*, by the *Node*'s absolute *Path*, so a *Template* placed twice gives each
+*Placement*'s *Nodes* their own.
 
 ## Handles
 

@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Geometry: AARect, AARegion, Point, R90, WEST, EAST
-using CalvanaEngine.Floorplan: ChipFloorplan, Site, bind!, extent, validate_floorplan
+using CalvanaEngine.Geometry: AARect, AARegion, Point, R90, R180, WEST, EAST
+using CalvanaEngine.Floorplan:
+    ChipFloorplan, Site, bind!, claims, extent, validate_floorplan
+using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Vocabulary: Subdivision
 using Test
 
@@ -207,6 +209,47 @@ end
         @test occursin("DIE", message)
         @test occursin("/S0/C1/CORE_1", message)
         @test occursin("/S0/C0", message)
+    end
+end
+
+@testset "claims" begin
+    @testset "each named node's extent, carried into the global frame" begin
+        floorplan, _ = _example()
+        # CORE_1 sits in an unbound frame turned R90, which names no node itself.
+        @test claims(floorplan, :DIE) == Dict(
+            NodePath("/S0/C0") => AARect(2, 2, 6, 8) ∪ AARect(7, 2, 13, 6),
+            NodePath("/S0/C0/CORE_0") => AARegion(AARect(2, 2, 6, 8)),
+            NodePath("/S0/C0/CORE_1") => AARegion(AARect(7, 2, 13, 6)),
+            NodePath("/S1/HBM_0") => AARegion(AARect(32, 2, 40, 12)),
+        )
+    end
+
+    @testset "a template placed twice gives each placement's nodes their own claims" begin
+        ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 8))
+        push!(ccd, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5)))
+        root = Site(; extent=AARect(0, 0, 40, 20))
+        push!(root, Site(; from=ccd, path="/S0/CCD_0", origin=(1, 1)))
+        push!(root, Site(; from=ccd, path="/S0/CCD_1", origin=(31, 9), orientation=R180))
+        found = claims(_one_layer(root), :DIE)
+        @test found[NodePath("/S0/CCD_0")] == AARegion(AARect(1, 1, 15, 9))
+        @test found[NodePath("/S0/CCD_0/CORE_0")] == AARegion(AARect(1, 1, 4, 6))
+        @test found[NodePath("/S0/CCD_1")] == AARegion(AARect(17, 1, 31, 9))
+        @test found[NodePath("/S0/CCD_1/CORE_0")] == AARegion(AARect(28, 4, 31, 9))
+    end
+
+    @testset "a layer holding no named site claims nothing" begin
+        @test isempty(claims(_one_layer(Site(; extent=AARect(0, 0, 5, 5))), :DIE))
+    end
+
+    @testset "a layer the floorplan does not have is refused, naming those it has" begin
+        floorplan, _ = _example()
+        @test_throws "no layer `LID`; its layers are `DIE`" claims(floorplan, :LID)
+    end
+
+    @testset "the floorplan is validated first" begin
+        floorplan, s = _example()
+        push!(s.die, Site(; path="/S0/C0", extent=AARect(40, 0, 41, 1)))
+        @test_throws "two sites name the node `/S0/C0`" claims(floorplan, :DIE)
     end
 end
 
