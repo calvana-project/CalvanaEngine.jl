@@ -109,7 +109,7 @@ NodePath("/SOCKET_1")
 Paths.NodePath(node::Node) = NodePath(path_segments(node), true)
 
 """
-    ChipTree(vocabulary::ChipVocabulary; kinds=DEFAULT_KIND_TABLE)
+    ChipTree(vocabulary::ChipVocabulary; kinds=KindTable())
 
 A tree of [`Node`](@ref)s validated against `vocabulary`, together with its *Domain*
 definitions.
@@ -632,13 +632,7 @@ function _describe(selection::SelectionUnion)
     return join((_describe(part) for part in selection.parts), " + ")
 end
 _describe(predicate::HasKind) = "kind == $(predicate.kind.name)"
-# A typed symbol is shown by its name, as the keyword form `class=:core` writes it, rather
-# than as the `Class(:core)` it is held as.
-function _describe(predicate::HasAttribute)
-    value = predicate.value
-    shown = value isa AbstractTypedSymbol ? ":$(value.name)" : repr(value)
-    return "$(predicate.key) == $(shown)"
-end
+_describe(predicate::HasAttribute) = "$(predicate.key) == $(_as_written(predicate.value))"
 
 # --- equality -------------------------------------------------------------------------
 

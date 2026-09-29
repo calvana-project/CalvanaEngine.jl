@@ -550,6 +550,34 @@ function Base.hash(selection::SelectionUnion, h::UInt)
 end
 
 """
+    _as_written(value) -> String
+
+Return an *Attribute* value as a caller writes it: a *Typed symbol* by its name, `:core`,
+rather than as the `Class(:core)` it is held as.
+"""
+_as_written(value) = value isa AbstractTypedSymbol ? ":$(value.name)" : repr(value)
+
+# Shown as the keyword form that builds it, so what the REPL prints can be pasted back, and
+# the pattern and conditions it is held as stay out of view.
+function Base.show(io::IO, selection::Selection)
+    form = _keyword_form(selection)
+    keywords = String[]
+    form.kind === nothing || push!(keywords, "kind=$(repr(form.kind))")
+    if !isempty(form.attributes)
+        written = (
+            "$(repr(key)) => $(_as_written(value))" for
+            (key, value) in sort!(collect(form.attributes); by=first)
+        )
+        push!(keywords, "attributes=Dict(" * join(written, ", ") * ")")
+    end
+    print(io, "Selection(", repr(form.pattern))
+    isempty(keywords) || print(io, "; ", join(keywords, ", "))
+    return print(io, ")")
+end
+
+Base.show(io::IO, selection::SelectionUnion) = join(io, selection.parts, " | ")
+
+"""
     _flatten(selection::AbstractSelection) -> Vector{AbstractSelection}
 
 Return the parts of `selection` as a flat vector, whether or not it is a union.

@@ -200,6 +200,19 @@ using CalvanaEngine.Tree:
 # Tests below are named for the defect they pin, so a failure reads as "that bug is
 # back" rather than "some behaviour changed".
 
+@testset "a selection was shown as the types it is held in, not as it is written" begin
+    single = Selection(
+        "A/**"; kind=:block, attributes=Dict(:power_model => :cmos, :class => :core)
+    )
+    @test repr(single) ==
+        "Selection(\"A/**\"; kind=:block, attributes=Dict(:class => :core, :power_model => :cmos))"
+    joined = Selection("A/**") | Selection("B/*"; kind=:block)
+    @test repr(joined) == "Selection(\"A/**\") | Selection(\"B/*\"; kind=:block)"
+    # What is shown builds the same selection again.
+    @test eval(Meta.parse(repr(single))) == single
+    @test eval(Meta.parse(repr(joined))) == joined
+end
+
 @testset "predicates compared by identity: `HasKind`/`HasAttribute` had no `==`" begin
     @test HasKind(NodeKind(:block)) == HasKind(NodeKind(:block))
     @test HasAttribute(:power_model, [1, 2]) == HasAttribute(:power_model, [1, 2])
