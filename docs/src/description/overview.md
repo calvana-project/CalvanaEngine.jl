@@ -57,8 +57,9 @@ write("expanded.yaml", CalvanaEngine.emit_config(description))   # back out, can
 | written with | `emit_config(description)` | `emit_floorplan(floorplan)` |
 | checked with | `validate_tree`, `validate_stack` | `validate_floorplan` |
 
-Every reader runs the checks at the end, so a document that reads is whole. `emit_floorplan`
-runs `validate_floorplan` before it writes, and `emit_config` runs `validate_stack`.
+Every reader runs its document's checks at the end, and every writer runs the same checks before
+it writes, so a document that reads is whole and a document written reads back. `emit_config`
+therefore warns about a [*Domain*](@ref glossary-tree) conflict just as `parse_config` does.
 
 ### Reaching a name
 

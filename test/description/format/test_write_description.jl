@@ -209,6 +209,15 @@ end
     @test [node.name for node in descendants(again)] == [:S1, :S0]
 end
 
+@testset "a tree whose domain selects nothing was written, and failed when read back" begin
+    vocabulary = ChipVocabulary()
+    declare!(vocabulary, VoltageDomain, :VC)
+    tree = ChipTree(vocabulary)
+    add_node!(tree, "", :S0, :socket)
+    define_domain!(tree, VoltageDomain, :VC, "S9/**")
+    @test_throws "selects no node with `S9/**`" emit_config(ChipDescription(tree))
+end
+
 # --- materials and the stack ------------------------------------------------------------
 
 const _STACK_WRITTEN = """

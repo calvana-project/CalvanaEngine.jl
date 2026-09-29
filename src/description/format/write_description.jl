@@ -33,8 +33,11 @@ out.
 
 [`parse_config`](@ref) reads the result back to a description equal to `description`.
 
-Throws whatever [`validate_stack`](@ref CalvanaEngine.Description.Stack.validate_stack)
-throws, before writing anything.
+Runs the checks [`parse_config`](@ref) runs, before writing anything:
+[`validate_tree`](@ref CalvanaEngine.Description.Tree.validate_tree), which also warns about
+a *Domain* conflict, then
+[`validate_stack`](@ref CalvanaEngine.Description.Stack.validate_stack). Throws whatever
+they throw.
 
 !!! warning "Comments in the source document are not preserved"
     Write the result where losing them is intended, never over a hand-authored file.
@@ -92,6 +95,7 @@ overrides:
 ```
 """
 function emit_config(description::ChipDescription)
+    validate_tree(description.tree)
     validate_stack(description.stack)
     io = IOBuffer()
     for (role, word) in pairs(Grammar.DOCUMENT)
