@@ -31,7 +31,8 @@ out.
   is always empty.
 - **Children** keep their authored order; *Domains* are sorted by name.
 
-[`parse_config`](@ref) reads the result back to a description equal to `description`.
+[`parse_config`](@ref) reads the result back to a description equal to `description`, and two
+equal descriptions are written as the same text, however each was built.
 
 Runs the checks [`parse_config`](@ref) runs, before writing anything:
 [`validate_tree`](@ref CalvanaEngine.Description.Tree.validate_tree), which also warns about

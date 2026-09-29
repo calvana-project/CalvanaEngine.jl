@@ -3,6 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine.Format: load_config
+using CalvanaEngine.Stack: ChipStack, Layer, Material
 using CalvanaEngine.Tree: KindTable, Selection, descendants, domain_members
 using Test
 
@@ -187,6 +188,40 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
 end
 
 # Tests below are named for the defect they pin.
+
+@testset "two equal descriptions are written as the same text, however each was built" begin
+    function built(forward::Bool)
+        ordered(items) = forward ? items : reverse(items)
+        vocabulary = ChipVocabulary()
+        for (T, name) in ordered([
+            (Class, :core), (Class, :io), (VoltageDomain, :VA), (VoltageDomain, :VB)
+        ])
+            declare!(vocabulary, T, name)
+        end
+        tree = ChipTree(vocabulary)
+        socket = add_node!(tree, "", :S0, :socket)
+        add_node!(tree, socket, :C0, :block; attributes=Dict(:class => Class(:core)))
+        add_node!(tree, socket, :C1, :block; attributes=Dict(:class => Class(:io)))
+        for (name, class) in ordered([(:VA, :core), (:VB, :io)])
+            define_domain!(
+                tree, VoltageDomain, name, Selection("**"; attributes=Dict(:class => class))
+            )
+        end
+        stack = ChipStack()
+        for (name, conductivity) in ordered([(:si, 150), (:cu, 400)])
+            stack.materials[name] = Material(; conductivity, density=1, specific_heat=1)
+        end
+        for layer in ordered([
+            Layer(:DIE; material=:si, thickness=0.7, datum=true),
+            Layer(:LID; material=:cu, thickness=1, on=:DIE),
+        ])
+            push!(stack, layer)
+        end
+        return ChipDescription(vocabulary, tree, stack)
+    end
+    @test built(true) == built(false)
+    @test emit_config(built(true)) == emit_config(built(false))
+end
 
 @testset "a kind named like a YAML keyword was written unquoted" begin
     tree = ChipTree(ChipVocabulary(); kinds=KindTable([:socket, :no]))

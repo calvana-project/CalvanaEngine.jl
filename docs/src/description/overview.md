@@ -96,10 +96,13 @@ Both documents follow the same rules.
   the top level and inside every section. A section quietly skipped because a word was misspelled
   is the worst outcome available.
 - **A key written twice in one mapping is an error**, naming the key and where it is. So is a key
-  that overrides one merged in with YAML's `<<:`: merges are not supported.
-- **A name is a plain scalar.** A word that YAML would read as something else is quoted:
-  `"NO"`, `"on"` or `"true"` as a name, since YAML reads them as booleans unquoted. A name
-  written as a bare boolean is an error saying so.
+  that overrides one merged in with YAML's `<<:`; a merge that overrides nothing is read as YAML
+  reads it.
+- **A name is a plain scalar.** YAML reads `true` and `false`, in any capitalisation, as
+  booleans, and an unquoted number as a number, so `010` arrives as `8`: a name written as a
+  bare boolean or number is an error saying so. Quote it: `"true"`, `"010"`. The writers also
+  quote `NO`, `on`, `off`, `yes`, `y`, `n`, `null` and `~`, which other YAML readers take for
+  booleans or null.
 
 ### How the keywords were chosen
 
@@ -134,8 +137,10 @@ julia> join(sort!(collect(CalvanaEngine.Grammar.RESERVED_WORDS)), ", ")
 ## Writing a document back
 
 `emit_config` and `emit_floorplan` write the **canonical form** of what was read, not the file it
-was read from. The guarantee is about the structure: read, write and read again gives an *equal*
-description or floorplan, never an equal file.
+was read from. The guarantee is about the structure, never an equal file: a *Chip document* read,
+written and read again gives an *equal* description, and a *Floorplan* written, read and written
+again gives the same text. A `Site` has no `==`: comparing the text is the stricter test, since
+it covers every field and every *Template* reference at once.
 
 - **Comments are lost.** YAML comments are read and discarded, and a written document has none.
 - **Order is canonical**: sections in a fixed order, names sorted where the order carries

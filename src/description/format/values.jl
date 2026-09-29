@@ -54,9 +54,10 @@ end
 
 # --- names ------------------------------------------------------------------------------
 
-# `Bool` is refused before `Integer`, which it would otherwise pass: YAML reads `true` and
-# `false` in any capitalisation as one value, so `True` and `"true"` would reach the model as
-# the same name and collide.
+# A bare boolean or number is refused rather than turned back into text: YAML has already
+# changed it, so the text is no longer what was written, and two names would collide. `True`
+# and `"true"` both read as `true`; `010`, `0x8` and `8` all read as `8`. `Bool` is refused
+# first, being a `Real` too, so its message can say which words YAML takes for one.
 function _read(::Type{String}, value, context::AbstractString)
     value isa AbstractString && return String(value)
     value isa Bool && throw(
@@ -65,7 +66,12 @@ function _read(::Type{String}, value, context::AbstractString)
             "`false` in any capitalisation as booleans, so quote it to use it as a name",
         ),
     )
-    value isa Integer && return string(value)
+    value isa Real && throw(
+        ArgumentError(
+            "$(context) is the number `$(value)`, not a name; YAML reads an unquoted " *
+            "number as a number, so quote it to use it as a name",
+        ),
+    )
     return throw(ArgumentError("$(context) must be a plain name, got a $(typeof(value))"))
 end
 _emit(text::AbstractString) = _scalar(text)

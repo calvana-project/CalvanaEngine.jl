@@ -357,6 +357,15 @@ end
         """)
     end
 
+    @testset "a class written where a kind goes gets the hint that it is not a kind" begin
+        @test_throws "A class such as `core` is not a kind" _parse_tree("""
+        vocabulary:
+          classes: [core]
+        tree:
+          - core: X0
+        """)
+    end
+
     @testset "out-of-order nesting, naming the path" begin
         @test_throws "under `/SOCKET_1/TOP_ROW`" _parse_tree("""
         tree:

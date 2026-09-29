@@ -9,6 +9,11 @@
 
 A *Node* of the tree: a name, a [`NodeKind`](@ref), *Attributes*, and children.
 
+Its fields are read as `node.name`, `node.kind`, `node.parent` (`nothing` for the *Root* and
+for a *Node* not yet added) and `node.children` (in the order they were added); its own
+*Attributes* are read with [`own_attributes`](@ref). [`add_node!`](@ref) and
+[`set_attribute!`](@ref) change them.
+
 This constructor builds a detached *Node*, with no parent and no children.
 [`add_node!`](@ref) is what puts a *Node* into a tree.
 
@@ -316,6 +321,7 @@ Throws `ArgumentError` if:
 - `kind` is not one the tree's [`KindTable`](@ref) declares;
 - `kind` may not nest inside the parent's *Kind*;
 - `parent` already has a child called `name`;
+- one *Attribute* key is given twice, as a `Symbol` and as a `String`;
 - an *Attribute* key or value is rejected by the tree's *Vocabulary*.
 
 Nothing is left behind by a failed call: the *Node* is added only once every check passes.
@@ -364,8 +370,19 @@ function add_node!(
     # Attributes are set before the node joins `parent`, so a rejected one throws with the
     # tree unchanged rather than leaving the node behind. `_display` works either way: the
     # node takes `parent` at construction.
-    for key in sort!(collect(keys(attributes)))
-        set_attribute!(tree, node, Symbol(key), attributes[key])
+    # Keys are converted before sorting: a `String` and a `Symbol` do not compare.
+    given = Dict{Symbol,Any}()
+    for (key, value) in attributes
+        symbol = Symbol(key)
+        haskey(given, symbol) && throw(
+            ArgumentError(
+                "attribute `$(symbol)` is given twice, as a `Symbol` and as a `String`"
+            ),
+        )
+        given[symbol] = value
+    end
+    for key in sort!(collect(keys(given)))
+        set_attribute!(tree, node, key, given[key])
     end
     push!(parent.children, node)
     return node
@@ -615,7 +632,13 @@ function _describe(selection::SelectionUnion)
     return join((_describe(part) for part in selection.parts), " + ")
 end
 _describe(predicate::HasKind) = "kind == $(predicate.kind.name)"
-_describe(predicate::HasAttribute) = "$(predicate.key) == $(repr(predicate.value))"
+# A typed symbol is shown by its name, as the keyword form `class=:core` writes it, rather
+# than as the `Class(:core)` it is held as.
+function _describe(predicate::HasAttribute)
+    value = predicate.value
+    shown = value isa AbstractTypedSymbol ? ":$(value.name)" : repr(value)
+    return "$(predicate.key) == $(shown)"
+end
 
 # --- equality -------------------------------------------------------------------------
 

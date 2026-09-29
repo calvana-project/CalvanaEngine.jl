@@ -27,13 +27,18 @@ that positions what it holds.
 - **`name`** makes the *Site* a *Template*, which other *Sites* place with `from`.
 - **`from`** makes the *Site* a *Placement* of that *Template*: its *Footprint*, *Extent*
   and the *Sites* it holds are the *Template*'s, read in this *Site*'s *Frame*.
-- **`subdivision`** overrides how the *Footprint* is split into *Tiles*; on a *Layer*'s
-  root, it cuts the *Layer*'s *Outline* instead (see [`ChipFloorplan`](@ref)).
+- **`subdivision`**, a [`Subdivision`](@ref), overrides how the *Footprint* is split into
+  *Tiles*; on a *Layer*'s root, it cuts the *Layer*'s *Outline* instead (see
+  [`ChipFloorplan`](@ref)).
   **`vertical_coupling`** multiplies vertical conduction through the *Site*, `1` where not
   given.
 
 A rectangle is accepted wherever a *Region* is, and every *Region* is held as an `AARegion`.
 A *Site* may hold and state nothing while it is built; `push!` adds the *Sites* it holds.
+
+Each keyword is also a field of the same name, read as `site.origin`, and `site.contains`
+holds the *Sites* it holds, in the order they were added. `push!`, [`translate!`](@ref),
+[`orient!`](@ref), [`transform!`](@ref), [`scale!`](@ref) and [`bind!`](@ref) change them.
 
 # Errors
 

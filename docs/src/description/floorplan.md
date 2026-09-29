@@ -79,7 +79,7 @@ origin + orientation(p)
 
 the *Orientation* applied first, about the *Site*'s own `(0, 0)`, then the move to `origin`. A
 *Layer*'s *Frame* is the global one, shared by every *Layer*. So one *Region* value is different
-silicon under a different parent, and the same *Site* placed twice is two places.
+silicon under a different parent, and the same *Template* placed twice is two places.
 
 ### Orientations
 
@@ -177,8 +177,8 @@ origin: {handle: SOUTH_WEST, of: /S0/CCD_0, at: SOUTH_EAST, offset: 2}
   the one direction the two *Handles* name, negative to overlap. *My west side against your east
   side* names east, so `offset: 1` there is `[1, 0]`; on the other side of the neighbour, *my
   east side against your west side*, it is `[-1, 0]`. Moving a part to the other side changes
-  the *Handles*, not the sign. A number between *Handles* naming no single direction, such as
-  `CENTRE` on `CENTRE`, is refused.
+  the *Handles*, not the sign. A number other than `0` between *Handles* naming no single
+  direction, such as `CENTRE` on `CENTRE`, is refused. Left out, the offset is `[0, 0]`.
 - **Siblings are placed in the order their `of:` requires**, whatever order they are written in,
   and a cycle of them is refused.
 
@@ -213,6 +213,8 @@ templates:
 - A *Template* may itself be `from:` another *Template*. A *Template* placed inside itself,
   however deeply, is refused.
 - The *Paths* inside a *Template* are relative, so each *Placement* names its own *Nodes*.
+- **A *Template* nothing places is not read**, so it is not checked, and it is not written
+  back: a *Floorplan* holds its *Layers*, and a *Template* only through its *Placements*.
 - **Editing inside a *Placement* in Julia**, pushing a *Site* onto it or scaling it, first gives
   it its own copy of the *Template*'s geometry; it stops being a *Placement*, and the *Template*
   and its other *Placements* are untouched. Moving or turning a *Placement* changes only its
@@ -448,12 +450,12 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 | a `footprint:` on an *Unbound* *Site* | the *Site*, and that a *Footprint* needs a *Path* |
 | an absolute *Path* not starting with its base | the *Path* and the base |
 | two *Sites* naming one *Node* on a *Layer* | the *Node* |
-| a *Placement* carrying geometry, or `from:` beside `contains:` | the *Site*, and what a *Placement* carries |
+| a *Placement* carrying geometry, or `from:` beside `contains:` | the *Site*, and the keys a *Placement* cannot carry |
 | a *Template* writing a `path:`, `origin:` or `orientation:` | the *Template* and the key |
 | a `from:` naming no *Template*, or *Templates* placed inside each other | the name, or the chain |
 | an `of:` naming no sibling, or siblings placed against each other in a cycle | the sibling *Paths* there are, or the chain |
 | a *Handle* on a *Site* with no box | the *Site* |
-| a number `offset:` between *Handles* naming no single direction | both *Handles* |
+| a number `offset:` other than `0` between *Handles* naming no single direction | both *Handles* |
 | a negative `vertical_coupling:`, `adjacency_distance:` or `tolerance:` | the value |
 | a *Layer*'s `subdivision:` beside a *Site* that names a *Node* | the *Layer* |
 

@@ -127,7 +127,8 @@ end
     @test_throws "`/SOCKET_1/COMPUTE/West_Compute/TOP_ROW` is claimed by 2 VoltageDomain selections" voltage_domain(
         tree, top
     )
-    @test_throws "`:VC2`, `:VC3`" voltage_domain(tree, top)
+    @test_throws "`:VC2` by `SOCKET_1/** where kind == block`, `:VC3` by " *
+        "`SOCKET_1/COMPUTE/** where class == :core`" voltage_domain(tree, top)
     @test_throws "belongs to at most one" voltage_domain(tree, top)
 
     @testset "the override resolves the clash" begin
@@ -351,4 +352,13 @@ end
     @test exception isa ArgumentError
     @test occursin("voltage_domain", sprint(showerror, exception))
     @test occursin("S0", sprint(showerror, exception))
+end
+
+@testset "a node claimed twice named the domains, not the selections that claimed it" begin
+    tree = _domain_tree()
+    define_domain!(tree, VoltageDomain, :VC2, Selection("SOCKET_1/**"; kind=:block))
+    define_domain!(tree, VoltageDomain, :VC3, Selection("**/TOP_ROW"))
+    @test_throws "`:VC2` by `SOCKET_1/** where kind == block`, `:VC3` by `**/TOP_ROW`" validate_tree(
+        tree
+    )
 end

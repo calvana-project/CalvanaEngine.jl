@@ -15,7 +15,7 @@ and written when it is added, and is not recomputed later:
   holds, and defaults to `parent`;
 - **`offset`** moves `site` from where the two *Handles* meet: a pair or a `Point` in
   `parent`'s axes, or a number, a clearance along the one direction the two *Handles* name,
-  negative to overlap.
+  negative to overlap. Left out, it is `Point(0, 0)`.
 
 A *Layer*'s root is a *Site* too, so a *Site* is added to a *Layer* by pushing it onto the
 root.
@@ -32,8 +32,8 @@ Throws `ArgumentError`:
 - if `of` is neither `parent` nor a *Site* `parent` holds;
 - if `site` or `of` has no *Handle* box: neither a declared *Extent* *Region* nor a
   *Footprint*;
-- for a number `offset` between two *Handles* that name no single direction, such as
-  `CENTRE` on `CENTRE`.
+- for a number `offset` other than `0` between two *Handles* that name no single direction,
+  such as `CENTRE` on `CENTRE`.
 
 # Examples
 ```jldoctest

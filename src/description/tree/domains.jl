@@ -218,7 +218,13 @@ function domain_of(tree::ChipTree, ::Type{T}, node::Node) where {T<:AbstractType
     length(found) == 1 || throw(
         ArgumentError(
             "`$(_display(node))` is claimed by $(length(found)) $(nameof(T)) selections (" *
-            join(("`:$(n)`" for n in found), ", ") *
+            join(
+                (
+                    "`:$(n)` by `$(_describe(_domain_table(tree, T)[n].selection))`" for
+                    n in found
+                ),
+                ", ",
+            ) *
             "); a node belongs to at most one. Narrow a selection, or set the `$(key)`" *
             " attribute on the node to override.",
         ),

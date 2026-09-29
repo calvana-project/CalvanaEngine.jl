@@ -180,7 +180,7 @@ end
         @test_throws ArgumentError select(tree, "SOCKET_1/NOPE/**")
         @test_throws "matched no nodes" select(tree, "SOCKET_1/NOPE/**")
         # The message must show the selection that failed, predicates included.
-        @test_throws "SOCKET_1/** where kind == block and class == Class(:missing)" select(
+        @test_throws "SOCKET_1/** where kind == block and class == :missing" select(
             tree,
             Selection(
                 "SOCKET_1/**"; kind=:block, attributes=Dict(:class => Class(:missing))

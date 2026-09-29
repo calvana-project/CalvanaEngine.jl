@@ -182,12 +182,23 @@ function _read_node!(tree::ChipTree, parent::Node, entry)
         ),
     )
     kind_keys = [key for key in keys(entry) if Symbol(key) in kind_names(tree.kinds)]
+    # With no kind found, the likeliest cause is a class written where a kind goes, so the
+    # message gives the hint `add_node!` gives for an unknown kind.
     length(kind_keys) == 1 || throw(
         ArgumentError(
             "each tree entry needs exactly one `<kind>: <name>` key, found " *
             "$(length(kind_keys)) in $(repr(sort!([String(k) for k in keys(entry)]))); " *
             "the declared kinds are " *
-            join(("`$(k)`" for k in kind_names(tree.kinds)), ", "),
+            join(("`$(k)`" for k in kind_names(tree.kinds)), ", ") *
+            (
+                if isempty(kind_keys)
+                    ". A class such as `core` is not a kind: write it as the `class` " *
+                    "attribute, or add the kind to " *
+                    "`$(Grammar.DOCUMENT.vocabulary): $(Grammar.VOCABULARY.kinds):`"
+                else
+                    ""
+                end
+            ),
         ),
     )
     kind_key = only(kind_keys)

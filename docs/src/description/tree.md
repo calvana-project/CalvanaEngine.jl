@@ -717,7 +717,8 @@ voltage_domains:
 ### C: non-strict, and minimal
 
 Nothing is declared: no kinds, no names. Each name is declared where it is first used and warned
-about once: `registering undeclared Class ':core'`, then `:VC_MAIN`, then `:VC_SPARE`.
+about once: ``registering undeclared Class `:core` (non-strict vocabulary)``, then `:VC_MAIN`,
+then `:VC_SPARE`.
 
 ```yaml
 vocabulary:
@@ -771,7 +772,7 @@ voltage_domains:
 ```
 
 ```text
-ArgumentError: `/S0/CORE_0` is claimed by 2 VoltageDomain selections (`:VC_A`, `:VC_B`); a node belongs to at most one. Narrow a selection, or set the `voltage_domain` attribute on the node to override.
+ArgumentError: `/S0/CORE_0` is claimed by 2 VoltageDomain selections (`:VC_A` by `S0/** where kind == block`, `:VC_B` by `** where class == :core`); a node belongs to at most one. Narrow a selection, or set the `voltage_domain` attribute on the node to override.
 ```
 
 ### E: the same domains across the tree, with no membership at all
@@ -897,7 +898,7 @@ Everything fails when the tree is built, naming the *Path*: never when it is use
 | a *Path* that resolves nowhere | the missing segment, how far it resolved, and the children there |
 | an attribute set nowhere between the node and the *Root* | the node's *Path* and the key |
 | a *Selection* matching nothing | the selection with its conditions, and how to allow it |
-| a node claimed by two membership rules | the node's *Path*, both domains, and both remedies |
+| a node claimed by two membership rules | the node's *Path*, both domains with their *Selections*, and both remedies |
 | a tree entry with no kind key, or two | how many were found, and the declared kinds |
 | a domain entry with no `path:` | the domain being defined |
 | an unknown section, or an unknown key in `vocabulary:` or a domain | the keys refused and the keys there are |

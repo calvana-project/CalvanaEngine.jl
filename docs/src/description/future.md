@@ -41,7 +41,8 @@ temperature.
 ## Documents
 
 - **Importing other YAML files**, to split a document or share a section between documents.
-- **YAML merge keys** (`<<: *anchor`), which are refused today along with a key written twice.
+- **Overriding a YAML merge key** (`<<: *anchor`, then a key it merged): refused today as a
+  key written twice, while a merge that overrides nothing is read.
 - **Comments kept** through a round trip.
 
 ## The stack and the thermal model

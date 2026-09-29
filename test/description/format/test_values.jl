@@ -62,3 +62,11 @@ end
     @test _emit(6.0) == "6"
     @test _emit(2.0^53) == "9007199254740992"
 end
+
+@testset "a bare number was read as a name, so `socket: 010` named the node `8`" begin
+    @test_throws "is the number `8`, not a name" parse_config("tree:\n  - socket: 010\n")
+    @test_throws "is the number `4.5`, not a name" _read(String, 4.5, "x")
+    @test parse_config("tree:\n  - socket: \"010\"\n").tree.root.children[1].name ===
+        Symbol("010")
+    @test _round_trip(String, "8") == "8"
+end

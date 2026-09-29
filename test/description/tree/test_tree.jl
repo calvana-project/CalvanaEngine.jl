@@ -236,3 +236,27 @@ end
     socket = add_node!(tree, "", :SOCKET_1, :socket)
     @test !CalvanaEngine.Tree.isroot(socket)
 end
+
+@testset "attribute keys mixing `String` and `Symbol` threw a `MethodError` while sorting" begin
+    vocabulary = ChipVocabulary()
+    declare!(vocabulary, Class, :core)
+    declare!(vocabulary, PowerModel, :cmos)
+    tree = ChipTree(vocabulary)
+    socket = add_node!(tree, "", :S0, :socket)
+    mixed = Dict{Any,Any}(:class => Class(:core), "power_model" => PowerModel(:cmos))
+    node = add_node!(tree, socket, :C0, :chiplet; attributes=mixed)
+    @test own_attributes(node) ==
+        Dict{Symbol,Any}(:class => Class(:core), :power_model => PowerModel(:cmos))
+end
+
+@testset "one key given as both `:class` and `\"class\"` was set twice, the last silently winning" begin
+    vocabulary = ChipVocabulary()
+    declare!(vocabulary, Class, :core)
+    declare!(vocabulary, Class, :io)
+    tree = ChipTree(vocabulary)
+    both = Dict{Any,Any}(:class => Class(:core), "class" => Class(:io))
+    @test_throws "attribute `class` is given twice" add_node!(
+        tree, "", :S0, :socket; attributes=both
+    )
+    @test isempty(tree.root.children)
+end
