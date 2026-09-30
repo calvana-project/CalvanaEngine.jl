@@ -150,3 +150,29 @@ AARect(6.0, 0.0, 10.0, 2.0)
 ```
 """
 function scale end
+
+"""
+    grid(region, columns::Integer, rows::Integer) -> Vector{AARegion}
+
+Return the cells of `region` on a grid of `columns` × `rows` equal cells laid over its
+[`boundingbox`](@ref): each cell of the grid intersected with `region`, and those left empty
+dropped.
+
+The cells come row by row from the south-west: west to east along the southern row, then the
+next row north. A cell may be more than one rectangle, or two separate pieces, where
+`region` is not a rectangle. An empty `region` has no cells.
+
+Throws `ArgumentError` for fewer than one column or row.
+
+# Examples
+```jldoctest
+julia> grid(AARect(0, 0, 4, 2), 2, 1)
+2-element Vector{AARegion}:
+ AARegion(AARect(0.0, 0.0, 2.0, 2.0))
+ AARegion(AARect(2.0, 0.0, 4.0, 2.0))
+
+julia> length(grid(AARegion(AARect(0, 0, 2, 1), AARect(0, 1, 1, 2)), 2, 2))
+3
+```
+"""
+function grid end

@@ -240,6 +240,24 @@ function Base.setdiff(a::_AxisAligned, b::_AxisAligned, rest::_AxisAligned...)
     return foldl(setdiff, rest; init=setdiff(a, b))
 end
 
+function grid(region::_AxisAligned, columns::Integer, rows::Integer)
+    (columns >= 1 && rows >= 1) || throw(
+        ArgumentError(
+            "a grid needs at least one column and one row, got $(columns) × $(rows)"
+        ),
+    )
+    isempty(region) && return AARegion[]
+    box = boundingbox(region)
+    xs = range(box.west, box.east; length=Int(columns) + 1)
+    ys = range(box.south, box.north; length=Int(rows) + 1)
+    cells = AARegion[]
+    for row in 1:rows, column in 1:columns
+        cell = intersect(region, AARect(xs[column], ys[row], xs[column + 1], ys[row + 1]))
+        isempty(cell) || push!(cells, cell)
+    end
+    return cells
+end
+
 # Summing over the shapes is right because their interiors are pairwise disjoint, which the
 # contract of `shapes` requires.
 area(region::AbstractRegion) = sum(area, shapes(region); init=zero(Coordinate))

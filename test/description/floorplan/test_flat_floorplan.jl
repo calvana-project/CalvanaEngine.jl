@@ -104,6 +104,33 @@ end
         @test isempty(flat.sites[:SINK])
     end
 
+    @testset "a subdivision reaches the footprints below its site, and a child's own wins" begin
+        root = Site(; extent=AARect(0, 0, 40, 20), subdivision=Subdivision(:grid_3x3))
+        chiplet = Site(; path="/S0/C0", extent=AARect(0, 0, 20, 20))
+        push!(chiplet, Site(; path="CORE_0", footprint=AARect(0, 0, 4, 6)))
+        own = Site(;
+            path="CORE_1", footprint=AARect(5, 0, 9, 6), subdivision=Subdivision(:grid_2x2)
+        )
+        push!(chiplet, own)
+        push!(root, chiplet)
+        push!(root, Site(; path="/S0/HBM_0", footprint=AARect(30, 0, 35, 10)))
+        cuts = Dict(
+            site.path => site.subdivision for
+            site in FlatFloorplan(_one_layer(root)).sites[:DIE]
+        )
+        # The layer's root reaches every footprint, through a site naming no leaf.
+        @test cuts[NodePath("/S0/C0/CORE_0")] == Subdivision(:grid_3x3)
+        @test cuts[NodePath("/S0/HBM_0")] == Subdivision(:grid_3x3)
+        @test cuts[NodePath("/S0/C0/CORE_1")] == Subdivision(:grid_2x2)
+    end
+
+    @testset "a template's subdivision reaches its footprints at every placement" begin
+        sites = FlatFloorplan(_two_placements()).sites[:DIE]
+        cores = filter(site -> site.footprint !== nothing, sites)
+        @test length(cores) == 2
+        @test all(site -> site.subdivision == Subdivision(:grid_2x2), cores)
+    end
+
     @testset "the floorplan's settings are carried over" begin
         floorplan = ChipFloorplan(; adjacency_distance=0.5, tolerance=1e-6)
         floorplan.layers[:DIE] = _plane()

@@ -177,15 +177,22 @@ using Test
     end
 end
 
-@testset "a layer's subdivision is for a layer whose tiles come from no node" begin
-    # A heatsink: an outline and a subdivision, and no site naming a node.
+@testset "a subdivision is refused where it would cut nothing" begin
+    # A heatsink: the layer's subdivision cuts its outline, with or without sites inside.
     body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_2x2))
     push!(body, Site(; extent=AARect(0, 0, 10, 10)))
     @test validate_floorplan(_one_layer(body)) isa ChipFloorplan
-    # On a layer holding sites that name nodes, the two subdivisions would contradict.
+    # On a layer with footprints, the layer's subdivision reaches them.
     floorplan, s = _example()
     s.die.subdivision = Subdivision(:grid_2x2)
-    @test_throws "has a subdivision and holds sites naming nodes" validate_floorplan(
-        floorplan
-    )
+    @test validate_floorplan(floorplan) === floorplan
+    # A site below a layer's root with a subdivision and no footprint under it cuts nothing.
+    inside = Site(; extent=AARect(0, 0, 10, 10), subdivision=Subdivision(:grid_2x2))
+    plane = _plane()
+    push!(plane, inside)
+    @test_throws "on layer `DIE`, an unbound site has a subdivision and no footprint at " *
+        "or below it, so it cuts nothing" validate_floorplan(_one_layer(plane))
+    # One footprint anywhere below is enough.
+    push!(inside, Site(; path="/S0/CORE_0", footprint=AARect(0, 0, 2, 2)))
+    @test validate_floorplan(_one_layer(plane)) isa ChipFloorplan
 end

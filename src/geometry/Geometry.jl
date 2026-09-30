@@ -21,8 +21,8 @@ a *Region* held as axis-aligned rectangles.
 | [`AARegion`](@ref) | a *Region* made of axis-aligned rectangles, with union, intersection and difference |
 
 The operations every *Region* answers are [`shapes`](@ref), [`boundingbox`](@ref),
-[`area`](@ref), [`handle_point`](@ref), [`translate`](@ref), [`transform`](@ref) and
-[`scale`](@ref). *Shapes* and *Regions* are immutable values: an operation returns a new
+[`area`](@ref), [`handle_point`](@ref), [`translate`](@ref), [`transform`](@ref),
+[`scale`](@ref) and [`grid`](@ref). *Shapes* and *Regions* are immutable values: an operation returns a new
 one.
 
 Nothing here names a tree *Node*, a *Site* or a *Layer*. Nothing is exported: qualify a name
@@ -41,7 +41,7 @@ public Handle, HANDLES, SOUTH_WEST, SOUTH, SOUTH_EAST, WEST, CENTRE, EAST, NORTH
 public NORTH_EAST, opposite, handle_point, handle_origin
 
 # --- operations -------------------------------------------------------------------------
-public shapes, boundingbox, area, width, height, distance, translate, transform, scale
+public shapes, boundingbox, area, width, height, distance, translate, transform, scale, grid
 
 """
     AbstractRegion

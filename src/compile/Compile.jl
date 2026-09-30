@@ -12,6 +12,7 @@ simulation runs on.
 | File | Holds |
 |---|---|
 | `link.jl` | [`validate_chip`](@ref), which checks the two documents against each other: every name the *Floorplan* uses is looked up in the *Chip document* |
+| `split.jl` | the *Footprints*, and the *Outlines* of *Layers* without *Footprints*, cut into the shapes of their *Tiles* |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Compile.validate_chip`, or import
 it by name.
@@ -19,13 +20,15 @@ it by name.
 module Compile
 
 using ..Description: ChipDescription
-using ..Description.Floorplan: ChipFloorplan, FlatFloorplan, FlatSite
+using ..Geometry: AARegion
+using ..Description.Floorplan: ChipFloorplan, FlatFloorplan, FlatSite, Subdivision, cut
 using ..Description.Paths: NodePath
 using ..Description.Stack: validate_stack
 using ..Description.Tree:
     ChipTree, Node, descendants, isleaf, tryresolve_node, validate_tree
 
 include("link.jl")
+include("split.jl")
 
 public validate_chip
 

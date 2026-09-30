@@ -3,7 +3,8 @@
 
 using CalvanaEngine
 using CalvanaEngine: emit_floorplan, parse_floorplan
-using CalvanaEngine.Floorplan: Subdivision
+using CalvanaEngine.Floorplan: Subdivision, cut
+using CalvanaEngine.Geometry: AARect, AARegion, area
 using Test
 
 @testset "a subdivision is one of the engine's schemes" begin
@@ -16,6 +17,14 @@ using Test
     @testset "any other name is refused, naming the schemes there are" begin
         @test_throws "the engine cannot cut by the subdivision `:grid_2x3`; it can cut by " *
             "`:grid_2x2`, `:grid_3x3`" Subdivision(:grid_2x3)
+    end
+
+    @testset "each scheme cuts a region into its grid" begin
+        @test length(cut(Subdivision(:grid_2x2), AARect(0, 0, 4, 4))) == 4
+        cells = cut(Subdivision(:grid_3x3), AARect(0, 0, 9, 3))
+        @test length(cells) == 9
+        @test first(cells) == AARegion(AARect(0, 0, 3, 1))
+        @test sum(area, cells) == 27
     end
 
     @testset "a floorplan names a scheme, and writes it back" begin

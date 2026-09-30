@@ -1,21 +1,23 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The one list of the subdivisions the engine can cut by, and what each means. A new scheme
-# is a row here; a name missing from it cannot be built, so nothing downstream checks it.
+# The one list of the subdivisions the engine can cut by, and what each means: a primitive
+# from `Geometry` and the parameters it is called with. A new scheme is a row here, and a new
+# primitive where no existing one fits; a name missing from it cannot be built, so nothing
+# downstream checks it.
 """
     _SUBDIVISIONS
 
-Each *Subdivision* the engine can cut by, mapped to its grid: the number of columns, then of
-rows, the bounding box of a *Footprint* or an *Outline* is cut into.
+Each *Subdivision* the engine can cut by, mapped to the `Geometry` function that cuts a
+*Region* by it and the parameters after the *Region*: `grid_2x2` is `grid(region, 2, 2)`.
 """
-const _SUBDIVISIONS = (grid_2x2=(2, 2), grid_3x3=(3, 3))
+const _SUBDIVISIONS = (grid_2x2=(grid, (2, 2)), grid_3x3=(grid, (3, 3)))
 
 """
     Subdivision(name::Symbol)
 
-The scheme a *Footprint*, or the *Outline* of a *Layer* whose *Tiles* come from no *Node*, is
-cut into *Tiles* by, named by `name`.
+The scheme a *Footprint*, or the *Outline* of a *Layer* without *Footprints*, is cut into
+*Tiles* by, named by `name`.
 
 The engine defines the schemes; a document names one. `grid_2x2` cuts the bounding box into
 2 × 2 equal cells, and `grid_3x3` into 3 × 3.
@@ -49,4 +51,27 @@ struct Subdivision
         )
         return new(name)
     end
+end
+
+"""
+    cut(subdivision::Subdivision, region) -> Vector{AARegion}
+
+Return the cells `subdivision` cuts `region` into, each the shape of one *Tile*: for `grid_2x2`,
+the four quarters of the [`boundingbox`](@ref CalvanaEngine.Geometry.boundingbox) of
+`region`, each intersected with it, those left empty dropped, row by row from the
+south-west (see [`grid`](@ref CalvanaEngine.Geometry.grid)).
+
+# Examples
+```jldoctest
+julia> cut(Subdivision(:grid_2x2), AARect(0, 0, 4, 2))
+4-element Vector{AARegion}:
+ AARegion(AARect(0.0, 0.0, 2.0, 1.0))
+ AARegion(AARect(2.0, 0.0, 4.0, 1.0))
+ AARegion(AARect(0.0, 1.0, 2.0, 2.0))
+ AARegion(AARect(2.0, 1.0, 4.0, 2.0))
+```
+"""
+function cut(subdivision::Subdivision, region)
+    primitive, parameters = _SUBDIVISIONS[subdivision.name]
+    return primitive(region, parameters...)
 end

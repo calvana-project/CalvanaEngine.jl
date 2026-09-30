@@ -41,7 +41,7 @@ fields, every one optional:
 | `orientation:` | this *Frame*'s *Orientation*, against its parent's | `R0` |
 | `extent:` | the *Region* this *Site* claims, or the word `boundingbox` | none: computed from what the *Site* holds |
 | `footprint:` | the *Region* this *Site*'s *Node* occupies: only a *Leaf*'s | none |
-| `subdivision:` | the *Subdivision* its *Footprint* is cut into *Tiles* by | none: the *Footprint* is not cut |
+| `subdivision:` | the *Subdivision* its *Footprint*, and every *Footprint* below it, is cut into *Tiles* by | that of the nearest *Site* above that writes one; with none, the *Footprint* is not cut |
 | `vertical_coupling:` | a multiplier on the vertical conduction through this *Site* | `1` |
 | `from:` | the name of a *Template* this *Site* is a *Placement* of | none |
 | `contains:` | the *Sites* it holds | none |
@@ -50,8 +50,38 @@ fields, every one optional:
 *Areas* are in no unit the package fixes.
 
 A *Layer*'s root is a *Site* too: an *Unbound* one at the global origin, whose `extent:` is the
-*Layer*'s *Outline*. A *Layer* entry may also carry a `subdivision:`, which cuts that *Outline*
-into *Tiles*, but only on a *Layer* holding no *Site* that names a *Node*, such as a heatsink's.
+*Layer*'s *Outline*.
+
+A `subdivision:` cuts into *Tiles* what makes them at or below the *Site* it is written on, and
+the nearest one wins, as an attribute does in the tree:
+
+- **on a *Layer* with *Footprints***, each *Leaf*'s *Footprint* is cut by its own *Site*'s
+  `subdivision:` or, failing that, by the nearest *Site* above it that writes one, the
+  *Layer* entry included; one line on a chiplet cuts every core under it;
+- **on a *Layer* without *Footprints***, such as a heatsink's, the *Layer* entry's
+  `subdivision:` cuts its *Outline*, and *Sites* drawn inside it make no *Tiles*.
+
+A `subdivision:` on a *Site* with no *Footprint* at or below it would cut nothing, and is
+refused.
+
+```yaml
+floorplan:
+  - layer: DIE
+    extent: [0, 0, 20, 10]
+    contains:
+      - path: /S0/CCD_0
+        extent: [0, 0, 14, 10]
+        subdivision: grid_2x2      # reaches CORE_0
+        contains:
+          - path: CORE_0
+            footprint: [0, 0, 4, 6]
+          - path: CORE_1
+            footprint: [5, 0, 9, 6]
+            subdivision: grid_3x3  # its own wins
+  - layer: HEATSINK
+    extent: [0, 0, 20, 10]
+    subdivision: grid_2x2          # cuts the Outline: four Tiles
+```
 
 A *Subdivision* is a name the engine defines, not a count: `subdivision: grid_2x2` cuts the
 bounding box into 2 × 2 equal cells, `grid_3x3` into 3 × 3, and `subdivision: 4` cannot be
@@ -169,7 +199,8 @@ The *Extent* of a *Bound* *Site*, in the global *Frame*, is its *Node*'s
 `FlatFloorplan(floorplan)` reads the whole floorplan into the global *Frame* at once, as a
 [*Flat Floorplan*](@ref glossary-plane): each *Layer*'s *Outline* and *Subdivision*, and for
 each *Site* naming a *Node* a `FlatSite` holding its absolute *Path*, its *Footprint*, its
-*Claim*, the *Extent* it declares, its own *Subdivision* and its `vertical_coupling`. A
+*Claim*, the *Extent* it declares, the *Subdivision* that cuts its *Footprint* and its
+`vertical_coupling`. A
 *Template* placed twice gives each *Placement* its own `FlatSite`s. It is read once, when
 built, so a later edit to the floorplan does not reach it.
 
@@ -299,8 +330,9 @@ floorplan.
 | the base | an absolute *Path* not starting with its base | `validate_floorplan` |
 | uniqueness | two *Sites* naming one *Node* on a *Layer* | `validate_floorplan` |
 | one object | one *Site* object held in two places, or holding itself | `validate_floorplan` |
-| a *Layer*'s root | a *Path*, an origin, an *Orientation*; a `subdivision` on a *Layer* holding a *Bound* *Site* | `validate_floorplan` |
+| a *Layer*'s root | a *Path*, an origin, an *Orientation* | `validate_floorplan` |
 | a *Subdivision* | a name the engine cannot cut by | the reader; `Subdivision(…)` |
+| cutting nothing | a `subdivision` on a *Site* with no *Footprint* at or below it | `validate_floorplan` |
 
 `validate_floorplan` checks every *Layer*, in the order of their names, so the same floorplan
 always fails on the same problem. It runs at the end of every read and before every write. A
@@ -475,7 +507,7 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 | a *Handle* on a *Site* with no box | the *Site* |
 | a number `offset:` other than `0` between *Handles* naming no single direction | both *Handles* |
 | a negative `vertical_coupling:`, `adjacency_distance:` or `tolerance:` | the value |
-| a *Layer*'s `subdivision:` beside a *Site* that names a *Node* | the *Layer* |
+| a `subdivision:` on a *Site* with no *Footprint* at or below it | the *Site*, and what a subdivision cuts |
 | a `subdivision:` the engine cannot cut by | the *Layer* or the *Site*, the name, and the *Subdivisions* it can cut by |
 
 ### Checked with the chip document

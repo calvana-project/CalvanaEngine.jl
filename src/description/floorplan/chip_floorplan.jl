@@ -9,8 +9,9 @@ A chip's *Floorplan*: for each *Layer* of its *Stack*, by the *Layer*'s name, th
 
 A *Layer*'s root is an *Unbound* *Site* at the global origin: its *Frame* is the *Frame*
 every *Layer* shares, and a *Region* it declares as its *Extent* is the *Layer*'s *Outline*.
-On a *Layer* holding no *Site* that names a *Node*, such as a heatsink's, the root's
-*Subdivision* cuts that *Outline* into *Tiles*.
+On a *Layer* without *Footprints*, such as a heatsink's, the root's *Subdivision* cuts that
+*Outline* into *Tiles*; on a *Layer* with *Footprints* it reaches every *Footprint*, as the
+*Subdivision* of any *Site* reaches those below it.
 
 - **`adjacency_distance`** is the largest distance at which two *Footprints* still count as
   adjacent; `Inf` means no cap.
@@ -93,8 +94,8 @@ Throws `ArgumentError`, naming the *Layer* and the *Site*:
 - for an absolute *Path* that does not start with the *Path* of the *Node* named by the
   nearest *Site* above it;
 - for two *Sites* on one *Layer* naming one *Node*;
-- for a *Layer*'s root with a *Subdivision*, on a *Layer* holding a *Site* that names a
-  *Node*.
+- for a *Subdivision* on a *Site*, other than a *Layer*'s root, with no *Footprint* at or
+  below it, since it would cut nothing.
 
 # Examples
 ```jldoctest
@@ -122,15 +123,45 @@ function validate_floorplan(floorplan::ChipFloorplan)
         _check_held!(held, checked, Site[], root, layer)
         named = Dict{NodePath,Site}()
         _check_site!(named, root, NodePath(Symbol[], true), layer)
-        (root.subdivision === nothing || isempty(named)) || throw(
-            ArgumentError(
-                "layer `$(layer)` has a subdivision and holds sites naming nodes; a " *
-                "layer's subdivision cuts the extent of a layer whose tiles come from no " *
-                "node, so give it to the sites instead",
-            ),
-        )
+        _check_cuts(layer, root)
     end
     return floorplan
+end
+
+# A subdivision cuts the footprints below the site it is written on, or, on a layer's root
+# where there are none, the layer's outline. Anywhere else with no footprint below, it would
+# be a line that looks meaningful and does nothing.
+"""
+    _check_cuts(layer::Symbol, site::Site)
+
+Validate that every *Site* below `site` on `layer` that states a *Subdivision* has a
+*Footprint* at or below it.
+"""
+function _check_cuts(layer::Symbol, site::Site)
+    for child in geometry(site).contains
+        geometry(child).subdivision === nothing ||
+            _has_footprint(child) ||
+            throw(
+                ArgumentError(
+                    "on layer `$(layer)`, $(_describe(child)) has a subdivision and no " *
+                    "footprint at or below it, so it cuts nothing; a subdivision cuts the " *
+                    "footprints below the site it is written on, or a layer's outline where " *
+                    "the layer has no footprints",
+                ),
+            )
+        _check_cuts(layer, child)
+    end
+    return nothing
+end
+
+"""
+    _has_footprint(site::Site) -> Bool
+
+Return whether `site`, or any *Site* below it, has a *Footprint*.
+"""
+function _has_footprint(site::Site)
+    source = geometry(site)
+    return source.footprint !== nothing || any(_has_footprint, source.contains)
 end
 
 """

@@ -600,16 +600,15 @@ end
     @test floorplan.layers[:HEATSINK].subdivision == Subdivision(:grid_2x2)
 end
 
-@testset "a layer's subdivision beside a site naming a node is refused" begin
-    @test_throws "layer `DIE` has a subdivision and holds sites naming nodes" parse_floorplan(
-        """
-floorplan:
-  - layer: DIE
-    extent: [0, 0, 10, 10]
-    subdivision: grid_2x2
-    contains:
-      - path: /S0/CORE_0
-        footprint: [0, 0, 3, 5]
-"""
-    )
+@testset "a layer's subdivision is read beside sites naming nodes" begin
+    floorplan = parse_floorplan("""
+    floorplan:
+      - layer: DIE
+        extent: [0, 0, 10, 10]
+        subdivision: grid_2x2
+        contains:
+          - path: /S0/CORE_0
+            footprint: [0, 0, 3, 5]
+    """)
+    @test floorplan.layers[:DIE].subdivision == Subdivision(:grid_2x2)
 end

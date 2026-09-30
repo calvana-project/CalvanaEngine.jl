@@ -46,7 +46,7 @@ using CalvanaEngine.Geometry:
     transform,
     translate
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Floorplan: Subdivision
+using CalvanaEngine.Floorplan: FlatFloorplan, Subdivision
 
 @testset "floorplan" begin
     region(rects...) = AARegion(AARect[AARect(r...) for r in rects])
@@ -1072,7 +1072,7 @@ using CalvanaEngine.Floorplan: Subdivision
         """)
     end
 
-    @testset "a layer's subdivision is refused beside any site that names a node" begin
+    @testset "a layer's subdivision cuts its outline, or reaches every footprint on it" begin
         sink = """
         floorplan:
           - layer: SINK
@@ -1107,9 +1107,20 @@ using CalvanaEngine.Floorplan: Subdivision
                     footprint: [0, 0, 1, 1]
         """
         for text in (direct, nested)
-            @test_throws ArgumentError parse_floorplan(text)
-            @test occursin("DIE", errmsg(() -> parse_floorplan(text)))
+            flat = FlatFloorplan(parse_floorplan(text))
+            @test only(flat.sites[:DIE]).subdivision == Subdivision(:grid_2x2)
         end
+        # An unbound site with a subdivision and no footprint below it would cut nothing.
+        idle = """
+        floorplan:
+          - layer: DIE
+            extent: [0, 0, 10, 10]
+            contains:
+              - extent: [0, 0, 5, 5]
+                subdivision: grid_2x2
+        """
+        @test_throws ArgumentError parse_floorplan(idle)
+        @test occursin("cuts nothing", errmsg(() -> parse_floorplan(idle)))
     end
 
     @testset "one site object in two places, or holding itself, is refused" begin

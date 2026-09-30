@@ -173,8 +173,8 @@ const FLOORPLAN_VOCABULARY = (adjacency_distance=:adjacency_distance, tolerance=
 
 The keys of a *Floorplan*'s `layer:` entry, by role, in the order the writer emits them.
 `name` is the key holding the *Layer*'s name, which the *Stack*'s entry for the *Layer*
-shares; `subdivision` cuts the *Outline* of a *Layer* holding no *Bound* *Site* into
-*Tiles*.
+shares; `subdivision` cuts the *Outline* of a *Layer* without *Footprints* into *Tiles*,
+and reaches every *Footprint* of a *Layer* with them.
 """
 const LAYER = (
     name=STACK_LAYER.name, extent=:extent, subdivision=:subdivision, contains=NODE.contains
