@@ -15,8 +15,7 @@ using CalvanaEngine.Vocabulary:
     isdeclared,
     resolve!,
     declared_symbols,
-    validate_attribute!,
-    validate_subdivision
+    validate_attribute!
 using Test
 
 @testset "typed symbols" begin
@@ -134,7 +133,6 @@ end
         @test attribute_type(:voltage_domain) === VoltageDomain
         @test attribute_type(:clock_domain) === ClockDomain
         @test attribute_type(:power_model) === PowerModel
-        @test attribute_type(:subdivision) === Subdivision
         @test attribute_keys() == sort!(collect(keys(ATTRIBUTE_TYPES)))
     end
 
@@ -158,20 +156,6 @@ end
             vocabulary, :class, Class(:cache)
         )
     end
-end
-
-@testset "a subdivision is declared only if the engine can cut by it" begin
-    vocabulary = ChipVocabulary()
-    @test declare!(vocabulary, Subdivision, :grid_2x2) == Subdivision(:grid_2x2)
-    message = "the engine cannot cut by the subdivision `:grid_2x3`; it can cut by `:grid_2x2`"
-    @test_throws message declare!(vocabulary, Subdivision, :grid_2x3)
-    @test !isdeclared(vocabulary, Subdivision, :grid_2x3)
-    # A non-strict vocabulary declares on use, and refuses the same name there.
-    loose = ChipVocabulary(; strict=false)
-    @test_throws message resolve!(loose, Subdivision, :grid_2x3)
-    @test_throws "on layer `DIE`: the engine cannot cut" validate_subdivision(
-        Subdivision(:grid_2x3); context="on layer `DIE`"
-    )
 end
 
 @testset "the vocabulary's own namespaces are disjoint" begin

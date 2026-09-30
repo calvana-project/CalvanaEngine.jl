@@ -6,7 +6,7 @@ using CalvanaEngine.Geometry: AARect, AARegion, R90, R180
 using CalvanaEngine.Floorplan:
     ChipFloorplan, FlatFloorplan, FlatSite, Site, bind!, claims, validate_floorplan
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 using Test
 
 """

@@ -5,7 +5,7 @@ using CalvanaEngine
 using Test
 using CalvanaEngine: ChipStack, ChipVocabulary, emit_config, parse_config
 using CalvanaEngine.Vocabulary:
-    Class, ClockDomain, PowerModel, Subdivision, VoltageDomain, declare!, declared_symbols
+    Class, ClockDomain, PowerModel, VoltageDomain, declare!, declared_symbols
 using CalvanaEngine.Tree:
     Selection,
     add_node!,
@@ -48,7 +48,6 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
     declare!(vocabulary, Class, :phy)
     declare!(vocabulary, PowerModel, :cmos_7nm)
     declare!(vocabulary, PowerModel, :sram_7nm)
-    declare!(vocabulary, Subdivision, :grid_2x2)
 
     # The tree: two sockets, the second with a chiplet of the same name as the first's.
     tree = ChipTree(vocabulary)
@@ -63,11 +62,7 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
         attributes=Dict(:clock_domain => ClockDomain(:CLK_CORE)),
     )
     core_0 = add_node!(
-        tree,
-        ccd_0,
-        :CORE_0,
-        :block;
-        attributes=Dict(:class => Class(:core), :subdivision => Subdivision(:grid_2x2)),
+        tree, ccd_0, :CORE_0, :block; attributes=Dict(:class => Class(:core))
     )
     core_1 = add_node!(
         tree, ccd_0, :CORE_1, :block; attributes=Dict(:class => Class(:core))
@@ -194,7 +189,6 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
         @test resolved_attribute(core_0, :power_model) == PowerModel(:cmos_7nm)
         @test resolved_attribute(core_0_of_socket_1, :power_model) == PowerModel(:cmos_7nm)
         @test resolved_attribute(core_1, :clock_domain) == ClockDomain(:CLK_CORE)
-        @test resolved_attribute(core_0, :subdivision) == Subdivision(:grid_2x2)
     end
 
     @testset "a value set on the node beats the one it would inherit" begin
@@ -203,8 +197,7 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
     end
 
     @testset "own attributes are only those set on the node itself" begin
-        @test own_attributes(core_0) ==
-            Dict(:class => Class(:core), :subdivision => Subdivision(:grid_2x2))
+        @test own_attributes(core_0) == Dict(:class => Class(:core))
         @test own_attributes(core_0_of_socket_1) == Dict(:class => Class(:core))
         @test !haskey(own_attributes(core_0), :power_model)
     end
@@ -212,7 +205,7 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
     @testset "an attribute set nowhere above throws, or gives the default asked for" begin
         @test_throws ArgumentError resolved_attribute(socket_0, :class)
         @test resolved_attribute(socket_0, :class, nothing) === nothing
-        @test resolved_attribute(phy_0, :subdivision, :none) === :none
+        @test resolved_attribute(phy_0, :clock_domain, :none) === :none
     end
 
     @testset "a selection names nodes by pattern and conditions, in pre-order" begin

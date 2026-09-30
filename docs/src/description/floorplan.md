@@ -41,7 +41,7 @@ fields, every one optional:
 | `orientation:` | this *Frame*'s *Orientation*, against its parent's | `R0` |
 | `extent:` | the *Region* this *Site* claims, or the word `boundingbox` | none: computed from what the *Site* holds |
 | `footprint:` | the *Region* this *Site*'s *Node* occupies: only a *Leaf*'s | none |
-| `subdivision:` | the *Subdivision* its *Footprint* is cut into *Tiles* by, overriding the *Node*'s | the *Node*'s `subdivision` attribute |
+| `subdivision:` | the *Subdivision* its *Footprint* is cut into *Tiles* by | none: the *Footprint* is not cut |
 | `vertical_coupling:` | a multiplier on the vertical conduction through this *Site* | `1` |
 | `from:` | the name of a *Template* this *Site* is a *Placement* of | none |
 | `contains:` | the *Sites* it holds | none |
@@ -52,6 +52,11 @@ fields, every one optional:
 A *Layer*'s root is a *Site* too: an *Unbound* one at the global origin, whose `extent:` is the
 *Layer*'s *Outline*. A *Layer* entry may also carry a `subdivision:`, which cuts that *Outline*
 into *Tiles*, but only on a *Layer* holding no *Site* that names a *Node*, such as a heatsink's.
+
+A *Subdivision* is a name the engine defines, not a count: `subdivision: grid_2x2` cuts the
+bounding box into 2 × 2 equal cells, `grid_3x3` into 3 × 3, and `subdivision: 4` cannot be
+written. Any other name is refused when the floorplan is read, or when a `Subdivision` is built
+in Julia. The chip document does not mention subdivisions.
 
 ## Regions
 
@@ -295,7 +300,7 @@ floorplan.
 | uniqueness | two *Sites* naming one *Node* on a *Layer* | `validate_floorplan` |
 | one object | one *Site* object held in two places, or holding itself | `validate_floorplan` |
 | a *Layer*'s root | a *Path*, an origin, an *Orientation*; a `subdivision` on a *Layer* holding a *Bound* *Site* | `validate_floorplan` |
-| a *Subdivision* | a name the engine cannot cut by, on a *Site* or a *Layer* | `validate_floorplan` |
+| a *Subdivision* | a name the engine cannot cut by | the reader; `Subdivision(…)` |
 
 `validate_floorplan` checks every *Layer*, in the order of their names, so the same floorplan
 always fails on the same problem. It runs at the end of every read and before every write. A
@@ -471,7 +476,7 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 | a number `offset:` other than `0` between *Handles* naming no single direction | both *Handles* |
 | a negative `vertical_coupling:`, `adjacency_distance:` or `tolerance:` | the value |
 | a *Layer*'s `subdivision:` beside a *Site* that names a *Node* | the *Layer* |
-| a `subdivision:` the engine cannot cut by, on a *Layer* or a *Site* | the *Layer* or the *Site*, the name, and the *Subdivisions* it can cut by |
+| a `subdivision:` the engine cannot cut by | the *Layer* or the *Site*, the name, and the *Subdivisions* it can cut by |
 
 ### Checked with the chip document
 
@@ -484,7 +489,6 @@ floorplan disagree in N places*, one line per problem.
 | a *Layer* of the *Stack* the floorplan does not draw | the *Layer*, and that it needs an entry with its extent |
 | a *Path* naming no *Node* | the *Layer*, the *Path*, the deepest *Node* it reaches and what that *Node* holds |
 | a *Footprint* on a *Node* with children | the *Layer*, the *Path*, and the *Nodes* it holds |
-| a *Subdivision* on a *Site* or a *Layer* that the chip document does not declare | the *Site* or *Layer*, the name, and where to declare it |
 | a *Leaf* no *Site* gives a *Footprint* | the *Leaf*, and any *Path* beside it that named no *Node* |
 
 ```@meta

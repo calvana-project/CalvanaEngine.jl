@@ -28,8 +28,8 @@ temperature.
 - **Mixed or none.** A *Node* whose *Leaves* are on different *Domains* reports `nothing`, as a
   *Node* on no *Domain* does; telling the two apart.
 - **Display names**: the shortest unambiguous end of a *Path*, or a `label`.
-- **Parameters on a declaration**, such as a *Subdivision* written with its grid,
-  `{strategy: grid, nx: 2}`, rather than a bare name defined in engine code.
+- ***Subdivisions* an author defines**, such as a grid of any size, beside the ones the
+  engine defines.
 - **Difference and intersection of *Selections***, beside the union `|`.
 
 ## Documents

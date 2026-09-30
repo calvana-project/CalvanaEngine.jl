@@ -94,8 +94,7 @@ Throws `ArgumentError`, naming the *Layer* and the *Site*:
   nearest *Site* above it;
 - for two *Sites* on one *Layer* naming one *Node*;
 - for a *Layer*'s root with a *Subdivision*, on a *Layer* holding a *Site* that names a
-  *Node*;
-- for a *Subdivision*, on a *Layer* or a *Site*, that the engine cannot cut.
+  *Node*.
 
 # Examples
 ```jldoctest
@@ -120,8 +119,6 @@ function validate_floorplan(floorplan::ChipFloorplan)
     for layer in sort!(collect(keys(floorplan.layers)))
         root = floorplan.layers[layer]
         _check_root(layer, root)
-        cut = root.subdivision
-        cut === nothing || validate_subdivision(cut; context="layer `$(layer)`")
         _check_held!(held, checked, Site[], root, layer)
         named = Dict{NodePath,Site}()
         _check_site!(named, root, NodePath(Symbol[], true), layer)
@@ -219,9 +216,6 @@ function _check_site!(named::Dict{NodePath,Site}, site::Site, base::NodePath, la
             "nothing: give it a footprint, an extent, a site to hold or a template",
         ),
     )
-    cut = source.subdivision
-    cut === nothing ||
-        validate_subdivision(cut; context="on layer `$(layer)`, $(_describe(site))")
     path = site.path
     if path === nothing
         source.footprint === nothing || throw(

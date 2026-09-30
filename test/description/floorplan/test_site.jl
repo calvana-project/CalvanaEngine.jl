@@ -6,7 +6,7 @@ using CalvanaEngine.Geometry: AARect, AARegion, MX, Point, R0, R90
 using CalvanaEngine.Floorplan:
     Site, bind!, extent, footprint, geometry, haspath, template, _declared_extent
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 using Test
 
 @testset "site" begin

@@ -18,13 +18,7 @@ DocMeta.setdocmeta!(
     quote
         using CalvanaEngine
         using CalvanaEngine.Vocabulary:
-            ChipVocabulary,
-            Class,
-            ClockDomain,
-            PowerModel,
-            Subdivision,
-            VoltageDomain,
-            declare!
+            ChipVocabulary, Class, ClockDomain, PowerModel, VoltageDomain, declare!
         using CalvanaEngine.Paths: NodePath
         using CalvanaEngine.Tree:
             NodeKind,
@@ -81,6 +75,7 @@ DocMeta.setdocmeta!(
             FlatFloorplan,
             FlatSite,
             Site,
+            Subdivision,
             bind!,
             claims,
             extent,

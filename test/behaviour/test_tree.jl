@@ -38,7 +38,6 @@ using CalvanaEngine.Vocabulary:
     Class,
     ClockDomain,
     PowerModel,
-    Subdivision,
     VoltageDomain,
     attribute_keys,
     attribute_type,
@@ -74,7 +73,6 @@ using Test
           clock_domains: [CLK_CORE, CLK_UNCORE, CLK_MEM]
           classes: [core, cache, phy, memory, uncore]
           power_models: [cmos_7nm, cmos_12nm, sram_7nm]
-          subdivisions: [grid_2x2]
 
         tree:
           - socket: SOCKET_0
@@ -87,7 +85,6 @@ using Test
                     contains:
                       - block: CORE_0
                         class: core
-                        subdivision: grid_2x2
                       - block: CORE_1
                         class: core
                       - block: L3_SLICE_0
@@ -515,7 +512,7 @@ voltage_domains:
             "allow_empty, below, classes, clock_domains, conductivity, contains, " *
             "datum, density, face, from, interface, kind, kinds, layer, matching, " *
             "material, materials, on, overrides, path, power_models, root, " *
-            "specific_heat, stack, strict, subdivisions, templates, thickness, " *
+            "specific_heat, stack, strict, templates, thickness, " *
             "tree, vocabulary, voltage_domains, warn_conflicts, with"
         @test join(sort!(collect(RESERVED_WORDS)), ", ") == expected
         @test isreserved(:tree)
@@ -788,13 +785,6 @@ voltage_domains:
                     power_model: cmsos
             """))
         @test mentions(doc_msg, "PowerModel", "cmsos", "cmos_7nm", "sram_7nm", "/S0/B0")
-        @test_throws ArgumentError parse_config("""
-            vocabulary:
-              subdivisions: [grid_2x2]
-            tree:
-              - socket: S0
-                subdivision: grid_2x3
-            """)
     end
 
     @testset "a non-strict vocabulary declares a name at first use, warning once" begin
@@ -824,25 +814,17 @@ voltage_domains:
     # ------------------------------------------------------------------ attributes
 
     @testset "the engine owns the attribute keys and the type each value takes" begin
-        @test attribute_keys() ==
-            [:class, :clock_domain, :power_model, :subdivision, :voltage_domain]
+        @test attribute_keys() == [:class, :clock_domain, :power_model, :voltage_domain]
         @test ATTRIBUTE_TYPES[:voltage_domain] == VoltageDomain
         @test ATTRIBUTE_TYPES[:clock_domain] == ClockDomain
         @test ATTRIBUTE_TYPES[:class] == Class
         @test ATTRIBUTE_TYPES[:power_model] == PowerModel
-        @test ATTRIBUTE_TYPES[:subdivision] == Subdivision
         @test attribute_type(:power_model) == PowerModel
         @test isattribute(:class)
         @test !isattribute(:powr_model)
         msg = errmsg(() -> attribute_type(:powr_model))
         @test mentions(
-            msg,
-            "powr_model",
-            "class",
-            "clock_domain",
-            "power_model",
-            "subdivision",
-            "voltage_domain",
+            msg, "powr_model", "class", "clock_domain", "power_model", "voltage_domain"
         )
     end
 
@@ -860,7 +842,6 @@ voltage_domains:
             "class",
             "clock_domain",
             "power_model",
-            "subdivision",
             "voltage_domain",
             "declarable",
         )
@@ -878,33 +859,30 @@ voltage_domains:
               clock_domains: [CD1]
               classes: [core]
               power_models: [cmos_7nm]
-              subdivisions: [grid_2x2]
             tree:
               - socket: S0
                 voltage_domain: VC2
                 clock_domain: CD1
                 class: core
                 power_model: cmos_7nm
-                subdivision: grid_2x2
             """).tree
         @test own_attributes(resolve_node(tree, "S0")) == Dict{Symbol,Any}(
             :voltage_domain => VoltageDomain(:VC2),
             :clock_domain => ClockDomain(:CD1),
             :class => Class(:core),
             :power_model => PowerModel(:cmos_7nm),
-            :subdivision => Subdivision(:grid_2x2),
         )
     end
 
     @testset "an attribute value that is not a plain name is refused, naming the key" begin
         number = errmsg(() -> parse_config("""
             vocabulary:
-              subdivisions: [grid_2x2]
+              power_models: [cmos_7nm]
             tree:
               - socket: S0
-                subdivision: 4
+                power_model: 4
             """))
-        @test mentions(number, "subdivision", "name")
+        @test mentions(number, "power_model", "name")
         list = errmsg(() -> parse_config("""
             vocabulary:
               classes: [core, cache]
@@ -933,9 +911,7 @@ voltage_domains:
         @test resolved_attribute(fabric, :power_model) == PowerModel(:cmos_12nm)
         @test hasattribute(core, :power_model)
         @test !haskey(own_attributes(core), :power_model)
-        @test own_attributes(core) == Dict{Symbol,Any}(
-            :class => Class(:core), :subdivision => Subdivision(:grid_2x2)
-        )
+        @test own_attributes(core) == Dict{Symbol,Any}(:class => Class(:core))
     end
 
     @testset "an attribute set nowhere above a node throws, naming path and key" begin
@@ -1644,7 +1620,7 @@ voltage_domains:
     @testset "an empty document reads as no nodes, default kinds and nothing declared" begin
         description = parse_config("")
         @test isempty(descendants(description.tree))
-        for T in (VoltageDomain, ClockDomain, Class, PowerModel, Subdivision)
+        for T in (VoltageDomain, ClockDomain, Class, PowerModel)
             @test isempty(declared_symbols(description.vocabulary, T))
         end
         @test occursin(
@@ -1714,7 +1690,6 @@ voltage_domains:
             "clock_domains",
             "classes",
             "power_models",
-            "subdivisions",
         )
     end
 
@@ -1841,7 +1816,6 @@ voltage_domains:
               clock_domains: []
               classes: []
               power_models: [cmos, sram]
-              subdivisions: []
             materials:
               silicon: {conductivity: 150, density: 2330, specific_heat: 700}
             stack:

@@ -79,7 +79,6 @@ const VOCABULARY = (
     clock_domains=DOCUMENT.clock_domains,
     classes=:classes,
     power_models=:power_models,
-    subdivisions=:subdivisions,
 )
 
 """

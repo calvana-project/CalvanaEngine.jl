@@ -91,7 +91,6 @@ using ..Vocabulary:
     ClockDomain,
     ChipVocabulary,
     PowerModel,
-    Subdivision,
     VoltageDomain,
     attribute_type,
     declare!,
@@ -113,7 +112,8 @@ using ..Tree:
     resolve_node,
     set_attribute!,
     validate_tree
-using ..Floorplan: ChipFloorplan, Site, footprint, haspath, template, validate_floorplan
+using ..Floorplan:
+    ChipFloorplan, Site, Subdivision, footprint, haspath, template, validate_floorplan
 using ..Stack: ChipStack, Interface, Layer, Material, elevation, validate_stack
 import ..ChipDescription
 
@@ -137,7 +137,6 @@ const _DECLARED = (
     clock_domains=ClockDomain,
     classes=Class,
     power_models=PowerModel,
-    subdivisions=Subdivision,
 )
 
 """

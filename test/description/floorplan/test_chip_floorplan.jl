@@ -5,7 +5,7 @@ using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, AARegion, Point, R90, R180, WEST, EAST
 using CalvanaEngine.Floorplan: ChipFloorplan, Site, bind!, extent, validate_floorplan
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 using Test
 
 @testset "chip floorplan" begin
@@ -175,24 +175,6 @@ using Test
         @test occursin("/S0/C1/CORE_1", message)
         @test occursin("/S0/C0", message)
     end
-end
-
-@testset "a subdivision the engine cannot cut by is refused, on a layer or a site" begin
-    body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_2x3))
-    @test_throws "layer `DIE`: the engine cannot cut by the subdivision `:grid_2x3`" validate_floorplan(
-        _one_layer(body)
-    )
-    die = _plane()
-    push!(
-        die,
-        Site(;
-            path="/S0/CORE_0",
-            footprint=AARect(0, 0, 4, 6),
-            subdivision=Subdivision(:grid_2x3),
-        ),
-    )
-    @test_throws "on layer `DIE`, the site at `/S0/CORE_0`: the engine cannot cut by the " *
-        "subdivision `:grid_2x3`" validate_floorplan(_one_layer(die))
 end
 
 @testset "a layer's subdivision is for a layer whose tiles come from no node" begin

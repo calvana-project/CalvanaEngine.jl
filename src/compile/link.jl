@@ -14,7 +14,6 @@ uses is looked up in `description`:
 - every *Layer* of the *Floorplan* is a *Layer* of the *Stack*, and every *Layer* of the
   *Stack* has an entry in the *Floorplan*;
 - every *Path* names a *Node* of the tree, and a *Site* with a *Footprint* names a *Leaf*;
-- every *Subdivision* on a *Site* or a *Layer* is declared in the *Vocabulary*;
 - every *Leaf* has a *Footprint* on some *Layer*.
 
 # Errors
@@ -48,15 +47,13 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains:
              - path: /S0/CORE_0
                footprint: [1, 1, 5, 7]
-               subdivision: grid_2x2
              - path: /S0/CORE_9
                footprint: [6, 1, 10, 7]
        \"\"\");
 
 julia> validate_chip(description, floorplan)
-ERROR: ArgumentError: the chip document and the floorplan disagree in 3 places:
+ERROR: ArgumentError: the chip document and the floorplan disagree in 2 places:
   - `/S0/CORE_1` is a leaf no site places; give it a footprint on some layer. On layer `DIE`, `/S0/CORE_9` names no node beside it
-  - on layer `DIE`, `/S0/CORE_0` names the subdivision `grid_2x2`, which the chip document does not declare; declare it under `vocabulary: subdivisions:`
   - on layer `DIE`, `/S0/CORE_9` names no node of the tree; `/S0` holds `CORE_0`, `CORE_1`
 [...]
 ```
@@ -96,7 +93,6 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
     unnamed = Tuple{Symbol,NodePath}[]
     for layer in sort!(collect(keys(flat.sites)))
         pairs = linked[layer] = Pair{FlatSite,Node}[]
-        _check_subdivision!(problems, description, layer, "", flat.subdivisions[layer])
         for site in flat.sites[layer]
             node = tryresolve_node(tree, site.path)
             if node === nothing
@@ -105,9 +101,6 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
                 continue
             end
             _check_leaf!(problems, layer, site, node)
-            _check_subdivision!(
-                problems, description, layer, string(site.path), site.subdivision
-            )
             push!(pairs, site => node)
         end
     end
@@ -158,32 +151,6 @@ function _check_leaf!(problems::Vector{_Problem}, layer::Symbol, site::FlatSite,
         "leaf; a footprint is what a leaf occupies, and `$(string(site.path))` holds " *
         "$(held)"
     push!(problems, (String(layer), string(site.path), message))
-    return problems
-end
-
-"""
-    _check_subdivision!(problems, description, layer::Symbol, path::String, subdivision)
-
-Record in `problems` a *Subdivision* written in the *Floorplan*, on the *Site* at `path`
-or, with `path` empty, on `layer` itself, that the *Chip document* does not declare.
-`subdivision` is `nothing` where none is written.
-
-Whether the engine can cut it is checked when the *Floorplan* is read.
-"""
-function _check_subdivision!(
-    problems::Vector{_Problem},
-    description::ChipDescription,
-    layer::Symbol,
-    path::String,
-    subdivision::Union{Nothing,Subdivision},
-)
-    subdivision === nothing && return problems
-    isdeclared(description.vocabulary, subdivision) && return problems
-    place = isempty(path) ? "layer `$(layer)`" : "on layer `$(layer)`, `$(path)`"
-    message =
-        "$(place) names the subdivision `$(subdivision.name)`, which the chip document " *
-        "does not declare; declare it under `vocabulary: subdivisions:`"
-    push!(problems, (String(layer), path, message))
     return problems
 end
 

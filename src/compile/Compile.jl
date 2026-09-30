@@ -24,7 +24,6 @@ using ..Description.Paths: NodePath
 using ..Description.Stack: validate_stack
 using ..Description.Tree:
     ChipTree, Node, descendants, isleaf, tryresolve_node, validate_tree
-using ..Description.Vocabulary: Subdivision, isdeclared
 
 include("link.jl")
 

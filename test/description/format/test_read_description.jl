@@ -378,10 +378,10 @@ end
     end
 
     @testset "an attribute value that is not a plain name" begin
-        @test_throws "attribute `subdivision` must be a plain name" _parse_tree("""
+        @test_throws "attribute `power_model` must be a plain name" _parse_tree("""
         tree:
           - socket: SOCKET_1
-            subdivision: {strategy: grid, nx: 2}
+            power_model: {strategy: cmos, node: 7}
         """)
     end
 
@@ -393,23 +393,18 @@ end
           - socket: SOCKET_1
             power_model: cmsos
         """)
-        @test_throws "undeclared Subdivision `:grid_2x3`" _parse_tree("""
-        vocabulary:
-          subdivisions: [grid_2x2]
-        tree:
-          - socket: SOCKET_1
-            subdivision: grid_2x3
-        """)
     end
 
-    @testset "a subdivision the engine cannot cut by is refused where it is declared" begin
-        @test_throws "`vocabulary.subdivisions`: the engine cannot cut by the subdivision " *
-            "`:grid_2x3`; it can cut by `:grid_2x2`" _parse_tree("""
-vocabulary:
-  subdivisions: [grid_2x2, grid_2x3]
-tree:
-  - socket: SOCKET_1
-""")
+    @testset "a subdivision belongs to the floorplan, not to the chip document" begin
+        @test_throws "unknown attribute `subdivision`" _parse_tree("""
+        tree:
+          - socket: SOCKET_1
+            subdivision: grid_2x2
+        """)
+        @test_throws "subdivisions" _parse_tree("""
+        vocabulary:
+          subdivisions: [grid_2x2]
+        """)
     end
 
     @testset "a domain whose selection matches nothing" begin
@@ -582,7 +577,6 @@ end
       $(words.clock_domains): [CD]
       $(words.classes): [core]
       $(words.power_models): [cmos]
-      $(words.subdivisions): [grid_2x2]
     """)
     @test !tree.vocabulary.strict
     @test !tree.vocabulary.warn_conflicts
@@ -591,7 +585,6 @@ end
     @test declared_symbols(tree.vocabulary, ClockDomain) == [:CD]
     @test declared_symbols(tree.vocabulary, Class) == [:core]
     @test declared_symbols(tree.vocabulary, PowerModel) == [:cmos]
-    @test declared_symbols(tree.vocabulary, Subdivision) == [:grid_2x2]
 end
 
 @testset "a misspelled domain-rule key was reported as a missing `path`" begin

@@ -46,7 +46,7 @@ using CalvanaEngine.Geometry:
     transform,
     translate
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 
 @testset "floorplan" begin
     region(rects...) = AARegion(AARect[AARect(r...) for r in rects])

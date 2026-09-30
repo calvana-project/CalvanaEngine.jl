@@ -134,7 +134,7 @@ and `from` are reserved too, so one word never means two things across the docum
 
 ```jldoctest
 julia> join(sort!(collect(CalvanaEngine.Grammar.RESERVED_WORDS)), ", ")
-"allow_empty, below, classes, clock_domains, conductivity, contains, datum, density, face, from, interface, kind, kinds, layer, matching, material, materials, on, overrides, path, power_models, root, specific_heat, stack, strict, subdivisions, templates, thickness, tree, vocabulary, voltage_domains, warn_conflicts, with"
+"allow_empty, below, classes, clock_domains, conductivity, contains, datum, density, face, from, interface, kind, kinds, layer, matching, material, materials, on, overrides, path, power_models, root, specific_heat, stack, strict, templates, thickness, tree, vocabulary, voltage_domains, warn_conflicts, with"
 ```
 
 ## Writing a document back

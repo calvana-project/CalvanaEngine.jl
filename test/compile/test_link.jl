@@ -20,19 +20,18 @@ const _LINK_TREE = """
 """
 
 """
-    _link_chip(; stack, tree, subdivisions) -> ChipDescription
+    _link_chip(; stack, tree) -> ChipDescription
 
-Return a chip document with one material, the `stack:` and `tree:` sections given as YAML text,
-and `subdivisions` declared.
+Return a chip document with one material, and the `stack:` and `tree:` sections given as YAML
+text.
 """
 function _link_chip(; stack="""
                             - layer: DIE
                               material: silicon
                               thickness: 0.7
                               datum: true
-                          """, tree=_LINK_TREE, subdivisions="[grid_2x2]")
+                          """, tree=_LINK_TREE)
     return parse_config(
-        "vocabulary:\n  subdivisions: $(subdivisions)\n" *
         "materials:\n  silicon: {conductivity: 150, density: 2330, specific_heat: 700}\n" *
         "stack:\n$(stack)tree:\n$(tree)",
     )
@@ -125,38 +124,13 @@ end
         @test validate_chip(_link_chip(), _link_plan(sites)) === nothing
     end
 
-    @testset "a subdivision the chip document does not declare is refused, on a site or a layer" begin
-        chip = _link_chip(; subdivisions="[]")
+    @testset "a subdivision on a site or a layer is the floorplan's alone" begin
+        # The chip document says nothing about subdivisions, so nothing is checked here.
         sites = replace(
             _LINK_PLACED,
-            "footprint: [1, 1, 5, 7]" => "footprint: [1, 1, 5, 7]\n        subdivision: grid_2x2",
+            "footprint: [12, 1, 19, 9]" => "footprint: [12, 1, 19, 9]\n        subdivision: grid_3x3",
         )
-        @test only(_link_problems(chip, _link_plan(sites))) ==
-            "on layer `DIE`, `/S0/C0/CORE_0` names the subdivision `grid_2x2`, which the " *
-              "chip document does not declare; declare it under `vocabulary: subdivisions:`"
-        body = "  - layer: SINK\n    extent: [0, 0, 20, 10]\n    subdivision: grid_2x2\n"
-        sink = "  - layer: SINK\n    material: silicon\n    thickness: 1\n    on: DIE\n"
-        stacked = _link_chip(;
-            subdivisions="[]",
-            stack="  - layer: DIE\n    material: silicon\n    thickness: 0.7\n" *
-                  "    datum: true\n" *
-                  sink,
-        )
-        @test only(_link_problems(stacked, _link_plan(_LINK_PLACED; layers=body))) ==
-            "layer `SINK` names the subdivision `grid_2x2`, which the chip document does " *
-              "not declare; declare it under `vocabulary: subdivisions:`"
-    end
-
-    @testset "grid_2x2, declared, passes wherever it is written" begin
-        tree = replace(
-            _LINK_TREE,
-            "- block: CORE_1" => "- block: CORE_1\n            subdivision: grid_2x2",
-        )
-        sites = replace(
-            _LINK_PLACED,
-            "footprint: [12, 1, 19, 9]" => "footprint: [12, 1, 19, 9]\n        subdivision: grid_2x2",
-        )
-        @test validate_chip(_link_chip(; tree), _link_plan(sites)) === nothing
+        @test validate_chip(_link_chip(), _link_plan(sites)) === nothing
     end
 
     @testset "a leaf no site places is refused" begin
@@ -187,17 +161,19 @@ end
     end
 
     @testset "every problem is listed at once, sorted by layer and then by path" begin
-        chip = _link_chip(; subdivisions="[]")
+        chip = _link_chip()
         sites =
             "      - path: /S0/C0/CORE_9\n        footprint: [6, 1, 10, 7]\n" *
             "      - path: /S0/C0/CORE_0\n        footprint: [1, 1, 5, 7]\n" *
-            "        subdivision: grid_2x2\n" *
-            "      - path: /S0/HBM_0\n        footprint: [12, 1, 19, 9]\n"
+            "      - path: /S0/HBM_0\n        footprint: [12, 1, 19, 9]\n" *
+            "      - path: /S0/C0\n        footprint: [0, 0, 1, 1]\n"
         lid = "  - layer: LID\n    extent: [0, 0, 20, 10]\n"
         found = _link_problems(chip, _link_plan(sites; layers=lid))
         @test length(found) == 4
         @test startswith(found[1], "`/S0/C0/CORE_1` is a leaf no site places")
-        @test startswith(found[2], "on layer `DIE`, `/S0/C0/CORE_0` names the subdivision")
+        @test startswith(
+            found[2], "on layer `DIE`, `/S0/C0` has a footprint but is not a leaf"
+        )
         @test startswith(found[3], "on layer `DIE`, `/S0/C0/CORE_9` names no node")
         @test startswith(found[4], "the floorplan has layer `LID`")
         @test _link_problems(chip, _link_plan(sites; layers=lid)) == found

@@ -27,9 +27,9 @@ that positions what it holds.
 - **`name`** makes the *Site* a *Template*, which other *Sites* place with `from`.
 - **`from`** makes the *Site* a *Placement* of that *Template*: its *Footprint*, *Extent*
   and the *Sites* it holds are the *Template*'s, read in this *Site*'s *Frame*.
-- **`subdivision`**, a [`Subdivision`](@ref), overrides how the *Footprint* is split into
-  *Tiles*; on a *Layer*'s root, it cuts the *Layer*'s *Outline* instead (see
-  [`ChipFloorplan`](@ref)).
+- **`subdivision`**, a [`Subdivision`](@ref), cuts the *Footprint* into *Tiles*; where it
+  is `nothing` the *Footprint* is not cut. On a *Layer*'s root, it cuts the *Layer*'s
+  *Outline* instead (see [`ChipFloorplan`](@ref)).
   **`vertical_coupling`** multiplies vertical conduction through the *Site*, `1` where not
   given.
 

@@ -17,8 +17,8 @@ Every *Region* is in the global *Frame*, carried there through the *Site*'s own 
 - **`claim`** is the *Node*'s *Claim*: the *Site*'s *Extent*, declared or computed.
 - **`declared_extent`** is the *Extent* the *Site* declares as a *Region*, or `nothing`
   where it declares none or declares `:boundingbox`.
-- **`subdivision`** is the *Site*'s own [`Subdivision`](@ref), or `nothing` where it states
-  none; the *Node*'s own is not consulted.
+- **`subdivision`** is the *Site*'s [`Subdivision`](@ref), or `nothing` where it states
+  none.
 - **`vertical_coupling`** multiplies vertical conduction through the *Site*.
 
 Each is a field of the same name. Two `FlatSite`s are equal when all their fields are.

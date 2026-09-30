@@ -8,16 +8,14 @@ using CalvanaEngine.Compile: validate_chip
 using CalvanaEngine.Floorplan: Site, bind!, translate!
 using CalvanaEngine.Geometry: AARect, NORTH_WEST, Point, SOUTH_WEST
 using CalvanaEngine.Stack: Layer
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 
 @testset "a chip document and its floorplan, checked against each other" begin
     # A die under a copper heatsink with a paste on the heatsink's bottom face, and an
-    # ambient above. Two chiplets of blocks and one leaf chiplet under a socket; CORE_0 is
-    # subdivided by the tree.
+    # ambient above. Two chiplets of blocks and one leaf chiplet under a socket.
     chip_text = """
         vocabulary:
           classes: [core, cache, phy, memory]
-          subdivisions: [grid_2x2]
         materials:
           ambient: {conductivity: 25, density: .inf, specific_heat: .inf}
           copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -45,7 +43,6 @@ using CalvanaEngine.Vocabulary: Subdivision
                 contains:
                   - block: CORE_0
                     class: core
-                    subdivision: grid_2x2
                   - block: CORE_1
                     class: core
                   - block: L3_0
@@ -114,15 +111,6 @@ using CalvanaEngine.Vocabulary: Subdivision
         end
         return parse_floorplan(text)
     end
-    with_overrides(lines) = parse_config(chip_text * "overrides:\n" * lines)
-    # The chip document declaring no subdivision, so CORE_0 in the tree carries none.
-    undeclared_text = replace(
-        chip_text,
-        "  subdivisions: [grid_2x2]\n" => "",
-        "            subdivision: grid_2x2\n" => "",
-    )
-    @assert !occursin("grid_2x2", undeclared_text)
-    undeclared = parse_config(undeclared_text)
 
     description = parse_config(chip_text)
 
@@ -197,21 +185,27 @@ using CalvanaEngine.Vocabulary: Subdivision
             @test validate_chip(description, parse_floorplan(floorplan_text)) === nothing
         end
 
-        @testset "a subdivision the chip document does not declare is refused, on a site" begin
-            entry = only(
-                e for e in entries(refusal(undeclared, parse_floorplan(floorplan_text))) if
-                occursin("CORE_1", e)
+        @testset "a subdivision is the floorplan's: the chip document cannot write one" begin
+            @test_throws "unknown attribute `subdivision`" parse_config(
+                replace(
+                    chip_text,
+                    "            class: core\n" => "            class: core\n            subdivision: grid_2x2\n";
+                    count=1,
+                ),
             )
-            @test occursin("grid_2x2", entry)
-            @test occursin("/S0/CCD_0/CORE_1", entry)
+            @test_throws "subdivisions" parse_config(
+                replace(
+                    chip_text,
+                    "vocabulary:\n" => "vocabulary:\n  subdivisions: [grid_2x2]\n",
+                ),
+            )
         end
 
-        @testset "a subdivision the chip document does not declare is refused, on a layer" begin
-            msg = refusal(undeclared, parse_floorplan(floorplan_text))
-            @test startswith(msg, "$header in 2 places:")
-            @test count(
-                e -> occursin("HEATSINK", e) && occursin("grid_2x2", e), entries(msg)
-            ) == 1
+        @testset "any scheme the engine defines passes the joint check" begin
+            floorplan = edited(
+                "footprint: [5, 0, 9, 6]\n            subdivision: grid_2x2" => "footprint: [5, 0, 9, 6]\n            subdivision: grid_3x3",
+            )
+            @test validate_chip(description, floorplan) === nothing
         end
 
         @testset "a subdivision the engine cannot cut by is refused when the floorplan is read" begin
@@ -221,28 +215,6 @@ using CalvanaEngine.Vocabulary: Subdivision
             )
             @test_throws cannot_cut edited(
                 "    extent: [0, 0, 30, 20]\n    subdivision: grid_2x2" => "    extent: [0, 0, 30, 20]\n    subdivision: strips",
-            )
-        end
-
-        @testset "a subdivision the engine cannot cut by is refused where it is declared" begin
-            @test_throws "the engine cannot cut by the subdivision `:strips`" parse_config(
-                replace(
-                    chip_text,
-                    "subdivisions: [grid_2x2]" => "subdivisions: [grid_2x2, strips]",
-                ),
-            )
-        end
-
-        @testset "every subdivision the tree names is checked, though no leaf uses it" begin
-            # IOD's subdivision reaches no leaf, since PHY_0 sets its own; CORE_1's is
-            # overridden by its site. Each is still a name the vocabulary must declare, and
-            # the vocabulary declares only what the engine can cut by.
-            @test_throws "undeclared Subdivision `:strips`" with_overrides(
-                "  /S0/IOD: {subdivision: strips}\n" *
-                "  /S0/IOD/PHY_0: {subdivision: grid_2x2}\n",
-            )
-            @test_throws "undeclared Subdivision `:strips`" with_overrides(
-                "  /S0/CCD_0/CORE_1: {subdivision: strips}\n"
             )
         end
 
@@ -285,28 +257,28 @@ using CalvanaEngine.Vocabulary: Subdivision
             floorplan = edited(
                 "  - layer: AMBIENT\n    extent: [0, 0, 30, 20]\n" => "  - layer: BOND\n    extent: [0, 0, 30, 20]\n",
                 "path: L3_0" => "path: L3_O",
+                "        origin: [16, 1]\n" => "        origin: [16, 1]\n        footprint: [7, 0, 8, 1]\n",
             )
-            msg = refusal(undeclared, floorplan)
+            msg = refusal(description, floorplan)
             @test msg isa String
-            @test startswith(msg, "$header in 6 places:")
+            @test startswith(msg, "$header in 5 places:")
             listed = entries(msg)
-            @test length(listed) == 6
+            @test length(listed) == 5
             # The unplaced leaf, which belongs to no layer, first; then by layer name,
-            # AMBIENT, BOND, DIE, HEATSINK; within DIE, by path.
+            # AMBIENT, BOND, DIE; within DIE, by path.
             position(pred) = findfirst(pred, listed)
             order = [
                 position(e -> occursin("`/S0/CCD_0/L3_0` is a leaf no site places", e)),
                 position(e -> occursin("AMBIENT", e)),
                 position(e -> occursin("BOND", e)),
-                position(e -> occursin("CORE_1", e) && occursin("grid_2x2", e)),
                 position(e -> occursin("L3_O", e) && occursin("names no node of the", e)),
-                position(e -> occursin("HEATSINK", e) && occursin("grid_2x2", e)),
+                position(e -> occursin("/S0/IOD", e) && occursin("not a leaf", e)),
             ]
-            @test order == 1:6
+            @test order == 1:5
             @test listed[1] ==
                 "`/S0/CCD_0/L3_0` is a leaf no site places; give it a footprint on " *
                   "some layer. On layer `DIE`, `/S0/CCD_0/L3_O` names no node beside it"
-            @test refusal(undeclared, floorplan) == msg
+            @test refusal(description, floorplan) == msg
         end
 
         @testset "the floorplan's own check runs first, and throws alone" begin
@@ -439,11 +411,12 @@ using CalvanaEngine.Vocabulary: Subdivision
             @test occursin("BOND", msg)
         end
 
-        @testset "a subdivision built in Julia that the engine cannot cut by is refused" begin
-            floorplan, _ = build(; phy_subdivision=Subdivision(:strips))
-            @test_throws "the engine cannot cut by the subdivision `:strips`" validate_chip(
-                description, floorplan
+        @testset "a subdivision the engine cannot cut by cannot be built in Julia" begin
+            @test_throws "the engine cannot cut by the subdivision `:strips`" Subdivision(
+                :strips
             )
+            floorplan, _ = build(; phy_subdivision=Subdivision(:grid_3x3))
+            @test validate_chip(description, floorplan) === nothing
         end
 
         @testset "a footprint built in Julia on a node with children is refused" begin

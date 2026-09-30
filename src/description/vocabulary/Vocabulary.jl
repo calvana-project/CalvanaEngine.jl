@@ -15,17 +15,14 @@ it by name.
 module Vocabulary
 
 # `public` here covers two audiences: names a user calls, and names sibling modules call
-# across the boundary. `resolve!`, `validate_attribute!`, `attribute_type` and
-# `validate_subdivision` are the second kind; do not treat them as part of the user surface when changing them.
+# across the boundary. `resolve!`, `validate_attribute!` and `attribute_type` are the second
+# kind; do not treat them as part of the user surface when changing them.
 
 # --- typed symbols ----------------------------------------------------------------------
-public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModel, Subdivision
+public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModel
 
 # --- attributes -------------------------------------------------------------------------
 public ATTRIBUTE_TYPES, attribute_keys, attribute_type, isattribute, validate_attribute!
-
-# --- subdivisions -----------------------------------------------------------------------
-public validate_subdivision
 
 # --- the vocabulary ---------------------------------------------------------------------
 public ChipVocabulary, declare!, declared_symbols, isdeclared, resolve!
@@ -104,54 +101,6 @@ struct PowerModel <: AbstractTypedSymbol
 end
 
 """
-    Subdivision(name::Symbol)
-
-The scheme a *Node* is discretized by. The type of `subdivision` *Attribute* values.
-
-A scheme name, not a count: a bare number is not a legal value.
-"""
-struct Subdivision <: AbstractTypedSymbol
-    "The *Subdivision* scheme's name."
-    name::Symbol
-end
-
-# The subdivisions the engine can cut a footprint or an outline by. A name outside this list
-# would cut nothing, so it is refused wherever a subdivision enters a description: declared
-# in a vocabulary, or written on a floorplan site or layer.
-"""
-    _KNOWN_SUBDIVISIONS
-
-The names of the *Subdivisions* the engine can cut a *Footprint* or an *Outline* by.
-"""
-const _KNOWN_SUBDIVISIONS = (:grid_2x2,)
-
-"""
-    validate_subdivision(subdivision::Subdivision; context="") -> Subdivision
-
-Return `subdivision` if the engine can cut by it: `grid_2x2`, 2 × 2 equal cells.
-
-A non-empty `context` says where the name was met, such as ``"on layer `DIE`"``, and opens
-the error message.
-
-# Errors
-
-Throws `ArgumentError` naming the *Subdivisions* the engine can cut, for any other.
-"""
-function validate_subdivision(subdivision::Subdivision; context::AbstractString="")
-    subdivision.name in _KNOWN_SUBDIVISIONS && return subdivision
-    return throw(
-        ArgumentError(
-            _in(
-                context,
-                "the engine cannot cut by the subdivision `:$(subdivision.name)`; it can " *
-                "cut by " *
-                _render(_KNOWN_SUBDIVISIONS),
-            ),
-        ),
-    )
-end
-
-"""
     ATTRIBUTE_TYPES
 
 The engine's *Attribute* namespace: every *Attribute* key, and the type its value must take.
@@ -164,12 +113,11 @@ Keys are not declarable. An unrecognised key is an error, not a new *Attribute*.
 | `clock_domain` | [`ClockDomain`](@ref) | the clock this *Node* is on; beats *Domain* membership |
 | `class` | [`Class`](@ref) | what the *Node* is: core, cache, phy |
 | `power_model` | [`PowerModel`](@ref) | the power model to evaluate the *Node* with |
-| `subdivision` | [`Subdivision`](@ref) | the scheme the *Node* is discretized by |
 
 # Examples
 ```jldoctest
-julia> CalvanaEngine.Vocabulary.ATTRIBUTE_TYPES[:subdivision]
-Subdivision
+julia> CalvanaEngine.Vocabulary.ATTRIBUTE_TYPES[:class]
+Class
 ```
 """
 const ATTRIBUTE_TYPES = Dict{Symbol,Type}(
@@ -177,7 +125,6 @@ const ATTRIBUTE_TYPES = Dict{Symbol,Type}(
     :clock_domain => ClockDomain,
     :class => Class,
     :power_model => PowerModel,
-    :subdivision => Subdivision,
 )
 
 # Every symbol type a vocabulary declares is the value type of an attribute, so the types are
@@ -311,9 +258,6 @@ Declaring an already-declared symbol changes nothing and still returns `T(name)`
 scoped per type, so declaring `:VC2` as a `VoltageDomain` leaves `ClockDomain(:VC2)`
 undeclared. `strict` plays no part here; it governs [`resolve!`](@ref).
 
-A *Subdivision* the engine cannot cut is refused, by [`validate_subdivision`](@ref), since
-nothing could use it.
-
 # Examples
 ```jldoctest
 julia> vocabulary = ChipVocabulary();
@@ -328,10 +272,8 @@ ClockDomain(:CD1)
 function declare!(
     vocabulary::ChipVocabulary, ::Type{T}, name::Symbol
 ) where {T<:AbstractTypedSymbol}
-    symbol = T(name)
-    symbol isa Subdivision && validate_subdivision(symbol)
     push!(_declared(vocabulary, T), name)
-    return symbol
+    return T(name)
 end
 
 function declare!(vocabulary::ChipVocabulary, symbol::T) where {T<:AbstractTypedSymbol}

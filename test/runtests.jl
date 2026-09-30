@@ -14,7 +14,6 @@ using CalvanaEngine.Vocabulary:
     Class,
     ClockDomain,
     PowerModel,
-    Subdivision,
     VoltageDomain,
     declare!
 using CalvanaEngine.Paths: NodePath
@@ -32,7 +31,7 @@ using CalvanaEngine.Description: Grammar
 using CalvanaEngine.Format: emit_config, parse_config
 using CalvanaEngine: Format
 using CalvanaEngine.Geometry: AARect, AARegion, R90
-using CalvanaEngine.Floorplan: ChipFloorplan, Site
+using CalvanaEngine.Floorplan: ChipFloorplan, Site, Subdivision
 
 # Helpers shared by the test files. Every file is included into `Main`, so a helper defined in
 # two files is one function defined twice, and Julia warns that the second overwrites the first.

@@ -5,7 +5,7 @@ using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, MX, NORTH_WEST, SOUTH_WEST
 using CalvanaEngine.Floorplan: ChipFloorplan, Site, scale!
 using CalvanaEngine.Format: emit_floorplan, parse_floorplan
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 using Test
 
 @testset "writing a floorplan" begin

@@ -6,7 +6,7 @@ using CalvanaEngine.Geometry: AARect, MX, MY, Point, R0
 using CalvanaEngine.Floorplan: ChipFloorplan, extent, haspath, template
 using CalvanaEngine.Format: load_floorplan, parse_floorplan
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 using Test
 
 """The root of the one layer of the floorplan document `text`."""

@@ -14,6 +14,7 @@ logical tree by *Path*, and says where it sits and what *Region* it occupies or 
 
 | File | Holds |
 |---|---|
+| `subdivision.jl` | [`Subdivision`](@ref), and the schemes the engine can cut a *Footprint* or an *Outline* by |
 | `site.jl` | [`Site`](@ref), and what can be read off one: [`extent`](@ref), [`footprint`](@ref), [`haspath`](@ref) |
 | `placement.jl` | where a *Site* placed by *Handle* goes, and the box its *Handles* are read on |
 | `edit.jl` | the verbs that build and change a *Floorplan*: `push!`, [`bind!`](@ref), [`translate!`](@ref), [`orient!`](@ref), [`transform!`](@ref), [`scale!`](@ref) |
@@ -45,8 +46,8 @@ using ...Geometry:
     transform,
     translate
 using ..Paths: NodePath
-using ..Vocabulary: Subdivision, validate_subdivision
 
+include("subdivision.jl")
 include("site.jl")
 include("placement.jl")
 include("edit.jl")
@@ -54,7 +55,7 @@ include("chip_floorplan.jl")
 include("flat_floorplan.jl")
 
 # --- types ------------------------------------------------------------------------------
-public ChipFloorplan, FlatFloorplan, FlatSite, Site, claims, validate_floorplan
+public ChipFloorplan, FlatFloorplan, FlatSite, Site, Subdivision, claims, validate_floorplan
 
 # --- reading a site ---------------------------------------------------------------------
 public extent, footprint, geometry, haspath, template
