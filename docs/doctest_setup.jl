@@ -93,6 +93,7 @@ DocMeta.setdocmeta!(
             transform!,
             translate!,
             validate_floorplan
+        using CalvanaEngine.Compile: validate_chip
         using CalvanaEngine.Stack:
             ChipStack, Interface, Layer, Material, elevation, validate_stack
         using CalvanaEngine.Description: ChipDescription

@@ -26,9 +26,9 @@ Each is a field of the same name. Two `FlatSite`s are equal when all their field
 struct FlatSite
     "The absolute *Path* of the *Node* the *Site* names."
     path::NodePath
-    "The *Region* the *Node* occupies, in the global *Frame*, or `nothing` where none is stated."
+    "The *Region* the *Node* occupies, in the global *Frame*, or `nothing` where none is."
     footprint::Union{Nothing,AARegion}
-    "The *Node*'s *Claim*: the *Site*'s *Extent*, declared or computed, in the global *Frame*."
+    "The *Node*'s *Claim*: the *Site*'s *Extent*, in the global *Frame*."
     claim::AARegion
     "The *Extent* the *Site* declares as a *Region*, in the global *Frame*, or `nothing`."
     declared_extent::Union{Nothing,AARegion}
@@ -113,11 +113,11 @@ struct FlatFloorplan
     outlines::Dict{Symbol,AARegion}
     "Each *Layer*'s *Subdivision*, or `nothing` where it has none, by the *Layer*'s name."
     subdivisions::Dict{Symbol,Union{Nothing,Subdivision}}
-    "Each *Layer*'s *Sites* that name a *Node*, in the global *Frame*, by the *Layer*'s name."
+    "Each *Layer*'s *Sites* that name a *Node*, by the *Layer*'s name."
     sites::Dict{Symbol,Vector{FlatSite}}
     "The largest distance at which two *Footprints* count as adjacent; `Inf` for no cap."
     adjacency_distance::Coordinate
-    "The *Tolerance* declared for the *Floorplan*'s comparisons, or `nothing` where none is."
+    "The *Tolerance* the *Floorplan* declares, or `nothing` where it declares none."
     tolerance::Union{Nothing,Coordinate}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -230,14 +230,14 @@ function _flat_sites(root::Site)
 end
 
 # The one place a Site's frame is composed down to the global one. `origin` and
-# `orientation` are the frame of `site` itself, already carried to global; a child's frame is
-# its own origin turned into this one, then its orientation composed after this one's.
+# `orientation` are the frame of `site` itself, already carried to global; a child's frame
+# is its own origin turned into this one, then its orientation composed after this one's.
 """
     _flatten!(found, site::Site, base::NodePath, origin::Point, orientation::Orientation)
 
-Push onto `found` a [`FlatSite`](@ref) for `site`, if it names a *Node*, then for each *Site*
-below it; `base` is as for [`_named`](@ref), and `origin` and `orientation` carry `site`'s
-*Frame* into the global one. Return `found`.
+Push onto `found` a [`FlatSite`](@ref) for `site`, if it names a *Node*, then for each
+*Site* below it, and return `found`. `base` is as for [`_named`](@ref), and `origin` and
+`orientation` carry `site`'s *Frame* into the global one.
 """
 function _flatten!(
     found::Vector{FlatSite},

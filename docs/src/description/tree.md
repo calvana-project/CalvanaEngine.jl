@@ -153,7 +153,7 @@ Attribute keys are **not declarable**. The engine defines them, and the type eac
 | `clock_domain` | `ClockDomain` | the clock this node is on |
 | `class` | `Class` | what the node is: core, cache, phy |
 | `power_model` | `PowerModel` | the power model the node is evaluated with |
-| `subdivision` | `Subdivision` | the scheme compile cuts the node's *Footprint* into *Tiles* by |
+| `subdivision` | `Subdivision` | the scheme compile cuts the node's *Footprint* into *Tiles* by. The engine cuts one: `grid_2x2`, 2 × 2 equal cells; `validate_chip` refuses any other name |
 
 So a misspelled key is an **error**, naming every key there is, rather than a line silently
 ignored: `powr_model` is refused. It is also what tells the reader how to read a value: a bare

@@ -133,7 +133,8 @@ it is being built in Julia.
 | a *Placement* (`from:`) | `path`, `origin`, `orientation` | `footprint`, `extent`, `contains`, `subdivision`, `vertical_coupling`: they are the *Template*'s |
 
 A `footprint:` is for a *Leaf*. Whether a *Path* names one is known only against the tree, so a
-*Footprint* on a *Node* with children is refused by compile, not when the floorplan is read.
+*Footprint* on a *Node* with children is refused by `validate_chip`, which reads the floorplan
+beside the chip document, not when the floorplan is read.
 
 ## Footprints and extents
 
@@ -298,8 +299,9 @@ floorplan.
 `validate_floorplan` checks every *Layer*, in the order of their names, so the same floorplan
 always fails on the same problem. It runs at the end of every read and before every write. A
 floorplan built in Julia may pass through states that fail it; the check runs at those
-boundaries, not at each `push!`. What needs the tree, such as a *Path* naming no *Node*, is
-checked by compile: see [Future features](future.md).
+boundaries, not at each `push!`. What needs the tree or the stack, such as a *Path* naming no
+*Node*, is checked by `validate_chip(description, floorplan)`, in `CalvanaEngine.Compile`. It
+runs every check of both documents, then lists at once every problem it finds between them.
 
 ## Writing back
 

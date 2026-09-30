@@ -32,7 +32,9 @@ Each section belongs to one concept, and each concept has its page:
 [*Node*](@ref glossary-tree) of the tree by its *Path*, and a [*Layer*](@ref glossary-stack) of
 the stack by the layer's name. So each document is read on its own: a floorplan is read without
 a tree, and a path in it stays a path until something resolves it. Checking the two documents
-against each other is the job of compile. [Future features](future.md) lists what that covers.
+against each other is the job of `validate_chip(description, floorplan)`, in
+`CalvanaEngine.Compile`: every name the floorplan uses is looked up in the chip document.
+[Future features](future.md) lists the checks still to come.
 
 ## Two ways in, one representation
 
@@ -56,6 +58,7 @@ write("expanded.yaml", CalvanaEngine.emit_config(description))   # back out, can
 | from a string | `parse_config(text)` | `parse_floorplan(text)` |
 | written with | `emit_config(description)` | `emit_floorplan(floorplan)` |
 | checked with | `validate_tree`, `validate_stack` | `validate_floorplan` |
+| checked together with | `validate_chip(description, floorplan)` | |
 
 Every reader runs its document's checks at the end, and every writer runs the same checks before
 it writes, so a document that reads is whole and a document written reads back. `emit_config`
