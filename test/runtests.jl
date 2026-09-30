@@ -31,7 +31,7 @@ using CalvanaEngine.Tree:
 using CalvanaEngine.Description: Grammar
 using CalvanaEngine.Format: emit_config, parse_config
 using CalvanaEngine: Format
-using CalvanaEngine.Geometry: AARect, AARegion
+using CalvanaEngine.Geometry: AARect, AARegion, R90
 using CalvanaEngine.Floorplan: ChipFloorplan, Site
 
 # Helpers shared by the test files. Every file is included into `Main`, so a helper defined in
@@ -48,6 +48,40 @@ _plane() = Site(; extent=AARect(0, 0, 50, 30))
 
 """A floorplan holding `root` as its one layer, `DIE`."""
 _one_layer(root) = ChipFloorplan(; layers=Dict(:DIE => root))
+
+# The worked example: one layer, a chiplet holding one core directly and one inside an
+# unbound frame, and a memory stack inside an unbound outline.
+#
+#   DIE, extent [0, 0, 50, 30]
+#   ├── A  /S0/C0 at (2, 2)
+#   │   ├── B  CORE_0, footprint [0, 0, 4, 6]
+#   │   └── C  unbound, at (11, 0), turned R90
+#   │       └── D  CORE_1, footprint [0, 0, 4, 6]
+#   └── E  unbound, extent [30, 0, 50, 30]
+#       └── F  /S1/HBM_0 at (32, 2), footprint [0, 0, 8, 10]
+"""
+    _example() -> (ChipFloorplan, NamedTuple)
+
+Return the worked example's floorplan and its sites by letter.
+"""
+function _example()
+    die = Site(; extent=AARect(0, 0, 50, 30))
+    a = Site(; path="/S0/C0", origin=(2, 2))
+    b = Site(; path="CORE_0", footprint=AARect(0, 0, 4, 6))
+    c = Site(; origin=(11, 0), orientation=R90)
+    d = Site(; path="CORE_1", footprint=AARect(0, 0, 4, 6))
+    e = Site(; extent=AARect(30, 0, 50, 30))
+    f = Site(; path="/S1/HBM_0", origin=(32, 2), footprint=AARect(0, 0, 8, 10))
+    push!(c, d)
+    push!(a, b)
+    push!(a, c)
+    push!(e, f)
+    push!(die, a)
+    push!(die, e)
+    floorplan = ChipFloorplan()
+    floorplan.layers[:DIE] = die
+    return floorplan, (; die, a, b, c, d, e, f)
+end
 
 # Every `test_*.jl` below this directory, deepest paths included.
 function _test_files()

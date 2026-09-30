@@ -215,6 +215,7 @@ ruling out.
 | *Extent* | the *Region* a *Site* claims: declared, or computed from what it holds | its *Bounding box*; a *Footprint*, which is occupied rather than claimed |
 | *Claim* | the *Extent* of the *Site* naming a *Node*, in the global *Frame* | an *Outline* |
 | *Outline* | the *Extent* of an *Unbound* *Site* or of a *Layer*: area drawn around, claimed by no *Node* | a *Claim* |
+| *Flat Floorplan* | a *Floorplan* read into the global *Frame*: for each *Site* naming a *Node*, its absolute *Path* and its *Regions*, with each *Template* expanded at each *Placement* | the *Floorplan* as written, whose *Sites* nest |
 | *Tolerance* | the distance a *Floorplan* declares for its comparisons | an error bound on a solution |
 | *Adjacency distance* | the largest distance at which two *Footprints* count as adjacent, declared by a *Floorplan* | a gap written between two *Sites* |
 

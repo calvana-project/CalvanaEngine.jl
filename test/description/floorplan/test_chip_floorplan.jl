@@ -3,45 +3,10 @@
 
 using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, AARegion, Point, R90, R180, WEST, EAST
-using CalvanaEngine.Floorplan:
-    ChipFloorplan, Site, bind!, claims, extent, validate_floorplan
+using CalvanaEngine.Floorplan: ChipFloorplan, Site, bind!, extent, validate_floorplan
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Vocabulary: Subdivision
 using Test
-
-# The worked example: one layer, a chiplet holding one core directly and one inside an
-# unbound frame, and a memory stack inside an unbound outline.
-#
-#   DIE, extent [0, 0, 50, 30]
-#   ├── A  /S0/C0 at (2, 2)
-#   │   ├── B  CORE_0, footprint [0, 0, 4, 6]
-#   │   └── C  unbound, at (11, 0), turned R90
-#   │       └── D  CORE_1, footprint [0, 0, 4, 6]
-#   └── E  unbound, extent [30, 0, 50, 30]
-#       └── F  /S1/HBM_0 at (32, 2), footprint [0, 0, 8, 10]
-"""
-    _example() -> (ChipFloorplan, NamedTuple)
-
-Return the worked example's floorplan and its sites by letter.
-"""
-function _example()
-    die = Site(; extent=AARect(0, 0, 50, 30))
-    a = Site(; path="/S0/C0", origin=(2, 2))
-    b = Site(; path="CORE_0", footprint=AARect(0, 0, 4, 6))
-    c = Site(; origin=(11, 0), orientation=R90)
-    d = Site(; path="CORE_1", footprint=AARect(0, 0, 4, 6))
-    e = Site(; extent=AARect(30, 0, 50, 30))
-    f = Site(; path="/S1/HBM_0", origin=(32, 2), footprint=AARect(0, 0, 8, 10))
-    push!(c, d)
-    push!(a, b)
-    push!(a, c)
-    push!(e, f)
-    push!(die, a)
-    push!(die, e)
-    floorplan = ChipFloorplan()
-    floorplan.layers[:DIE] = die
-    return floorplan, (; die, a, b, c, d, e, f)
-end
 
 @testset "chip floorplan" begin
     @testset "a floorplan holds each layer's root by name" begin
@@ -209,47 +174,6 @@ end
         @test occursin("DIE", message)
         @test occursin("/S0/C1/CORE_1", message)
         @test occursin("/S0/C0", message)
-    end
-end
-
-@testset "claims" begin
-    @testset "each named node's extent, carried into the global frame" begin
-        floorplan, _ = _example()
-        # CORE_1 sits in an unbound frame turned R90, which names no node itself.
-        @test claims(floorplan, :DIE) == Dict(
-            NodePath("/S0/C0") => AARect(2, 2, 6, 8) ∪ AARect(7, 2, 13, 6),
-            NodePath("/S0/C0/CORE_0") => AARegion(AARect(2, 2, 6, 8)),
-            NodePath("/S0/C0/CORE_1") => AARegion(AARect(7, 2, 13, 6)),
-            NodePath("/S1/HBM_0") => AARegion(AARect(32, 2, 40, 12)),
-        )
-    end
-
-    @testset "a template placed twice gives each placement's nodes their own claims" begin
-        ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 8))
-        push!(ccd, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5)))
-        root = Site(; extent=AARect(0, 0, 40, 20))
-        push!(root, Site(; from=ccd, path="/S0/CCD_0", origin=(1, 1)))
-        push!(root, Site(; from=ccd, path="/S0/CCD_1", origin=(31, 9), orientation=R180))
-        found = claims(_one_layer(root), :DIE)
-        @test found[NodePath("/S0/CCD_0")] == AARegion(AARect(1, 1, 15, 9))
-        @test found[NodePath("/S0/CCD_0/CORE_0")] == AARegion(AARect(1, 1, 4, 6))
-        @test found[NodePath("/S0/CCD_1")] == AARegion(AARect(17, 1, 31, 9))
-        @test found[NodePath("/S0/CCD_1/CORE_0")] == AARegion(AARect(28, 4, 31, 9))
-    end
-
-    @testset "a layer holding no named site claims nothing" begin
-        @test isempty(claims(_one_layer(Site(; extent=AARect(0, 0, 5, 5))), :DIE))
-    end
-
-    @testset "a layer the floorplan does not have is refused, naming those it has" begin
-        floorplan, _ = _example()
-        @test_throws "no layer `LID`; its layers are `DIE`" claims(floorplan, :LID)
-    end
-
-    @testset "the floorplan is validated first" begin
-        floorplan, s = _example()
-        push!(s.die, Site(; path="/S0/C0", extent=AARect(40, 0, 41, 1)))
-        @test_throws "two sites name the node `/S0/C0`" claims(floorplan, :DIE)
     end
 end
 

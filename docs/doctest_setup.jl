@@ -78,6 +78,8 @@ DocMeta.setdocmeta!(
             width
         using CalvanaEngine.Floorplan:
             ChipFloorplan,
+            FlatFloorplan,
+            FlatSite,
             Site,
             bind!,
             claims,

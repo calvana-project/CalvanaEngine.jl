@@ -160,6 +160,13 @@ The *Extent* of a *Bound* *Site*, in the global *Frame*, is its *Node*'s
 *Claim* on a *Layer*, by the *Node*'s absolute *Path*, so a *Template* placed twice gives each
 *Placement*'s *Nodes* their own.
 
+`FlatFloorplan(floorplan)` reads the whole floorplan into the global *Frame* at once, as a
+[*Flat Floorplan*](@ref glossary-plane): each *Layer*'s *Outline* and *Subdivision*, and for
+each *Site* naming a *Node* a `FlatSite` holding its absolute *Path*, its *Footprint*, its
+*Claim*, the *Extent* it declares, its own *Subdivision* and its `vertical_coupling`. A
+*Template* placed twice gives each *Placement* its own `FlatSite`s. It is read once, when
+built, so a later edit to the floorplan does not reach it.
+
 ## Handles
 
 A [*Handle*](@ref glossary-plane) is one of nine named points of a box: `SOUTH_WEST`, `SOUTH`,
@@ -249,6 +256,7 @@ Each job has one call, and reading a document builds the same objects through th
 | move, turn, resize | `translate!`, `orient!`, `transform!`, `scale!` |
 | read its *Extent*, its *Footprint* | `extent(site)`, `footprint(site)` |
 | check a whole floorplan | `validate_floorplan(floorplan)` |
+| read every *Site* naming a *Node* in the global *Frame* | `FlatFloorplan(floorplan)` |
 
 The mirrored placement of the second worked example below, in Julia:
 

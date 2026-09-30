@@ -1,0 +1,277 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    FlatSite(path, footprint, claim, declared_extent, subdivision, vertical_coupling)
+
+One *Site* that names a *Node*, as it lands in the global *Frame*: what a
+[`FlatFloorplan`](@ref) holds for each such *Site*.
+
+Every *Region* is in the global *Frame*, carried there through the *Site*'s own origin and
+*Orientation* and those of every *Site* above it. A *Placement* shows its *Template*'s
+*Footprint*, *Extent*, *Subdivision* and `vertical_coupling`.
+
+- **`path`** is the absolute *Path* of the *Node* the *Site* names.
+- **`footprint`** is the *Region* the *Node* occupies, or `nothing` where the *Site* states
+  none.
+- **`claim`** is the *Node*'s *Claim*: the *Site*'s *Extent*, declared or computed.
+- **`declared_extent`** is the *Extent* the *Site* declares as a *Region*, or `nothing`
+  where it declares none or declares `:boundingbox`.
+- **`subdivision`** is the *Site*'s own [`Subdivision`](@ref), or `nothing` where it states
+  none; the *Node*'s own is not consulted.
+- **`vertical_coupling`** multiplies vertical conduction through the *Site*.
+
+Each is a field of the same name. Two `FlatSite`s are equal when all their fields are.
+"""
+struct FlatSite
+    "The absolute *Path* of the *Node* the *Site* names."
+    path::NodePath
+    "The *Region* the *Node* occupies, in the global *Frame*, or `nothing` where none is stated."
+    footprint::Union{Nothing,AARegion}
+    "The *Node*'s *Claim*: the *Site*'s *Extent*, declared or computed, in the global *Frame*."
+    claim::AARegion
+    "The *Extent* the *Site* declares as a *Region*, in the global *Frame*, or `nothing`."
+    declared_extent::Union{Nothing,AARegion}
+    "The *Site*'s own *Subdivision*, or `nothing` where it states none."
+    subdivision::Union{Nothing,Subdivision}
+    "The multiplier on vertical conduction through the *Site*."
+    vertical_coupling::Coordinate
+end
+
+function Base.:(==)(a::FlatSite, b::FlatSite)
+    return a.path == b.path &&
+           a.footprint == b.footprint &&
+           a.claim == b.claim &&
+           a.declared_extent == b.declared_extent &&
+           a.subdivision == b.subdivision &&
+           a.vertical_coupling == b.vertical_coupling
+end
+
+function Base.hash(site::FlatSite, h::UInt)
+    h = hash(:FlatSite, h)
+    h = hash(site.path, h)
+    h = hash(site.footprint, h)
+    h = hash(site.claim, h)
+    h = hash(site.declared_extent, h)
+    h = hash(site.subdivision, h)
+    return hash(site.vertical_coupling, h)
+end
+
+"""
+    FlatFloorplan(floorplan::ChipFloorplan)
+
+Return `floorplan` as it lands in the global *Frame*: for each *Layer*, its *Outline*, its
+*Subdivision* and a [`FlatSite`](@ref) for each *Site* that names a *Node*.
+
+Everything is read once, when it is built: an edit made to `floorplan` afterwards does not
+reach it. Runs [`validate_floorplan`](@ref) first.
+
+- **`outlines`** holds each *Layer*'s *Outline*, the *Extent* of its root, by the *Layer*'s
+  name.
+- **`subdivisions`** holds each *Layer*'s *Subdivision*, or `nothing` where it has none.
+- **`sites`** holds each *Layer*'s `FlatSite`s: depth first, each *Site* before the *Sites*
+  it holds, in the order they were added, with a *Template*'s *Sites* at each *Placement*.
+  A *Template* placed twice gives two `FlatSite`s for each *Site* in it, one under each
+  *Placement*'s *Path*. *Sites* that name no *Node* have none.
+- **`adjacency_distance`** and **`tolerance`** are `floorplan`'s.
+
+Each is a field of the same name. Whether the *Paths* name *Nodes* of a tree, and whether a
+*Node* with a *Footprint* is a *Leaf*, is not checked here.
+
+# Errors
+
+Throws `ArgumentError` for anything `validate_floorplan` refuses.
+
+# Examples
+```jldoctest
+julia> floorplan = ChipFloorplan();
+
+julia> die = floorplan.layers[:DIE] = Site(; extent=AARect(0, 0, 20, 10));
+
+julia> ccd = Site(; path="/S0/CCD_1", origin=(12, 1), orientation=R180);
+
+julia> push!(ccd, Site(; path="CORE_0", origin=(-6, -8), footprint=AARect(0, 0, 3, 5)));
+
+julia> push!(die, ccd);
+
+julia> flat = FlatFloorplan(floorplan);
+
+julia> [site.path for site in flat.sites[:DIE]]
+2-element Vector{NodePath}:
+ NodePath("/S0/CCD_1")
+ NodePath("/S0/CCD_1/CORE_0")
+
+julia> flat.sites[:DIE][2].footprint
+AARegion(AARect(15.0, 4.0, 18.0, 9.0))
+
+julia> flat.outlines[:DIE]
+AARegion(AARect(0.0, 0.0, 20.0, 10.0))
+```
+"""
+struct FlatFloorplan
+    "Each *Layer*'s *Outline*, by the *Layer*'s name."
+    outlines::Dict{Symbol,AARegion}
+    "Each *Layer*'s *Subdivision*, or `nothing` where it has none, by the *Layer*'s name."
+    subdivisions::Dict{Symbol,Union{Nothing,Subdivision}}
+    "Each *Layer*'s *Sites* that name a *Node*, in the global *Frame*, by the *Layer*'s name."
+    sites::Dict{Symbol,Vector{FlatSite}}
+    "The largest distance at which two *Footprints* count as adjacent; `Inf` for no cap."
+    adjacency_distance::Coordinate
+    "The *Tolerance* declared for the *Floorplan*'s comparisons, or `nothing` where none is."
+    tolerance::Union{Nothing,Coordinate}
+
+    # Narrows the arguments to the field types. Without it Julia also defines a form that
+    # converts every argument, and JET analyses that form with arguments of any type.
+    function FlatFloorplan(
+        outlines::Dict{Symbol,AARegion},
+        subdivisions::Dict{Symbol,Union{Nothing,Subdivision}},
+        sites::Dict{Symbol,Vector{FlatSite}},
+        adjacency_distance::Coordinate,
+        tolerance::Union{Nothing,Coordinate},
+    )
+        return new(outlines, subdivisions, sites, adjacency_distance, tolerance)
+    end
+end
+
+function FlatFloorplan(floorplan::ChipFloorplan)
+    validate_floorplan(floorplan)
+    outlines = Dict{Symbol,AARegion}()
+    subdivisions = Dict{Symbol,Union{Nothing,Subdivision}}()
+    sites = Dict{Symbol,Vector{FlatSite}}()
+    for (layer, root) in floorplan.layers
+        outlines[layer] = extent(root)
+        subdivisions[layer] = root.subdivision
+        sites[layer] = _flat_sites(root)
+    end
+    return FlatFloorplan(
+        outlines, subdivisions, sites, floorplan.adjacency_distance, floorplan.tolerance
+    )
+end
+
+function Base.:(==)(a::FlatFloorplan, b::FlatFloorplan)
+    return a.outlines == b.outlines &&
+           a.subdivisions == b.subdivisions &&
+           a.sites == b.sites &&
+           a.adjacency_distance == b.adjacency_distance &&
+           a.tolerance == b.tolerance
+end
+
+function Base.hash(floorplan::FlatFloorplan, h::UInt)
+    h = hash(:FlatFloorplan, h)
+    h = hash(floorplan.outlines, h)
+    h = hash(floorplan.subdivisions, h)
+    h = hash(floorplan.sites, h)
+    h = hash(floorplan.adjacency_distance, h)
+    return hash(floorplan.tolerance, h)
+end
+
+"""
+    claims(floorplan::ChipFloorplan, layer::Symbol) -> Dict{NodePath,AARegion}
+
+Return the *Claim* of each *Node* a *Site* names on `layer`, by the *Node*'s absolute
+*Path*: the *Site*'s *Extent*, carried into the global *Frame* through its own origin and
+*Orientation* and those of every *Site* above it.
+
+A *Template* placed twice names two *Nodes*, one under each *Placement*, and each has its
+own *Claim*. The *Paths* are read from the floorplan alone: whether the tree holds each
+*Node*, and whether it is a *Leaf*, is not checked here. [`FlatFloorplan`](@ref) gives the
+same *Claims*, with each *Site*'s *Footprint* and the rest beside them.
+
+Runs [`validate_floorplan`](@ref) first.
+
+# Errors
+
+Throws `ArgumentError` if `layer` is not a *Layer* of `floorplan`, naming those that are,
+and for anything `validate_floorplan` refuses.
+
+# Examples
+```jldoctest
+julia> floorplan = ChipFloorplan();
+
+julia> die = floorplan.layers[:DIE] = Site(; extent=AARect(0, 0, 20, 10));
+
+julia> ccd = Site(; path="/S0/CCD_1", origin=(12, 1), orientation=R180);
+
+julia> push!(ccd, Site(; path="CORE_0", origin=(-6, -8), footprint=AARect(0, 0, 3, 5)));
+
+julia> push!(die, ccd);
+
+julia> claims(floorplan, :DIE)[NodePath("/S0/CCD_1/CORE_0")]
+AARegion(AARect(15.0, 4.0, 18.0, 9.0))
+```
+"""
+function claims(floorplan::ChipFloorplan, layer::Symbol)
+    validate_floorplan(floorplan)
+    haskey(floorplan.layers, layer) || throw(
+        ArgumentError(
+            "the floorplan has no layer `$(layer)`; its layers are " * join(
+                ("`$(name)`" for name in sort!(collect(keys(floorplan.layers)))), ", "
+            ),
+        ),
+    )
+    found = Dict{NodePath,AARegion}()
+    for site in _flat_sites(floorplan.layers[layer])
+        found[site.path] = site.claim
+    end
+    return found
+end
+
+"""
+    _flat_sites(root::Site) -> Vector{FlatSite}
+
+Return a [`FlatSite`](@ref) for each *Site* at or below `root` that names a *Node*, in the
+order [`FlatFloorplan`](@ref) documents, where `root` is a *Layer*'s root, whose *Frame* is
+the global one.
+
+Checks nothing: the caller runs [`validate_floorplan`](@ref) first.
+"""
+function _flat_sites(root::Site)
+    return _flatten!(FlatSite[], root, NodePath(Symbol[], true), Point(0, 0), R0)
+end
+
+# The one place a Site's frame is composed down to the global one. `origin` and
+# `orientation` are the frame of `site` itself, already carried to global; a child's frame is
+# its own origin turned into this one, then its orientation composed after this one's.
+"""
+    _flatten!(found, site::Site, base::NodePath, origin::Point, orientation::Orientation)
+
+Push onto `found` a [`FlatSite`](@ref) for `site`, if it names a *Node*, then for each *Site*
+below it; `base` is as for [`_named`](@ref), and `origin` and `orientation` carry `site`'s
+*Frame* into the global one. Return `found`.
+"""
+function _flatten!(
+    found::Vector{FlatSite},
+    site::Site,
+    base::NodePath,
+    origin::Point,
+    orientation::Orientation,
+)
+    here = _named(site, base)
+    source = geometry(site)
+    if site.path !== nothing
+        to_global(region) = translate(transform(region, orientation), origin)
+        occupied = source.footprint
+        declared = source.extent
+        push!(
+            found,
+            FlatSite(
+                here,
+                occupied === nothing ? nothing : to_global(occupied),
+                to_global(extent(site)),
+                declared isa AARegion ? to_global(declared) : nothing,
+                source.subdivision,
+                source.vertical_coupling,
+            ),
+        )
+    end
+    for child in source.contains
+        _flatten!(
+            found,
+            child,
+            here,
+            origin + transform(child.origin, orientation),
+            orientation * child.orientation,
+        )
+    end
+    return found
+end

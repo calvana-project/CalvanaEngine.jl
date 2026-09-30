@@ -1,0 +1,180 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+using CalvanaEngine
+using CalvanaEngine.Geometry: AARect, AARegion, R90, R180
+using CalvanaEngine.Floorplan:
+    ChipFloorplan, FlatFloorplan, FlatSite, Site, bind!, claims, validate_floorplan
+using CalvanaEngine.Paths: NodePath
+using CalvanaEngine.Vocabulary: Subdivision
+using Test
+
+"""
+    _two_placements() -> ChipFloorplan
+
+Return a floorplan whose one layer, `DIE`, places the template `ccd` twice: at `(1, 1)` as
+`/S0/CCD_0`, and turned `R180` at `(31, 9)` as `/S0/CCD_1`. The template declares an extent,
+a subdivision and a coupling of `2`, and holds one core, `CORE_0`.
+"""
+function _two_placements()
+    ccd = Site(;
+        name=:ccd,
+        extent=AARect(0, 0, 14, 8),
+        subdivision=Subdivision(:grid_2x2),
+        vertical_coupling=2,
+    )
+    push!(ccd, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5)))
+    root = Site(; extent=AARect(0, 0, 40, 20))
+    push!(root, Site(; from=ccd, path="/S0/CCD_0", origin=(1, 1)))
+    push!(root, Site(; from=ccd, path="/S0/CCD_1", origin=(31, 9), orientation=R180))
+    return _one_layer(root)
+end
+
+@testset "flat floorplan" begin
+    @testset "each named site lands in the global frame, through unbound frames" begin
+        floorplan, _ = _example()
+        sites = FlatFloorplan(floorplan).sites[:DIE]
+        core_1 = only(filter(site -> site.path == NodePath("/S0/C0/CORE_1"), sites))
+        # CORE_1 sits in an unbound frame turned R90, inside /S0/C0 at (2, 2).
+        @test core_1.footprint == AARegion(AARect(7, 2, 13, 6))
+        @test core_1.claim == AARegion(AARect(7, 2, 13, 6))
+        @test core_1.declared_extent === nothing
+        @test core_1.subdivision === nothing
+        @test core_1.vertical_coupling == 1
+    end
+
+    @testset "sites come depth first, in the order added; unbound sites give none" begin
+        floorplan, _ = _example()
+        @test [site.path for site in FlatFloorplan(floorplan).sites[:DIE]] == [
+            NodePath("/S0/C0"),
+            NodePath("/S0/C0/CORE_0"),
+            NodePath("/S0/C0/CORE_1"),
+            NodePath("/S1/HBM_0"),
+        ]
+    end
+
+    @testset "a site naming a node with no footprint has none" begin
+        floorplan, _ = _example()
+        chiplet = first(FlatFloorplan(floorplan).sites[:DIE])
+        @test chiplet.path == NodePath("/S0/C0")
+        @test chiplet.footprint === nothing
+        @test chiplet.claim == AARect(2, 2, 6, 8) ∪ AARect(7, 2, 13, 6)
+    end
+
+    @testset "a template placed twice gives each placement its own sites, with its fields" begin
+        sites = FlatFloorplan(_two_placements()).sites[:DIE]
+        @test [site.path for site in sites] == [
+            NodePath("/S0/CCD_0"),
+            NodePath("/S0/CCD_0/CORE_0"),
+            NodePath("/S0/CCD_1"),
+            NodePath("/S0/CCD_1/CORE_0"),
+        ]
+        ccd_1 = sites[3]
+        @test ccd_1.declared_extent == AARegion(AARect(17, 1, 31, 9))
+        @test ccd_1.claim == ccd_1.declared_extent
+        @test ccd_1.subdivision == Subdivision(:grid_2x2)
+        @test ccd_1.vertical_coupling == 2
+        @test sites[4].footprint == AARegion(AARect(28, 4, 31, 9))
+    end
+
+    @testset "an extent declared as boundingbox is not a declared region" begin
+        root = Site(; extent=AARect(0, 0, 20, 20))
+        group = Site(; path="/S0/C0", extent=:boundingbox)
+        push!(group, Site(; path="CORE_0", footprint=AARect(1, 1, 2, 2)))
+        push!(group, Site(; path="CORE_1", footprint=AARect(5, 5, 6, 6)))
+        push!(root, group)
+        chiplet = first(FlatFloorplan(_one_layer(root)).sites[:DIE])
+        @test chiplet.declared_extent === nothing
+        @test chiplet.claim == AARegion(AARect(1, 1, 6, 6))
+    end
+
+    @testset "each layer has its outline and its subdivision" begin
+        die = Site(; extent=AARect(0, 0, 20, 10))
+        push!(die, Site(; path="/S0/CORE_0", footprint=AARect(1, 1, 5, 7)))
+        sink = Site(; extent=AARect(0, 0, 20, 10), subdivision=Subdivision(:grid_2x2))
+        # Undeclared, a layer's outline is what its root holds.
+        lid = Site()
+        push!(lid, Site(; extent=AARect(2, 2, 4, 4)))
+        floorplan = ChipFloorplan(; layers=Dict(:DIE => die, :SINK => sink, :LID => lid))
+        flat = FlatFloorplan(floorplan)
+        @test flat.outlines[:DIE] == AARegion(AARect(0, 0, 20, 10))
+        @test flat.outlines[:LID] == AARegion(AARect(2, 2, 4, 4))
+        @test flat.subdivisions[:SINK] == Subdivision(:grid_2x2)
+        @test flat.subdivisions[:DIE] === nothing
+        @test isempty(flat.sites[:SINK])
+    end
+
+    @testset "the floorplan's settings are carried over" begin
+        floorplan = ChipFloorplan(; adjacency_distance=0.5, tolerance=1e-6)
+        floorplan.layers[:DIE] = _plane()
+        flat = FlatFloorplan(floorplan)
+        @test flat.adjacency_distance == 0.5
+        @test flat.tolerance == 1e-6
+    end
+
+    @testset "an edit made after flattening does not reach it" begin
+        floorplan, s = _example()
+        flat = FlatFloorplan(floorplan)
+        before = deepcopy(flat)
+        bind!(s.b, "CORE_9")
+        s.die.extent = AARegion(AARect(0, 0, 60, 30))
+        @test flat == before
+        @test flat != FlatFloorplan(floorplan)
+    end
+
+    @testset "equal flat floorplans hash alike" begin
+        a = FlatFloorplan(first(_example()))
+        b = FlatFloorplan(first(_example()))
+        @test a == b
+        @test hash(a) == hash(b)
+        @test hash(a.sites[:DIE][1]) == hash(b.sites[:DIE][1])
+        @test length(Set([a.sites[:DIE]; b.sites[:DIE]])) == 4
+    end
+
+    @testset "the floorplan is validated first" begin
+        floorplan, s = _example()
+        push!(s.die, Site(; path="/S0/C0", extent=AARect(40, 0, 41, 1)))
+        @test_throws "two sites name the node `/S0/C0`" FlatFloorplan(floorplan)
+    end
+end
+
+@testset "claims" begin
+    @testset "each named node's extent, carried into the global frame" begin
+        floorplan, _ = _example()
+        # CORE_1 sits in an unbound frame turned R90, which names no node itself.
+        @test claims(floorplan, :DIE) == Dict(
+            NodePath("/S0/C0") => AARect(2, 2, 6, 8) ∪ AARect(7, 2, 13, 6),
+            NodePath("/S0/C0/CORE_0") => AARegion(AARect(2, 2, 6, 8)),
+            NodePath("/S0/C0/CORE_1") => AARegion(AARect(7, 2, 13, 6)),
+            NodePath("/S1/HBM_0") => AARegion(AARect(32, 2, 40, 12)),
+        )
+    end
+
+    @testset "a template placed twice gives each placement's nodes their own claims" begin
+        ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 8))
+        push!(ccd, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5)))
+        root = Site(; extent=AARect(0, 0, 40, 20))
+        push!(root, Site(; from=ccd, path="/S0/CCD_0", origin=(1, 1)))
+        push!(root, Site(; from=ccd, path="/S0/CCD_1", origin=(31, 9), orientation=R180))
+        found = claims(_one_layer(root), :DIE)
+        @test found[NodePath("/S0/CCD_0")] == AARegion(AARect(1, 1, 15, 9))
+        @test found[NodePath("/S0/CCD_0/CORE_0")] == AARegion(AARect(1, 1, 4, 6))
+        @test found[NodePath("/S0/CCD_1")] == AARegion(AARect(17, 1, 31, 9))
+        @test found[NodePath("/S0/CCD_1/CORE_0")] == AARegion(AARect(28, 4, 31, 9))
+    end
+
+    @testset "a layer holding no named site claims nothing" begin
+        @test isempty(claims(_one_layer(Site(; extent=AARect(0, 0, 5, 5))), :DIE))
+    end
+
+    @testset "a layer the floorplan does not have is refused, naming those it has" begin
+        floorplan, _ = _example()
+        @test_throws "no layer `LID`; its layers are `DIE`" claims(floorplan, :LID)
+    end
+
+    @testset "the floorplan is validated first" begin
+        floorplan, s = _example()
+        push!(s.die, Site(; path="/S0/C0", extent=AARect(40, 0, 41, 1)))
+        @test_throws "two sites name the node `/S0/C0`" claims(floorplan, :DIE)
+    end
+end
