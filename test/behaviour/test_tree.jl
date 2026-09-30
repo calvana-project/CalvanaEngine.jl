@@ -916,10 +916,10 @@ voltage_domains:
         # A number stays a number, even where the same digits are a declared name.
         @test_throws ArgumentError parse_config("""
             vocabulary:
-              subdivisions: ["4"]
+              classes: ["4"]
             tree:
               - socket: S0
-                subdivision: 4
+                class: 4
             """)
     end
 

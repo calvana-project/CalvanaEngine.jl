@@ -153,7 +153,7 @@ Attribute keys are **not declarable**. The engine defines them, and the type eac
 | `clock_domain` | `ClockDomain` | the clock this node is on |
 | `class` | `Class` | what the node is: core, cache, phy |
 | `power_model` | `PowerModel` | the power model the node is evaluated with |
-| `subdivision` | `Subdivision` | the scheme compile cuts the node's *Footprint* into *Tiles* by. The engine cuts one: `grid_2x2`, 2 × 2 equal cells; `validate_chip` refuses any other name |
+| `subdivision` | `Subdivision` | the scheme compile cuts the node's *Footprint* into *Tiles* by. The engine cuts one: `grid_2x2`, 2 × 2 equal cells; declaring any other name is refused |
 
 So a misspelled key is an **error**, naming every key there is, rather than a line silently
 ignored: `powr_model` is refused. It is also what tells the reader how to read a value: a bare
@@ -170,6 +170,9 @@ could pass.
 power_model: cmsos      # refused: undeclared PowerModel `:cmsos`
 subdivision: grid_2x3   # refused: undeclared Subdivision `:grid_2x3`
 ```
+
+A *Subdivision* is declared only if the engine can cut by it, so `subdivisions: [grid_2x3]` is
+refused where it is declared, and every *Subdivision* in a document is one the engine can use.
 
 !!! note "A subdivision is a name, not a count"
     `subdivision: 4` cannot be written; `subdivision: grid_2x2` can. How many *Tiles* the scheme
@@ -892,6 +895,7 @@ Everything fails when the tree is built, naming the *Path*: never when it is use
 | an attribute value that is not a plain name | the key, and that a name is expected |
 | an unknown kind | the kind, every declared kind, and that a class is not a kind |
 | a kind clashing with an attribute or a reserved word, or listed twice | each clash, all at once, when `vocabulary:` is read |
+| a *Subdivision* declared that the engine cannot cut by | the name, and the *Subdivisions* it can cut by |
 | nesting out of order | both kinds, both levels, and the parent's *Path* |
 | a name used twice among siblings | the parent's *Path* and the name |
 | a name holding `/`, `*`, `?`, `[` or `]`, or empty | the name and the characters refused |

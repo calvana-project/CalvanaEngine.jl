@@ -767,7 +767,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         t = Site(; name=:t, footprint=AARect(0, 0, 1, 1))
         @test_throws ArgumentError Site(; from=t, footprint=AARect(0, 0, 1, 1))
         @test_throws ArgumentError Site(; from=t, extent=AARect(0, 0, 1, 1))
-        @test_throws ArgumentError Site(; from=t, subdivision=Subdivision(:grid))
+        @test_throws ArgumentError Site(; from=t, subdivision=Subdivision(:grid_2x2))
         @test_throws ArgumentError Site(; from=t, vertical_coupling=2)
         @test template(Site(; from=t, path="/A", origin=(1, 1), orientation=R90)) === t
 
@@ -778,7 +778,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         for extra in (
             "footprint: [0, 0, 1, 1]",
             "extent: [0, 0, 1, 1]",
-            "subdivision: grid",
+            "subdivision: grid_2x2",
             "vertical_coupling: 2",
         )
             @test_throws ArgumentError parse_floorplan(placement(extra))
@@ -1077,7 +1077,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         floorplan:
           - layer: SINK
             extent: [0, 0, 10, 10]
-            subdivision: grid
+            subdivision: grid_2x2
             contains:
               - extent: [0, 0, 5, 5]
         """
@@ -1090,7 +1090,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         floorplan:
           - layer: DIE
             extent: [0, 0, 10, 10]
-            subdivision: grid
+            subdivision: grid_2x2
             contains:
               - path: /S0
                 footprint: [0, 0, 1, 1]
@@ -1099,7 +1099,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         floorplan:
           - layer: DIE
             extent: [0, 0, 10, 10]
-            subdivision: grid
+            subdivision: grid_2x2
             contains:
               - extent: [0, 0, 5, 5]
                 contains:

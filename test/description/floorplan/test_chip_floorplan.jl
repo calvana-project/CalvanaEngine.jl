@@ -177,14 +177,32 @@ using Test
     end
 end
 
+@testset "a subdivision the engine cannot cut by is refused, on a layer or a site" begin
+    body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_2x3))
+    @test_throws "layer `DIE`: the engine cannot cut by the subdivision `:grid_2x3`" validate_floorplan(
+        _one_layer(body)
+    )
+    die = _plane()
+    push!(
+        die,
+        Site(;
+            path="/S0/CORE_0",
+            footprint=AARect(0, 0, 4, 6),
+            subdivision=Subdivision(:grid_2x3),
+        ),
+    )
+    @test_throws "on layer `DIE`, the site at `/S0/CORE_0`: the engine cannot cut by the " *
+        "subdivision `:grid_2x3`" validate_floorplan(_one_layer(die))
+end
+
 @testset "a layer's subdivision is for a layer whose tiles come from no node" begin
     # A heatsink: an outline and a subdivision, and no site naming a node.
-    body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_4x4))
+    body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_2x2))
     push!(body, Site(; extent=AARect(0, 0, 10, 10)))
     @test validate_floorplan(_one_layer(body)) isa ChipFloorplan
     # On a layer holding sites that name nodes, the two subdivisions would contradict.
     floorplan, s = _example()
-    s.die.subdivision = Subdivision(:grid_4x4)
+    s.die.subdivision = Subdivision(:grid_2x2)
     @test_throws "has a subdivision and holds sites naming nodes" validate_floorplan(
         floorplan
     )

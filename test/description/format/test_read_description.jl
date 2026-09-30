@@ -402,6 +402,16 @@ end
         """)
     end
 
+    @testset "a subdivision the engine cannot cut by is refused where it is declared" begin
+        @test_throws "`vocabulary.subdivisions`: the engine cannot cut by the subdivision " *
+            "`:grid_2x3`; it can cut by `:grid_2x2`" _parse_tree("""
+vocabulary:
+  subdivisions: [grid_2x2, grid_2x3]
+tree:
+  - socket: SOCKET_1
+""")
+    end
+
     @testset "a domain whose selection matches nothing" begin
         @test_throws "selects no node with `NOPE/**`" _parse_tree("""
         vocabulary:
@@ -572,7 +582,7 @@ end
       $(words.clock_domains): [CD]
       $(words.classes): [core]
       $(words.power_models): [cmos]
-      $(words.subdivisions): [grid]
+      $(words.subdivisions): [grid_2x2]
     """)
     @test !tree.vocabulary.strict
     @test !tree.vocabulary.warn_conflicts
@@ -581,7 +591,7 @@ end
     @test declared_symbols(tree.vocabulary, ClockDomain) == [:CD]
     @test declared_symbols(tree.vocabulary, Class) == [:core]
     @test declared_symbols(tree.vocabulary, PowerModel) == [:cmos]
-    @test declared_symbols(tree.vocabulary, Subdivision) == [:grid]
+    @test declared_symbols(tree.vocabulary, Subdivision) == [:grid_2x2]
 end
 
 @testset "a misspelled domain-rule key was reported as a missing `path`" begin

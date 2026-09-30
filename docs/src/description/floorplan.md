@@ -295,6 +295,7 @@ floorplan.
 | uniqueness | two *Sites* naming one *Node* on a *Layer* | `validate_floorplan` |
 | one object | one *Site* object held in two places, or holding itself | `validate_floorplan` |
 | a *Layer*'s root | a *Path*, an origin, an *Orientation*; a `subdivision` on a *Layer* holding a *Bound* *Site* | `validate_floorplan` |
+| a *Subdivision* | a name the engine cannot cut by, on a *Site* or a *Layer* | `validate_floorplan` |
 
 `validate_floorplan` checks every *Layer*, in the order of their names, so the same floorplan
 always fails on the same problem. It runs at the end of every read and before every write. A
@@ -470,6 +471,21 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 | a number `offset:` other than `0` between *Handles* naming no single direction | both *Handles* |
 | a negative `vertical_coupling:`, `adjacency_distance:` or `tolerance:` | the value |
 | a *Layer*'s `subdivision:` beside a *Site* that names a *Node* | the *Layer* |
+| a `subdivision:` the engine cannot cut by, on a *Layer* or a *Site* | the *Layer* or the *Site*, the name, and the *Subdivisions* it can cut by |
+
+### Checked with the chip document
+
+`validate_chip` reports every problem it finds in one error, headed *the chip document and the
+floorplan disagree in N places*, one line per problem.
+
+| Situation | The line names |
+|---|---|
+| a *Layer* the floorplan draws and the *Stack* does not have | the *Layer*, and the *Stack*'s *Layers* |
+| a *Layer* of the *Stack* the floorplan does not draw | the *Layer*, and that it needs an entry with its extent |
+| a *Path* naming no *Node* | the *Layer*, the *Path*, the deepest *Node* it reaches and what that *Node* holds |
+| a *Footprint* on a *Node* with children | the *Layer*, the *Path*, and the *Nodes* it holds |
+| a *Subdivision* on a *Site* or a *Layer* that the chip document does not declare | the *Site* or *Layer*, the name, and where to declare it |
+| a *Leaf* no *Site* gives a *Footprint* | the *Leaf*, and any *Path* beside it that named no *Node* |
 
 ```@meta
 DocTestSetup = nothing

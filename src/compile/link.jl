@@ -1,16 +1,6 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The subdivisions the engine knows how to cut. A name must also be declared in the chip
-# document's vocabulary; a declared name missing here is refused, since nothing would say
-# what it cuts into.
-"""
-    _KNOWN_SUBDIVISIONS
-
-The names of the *Subdivisions* the engine can cut a *Footprint* or an *Outline* by.
-"""
-const _KNOWN_SUBDIVISIONS = (:grid_2x2,)
-
 """
     validate_chip(description::ChipDescription, floorplan::ChipFloorplan) -> Nothing
 
@@ -24,22 +14,19 @@ uses is looked up in `description`:
 - every *Layer* of the *Floorplan* is a *Layer* of the *Stack*, and every *Layer* of the
   *Stack* has an entry in the *Floorplan*;
 - every *Path* names a *Node* of the tree, and a *Site* with a *Footprint* names a *Leaf*;
-- every *Subdivision*, on a *Site*, on a *Layer* or given by the tree to a *Leaf*, is
-  declared and is one the engine can cut: `grid_2x2`, 2 × 2 equal cells;
+- every *Subdivision* on a *Site* or a *Layer* is declared in the *Vocabulary*;
 - every *Leaf* has a *Footprint* on some *Layer*.
 
 # Errors
 
-Throws one `ArgumentError` listing every problem these checks find, sorted by *Layer* and
-then by *Path*, so the same documents always give the same list. Where a *Path* names no
-*Node*, a *Leaf* it was probably meant for is reported as placed by no *Site*, and that
-entry names the *Path*.
+Throws one `ArgumentError` listing every problem, in an order that depends only on the
+documents: first those that belong to no *Layer*, by *Path*; then the rest, by *Layer* and
+then by *Path*. A *Path* that names no *Node* is also named in the entry of the *Leaf* it
+was probably meant for.
 
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary:
-         subdivisions: [grid_2x2, quarters]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
        stack:
@@ -61,7 +48,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains:
              - path: /S0/CORE_0
                footprint: [1, 1, 5, 7]
-               subdivision: quarters
+               subdivision: grid_2x2
              - path: /S0/CORE_9
                footprint: [6, 1, 10, 7]
        \"\"\");
@@ -69,7 +56,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 julia> validate_chip(description, floorplan)
 ERROR: ArgumentError: the chip document and the floorplan disagree in 3 places:
   - `/S0/CORE_1` is a leaf no site places; give it a footprint on some layer. On layer `DIE`, `/S0/CORE_9` names no node beside it
-  - on layer `DIE`, `/S0/CORE_0` names the subdivision `quarters`, which the engine cannot cut; it can cut `grid_2x2`
+  - on layer `DIE`, `/S0/CORE_0` names the subdivision `grid_2x2`, which the chip document does not declare; declare it under `vocabulary: subdivisions:`
   - on layer `DIE`, `/S0/CORE_9` names no node of the tree; `/S0` holds `CORE_0`, `CORE_1`
 [...]
 ```
@@ -124,7 +111,6 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
             push!(pairs, site => node)
         end
     end
-    _check_tree_subdivisions!(problems, tree)
     _check_placed!(problems, tree, flat, unnamed)
     isempty(problems) || _throw_problems(problems)
     return linked
@@ -179,8 +165,10 @@ end
     _check_subdivision!(problems, description, layer::Symbol, path::String, subdivision)
 
 Record in `problems` a *Subdivision* written in the *Floorplan*, on the *Site* at `path`
-or, with `path` empty, on `layer` itself, that the *Chip document* does not declare or the
-engine cannot cut. `subdivision` is `nothing` where none is written.
+or, with `path` empty, on `layer` itself, that the *Chip document* does not declare.
+`subdivision` is `nothing` where none is written.
+
+Whether the engine can cut it is checked when the *Floorplan* is read.
 """
 function _check_subdivision!(
     problems::Vector{_Problem},
@@ -190,55 +178,14 @@ function _check_subdivision!(
     subdivision::Union{Nothing,Subdivision},
 )
     subdivision === nothing && return problems
+    isdeclared(description.vocabulary, subdivision) && return problems
     place = isempty(path) ? "layer `$(layer)`" : "on layer `$(layer)`, `$(path)`"
-    name = subdivision.name
-    if !isdeclared(description.vocabulary, Subdivision, name)
-        message =
-            "$(place) names the subdivision `$(name)`, which the chip document does not " *
-            "declare; declare it under `vocabulary: subdivisions:`"
-        push!(problems, (String(layer), path, message))
-    elseif !(name in _KNOWN_SUBDIVISIONS)
-        message = "$(place) names the subdivision `$(name)`, " * _cannot_cut()
-        push!(problems, (String(layer), path, message))
-    end
+    message =
+        "$(place) names the subdivision `$(subdivision.name)`, which the chip document " *
+        "does not declare; declare it under `vocabulary: subdivisions:`"
+    push!(problems, (String(layer), path, message))
     return problems
 end
-
-"""
-    _check_tree_subdivisions!(problems, tree::ChipTree)
-
-Record in `problems`, once for each name, a *Subdivision* the tree gives to a *Leaf* that
-the engine cannot cut, naming every *Leaf* it reaches.
-
-The tree declares its names as it is built, so only whether the engine can cut them is
-checked here.
-"""
-function _check_tree_subdivisions!(problems::Vector{_Problem}, tree::ChipTree)
-    reached = Dict{Symbol,Vector{String}}()
-    for node in descendants(tree)
-        isleaf(node) || continue
-        subdivision = resolved_attribute(node, :subdivision, nothing)
-        subdivision === nothing && continue
-        name = subdivision.name
-        name in _KNOWN_SUBDIVISIONS && continue
-        push!(get!(reached, name, String[]), string(NodePath(node)))
-    end
-    for name in sort!(collect(keys(reached)))
-        leaves = reached[name]
-        message =
-            "the tree gives $(_listing(leaves)) the subdivision `$(name)`, " * _cannot_cut()
-        push!(problems, ("", first(leaves), message))
-    end
-    return problems
-end
-
-"""
-    _cannot_cut() -> String
-
-Return the end of a message about a *Subdivision* the engine cannot cut, naming those it
-can.
-"""
-_cannot_cut() = "which the engine cannot cut; it can cut " * _listing(_KNOWN_SUBDIVISIONS)
 
 # I3's one exception, kept as a condition of its own so that it can be widened in one place:
 # a leaf whose power is spread over an area, with no footprint of its own, is not a

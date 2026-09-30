@@ -167,7 +167,7 @@ _only_root(floorplan) = only(values(floorplan.layers))
             contains:
               - path: S0/A
                 footprint: [[0, 0, 2, 6], [2, 0, 8, 8]]
-                subdivision: uniform
+                subdivision: grid_2x2
                 vertical_coupling: 0.5
           - layer: TIM_0
             extent: [0, 0, 20, 20]
@@ -177,7 +177,7 @@ _only_root(floorplan) = only(values(floorplan.layers))
         """
         once = emit_floorplan(parse_floorplan(authored))
         @test emit_floorplan(parse_floorplan(once)) == once
-        @test occursin("subdivision: uniform", once)
+        @test occursin("subdivision: grid_2x2", once)
         @test occursin("vertical_coupling: 0.5", once)
     end
 end

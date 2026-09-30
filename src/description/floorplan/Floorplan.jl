@@ -45,7 +45,7 @@ using ...Geometry:
     transform,
     translate
 using ..Paths: NodePath
-using ..Vocabulary: Subdivision
+using ..Vocabulary: Subdivision, validate_subdivision
 
 include("site.jl")
 include("placement.jl")

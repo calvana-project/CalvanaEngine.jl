@@ -84,7 +84,7 @@ using Test
         @test_throws ArgumentError Site(; from=core, footprint=AARect(0, 0, 1, 1))
         @test_throws ArgumentError Site(; from=core, extent=AARect(0, 0, 1, 1))
         @test_throws ArgumentError Site(; from=core, extent=:boundingbox)
-        @test_throws ArgumentError Site(; from=core, subdivision=Subdivision(:grid))
+        @test_throws ArgumentError Site(; from=core, subdivision=Subdivision(:grid_2x2))
         @test_throws ArgumentError Site(; from=core, vertical_coupling=2)
     end
 

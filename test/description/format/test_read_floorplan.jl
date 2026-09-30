@@ -124,10 +124,10 @@ _root(text) = only(values(parse_floorplan(text).layers))
             contains:
               - path: A
                 footprint: [0, 0, 3, 5]
-                subdivision: uniform
+                subdivision: grid_2x2
                 vertical_coupling: 0.5
         """).contains)
-        @test site.subdivision == Subdivision(:uniform)
+        @test site.subdivision == Subdivision(:grid_2x2)
         @test site.vertical_coupling == 0.5
     end
 
@@ -595,9 +595,9 @@ end
     floorplan:
       - layer: HEATSINK
         extent: [-10, -10, 30, 30]
-        subdivision: grid_4x4
+        subdivision: grid_2x2
     """)
-    @test floorplan.layers[:HEATSINK].subdivision == Subdivision(:grid_4x4)
+    @test floorplan.layers[:HEATSINK].subdivision == Subdivision(:grid_2x2)
 end
 
 @testset "a layer's subdivision beside a site naming a node is refused" begin
@@ -606,7 +606,7 @@ end
 floorplan:
   - layer: DIE
     extent: [0, 0, 10, 10]
-    subdivision: grid_4x4
+    subdivision: grid_2x2
     contains:
       - path: /S0/CORE_0
         footprint: [0, 0, 3, 5]

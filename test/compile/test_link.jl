@@ -125,53 +125,26 @@ end
         @test validate_chip(_link_chip(), _link_plan(sites)) === nothing
     end
 
-    @testset "a subdivision the chip document does not declare is refused" begin
+    @testset "a subdivision the chip document does not declare is refused, on a site or a layer" begin
+        chip = _link_chip(; subdivisions="[]")
         sites = replace(
             _LINK_PLACED,
-            "footprint: [1, 1, 5, 7]" => "footprint: [1, 1, 5, 7]\n        subdivision: quarters",
-        )
-        @test only(_link_problems(_link_chip(), _link_plan(sites))) ==
-            "on layer `DIE`, `/S0/C0/CORE_0` names the subdivision `quarters`, which the " *
-              "chip document does not declare; declare it under `vocabulary: subdivisions:`"
-    end
-
-    @testset "a declared subdivision the engine cannot cut is refused, on a site or a layer" begin
-        chip = _link_chip(; subdivisions="[grid_2x2, quarters]")
-        sites = replace(
-            _LINK_PLACED,
-            "footprint: [1, 1, 5, 7]" => "footprint: [1, 1, 5, 7]\n        subdivision: quarters",
+            "footprint: [1, 1, 5, 7]" => "footprint: [1, 1, 5, 7]\n        subdivision: grid_2x2",
         )
         @test only(_link_problems(chip, _link_plan(sites))) ==
-            "on layer `DIE`, `/S0/C0/CORE_0` names the subdivision `quarters`, which the " *
-              "engine cannot cut; it can cut `grid_2x2`"
-        body = "  - layer: SINK\n    extent: [0, 0, 20, 10]\n    subdivision: quarters\n"
+            "on layer `DIE`, `/S0/C0/CORE_0` names the subdivision `grid_2x2`, which the " *
+              "chip document does not declare; declare it under `vocabulary: subdivisions:`"
+        body = "  - layer: SINK\n    extent: [0, 0, 20, 10]\n    subdivision: grid_2x2\n"
         sink = "  - layer: SINK\n    material: silicon\n    thickness: 1\n    on: DIE\n"
         stacked = _link_chip(;
-            subdivisions="[grid_2x2, quarters]",
+            subdivisions="[]",
             stack="  - layer: DIE\n    material: silicon\n    thickness: 0.7\n" *
                   "    datum: true\n" *
                   sink,
         )
         @test only(_link_problems(stacked, _link_plan(_LINK_PLACED; layers=body))) ==
-            "layer `SINK` names the subdivision `quarters`, which the engine cannot cut; it " *
-              "can cut `grid_2x2`"
-    end
-
-    @testset "a subdivision the tree gives is refused once, naming every leaf it reaches" begin
-        tree = """
-              - socket: S0
-                contains:
-                  - chiplet: C0
-                    subdivision: quarters
-                    contains:
-                      - block: CORE_0
-                      - block: CORE_1
-                  - block: HBM_0
-            """
-        chip = _link_chip(; tree, subdivisions="[grid_2x2, quarters]")
-        @test only(_link_problems(chip, _link_plan(_LINK_PLACED))) ==
-            "the tree gives `/S0/C0/CORE_0`, `/S0/C0/CORE_1` the subdivision `quarters`, " *
-              "which the engine cannot cut; it can cut `grid_2x2`"
+            "layer `SINK` names the subdivision `grid_2x2`, which the chip document does " *
+              "not declare; declare it under `vocabulary: subdivisions:`"
     end
 
     @testset "grid_2x2, declared, passes wherever it is written" begin
@@ -214,11 +187,11 @@ end
     end
 
     @testset "every problem is listed at once, sorted by layer and then by path" begin
-        chip = _link_chip(; subdivisions="[grid_2x2, quarters]")
+        chip = _link_chip(; subdivisions="[]")
         sites =
             "      - path: /S0/C0/CORE_9\n        footprint: [6, 1, 10, 7]\n" *
             "      - path: /S0/C0/CORE_0\n        footprint: [1, 1, 5, 7]\n" *
-            "        subdivision: quarters\n" *
+            "        subdivision: grid_2x2\n" *
             "      - path: /S0/HBM_0\n        footprint: [12, 1, 19, 9]\n"
         lid = "  - layer: LID\n    extent: [0, 0, 20, 10]\n"
         found = _link_problems(chip, _link_plan(sites; layers=lid))

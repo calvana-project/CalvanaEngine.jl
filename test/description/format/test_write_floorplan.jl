@@ -165,13 +165,13 @@ end
 end
 
 @testset "a body layer's subdivision is written on its layer entry" begin
-    root = Site(; extent=AARect(-10, -10, 30, 30), subdivision=Subdivision(:grid_4x4))
+    root = Site(; extent=AARect(-10, -10, 30, 30), subdivision=Subdivision(:grid_2x2))
     written = emit_floorplan(ChipFloorplan(; layers=Dict(:HEATSINK => root)))
     @test written == """
     floorplan:
       - layer: HEATSINK
         extent: [-10, -10, 30, 30]
-        subdivision: grid_4x4
+        subdivision: grid_2x2
     """
     @test emit_floorplan(parse_floorplan(written)) == written
 end

@@ -146,7 +146,8 @@ function _read_vocabulary(section, warn_conflicts::Union{Nothing,Bool})
     vocabulary = ChipVocabulary(; strict=strict, warn_conflicts=warn)
     for (role, T) in pairs(_DECLARED)
         for name in _as_list(get(entries, String(keys_[role]), []), context(role))
-            declare!(vocabulary, T, _read(Symbol, name, context(role)))
+            symbol = _read(Symbol, name, context(role))
+            _within(() -> declare!(vocabulary, T, symbol), context(role))
         end
     end
     haskey(entries, String(keys_.kinds)) || return vocabulary, KindTable()
