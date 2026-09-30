@@ -2,9 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    _split(flat::FlatFloorplan)
-        -> (; leaves::Dict{Symbol,Vector{Pair{NodePath,Vector{AARegion}}}},
-              layers::Dict{Symbol,Vector{AARegion}})
+    _Cells
+
+What [`_split`](@ref) returns: the shapes of the *Tiles*, by *Layer*, each *Leaf*'s under
+`leaves` and each *Outline*'s under `layers`.
+"""
+const _Cells = @NamedTuple{
+    leaves::Dict{Symbol,Vector{Pair{NodePath,Vector{AARegion}}}},
+    layers::Dict{Symbol,Vector{AARegion}},
+}
+
+"""
+    _split(flat::FlatFloorplan) -> _Cells
 
 Cut `flat` into the shapes of its *Tiles*, one shape per *Tile*, kept apart by what the
 *Tiles* come from:
@@ -20,7 +29,7 @@ The cells of one *Footprint* or *Outline* are in the order [`cut`](@ref
 CalvanaEngine.Description.Floorplan.cut) gives them. Checks nothing: a *Site* with a
 *Footprint* is taken to name a *Leaf*, which link checks first.
 """
-function _split(flat::FlatFloorplan)
+function _split(flat::FlatFloorplan)::_Cells
     leaves = Dict{Symbol,Vector{Pair{NodePath,Vector{AARegion}}}}()
     layers = Dict{Symbol,Vector{AARegion}}()
     for (layer, sites) in flat.sites

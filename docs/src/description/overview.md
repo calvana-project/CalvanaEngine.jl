@@ -240,7 +240,7 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Tile* | one thermal state in the compiled model | a *Node*, and never a "thermal node" |
+| *Tile* | one temperature in the compiled model: a state, or fixed where its *Material*'s capacity is infinite | a *Node*, and never a "thermal node" |
 | *Subdivision* | the named scheme cutting a *Footprint*, or a *Layer*'s *Outline*, into *Tiles* | a count |
 | *Tier* | one of description, compile and runtime | a *Layer* |
 
