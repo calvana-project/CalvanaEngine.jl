@@ -3,15 +3,29 @@
 
 using CalvanaEngine
 using CalvanaEngine.Geometry:
-    AARect, AARegion, Coincident, Distant, Partial, Sub, Super, X_AXIS, Y_AXIS, _facings
+    AARect,
+    AARegion,
+    Coincident,
+    Distant,
+    Partial,
+    Sub,
+    Super,
+    X_AXIS,
+    Y_AXIS,
+    _facings,
+    _overlaps
 using Test
 
 """Every facing as a plain tuple, in the order returned, for whole-result assertions."""
 _facing_tuples(facings) = [Tuple(facing) for facing in facings]
 
+"""Every overlap as a plain tuple, in the order returned."""
+_overlap_tuples(overlaps) = [Tuple(overlap) for overlap in overlaps]
+
 @testset "adjacency" begin
     tolerance = 1e-9
     facings(regions; max_gap=0) = _facings(regions; tolerance, max_gap)
+    overlaps(lower, upper) = _overlaps(lower, upper; tolerance)
 
     # A die of six regions over a heatsink of four quarters under the ambient: the first two
     # cores, one whole and one cut in four, then a memory stack two units further east.
@@ -170,6 +184,86 @@ _facing_tuples(facings) = [Tuple(facing) for facing in facings]
         @testset "no regions, or one, face nothing" begin
             @test isempty(facings(AARegion[]))
             @test isempty(facings([_box(0, 0, 1, 1)]))
+        end
+    end
+
+    @testset "overlaps" begin
+        @testset "a die over a heatsink, and the heatsink under the ambient" begin
+            @test _overlap_tuples(overlaps(die, sink)) == [
+                (1, 1, 16),
+                (1, 3, 8),
+                (2, 1, 6),
+                (3, 1, 6),
+                (4, 1, 2),
+                (4, 3, 4),
+                (5, 1, 2),
+                (5, 3, 4),
+                (6, 2, 28),
+                (6, 4, 28),
+            ]
+            @test _overlap_tuples(overlaps(sink, [_box(0, 0, 20, 10)])) ==
+                [(1, 1, 50), (2, 1, 50), (3, 1, 50), (4, 1, 50)]
+        end
+
+        @testset "two rectangles in every relative position" begin
+            # Several put the upper one's west edge west of the lower one's, and it still
+            # reaches across: the cases a scan starting at the lower one's west edge would miss.
+            cases = [
+                ((1, 1, 3, 3), (0, 2, 2, 4)),
+                ((1, 1, 3, 3), (0, 0, 2, 4)),
+                ((1, 1, 3, 3), (0, 2, 4, 4)),
+                ((1, 1, 3, 4), (2, 2, 4, 3)),
+                ((1, 1, 4, 3), (2, -1, 3, 2)),
+                ((0, 0, 4, 4), (1, 1, 3, 3)),
+                ((1, 1, 3, 3), (0, 0, 4, 4)),
+                ((1, 1, 4, 4), (2, 0, 3, 5)),
+                ((2, 0, 3, 5), (1, 1, 4, 4)),
+                ((1, 1, 4, 4), (0, 2, 5, 3)),
+                ((0, 2, 5, 3), (1, 1, 4, 4)),
+                ((0, 0, 3, 2), (0, 0, 3, 2)),
+                ((0, 0, 2, 2), (1, 0, 3, 2)),
+                ((0, 0, 2, 2), (-1, 0, 1, 2)),
+                ((0, 0, 2, 2), (0, 1, 2, 3)),
+                ((0, 0, 2, 2), (0, -1, 2, 1)),
+                ((0, 0, 2, 2), (0, -1, 2, 3)),
+                ((0, -1, 2, 3), (0, 0, 2, 2)),
+                ((0, 0, 2, 2), (-1, 0, 3, 2)),
+                ((-1, 0, 3, 2), (0, 0, 2, 2)),
+            ]
+            for (lower, upper) in cases
+                shared =
+                    (min(lower[3], upper[3]) - max(lower[1], upper[1])) *
+                    (min(lower[4], upper[4]) - max(lower[2], upper[2]))
+                @test _overlap_tuples(overlaps([_box(lower...)], [_box(upper...)])) ==
+                    [(1, 1, shared)]
+            end
+        end
+
+        @testset "regions that touch or stand apart share nothing" begin
+            @test isempty(overlaps([_box(0, 0, 2, 2)], [_box(2, 0, 4, 2)]))
+            @test isempty(overlaps([_box(0, 0, 2, 1)], [_box(0, 2, 2, 3)]))
+        end
+
+        @testset "one lower region under several upper ones" begin
+            upper = [_box(1, 1, 2, 2), _box(6, 6, 7, 7), _box(3, 3, 4, 4)]
+            @test _overlap_tuples(overlaps([_box(0, 0, 5, 5)], upper)) ==
+                [(1, 1, 1), (1, 3, 1)]
+        end
+
+        @testset "an overlap within the tolerance is none" begin
+            lower = [_box(0, 0, 2, 2)]
+            @test isempty(overlaps(lower, [_box(2 - tolerance / 2, 0, 4, 2)]))
+            @test length(overlaps(lower, [_box(2 - 2tolerance, 0, 4, 2)])) == 1
+        end
+
+        @testset "the area of a region of several rectangles is summed" begin
+            l_shape = AARegion(AARect(0, 0, 1, 2), AARect(1, 0, 2, 1))
+            @test _overlap_tuples(overlaps([l_shape], [_box(0, 0, 2, 2)])) == [(1, 1, 3)]
+        end
+
+        @testset "no regions overlap nothing" begin
+            @test isempty(overlaps(AARegion[], [_box(0, 0, 1, 1)]))
+            @test isempty(overlaps([_box(0, 0, 1, 1)], AARegion[]))
         end
     end
 end

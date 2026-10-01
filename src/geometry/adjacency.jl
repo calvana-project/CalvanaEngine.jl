@@ -1,8 +1,9 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Which regions of one plane face each other. It takes regions by position in a vector and
-# answers by position, so nothing here knows what a region stands for.
+# Which regions of one plane face each other, and which regions of two planes overlap. Both
+# take regions by position in a vector and answer by position, so nothing here knows what a
+# region stands for.
 
 """
     EdgeType
@@ -60,6 +61,14 @@ const _Facing = @NamedTuple{
     gap::Coordinate,
     label::EdgeType,
 }
+
+"""
+    _Overlap
+
+Two regions of two planes that overlap, as [`_overlaps`](@ref) returns them: `a` in the lower
+plane and `b` in the upper, by position, and the `area` they share.
+"""
+const _Overlap = @NamedTuple{a::Int, b::Int, area::Coordinate}
 
 """
     _Part
@@ -342,4 +351,40 @@ function _facings(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::R
         push!(facings, (; a, b, axis, at, length=hi - lo, gap, label))
     end
     return facings
+end
+
+"""
+    _overlaps(lower::AbstractVector{AARegion}, upper::AbstractVector{AARegion};
+        tolerance::Real) -> Vector{_Overlap}
+
+Return every pair of a region of `lower` and a region of `upper` that overlap, by position in
+each, with the area they share, sorted by `a` and then `b`.
+
+An overlap no wider than `tolerance` in either axis is none, so regions that only touch
+share nothing.
+"""
+function _overlaps(
+    lower::AbstractVector{AARegion}, upper::AbstractVector{AARegion}; tolerance::Real
+)
+    below = _flatten(lower)
+    above = _flatten(upper)
+    order = sortperm(above.rects; by=rect -> rect.west)
+    shared = Dict{Tuple{Int,Int},Coordinate}()
+    for (i, rect) in enumerate(below.rects)
+        # Every upper rectangle starting west of this one's east edge is visited, not only those
+        # starting east of its west edge: one starting further west can be wide enough to reach
+        # it.
+        for k in order
+            other = above.rects[k]
+            other.west >= rect.east - tolerance && break
+            other.east <= rect.west + tolerance && continue
+            south, north = max(rect.south, other.south), min(rect.north, other.north)
+            north - south > tolerance || continue
+            west, east = max(rect.west, other.west), min(rect.east, other.east)
+            key = (below.owners[i], above.owners[k])
+            shared[key] =
+                get(shared, key, zero(Coordinate)) + (east - west) * (north - south)
+        end
+    end
+    return _Overlap[(; a, b, area) for ((a, b), area) in sort!(collect(shared))]
 end
