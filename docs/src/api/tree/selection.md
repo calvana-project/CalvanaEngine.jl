@@ -4,7 +4,10 @@ CurrentModule = CalvanaEngine
 
 # Tree — selection
 
+The internal helpers of selecting nodes.
+
 ```@autodocs
 Modules = [Main.CalvanaEngine.Tree]
-Pages = ["selection.jl"]
+Public = false
+Pages = ["description/tree/selection.jl"]
 ```
