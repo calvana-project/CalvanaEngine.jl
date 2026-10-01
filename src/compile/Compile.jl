@@ -14,9 +14,11 @@ simulation runs on.
 | `link.jl` | [`validate_chip`](@ref), which checks the two documents against each other: every name the *Floorplan* uses is looked up in the *Chip document* |
 | `split.jl` | the *Footprints*, and the *Outlines* of *Layers* without *Footprints*, cut into the shapes of their *Tiles* |
 | `tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
+| `compiled_chip.jl` | [`CompiledChip`](@ref), the chip in numbers only, and the functions that read it |
+| `compile.jl` | [`compile`](@ref), which runs the stages above and returns the chip and its catalog |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Compile.validate_chip`, or import
-it by name.
+Nothing here is exported: qualify a name as `CalvanaEngine.Compile.compile`, or import it by
+name.
 """
 module Compile
 
@@ -36,11 +38,18 @@ using ..Description.Tree:
     validate_tree
 using ..Description.Vocabulary:
     AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain, declared_symbols
+using ..Catalog: CompiledCatalog, TileCodes
 
 include("link.jl")
 include("split.jl")
 include("tile_indices.jl")
+include("compiled_chip.jl")
+include("compile.jl")
 
-public validate_chip
+# --- compiling --------------------------------------------------------------------------
+public compile, validate_chip
+
+# --- the compiled chip ------------------------------------------------------------------
+public CompiledChip, nstates, ntiles, region, regions
 
 end # module Compile

@@ -32,6 +32,7 @@ module CalvanaEngine
 
 include("geometry/Geometry.jl")
 include("description/Description.jl")
+include("catalog/Catalog.jl")
 include("compile/Compile.jl")
 
 using .Description: Description, ChipDescription
@@ -57,8 +58,17 @@ using .Description.Format:
 export ChipDescription, ChipTree, load_config
 
 # --- submodules -------------------------------------------------------------------------
-public Compile,
-    Description, Floorplan, Format, Geometry, Grammar, Paths, Stack, Tree, Vocabulary
+public Catalog,
+    Compile,
+    Description,
+    Floorplan,
+    Format,
+    Geometry,
+    Grammar,
+    Paths,
+    Stack,
+    Tree,
+    Vocabulary
 
 # --- what the documents are read into ---------------------------------------------------
 public ChipFloorplan, ChipStack, ChipVocabulary

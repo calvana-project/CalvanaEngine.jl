@@ -50,6 +50,7 @@ makedocs(;
             "Format" => "api/format.md",
             "Geometry" => "api/geometry.md",
             "Compile" => "api/compile.md",
+            "Catalog" => "api/catalog.md",
         ],
     ],
 )
