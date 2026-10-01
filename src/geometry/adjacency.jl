@@ -8,7 +8,7 @@
 """
     EdgeType
 
-How much of the two faces a facing part covers, where a region's *face* is the stretch of its
+How much of the two faces a facing part covers, where a region's face is the stretch of its
 boundary that holds the part, on the line the part lies on.
 
 The pair is ordered: the first region is the one on the west or south side, the second the
