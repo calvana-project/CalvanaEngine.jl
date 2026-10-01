@@ -73,5 +73,6 @@ include("point.jl")
 include("handle.jl")
 include("aarect.jl")
 include("region.jl")
+include("adjacency.jl")
 
 end # module Geometry
