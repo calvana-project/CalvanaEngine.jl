@@ -2,6 +2,32 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
+    TileCodes{T<:AbstractTypedSymbol}
+
+Every *Tile*'s value of one kind of name, such as its voltage domain, as an integer code
+into a table of the names of that kind.
+
+- **`codes`** holds each *Tile*'s code, by *Tile* number: the position of its value in
+  `names`, or `0` where it has none, as for a *Tile* of a *Layer* without *Footprints*.
+- **`names`** holds every name the tree's *Vocabulary* declares as `T`, sorted, whether or
+  not a *Tile* has it.
+"""
+struct TileCodes{T<:AbstractTypedSymbol}
+    "Each *Tile*'s code, by *Tile* number: its value's position in `names`, or `0` for none."
+    codes::Vector{Int32}
+    "Every name the *Vocabulary* declares as `T`, sorted."
+    names::Vector{T}
+
+    # Narrows the arguments to the field types, as `TileIndices` does, so JET never analyses
+    # a converting form with arguments of any type.
+    function TileCodes(
+        codes::Vector{Int32}, names::Vector{T}
+    ) where {T<:AbstractTypedSymbol}
+        return new{T}(codes, names)
+    end
+end
+
+"""
     TileIndices
 
 Every *Tile* of a chip, by number: what each is, and which numbers each name has. The table
@@ -22,6 +48,10 @@ The first three fields hold one entry per *Tile*, by its number:
   first `nstates` and its *Tiles* among the rest, as two ranges, either of which may be
   empty.
 - **`layer_tiles`** holds the *Tiles* of each *Layer* without *Footprints*, by name.
+- **`voltage_domains`**, **`clock_domains`**, **`power_models`** and **`classes`** hold each
+  *Tile*'s value of that kind, read from its *Leaf* as the tree resolves it, as
+  [`TileCodes`](@ref). A *Tile* with no *Leaf*, or whose *Leaf* resolves no value of a kind,
+  has code `0` for it.
 
 Within each block, the *Leaves* come first, in the order of the tree, and each *Leaf*'s
 *Tiles* are consecutive; then the *Tiles* of the *Layers* without *Footprints*. So every
@@ -40,6 +70,14 @@ struct TileIndices
     node_tiles::Dict{NodePath,Tuple{UnitRange{Int},UnitRange{Int}}}
     "The *Tiles* of each *Layer* without *Footprints*, by the *Layer*'s name."
     layer_tiles::Dict{Symbol,UnitRange{Int}}
+    "Each *Tile*'s voltage domain, as a code."
+    voltage_domains::TileCodes{VoltageDomain}
+    "Each *Tile*'s clock domain, as a code."
+    clock_domains::TileCodes{ClockDomain}
+    "Each *Tile*'s power model, as a code."
+    power_models::TileCodes{PowerModel}
+    "Each *Tile*'s class, as a code."
+    classes::TileCodes{Class}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
     # converts every argument, and JET analyses that form with arguments of any type.
@@ -50,8 +88,23 @@ struct TileIndices
         nstates::Int,
         node_tiles::Dict{NodePath,Tuple{UnitRange{Int},UnitRange{Int}}},
         layer_tiles::Dict{Symbol,UnitRange{Int}},
+        voltage_domains::TileCodes{VoltageDomain},
+        clock_domains::TileCodes{ClockDomain},
+        power_models::TileCodes{PowerModel},
+        classes::TileCodes{Class},
     )
-        return new(layers, leaves, regions, nstates, node_tiles, layer_tiles)
+        return new(
+            layers,
+            leaves,
+            regions,
+            nstates,
+            node_tiles,
+            layer_tiles,
+            voltage_domains,
+            clock_domains,
+            power_models,
+            classes,
+        )
     end
 end
 
@@ -59,8 +112,8 @@ end
     _index_tiles(cells::_Cells, tree::ChipTree, stack::ChipStack;
                  leaf_order=_tree_order, layer_order=_elevation_order) -> TileIndices
 
-Number the cells [`_split`](@ref) returns, one *Tile* per cell, and return them as a
-[`TileIndices`](@ref).
+Number the cells [`_split`](@ref) returns, one *Tile* per cell, code each *Tile*'s voltage
+domain, clock domain, power model and class, and return them as a [`TileIndices`](@ref).
 
 The *Tiles* of finite capacity are numbered first, then those of infinite capacity, a
 *Leaf*'s included; each block in the same order:
@@ -127,8 +180,67 @@ function _index_tiles(
     for node in tree.root.children
         _node_tiles!(node_tiles, node, position, order, ranges)
     end
-    return TileIndices(layers, leaves, regions, nstates, node_tiles, layer_tiles)
+    nodes = Dict(NodePath(node) => node for node in descendants(tree) if isleaf(node))
+    return TileIndices(
+        layers,
+        leaves,
+        regions,
+        nstates,
+        node_tiles,
+        layer_tiles,
+        _code_tiles(VoltageDomain, leaves, nodes, tree),
+        _code_tiles(ClockDomain, leaves, nodes, tree),
+        _code_tiles(PowerModel, leaves, nodes, tree),
+        _code_tiles(Class, leaves, nodes, tree),
+    )
 end
+
+"""
+    _code_tiles(T, leaves, nodes, tree::ChipTree) -> TileCodes{T}
+
+Return every *Tile*'s value of kind `T`, read from its *Leaf* in `leaves` by
+[`_resolved`](@ref), as codes into the names the *Vocabulary* of `tree` declares as `T`.
+`nodes` holds each *Leaf* by its *Path*. A *Tile* with no *Leaf*, or whose *Leaf* resolves
+no value, gets code `0`.
+"""
+function _code_tiles(
+    ::Type{T},
+    leaves::Vector{Union{Nothing,NodePath}},
+    nodes::Dict{NodePath,Node},
+    tree::ChipTree,
+) where {T<:AbstractTypedSymbol}
+    names = T.(declared_symbols(tree.vocabulary, T))
+    position = Dict(name => Int32(i) for (i, name) in enumerate(names))
+    # A Leaf's Tiles share its value, so each Leaf is resolved once.
+    by_leaf = Dict{NodePath,Int32}()
+    codes = map(leaves) do leaf
+        leaf === nothing && return Int32(0)
+        return get!(by_leaf, leaf) do
+            value = _resolved(tree, T, nodes[leaf])
+            return value === nothing ? Int32(0) : position[value]
+        end
+    end
+    return TileCodes(codes, names)
+end
+
+# Compile reads a Leaf's values here and nowhere else, so whatever decides them in the
+# tree (inheritance, a domain's membership, or a rule added to the tree) reaches compile
+# through these two calls, with no change to compile.
+"""
+    _resolved(tree::ChipTree, T, node::Node)
+
+Return `node`'s value of kind `T` as `tree` resolves it, or `nothing` where it has none.
+"""
+function _resolved(
+    tree::ChipTree, ::Type{T}, node::Node
+) where {T<:Union{VoltageDomain,ClockDomain}}
+    return domain_of(tree, T, node)
+end
+
+function _resolved(::ChipTree, ::Type{PowerModel}, node::Node)
+    return resolved_attribute(node, :power_model, nothing)
+end
+_resolved(::ChipTree, ::Type{Class}, node::Node) = resolved_attribute(node, :class, nothing)
 
 """
     _node_tiles!(node_tiles, node::Node, position, order, ranges) -> (first, last, count)

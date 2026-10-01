@@ -13,7 +13,7 @@ simulation runs on.
 |---|---|
 | `link.jl` | [`validate_chip`](@ref), which checks the two documents against each other: every name the *Floorplan* uses is looked up in the *Chip document* |
 | `split.jl` | the *Footprints*, and the *Outlines* of *Layers* without *Footprints*, cut into the shapes of their *Tiles* |
-| `tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number, and the numbering that builds it |
+| `tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Compile.validate_chip`, or import
 it by name.
@@ -26,7 +26,16 @@ using ..Description.Floorplan: ChipFloorplan, FlatFloorplan, FlatSite, Subdivisi
 using ..Description.Paths: NodePath
 using ..Description.Stack: ChipStack, elevation, validate_stack
 using ..Description.Tree:
-    ChipTree, Node, descendants, isleaf, tryresolve_node, validate_tree
+    ChipTree,
+    Node,
+    descendants,
+    domain_of,
+    isleaf,
+    resolved_attribute,
+    tryresolve_node,
+    validate_tree
+using ..Description.Vocabulary:
+    AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain, declared_symbols
 
 include("link.jl")
 include("split.jl")

@@ -175,4 +175,91 @@ using Test
             chip, plan; leaf_order=apart
         )
     end
+
+    # Domains by membership and by attribute, a clock inherited from the socket, a power
+    # model inherited from the chiplet that the memory stack does not have, and a voltage
+    # domain declared that no tile has.
+    named = parse_config(materials * """
+                         vocabulary:
+                           warn_conflicts: false
+                           voltage_domains: [VC_SPARE, VC_IO, VC_CORE]
+                           clock_domains: [CLK]
+                           classes: [memory, core]
+                           power_models: [dram, cmos]
+                         stack:
+                           - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+                           - {layer: SINK, material: copper, thickness: 5, on: DIE}
+                         voltage_domains:
+                           VC_CORE:
+                             - path: "S0/C0/*"
+                               kind: block
+                         tree:
+                           - socket: S0
+                             clock_domain: CLK
+                             contains:
+                               - chiplet: C0
+                                 power_model: cmos
+                                 contains:
+                                   - block: CORE_0
+                                     class: core
+                                   - block: CORE_1
+                                     class: core
+                                     voltage_domain: VC_IO
+                               - block: HBM_0
+                                 voltage_domain: VC_IO
+                                 class: memory
+                         """)
+    named_plan = """
+        floorplan:
+          - layer: SINK
+            extent: [0, 0, 20, 10]
+          - layer: DIE
+            extent: [0, 0, 20, 10]
+            contains:
+              - path: /S0/C0/CORE_0
+                footprint: [1, 1, 5, 7]
+              - path: /S0/C0/CORE_1
+                footprint: [6, 1, 10, 7]
+                subdivision: grid_2x2
+              - path: /S0/HBM_0
+                footprint: [12, 1, 19, 9]
+        """
+    coded = index_of(named, named_plan)
+
+    @testset "each tile's names are codes into the declared names, sorted" begin
+        @test coded.voltage_domains.names == VoltageDomain.([:VC_CORE, :VC_IO, :VC_SPARE])
+        @test coded.clock_domains.names == [ClockDomain(:CLK)]
+        @test coded.power_models.names == PowerModel.([:cmos, :dram])
+        @test coded.classes.names == Class.([:core, :memory])
+        @test eltype(coded.voltage_domains.codes) == Int32
+    end
+
+    @testset "a tile's codes are its leaf's values as the tree resolves them" begin
+        # CORE_1's own attribute outranks the membership that would give it VC_CORE.
+        @test coded.voltage_domains.codes[1:6] == [1, 2, 2, 2, 2, 2]
+        @test coded.clock_domains.codes[1:6] == fill(1, 6)
+        @test coded.power_models.codes[1:6] == [1, 1, 1, 1, 1, 0]
+        @test coded.classes.codes[1:6] == [1, 1, 1, 1, 1, 2]
+    end
+
+    @testset "a tile of a layer without footprints has code 0 for every kind" begin
+        @test coded.leaves[7] === nothing
+        for kind in (:voltage_domains, :clock_domains, :power_models, :classes)
+            @test getfield(coded, kind).codes[7] == 0
+        end
+    end
+
+    @testset "another order moves the codes with their tiles" begin
+        reversed = index_of(
+            named,
+            named_plan;
+            leaf_order=tree -> reverse(CalvanaEngine.Compile._tree_order(tree)),
+        )
+        value_at(index, tile) = (
+            index.regions[tile],
+            index.voltage_domains.names[index.voltage_domains.codes[tile]],
+        )
+        @test Set(value_at(coded, tile) for tile in 1:6) ==
+            Set(value_at(reversed, tile) for tile in 1:6)
+    end
 end
