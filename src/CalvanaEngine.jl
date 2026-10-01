@@ -32,7 +32,6 @@ module CalvanaEngine
 
 include("geometry/Geometry.jl")
 include("description/Description.jl")
-include("catalog/Catalog.jl")
 include("compile/Compile.jl")
 
 using .Description: Description, ChipDescription
@@ -47,6 +46,7 @@ const Tree = Description.Tree
 const Floorplan = Description.Floorplan
 const Stack = Description.Stack
 const Format = Description.Format
+const Catalog = Compile.Catalog
 
 using .Description.Vocabulary: ChipVocabulary
 using .Description.Tree: ChipTree

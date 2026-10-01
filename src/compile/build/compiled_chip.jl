@@ -66,9 +66,8 @@ end
 """
     CompiledChip
 
-A compiled chip, in numbers only: what the stages after [`compile`](@ref) are built from.
-Its names, and the *Tile* numbers each has, are in the
-[`CompiledCatalog`](@ref CalvanaEngine.Catalog.CompiledCatalog) `compile` returns beside it.
+A compiled chip, in numbers only: each *Tile*'s *Region* and the codes of its *Layer* and
+names, and each *Layer*'s thickness and *Material*. [`compile`](@ref) returns one.
 
 Read it through [`ntiles`](@ref), [`nstates`](@ref), [`region`](@ref) and
 [`regions`](@ref). Its fields can be read too, but may change between releases where those

@@ -2,23 +2,24 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    Aligned{T,V,C} <: AbstractVector{Union{V,Nothing}}
+    Aligned{T,V} <: AbstractVector{Union{V,Nothing}}
 
 The values a caller holds by name, put in the order of the codes of one kind of name, `T`,
 in one compiled chip: entry `k` is the value of the `k`-th name. [`align`](@ref) returns
 it. It reads as a vector, and holds in the field `chip` the chip whose codes it follows.
 """
-struct Aligned{T<:AbstractTypedSymbol,V,C} <: AbstractVector{Union{V,Nothing}}
+struct Aligned{T<:AbstractTypedSymbol,V} <: AbstractVector{Union{V,Nothing}}
     "The chip whose codes the values follow."
-    chip::C
+    chip::CompiledChip
     "Each name's value, by code, or `nothing` for a name no *Tile* has and the caller left out."
     values::Vector{Union{V,Nothing}}
 
-    # Narrows the arguments to the field types, as `CompiledCatalog` does. `V` is given, not
-    # inferred: a vector of `Union{V,Nothing}` does not determine `V` when every entry is
-    # `nothing`.
-    function Aligned{T,V}(chip::C, values::Vector{Union{V,Nothing}}) where {T,V,C}
-        return new{T,V,C}(chip, values)
+    # Narrows the arguments to the field types. Without it Julia also defines a form that
+    # converts every argument, and JET analyses that form with arguments of any type. `V`
+    # is given, not inferred: a vector of `Union{V,Nothing}` does not determine `V` when
+    # every entry is `nothing`.
+    function Aligned{T,V}(chip::CompiledChip, values::Vector{Union{V,Nothing}}) where {T,V}
+        return new{T,V}(chip, values)
     end
 end
 
@@ -34,9 +35,8 @@ Put `values`, keyed by name, in the order of the codes of names of type `T` in t
 name: `PowerModel`, `VoltageDomain`, `ClockDomain` or `Class`, since one name may be
 declared as two kinds.
 
-The result reads as a vector and is tied to `catalog`'s chip: a stage that takes it checks
-it was aligned for the chip it is given. Names in `values` that the chip does not declare
-are ignored. A declared name that no *Tile* has, and that `values` leaves out, has
+The result reads as a vector and holds, in the field `chip`, the chip of `catalog`. Names in
+`values` that the chip does not declare are ignored. A declared name that no *Tile* has, and that `values` leaves out, has
 `nothing` as its entry.
 
 # Errors

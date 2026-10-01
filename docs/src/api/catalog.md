@@ -5,5 +5,5 @@ CurrentModule = CalvanaEngine
 # Catalog
 
 ```@autodocs
-Modules = [Main.CalvanaEngine.Catalog]
+Modules = [Main.CalvanaEngine.Compile.Catalog]
 ```

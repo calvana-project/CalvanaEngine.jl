@@ -6,19 +6,31 @@
 
 Turns a chip's two documents, a
 [`ChipDescription`](@ref CalvanaEngine.Description.ChipDescription) and a
-[`ChipFloorplan`](@ref CalvanaEngine.Description.Floorplan.ChipFloorplan), into what a
-simulation runs on.
+[`ChipFloorplan`](@ref CalvanaEngine.Description.Floorplan.ChipFloorplan), into its *Tiles*,
+in three phases, one directory each. [`compile`](@ref) runs them in order.
 
-| File | Holds |
-|---|---|
-| `link.jl` | [`validate_chip`](@ref), which checks the two documents against each other: every name the *Floorplan* uses is looked up in the *Chip document* |
-| `split.jl` | the *Footprints*, and the *Outlines* of *Layers* without *Footprints*, cut into the shapes of their *Tiles* |
-| `tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
-| `compiled_chip.jl` | [`CompiledChip`](@ref), the chip in numbers only, and the functions that read it |
-| `compile.jl` | [`compile`](@ref), which runs the stages above and returns the chip and its catalog |
+1. **link, the input.** Reads the *Floorplan* into the global *Frame*, checks the two
+   documents against each other, and pairs every *Site* with the *Node* it names. Nothing is
+   numbered yet.
+2. **number, from names to numbers.** Cuts every *Footprint*, and the *Outline* of every
+   *Layer* without *Footprints*, into *Tiles*; numbers the *Tiles*; and codes each *Tile*'s
+   voltage domain, clock domain, power model and class as integers.
+3. **build, the output.** From the numbering, makes what `compile` returns: a
+   [`CompiledChip`](@ref), numbers only, and a
+   [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.CompiledCatalog), which maps names
+   to those numbers.
+
+| Phase | File | Holds |
+|---|---|---|
+| link | `link/link.jl` | [`validate_chip`](@ref), the two documents checked against each other, and the pairing of each *Site* with its *Node* |
+| number | `number/split.jl` | each *Footprint* and *Outline* cut into the shapes of its *Tiles* |
+| number | `number/tile_codes.jl` | [`TileCodes`](@ref), every *Tile*'s value of one kind of name as an integer code |
+| number | `number/tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
+| build | `build/compiled_chip.jl` | [`CompiledChip`](@ref) and the functions that read it |
+| build | `catalog/` | the submodule [`Catalog`](@ref CalvanaEngine.Compile.Catalog), holding the `CompiledCatalog` and the questions asked of it |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Compile.compile`, or import it by
-name.
+name. The submodule is also reachable as `CalvanaEngine.Catalog`.
 """
 module Compile
 
@@ -38,18 +50,99 @@ using ..Description.Tree:
     validate_tree
 using ..Description.Vocabulary:
     AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain, declared_symbols
-using ..Catalog: CompiledCatalog, TileCodes
 
-include("link.jl")
-include("split.jl")
-include("tile_indices.jl")
-include("compiled_chip.jl")
-include("compile.jl")
+include("link/link.jl")
+include("number/split.jl")
+include("number/tile_codes.jl")
+include("number/tile_indices.jl")
+include("build/compiled_chip.jl")
+include("catalog/Catalog.jl")
+
+using .Catalog: CompiledCatalog
+
+"""
+    compile(description::ChipDescription, floorplan::ChipFloorplan)
+        -> @NamedTuple{chip::CompiledChip, catalog::CompiledCatalog}
+
+Compile a chip's two documents into its *Tiles*, and return `chip`, a [`CompiledChip`](@ref),
+and `catalog`, a [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.CompiledCatalog).
+
+- **Every *Leaf* becomes one *Tile* for each cell its *Subdivision* cuts its *Footprint*
+  into,** or one *Tile* where it has none; a *Layer* without *Footprints* becomes *Tiles*
+  from its *Outline* the same way.
+- **The *Tiles* that evolve are numbered first**, those of a *Material* of infinite capacity
+  after them. In each group, the *Leaves* come in the order of the tree, a *Leaf*'s *Tiles*
+  together, lowest *Layer* first; then the *Layers* without *Footprints*, lowest first.
+- **Each *Tile* carries its *Leaf*'s voltage domain, clock domain, power model and class**,
+  as the tree resolves them.
+
+The result holds no reference to `description` or `floorplan`: editing them afterwards
+changes nothing compiled. The same documents give the same numbers. Two documents that
+differ may number the same *Leaf* differently, so keep results by name, through the
+catalog.
+
+# Errors
+
+Throws what [`validate_chip`](@ref) throws, after the same checks: those of each document,
+then one `ArgumentError` listing every place the two documents disagree.
+
+# Examples
+```jldoctest
+julia> description = parse_config(\"\"\"
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         copper: {conductivity: 400, density: 8960, specific_heat: 385}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: SINK, material: copper, thickness: 5, on: DIE}
+       tree:
+         - socket: S0
+           contains: [{block: CORE_0}, {block: CORE_1}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: SINK, extent: [0, 0, 20, 10], subdivision: grid_2x2}
+         - layer: DIE
+           extent: [0, 0, 20, 10]
+           contains:
+             - {path: /S0/CORE_0, footprint: [1, 1, 5, 7]}
+             - {path: /S0/CORE_1, footprint: [6, 1, 10, 7]}
+       \"\"\");
+
+julia> (; chip, catalog) = compile(description, floorplan);
+
+julia> chip
+CompiledChip: 6 Tiles (6 states), 2 Layers
+
+julia> tiles(catalog, :SINK)
+4-element Vector{Int64}:
+ 3
+ 4
+ 5
+ 6
+```
+"""
+function compile(description::ChipDescription, floorplan::ChipFloorplan)
+    # link
+    validate_tree(description.tree)
+    validate_stack(description.stack)
+    flat = FlatFloorplan(floorplan)
+    _link(description, flat)
+    # number
+    indices = _index_tiles(_split(flat), description.tree, description.stack)
+    # build
+    chip = _compiled_chip(indices, description.stack)
+    return (; chip, catalog=CompiledCatalog(chip, indices))
+end
 
 # --- compiling --------------------------------------------------------------------------
 public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
 public CompiledChip, nstates, ntiles, region, regions
+
+# --- the names of a compiled chip -------------------------------------------------------
+public Catalog
 
 end # module Compile

@@ -2,19 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    CompiledCatalog{C}
+    CompiledCatalog
 
-The names of a compiled chip, and the *Tile* numbers each one has, returned by
-[`compile`](@ref CalvanaEngine.Compile.compile) beside the chip it describes.
+The names of a compiled chip, and the *Tile* numbers each one has.
+[`compile`](@ref CalvanaEngine.Compile.compile) returns one.
 
 Ask it which *Tiles* something is with [`tiles`](@ref), and what a *Tile* is with
 [`leafpath`](@ref), [`layername`](@ref), `voltage_domain`, `clock_domain` and `domain_of`.
 Every answer about a *Tile* is a name, never a `Node` or a `Layer`: the catalog holds no
 tree and no *Stack*.
 
-A catalog belongs to one compile: it holds the chip it was compiled with, of type `C`, in
-the field `chip`, and what [`align`](@ref) makes from it is tied to that chip. Compiling
-again gives a new chip and a new catalog, whose numbers may differ.
+It holds, in the field `chip`, the chip compiled with it, and what [`align`](@ref) makes from
+it holds that chip too.
 
 # Examples
 ```jldoctest
@@ -46,59 +45,24 @@ julia> catalog.chip === chip
 true
 ```
 """
-struct CompiledCatalog{C}
+struct CompiledCatalog
     "The chip compiled with this catalog."
-    chip::C
-    "Each *Tile*'s *Leaf*, by *Tile* number, or `nothing` for a *Layer* without *Footprints*."
-    leaves::Vector{Union{Nothing,NodePath}}
-    "Each *Tile*'s *Layer*, by *Tile* number."
-    layers::Vector{Symbol}
-    "Each *Node*'s *Tiles*, by absolute *Path*: those that evolve, then those held fixed."
-    node_tiles::Dict{NodePath,Tuple{UnitRange{Int},UnitRange{Int}}}
-    "Each *Tile*'s voltage domain, as a code."
-    voltage_domains::TileCodes{VoltageDomain}
-    "Each *Tile*'s clock domain, as a code."
-    clock_domains::TileCodes{ClockDomain}
-    "Each *Tile*'s power model, as a code."
-    power_models::TileCodes{PowerModel}
-    "Each *Tile*'s class, as a code."
-    classes::TileCodes{Class}
+    chip::CompiledChip
+    "Every *Tile*'s names and numbers, as compiling numbered them."
+    indices::TileIndices
 
-    # The chip's type is a parameter so that this module needs nothing from the module that
-    # compiles: `Catalog` is loaded first, and `Compile` fills a catalog in.
-    #
     # Narrows the arguments to the field types. Without it Julia also defines a form that
     # converts every argument, and JET analyses that form with arguments of any type.
-    function CompiledCatalog(
-        chip::C,
-        leaves::Vector{Union{Nothing,NodePath}},
-        layers::Vector{Symbol},
-        node_tiles::Dict{NodePath,Tuple{UnitRange{Int},UnitRange{Int}}},
-        voltage_domains::TileCodes{VoltageDomain},
-        clock_domains::TileCodes{ClockDomain},
-        power_models::TileCodes{PowerModel},
-        classes::TileCodes{Class},
-    ) where {C}
-        return new{C}(
-            chip,
-            leaves,
-            layers,
-            node_tiles,
-            voltage_domains,
-            clock_domains,
-            power_models,
-            classes,
-        )
-    end
+    CompiledCatalog(chip::CompiledChip, indices::TileIndices) = new(chip, indices)
 end
 
 function Base.show(io::IO, catalog::CompiledCatalog)
     print(
         io,
         "CompiledCatalog: ",
-        length(catalog.layers),
+        length(catalog.indices.layers),
         " Tiles, ",
-        length(catalog.node_tiles),
+        length(catalog.indices.node_tiles),
         " Nodes",
     )
     return nothing
@@ -164,7 +128,7 @@ ERROR: ArgumentError: `/S0/CPU` names no node of the compiled chip; `/S0` holds 
 """
 function tiles(catalog::CompiledCatalog, path::NodePath)
     absolute = NodePath(path.segments, true)
-    ranges = get(catalog.node_tiles, absolute, nothing)
+    ranges = get(catalog.indices.node_tiles, absolute, nothing)
     ranges === nothing && throw(ArgumentError(_unknown_path(catalog, absolute)))
     return collect(Int, Iterators.flatten(ranges))
 end
@@ -181,11 +145,11 @@ function tiles(catalog::CompiledCatalog, nodes::AbstractVector{Node})
 end
 
 function tiles(catalog::CompiledCatalog, layer::Symbol)
-    found = findall(==(layer), catalog.layers)
+    found = findall(==(layer), catalog.indices.layers)
     isempty(found) && throw(
         ArgumentError(
             "the compiled chip has no layer `$(layer)`; it has " *
-            _listing(sort!(unique(catalog.layers))),
+            _listing(sort!(unique(catalog.indices.layers))),
         ),
     )
     return found
@@ -244,7 +208,7 @@ julia> layername(catalog, 2)
 :SINK
 ```
 """
-leafpath(catalog::CompiledCatalog, tile::Integer) = catalog.leaves[tile]
+leafpath(catalog::CompiledCatalog, tile::Integer) = catalog.indices.leaves[tile]
 
 """
     layername(catalog::CompiledCatalog, tile::Integer) -> Symbol
@@ -253,7 +217,7 @@ Return the name of the *Layer* that `tile` is on.
 
 Throws `BoundsError` for a number that is no *Tile*. See [`leafpath`](@ref) for an example.
 """
-layername(catalog::CompiledCatalog, tile::Integer) = catalog.layers[tile]
+layername(catalog::CompiledCatalog, tile::Integer) = catalog.indices.layers[tile]
 
 """
     domain_of(catalog::CompiledCatalog, T, tile::Integer) -> Union{T,Nothing}
@@ -318,10 +282,10 @@ end
 
 Return the codes `catalog` holds for names of type `T`.
 """
-_codes(catalog::CompiledCatalog, ::Type{VoltageDomain}) = catalog.voltage_domains
-_codes(catalog::CompiledCatalog, ::Type{ClockDomain}) = catalog.clock_domains
-_codes(catalog::CompiledCatalog, ::Type{PowerModel}) = catalog.power_models
-_codes(catalog::CompiledCatalog, ::Type{Class}) = catalog.classes
+_codes(catalog::CompiledCatalog, ::Type{VoltageDomain}) = catalog.indices.voltage_domains
+_codes(catalog::CompiledCatalog, ::Type{ClockDomain}) = catalog.indices.clock_domains
+_codes(catalog::CompiledCatalog, ::Type{PowerModel}) = catalog.indices.power_models
+_codes(catalog::CompiledCatalog, ::Type{Class}) = catalog.indices.classes
 
 """
     _unknown_path(catalog::CompiledCatalog, path::NodePath) -> String
@@ -332,12 +296,13 @@ Return the message for an absolute `path` that names no *Node* of `catalog`: the
 function _unknown_path(catalog::CompiledCatalog, path::NodePath)
     segments = path.segments
     depth = length(segments) - 1
-    while depth > 0 && !haskey(catalog.node_tiles, NodePath(segments[1:depth], true))
+    while depth > 0 &&
+          !haskey(catalog.indices.node_tiles, NodePath(segments[1:depth], true))
         depth -= 1
     end
     parent = segments[1:depth]
     children = sort!([
-        last(known.segments) for known in keys(catalog.node_tiles) if
+        last(known.segments) for known in keys(catalog.indices.node_tiles) if
         length(known.segments) == depth + 1 && known.segments[1:depth] == parent
     ])
     holder = depth == 0 ? "the root" : "`$(string(NodePath(parent, true)))`"
