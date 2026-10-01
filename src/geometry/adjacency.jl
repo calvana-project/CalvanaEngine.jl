@@ -49,7 +49,7 @@ end
 
 One place where two regions of a plane face each other, as [`_facings`](@ref) returns it:
 the regions `a` (west or south) and `b` by position, the [`Axis`](@ref) of the gap, the
-*Coordinate* `at` of `a`'s face, the `length` of the part, the `gap` across it, `0` where they
+*Coordinate* `at` of `a`'s face, the `span` of the part, the `gap` across it, `0` where they
 touch, and its [`EdgeType`](@ref).
 """
 const _Facing = @NamedTuple{
@@ -57,7 +57,7 @@ const _Facing = @NamedTuple{
     b::Int,
     axis::Axis,
     at::Coordinate,
-    length::Coordinate,
+    span::Coordinate,
     gap::Coordinate,
     label::EdgeType,
 }
@@ -66,14 +66,14 @@ const _Facing = @NamedTuple{
     _Overlap
 
 Two regions of two planes that overlap, as [`_overlaps`](@ref) returns them: `a` in the lower
-plane and `b` in the upper, by position, and the `area` they share.
+plane and `b` in the upper, by position, and the area they share, `shared`.
 """
-const _Overlap = @NamedTuple{a::Int, b::Int, area::Coordinate}
+const _Overlap = @NamedTuple{a::Int, b::Int, shared::Coordinate}
 
 """
     _Part
 
-A facing part before its label: the `_Facing` fields but `length` and `label`, with the part's
+A facing part before its label: the `_Facing` fields but `span` and `label`, with the part's
 extent `lo` to `hi` along `a`'s face.
 """
 const _Part = @NamedTuple{
@@ -299,9 +299,9 @@ end
 Return the [`EdgeType`](@ref) of `part`, given the lengths of the faces of its two regions.
 """
 function _label(part::_Part, face_a::Real, face_b::Real, tolerance::Real)
-    length = part.hi - part.lo
-    whole_a = abs(face_a - length) <= tolerance
-    whole_b = abs(face_b - length) <= tolerance
+    span = part.hi - part.lo
+    whole_a = abs(face_a - span) <= tolerance
+    whole_b = abs(face_b - span) <= tolerance
     whole_a && whole_b && return iszero(part.gap) ? Coincident : Distant
     whole_a && return Sub
     whole_b && return Super
@@ -348,7 +348,7 @@ function _facings(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::R
         face_a = _face_length(face(a, axis, true), at, lo, hi, tolerance)
         face_b = _face_length(face(b, axis, false), at + gap, lo, hi, tolerance)
         label = _label(part, face_a, face_b, tolerance)
-        push!(facings, (; a, b, axis, at, length=hi - lo, gap, label))
+        push!(facings, (; a, b, axis, at, span=hi - lo, gap, label))
     end
     return facings
 end
@@ -369,7 +369,7 @@ function _overlaps(
     below = _flatten(lower)
     above = _flatten(upper)
     order = sortperm(above.rects; by=rect -> rect.west)
-    shared = Dict{Tuple{Int,Int},Coordinate}()
+    areas = Dict{Tuple{Int,Int},Coordinate}()
     for (i, rect) in enumerate(below.rects)
         # Every upper rectangle starting west of this one's east edge is visited, not only those
         # starting east of its west edge: one starting further west can be wide enough to reach
@@ -382,9 +382,8 @@ function _overlaps(
             north - south > tolerance || continue
             west, east = max(rect.west, other.west), min(rect.east, other.east)
             key = (below.owners[i], above.owners[k])
-            shared[key] =
-                get(shared, key, zero(Coordinate)) + (east - west) * (north - south)
+            areas[key] = get(areas, key, zero(Coordinate)) + (east - west) * (north - south)
         end
     end
-    return _Overlap[(; a, b, area) for ((a, b), area) in sort!(collect(shared))]
+    return _Overlap[(; a, b, shared) for ((a, b), shared) in sort!(collect(areas))]
 end
