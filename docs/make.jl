@@ -32,6 +32,7 @@ makedocs(;
             "The floorplan" => "description/floorplan.md",
             "Future features" => "description/future.md",
         ],
+        "How the parts fit" => "developer.md",
         "API" => [
             "CalvanaEngine" => "api/engine.md",
             "Description" => "api/description.md",

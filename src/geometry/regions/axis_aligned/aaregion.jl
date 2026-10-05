@@ -7,7 +7,7 @@
     AARegion()
 
 A *Region* made of axis-aligned rectangles: any finite union of them, possibly disconnected
-and with holes.
+and with holes. Its pieces are `AARect`s only; no other kind of *Shape* can be one.
 
 **A *Region* is normalised when it is built**, into the one decomposition its point set
 admits: maximal vertical strips, ordered west to east and then south to north. Two *Regions*

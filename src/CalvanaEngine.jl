@@ -6,10 +6,15 @@
 
 Core computational engine of the Calvana family.
 
-[`Description`](@ref) holds what a chip is described with: a *Vocabulary* of *Typed
-symbols*, the logical tree, the *Stack*, the *Floorplan*, and the YAML format over them. Its
-submodules are aliased here, so `CalvanaEngine.Tree` and `CalvanaEngine.Description.Tree`
-name the same module. [`Geometry`](@ref) holds the *Shapes* a *Floorplan* is drawn with.
+| Module | Directory | Holds |
+|---|---|---|
+| [`Geometry`](@ref) | `geometry/` | the *Shapes* and *Regions* a *Floorplan* is drawn with, and where *Regions* meet |
+| [`Description`](@ref) | `description/` | what a chip is described with: a *Vocabulary* of *Typed symbols*, the logical tree, the *Stack*, the *Floorplan*, and the YAML format over them, one submodule each |
+| [`Compile`](@ref CalvanaEngine.Compile) | `compile/` | the two documents turned into numbered *Tiles*: [`compile`](@ref CalvanaEngine.Compile.compile) and what it returns |
+| [`Catalog`](@ref CalvanaEngine.Compile.Catalog) | `compile/catalog/` | the names of a compiled chip: which *Tiles* a *Node*, a *Layer* or a *Domain* has, and back |
+
+The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEngine.Tree` and
+`CalvanaEngine.Description.Tree` name the same module.
 
 A chip is described in two YAML documents. The *Chip document* is read with
 [`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the *Vocabulary*,

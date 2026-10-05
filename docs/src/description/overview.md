@@ -203,7 +203,7 @@ ruling out.
 |---|---|---|
 | *Region* | a set of points in a *Layer*'s plane, held as a finite union of axis-aligned rectangles; possibly disconnected, possibly with holes | a *Shape*, which is connected |
 | *Shape* | one connected drawing primitive; every *Shape* is a *Region* | a *Region* of several |
-| *Rect* | an axis-aligned rectangle, `AARect`, named by its four edges: the one *Shape* | a rectangle at an angle |
+| *Rect* | an axis-aligned rectangle, `AARect`, named by its four edges: a *Shape*, and the only one an `AARegion` is made of | a rectangle at an angle |
 | *Coordinate* | the number a position, a distance or an area is held in: `Float64`, in no unit the package fixes | a count |
 | *Area* | the measure of a *Region* | the *Region* itself |
 | *Bounding box* | the smallest *Rect* containing a *Region* | an *Extent* |

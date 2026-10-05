@@ -14,6 +14,15 @@ There are two documents, and each is read and written on its own:
 | *Chip document* | the names it declares, its *Materials* and *Stack*, and its logical tree with its *Domains* and overrides | [`load_config`](@ref), [`parse_config`](@ref) | [`emit_config`](@ref) |
 | *Floorplan* | each *Layer* of the *Stack* and what sits on it, with the *Templates* they reuse | [`load_floorplan`](@ref), [`parse_floorplan`](@ref) | [`emit_floorplan`](@ref) |
 
+| File | Holds |
+|---|---|
+| `read_description.jl` | [`parse_config`](@ref) and [`load_config`](@ref): a *Chip document* read into a `ChipDescription` |
+| `write_description.jl` | [`emit_config`](@ref) |
+| `read_floorplan.jl` | [`parse_floorplan`](@ref) and [`load_floorplan`](@ref): a *Floorplan* read into a `ChipFloorplan` |
+| `write_floorplan.jl` | [`emit_floorplan`](@ref) |
+| `values.jl` | every value either document spells, read and written side by side |
+| `yaml.jl` | what both documents share about YAML itself: loading text, refusing a key written twice, quoting a scalar on the way out |
+
 A `load_*` function reads a file and the matching `parse_*` function reads a string; both
 return the same thing. A *Floorplan* names tree *Nodes* by *Path*, so it is read without a
 tree.
