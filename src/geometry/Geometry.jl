@@ -43,36 +43,17 @@ public NORTH_EAST, opposite, handle_point, handle_origin
 # --- operations -------------------------------------------------------------------------
 public shapes, boundingbox, area, width, height, distance, translate, transform, scale, grid
 
-"""
-    AbstractRegion
-
-Any set of points in a *Layer*'s plane: the supertype of *Shapes* and of the composite
-*Regions* made of them.
-
-A *Region* answers [`shapes`](@ref), and through it [`boundingbox`](@ref), [`area`](@ref),
-[`handle_point`](@ref) and `isempty`; each concrete *Region* also answers
-[`translate`](@ref), [`transform`](@ref) and [`scale`](@ref).
-"""
-abstract type AbstractRegion end
-
-"""
-    AbstractShape <: AbstractRegion
-
-One connected drawing primitive, such as [`AARect`](@ref).
-
-A *Shape* is a *Region* of one *Shape*, so everything that takes a *Region* takes a *Shape*:
-its [`shapes`](@ref) are itself alone. Set operations over *Shapes* return a composite
-*Region*, since a union or a difference of two *Shapes* is in general no single *Shape*.
-"""
-abstract type AbstractShape <: AbstractRegion end
-
+# The verbs first, declared once; then the plane and its words for position; then the Region
+# types and what every Region answers, the axis-aligned Regions, and the relations between
+# Regions.
 include("operations.jl")
-include("precision.jl")
-include("orientation.jl")
-include("point.jl")
-include("handle.jl")
-include("aarect.jl")
-include("region.jl")
-include("adjacency.jl")
+include("space/precision.jl")
+include("space/orientation.jl")
+include("space/point.jl")
+include("space/handle.jl")
+include("regions/region.jl")
+include("regions/axis_aligned/aarect.jl")
+include("regions/axis_aligned/aaregion.jl")
+include("topology/adjacency.jl")
 
 end # module Geometry

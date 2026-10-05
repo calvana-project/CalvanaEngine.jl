@@ -49,12 +49,10 @@ AARegion(rects::Vector{AARect}) = _aaregion(_normalise(rects))
 AARegion(rect::AARect, rest::AARect...) = _aaregion(_normalise(AARect[rect, rest...]))
 AARegion(region::AARegion) = region
 
-shapes(shape::AbstractShape) = (shape,)
 shapes(region::AARegion) = region.rects
 
 Base.:(==)(a::AARegion, b::AARegion) = a.rects == b.rects
 Base.hash(region::AARegion, h::UInt) = hash(region.rects, hash(:AARegion, h))
-Base.isempty(region::AbstractRegion) = isempty(shapes(region))
 
 function Base.show(io::IO, region::AARegion)
     print(io, "AARegion(")
@@ -256,35 +254,6 @@ function grid(region::_AxisAligned, columns::Integer, rows::Integer)
         isempty(cell) || push!(cells, cell)
     end
     return cells
-end
-
-# Summing over the shapes is right because their interiors are pairwise disjoint, which the
-# contract of `shapes` requires.
-area(region::AbstractRegion) = sum(area, shapes(region); init=zero(Coordinate))
-
-function boundingbox(region::AbstractRegion)
-    isempty(region) && throw(
-        ArgumentError("an empty region has no bounding box; nothing encloses no points")
-    )
-    return mapreduce(boundingbox, _hull, shapes(region))
-end
-
-"""
-    _hull(a::AARect, b::AARect) -> AARect
-
-Return the smallest rectangle containing both `a` and `b`.
-"""
-function _hull(a::AARect, b::AARect)
-    return AARect(
-        min(a.west, b.west),
-        min(a.south, b.south),
-        max(a.east, b.east),
-        max(a.north, b.north),
-    )
-end
-
-function handle_point(region::AbstractRegion, handle::Handle)
-    return handle_point(boundingbox(region), handle)
 end
 
 # Each operation maps the rectangles and normalises the result again. Moving or turning a

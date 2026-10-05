@@ -72,9 +72,9 @@ makedocs(;
             ],
             "Geometry" => [
                 "Overview" => "api/geometry/module.md",
-                "Primitives" => "api/geometry/primitives.md",
-                "Transformations" => "api/geometry/transformations.md",
-                "Adjacency" => "api/geometry/adjacency.md",
+                "Space" => "api/geometry/space.md",
+                "Regions" => "api/geometry/regions.md",
+                "Topology" => "api/geometry/topology.md",
             ],
             "Compile" => [
                 "Overview" => "api/compile/module.md",

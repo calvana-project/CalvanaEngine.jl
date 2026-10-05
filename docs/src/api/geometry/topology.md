@@ -2,7 +2,7 @@
 CurrentModule = CalvanaEngine
 ```
 
-# Geometry — adjacency
+# Geometry — topology
 
 The internal helpers that find which regions of one plane face each other and which regions
 of two planes overlap.
@@ -10,5 +10,5 @@ of two planes overlap.
 ```@autodocs
 Modules = [Main.CalvanaEngine.Geometry]
 Public = false
-Pages = ["geometry/adjacency.jl"]
+Pages = ["geometry/topology/adjacency.jl"]
 ```
