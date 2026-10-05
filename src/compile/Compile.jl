@@ -26,6 +26,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | number | `number/split.jl` | each *Footprint* and *Outline* cut into the shapes of its *Tiles* |
 | number | `number/tile_codes.jl` | [`TileCodes`](@ref), every *Tile*'s value of one kind of name as an integer code |
 | number | `number/tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
+| build | `build/graphs.jl` | [`TileGraph`](@ref), a graph over the *Tiles* whose edges are rows of one kind |
 | build | `build/compiled_chip.jl` | [`CompiledChip`](@ref) and the functions that read it |
 | build | `catalog/` | the submodule [`Catalog`](@ref CalvanaEngine.Compile.Catalog), holding the `CompiledCatalog` and the questions asked of it |
 
@@ -55,6 +56,7 @@ include("link/link.jl")
 include("number/split.jl")
 include("number/tile_codes.jl")
 include("number/tile_indices.jl")
+include("build/graphs.jl")
 include("build/compiled_chip.jl")
 include("catalog/Catalog.jl")
 
@@ -141,6 +143,9 @@ public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
 public CompiledChip, nstates, ntiles, region, regions
+
+# --- the graphs over the tiles ----------------------------------------------------------
+public TileGraph, edges, neighbors
 
 # --- the names of a compiled chip -------------------------------------------------------
 public Catalog
