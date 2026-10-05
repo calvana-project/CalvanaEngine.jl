@@ -221,6 +221,7 @@ ruling out.
 | *Flat Floorplan* | a *Floorplan* read into the global *Frame*: for each *Site* naming a *Node*, its absolute *Path* and its *Regions*, with each *Template* expanded at each *Placement* | the *Floorplan* as written, whose *Sites* nest |
 | *Tolerance* | the distance a *Floorplan* declares for its comparisons | an error bound on a solution |
 | *Adjacency distance* | the largest distance at which two *Footprints* count as adjacent, declared by a *Floorplan* | a gap written between two *Sites* |
+| *Face* | the stretch of a *Region*'s boundary, on one straight line and one side, that holds the place where it faces another *Region*: for a *Rect*, a whole side; for an L-shaped *Region*, its whole eastern edge where that edge is straight | a side of one of the *Region*'s rectangles, which depends on how the *Region* is cut |
 
 ### [The stack](@id glossary-stack)
 

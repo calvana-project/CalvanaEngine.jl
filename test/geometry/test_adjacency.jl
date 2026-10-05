@@ -12,8 +12,8 @@ using CalvanaEngine.Geometry:
     Super,
     X_AXIS,
     Y_AXIS,
-    _facings,
-    _overlaps
+    find_adjacency,
+    find_overlap
 using Test
 
 """Every facing as a plain tuple, in the order returned, for whole-result assertions."""
@@ -24,8 +24,8 @@ _overlap_tuples(overlaps) = [Tuple(overlap) for overlap in overlaps]
 
 @testset "adjacency" begin
     tolerance = 1e-9
-    facings(regions; max_gap=0) = _facings(regions; tolerance, max_gap)
-    overlaps(lower, upper) = _overlaps(lower, upper; tolerance)
+    facings(regions; max_gap=0) = find_adjacency(regions; tolerance, max_gap)
+    overlaps(lower, upper) = find_overlap(lower, upper; tolerance)
 
     # A die of six regions over a heatsink of four quarters under the ambient: the first two
     # cores, one whole and one cut in four, then a memory stack two units further east.

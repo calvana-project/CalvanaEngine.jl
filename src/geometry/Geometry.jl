@@ -43,6 +43,10 @@ public NORTH_EAST, opposite, handle_point, handle_origin
 # --- operations -------------------------------------------------------------------------
 public shapes, boundingbox, area, width, height, distance, translate, transform, scale, grid
 
+# --- topology ---------------------------------------------------------------------------
+public find_adjacency, find_overlap, EdgeType, Coincident, Sub, Super, Partial, Distant
+public Axis, X_AXIS, Y_AXIS
+
 # The verbs first, declared once; then the plane and its words for position; then the Region
 # types and what every Region answers, the axis-aligned Regions, and the relations between
 # Regions.

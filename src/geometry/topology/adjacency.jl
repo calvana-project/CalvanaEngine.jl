@@ -8,13 +8,13 @@
 """
     EdgeType
 
-How much of the two faces a facing part covers, where a region's face is the stretch of its
-boundary that holds the part, on the line the part lies on.
+How much of the two *Faces* a facing part covers, where a region's *Face* is the stretch of
+its boundary that holds the part, on the line the part lies on.
 
 The pair is ordered: the first region is the one on the west or south side, the second the
 one on the east or north. The thermal model reads the value to choose a formula: covering
-both faces whole is one-dimensional conduction, covering one face whole calls for spreading or
-constriction.
+both *Faces* whole is one-dimensional conduction, covering one *Face* whole calls for
+spreading or constriction.
 """
 @enum EdgeType::UInt8 begin
     Coincident = 1
@@ -24,11 +24,11 @@ constriction.
     Distant = 5
 end
 
-@doc "The part covers both faces whole, and the two regions touch." Coincident
-@doc "The part covers the first region's face whole and the second's in part." Sub
-@doc "The part covers the second region's face whole and the first's in part." Super
-@doc "The part covers neither face whole." Partial
-@doc "The part covers both faces whole, across a gap." Distant
+@doc "The part covers both *Faces* whole, and the two regions touch." Coincident
+@doc "The part covers the first region's *Face* whole and the second's in part." Sub
+@doc "The part covers the second region's *Face* whole and the first's in part." Super
+@doc "The part covers neither *Face* whole." Partial
+@doc "The part covers both *Faces* whole, across a gap." Distant
 
 """
     Axis
@@ -47,10 +47,10 @@ end
 """
     _Facing
 
-One place where two regions of a plane face each other, as [`_facings`](@ref) returns it:
-the regions `a` (west or south) and `b` by position, the [`Axis`](@ref) of the gap, the
-*Coordinate* `at` of `a`'s face, the `span` of the part, the `gap` across it, `0` where they
-touch, and its [`EdgeType`](@ref).
+One place where two regions of a plane face each other, as [`find_adjacency`](@ref) returns
+it: the regions `a` (west or south) and `b` by position, the [`Axis`](@ref) of the gap, the
+*Coordinate* `at` of `a`'s *Face*, the `span` of the part, the `gap` across it, `0` where
+they touch, and its [`EdgeType`](@ref).
 """
 const _Facing = @NamedTuple{
     a::Int,
@@ -65,8 +65,8 @@ const _Facing = @NamedTuple{
 """
     _Overlap
 
-Two regions of two planes that overlap, as [`_overlaps`](@ref) returns them: `a` in the lower
-plane and `b` in the upper, by position, and the area they share, `shared`.
+Two regions of two planes that overlap, as [`find_overlap`](@ref) returns them: `a` in the
+lower plane and `b` in the upper, by position, and the area they share, `shared`.
 """
 const _Overlap = @NamedTuple{a::Int, b::Int, shared::Coordinate}
 
@@ -74,7 +74,7 @@ const _Overlap = @NamedTuple{a::Int, b::Int, shared::Coordinate}
     _Part
 
 A facing part before its label: the `_Facing` fields but `span` and `label`, with the part's
-extent `lo` to `hi` along `a`'s face.
+extent `lo` to `hi` along `a`'s *Face*.
 """
 const _Part = @NamedTuple{
     a::Int,
@@ -296,7 +296,8 @@ end
 """
     _label(part::_Part, face_a::Real, face_b::Real, tolerance::Real) -> EdgeType
 
-Return the [`EdgeType`](@ref) of `part`, given the lengths of the faces of its two regions.
+Return the [`EdgeType`](@ref) of `part`, given the lengths of the *Faces* of its two
+regions.
 """
 function _label(part::_Part, face_a::Real, face_b::Real, tolerance::Real)
     span = part.hi - part.lo
@@ -309,28 +310,55 @@ function _label(part::_Part, face_a::Real, face_b::Real, tolerance::Real)
 end
 
 """
-    _facings(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::Real=0)
-        -> Vector{_Facing}
+    find_adjacency(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::Real=0)
 
-Return every place where two of `regions`, all in one plane, face each other in clear sight
-across a gap of at most `max_gap`, by position in `regions`.
+Return a row for every place where two of `regions`, all in one plane, face each other in
+clear sight across a gap of at most `max_gap`, naming the two by position in `regions`.
 
-- **One entry per part:** where a third region stands between two others and hides only some
-  of the stretch over which they face, each stretch left in sight is an entry of its own.
+Each row is a `NamedTuple` of:
+
+- **`a`, `b`**, the two regions, `a` the one on the west or south side;
+- **`axis`**, the [`Axis`](@ref) the gap runs along;
+- **`at`**, the *Coordinate* of the line `a`'s *Face* lies on;
+- **`span`**, the length over which the two face each other;
+- **`gap`**, the distance between them, `0` where they touch;
+- **`label`**, an [`EdgeType`](@ref): how much of each region's *Face* the stretch covers.
+
+Which places count:
+
+- **One row per part:** where a third region stands between two others and hides only some
+  of the stretch over which they face, each stretch left in sight is a row of its own.
   Hidden completely, they have none.
 - **Only sides face:** two regions meeting at a corner do not.
 - **A region's own shapes block its sight**, and it never faces itself.
 - **`tolerance`** is how close two *Coordinates* must be to count as one: a gap no wider is
   touching, and is given as `0`, and an overlap no longer faces.
-- **Entries are sorted** by `a`, `b`, [`Axis`](@ref), `at` and `gap`; `a` is the region on
-  the west or south side.
+- **Rows are sorted** by `a`, `b`, `axis`, `at` and `gap`.
 
 The regions are expected not to overlap one another; where two do, the result is not defined.
 
 Its cost grows with the regions each one's sweep visits before its sight is used up or `max_gap`
 is reached, which is all of them along a row that nothing blocks.
+
+# Examples
+```jldoctest
+julia> core = AARegion(AARect(1, 1, 5, 7));
+
+julia> cells = [AARegion(AARect(6, 1, 8, 4)), AARegion(AARect(6, 4, 8, 7))];
+
+julia> rows = find_adjacency([core; cells]; tolerance=1e-9, max_gap=2);
+
+julia> [(row.a, row.b, row.at, row.span, row.gap) for row in rows]
+3-element Vector{Tuple{Int64, Int64, Float64, Float64, Float64}}:
+ (1, 2, 5.0, 3.0, 1.0)
+ (1, 3, 5.0, 3.0, 1.0)
+ (2, 3, 4.0, 2.0, 0.0)
+
+julia> rows[1].label === Super
+true
+```
 """
-function _facings(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::Real=0)
+function find_adjacency(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::Real=0)
     (; rects, owners) = _flatten(regions)
     parts = _Part[]
     for axis in (X_AXIS, Y_AXIS)
@@ -354,16 +382,29 @@ function _facings(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::R
 end
 
 """
-    _overlaps(lower::AbstractVector{AARegion}, upper::AbstractVector{AARegion};
-        tolerance::Real) -> Vector{_Overlap}
+    find_overlap(lower::AbstractVector{AARegion}, upper::AbstractVector{AARegion};
+        tolerance::Real)
 
-Return every pair of a region of `lower` and a region of `upper` that overlap, by position in
-each, with the area they share, sorted by `a` and then `b`.
+Return a row for every pair of a region of `lower` and a region of `upper` that overlap: a
+`NamedTuple` of `a`, the region's position in `lower`, `b`, its position in `upper`, and
+`shared`, the *Area* they share. Rows are sorted by `a` and then `b`.
 
 An overlap no wider than `tolerance` in either axis is none, so regions that only touch
 share nothing.
+
+# Examples
+```jldoctest
+julia> lower = [AARegion(AARect(1, 1, 5, 7))];
+
+julia> upper = [AARegion(AARect(0, 0, 10, 5)), AARegion(AARect(0, 5, 10, 10))];
+
+julia> [(row.a, row.b, row.shared) for row in find_overlap(lower, upper; tolerance=1e-9)]
+2-element Vector{Tuple{Int64, Int64, Float64}}:
+ (1, 1, 16.0)
+ (1, 2, 8.0)
+```
 """
-function _overlaps(
+function find_overlap(
     lower::AbstractVector{AARegion}, upper::AbstractVector{AARegion}; tolerance::Real
 )
     below = _flatten(lower)
