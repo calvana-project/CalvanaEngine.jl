@@ -273,10 +273,11 @@ A floorplan's own `vocabulary:` holds two settings, each optional:
 | Key | Holds | When left out |
 |---|---|---|
 | `adjacency_distance:` | the largest distance at which two *Footprints* still count as adjacent | no limit |
-| `tolerance:` | the *Tolerance* this floorplan declares for its comparisons | none declared |
+| `tolerance:` | the *Tolerance* this floorplan declares for its comparisons | `sqrt(eps(Float64))`, about `1.5e-8`, times the longest side of the drawing |
 
 Both must be non-negative numbers. They are read, stored on the `ChipFloorplan`, and written
-back.
+back. [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance) returns the *Tolerance* that
+applies, declared or not.
 
 ## Building a floorplan in Julia
 

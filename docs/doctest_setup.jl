@@ -90,6 +90,7 @@ DocMeta.setdocmeta!(
             orient!,
             scale!,
             template,
+            tolerance,
             transform!,
             translate!,
             validate_floorplan

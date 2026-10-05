@@ -4,7 +4,14 @@
 using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, AARegion, R90, R180
 using CalvanaEngine.Floorplan:
-    ChipFloorplan, FlatFloorplan, FlatSite, Site, bind!, claims, validate_floorplan
+    ChipFloorplan,
+    FlatFloorplan,
+    FlatSite,
+    Site,
+    bind!,
+    claims,
+    tolerance,
+    validate_floorplan
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Floorplan: Subdivision
 using Test
@@ -203,5 +210,36 @@ end
         floorplan, s = _example()
         push!(s.die, Site(; path="/S0/C0", extent=AARect(40, 0, 41, 1)))
         @test_throws "two sites name the node `/S0/C0`" claims(floorplan, :DIE)
+    end
+end
+
+@testset "tolerance" begin
+    @testset "a declared tolerance is the one used" begin
+        floorplan = ChipFloorplan(; layers=Dict(:DIE => _plane()), tolerance=1e-6)
+        @test tolerance(FlatFloorplan(floorplan)) == 1e-6
+    end
+
+    @testset "a declared tolerance of zero is kept, not replaced by the default" begin
+        floorplan = ChipFloorplan(; layers=Dict(:DIE => _plane()), tolerance=0)
+        @test tolerance(FlatFloorplan(floorplan)) == 0
+    end
+
+    @testset "the default scales with the longest side of the drawing" begin
+        # The plane is 50 wide and 30 high, so its longest side is 50.
+        @test tolerance(FlatFloorplan(_one_layer(_plane()))) == sqrt(eps(Float64)) * 50
+        large = Site(; extent=AARect(0, 0, 50e6, 30e6))
+        @test tolerance(FlatFloorplan(_one_layer(large))) == sqrt(eps(Float64)) * 50e6
+    end
+
+    @testset "the default reaches every layer and every footprint" begin
+        # The die is 50 by 30; a footprint drawn past it on a second layer widens the box.
+        wide = Site()
+        push!(wide, Site(; path="/S1/HBM_0", origin=(60, 0), footprint=AARect(0, 0, 20, 5)))
+        floorplan = ChipFloorplan(; layers=Dict(:DIE => _plane(), :TOP => wide))
+        @test tolerance(FlatFloorplan(floorplan)) == sqrt(eps(Float64)) * 80
+    end
+
+    @testset "a floorplan with nothing drawn has a tolerance of zero" begin
+        @test tolerance(FlatFloorplan(ChipFloorplan())) == 0
     end
 end

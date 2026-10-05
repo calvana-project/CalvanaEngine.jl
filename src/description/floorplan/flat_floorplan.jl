@@ -166,6 +166,59 @@ function Base.hash(floorplan::FlatFloorplan, h::UInt)
     return hash(floorplan.tolerance, h)
 end
 
+# The default is relative, as `isapprox` is with no keywords, but scaled by the floorplan's
+# size once rather than by each value compared: a purely relative test fails at zero, where a
+# floorplan drawn from the origin has many edges. An absolute literal such as `1e-9` would be
+# a different length in every unit, and in nanometres finer than the spacing of `Float64`
+# across a 20 mm die, so every comparison would be exact.
+"""
+    tolerance(floorplan::FlatFloorplan) -> Coordinate
+
+Return the *Tolerance* comparisons on `floorplan` use: two *Coordinates* no further apart
+are the same, and a gap or an overlap no wider is none.
+
+It is the *Tolerance* the *Floorplan* declares where it declares one. Otherwise it is
+`sqrt(eps(Coordinate))`, about `1.5e-8`, times the longest side of the box around every
+*Outline*, *Claim* and *Footprint* in `floorplan`, on every *Layer*; `0` where there are
+none. So it scales with the drawing, whatever unit the *Floorplan* is written in.
+
+# Examples
+```jldoctest
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - layer: DIE
+           extent: [0, 0, 20, 10]
+           contains: [{path: /CORE, footprint: [1, 1, 5, 7]}]
+       \"\"\");
+
+julia> tolerance(FlatFloorplan(floorplan)) == sqrt(eps(Float64)) * 20
+true
+
+julia> declared = parse_floorplan(\"\"\"
+       vocabulary:
+         tolerance: 1.0e-6
+       floorplan:
+         - {layer: DIE, extent: [0, 0, 20, 10]}
+       \"\"\");
+
+julia> tolerance(FlatFloorplan(declared))
+1.0e-6
+```
+"""
+function tolerance(floorplan::FlatFloorplan)
+    floorplan.tolerance === nothing || return floorplan.tolerance
+    regions = AARegion[]
+    append!(regions, values(floorplan.outlines))
+    for sites in values(floorplan.sites), site in sites
+        push!(regions, site.claim)
+        site.footprint === nothing || push!(regions, site.footprint)
+    end
+    filter!(!isempty, regions)
+    isempty(regions) && return zero(Coordinate)
+    box = boundingbox(AARegion(AARect[boundingbox(region) for region in regions]))
+    return sqrt(eps(Coordinate)) * max(width(box), height(box))
+end
+
 """
     claims(floorplan::ChipFloorplan, layer::Symbol) -> Dict{NodePath,AARegion}
 
