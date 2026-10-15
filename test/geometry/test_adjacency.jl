@@ -68,11 +68,22 @@ function _same_within(rows, others, tolerance)
     end
 end
 
-"""Bytes `find_adjacency` allocates on an `n` × `n` grid of unit squares, after a warm-up."""
-function _bytes_on_grid(n)
-    regions = [AARegion(AARect(i, j, i + 1, j + 1)) for i in 0:(n - 1) for j in 0:(n - 1)]
-    find_adjacency(regions; tolerance=1e-9)
-    return @allocated find_adjacency(regions; tolerance=1e-9)
+"""An `n` × `n` grid of unit squares, each its own region."""
+_grid(n) = [AARegion(AARect(i, j, i + 1, j + 1)) for i in 0:(n - 1) for j in 0:(n - 1)]
+
+"""`n` unit squares on a diagonal, none touching, so nothing hides one from another."""
+_diagonal(n) = [AARegion(AARect(2i, 2i, 2i + 1, 2i + 1)) for i in 0:(n - 1)]
+
+"""Bytes `find_adjacency` allocates on `regions`, after a warm-up."""
+function _bytes(regions; max_gap=0)
+    find_adjacency(regions; tolerance=1e-9, max_gap)
+    return @allocated find_adjacency(regions; tolerance=1e-9, max_gap)
+end
+
+"""Seconds `find_adjacency` takes on `regions`: the fastest of seven runs, after a warm-up."""
+function _seconds(regions; max_gap=0)
+    find_adjacency(regions; tolerance=1e-9, max_gap)
+    return minimum(@elapsed(find_adjacency(regions; tolerance=1e-9, max_gap)) for _ in 1:7)
 end
 
 @testset "adjacency" begin
@@ -239,10 +250,6 @@ end
             @test isempty(facings([_box(0, 0, 1, 1)]))
         end
 
-        # On a grid, each tile's side is looked at by every tile of the next column, but faces
-        # only one of them. Allocating for each tile looked at made the bytes grow as the
-        # number of tiles to the power 1.5: 40 times more for 16 times the tiles, against 19
-        # once it allocated only for the tiles in front.
         @testset "a side that wobbles within the tolerance faces as one straight side" begin
             wobble = tolerance / 10
             straight = facings([_box(0, 0, 34, 17), _box(35, 0, 40, 17)]; max_gap=2)
@@ -294,8 +301,67 @@ end
             @test isempty(failing)
         end
 
-        @testset "allocation grows with the tiles, not with the tiles looked at" begin
-            @test _bytes_on_grid(64) / _bytes_on_grid(16) < 25
+        # A rectangle thinner than the tolerance is what the normaliser leaves where two edges
+        # of one region differ by less than the tolerance. Its two sides are then closer than
+        # the tolerance, and what lies behind it could pass for what lies in front.
+        @testset "a rectangle thinner than the tolerance is not faced from behind" begin
+            sliver = tolerance / 10
+            west = AARegion([AARect(0, 0, 1 - 3sliver, 4), AARect(0, 6, 1 - sliver, 8)])
+            east = AARegion([AARect(1 + 3sliver, 0, 2, 4), AARect(1 + sliver, 6, 2, 8)])
+            exact = [
+                AARegion([AARect(0, 0, 1, 4), AARect(0, 6, 1, 8)]),
+                AARegion([AARect(1, 0, 2, 4), AARect(1, 6, 2, 8)]),
+            ]
+            @test _same_within(facings([west, east]), facings(exact), tolerance)
+        end
+
+        @testset "a rectangle thinner than the tolerance does not erase the side behind it" begin
+            sliver = tolerance / 10
+            comb = AARegion([
+                AARect(0, 0, 1 - 3sliver, 2),
+                AARect(0, 3, 1 - 2sliver, 5),
+                AARect(0, 6, 1 - sliver, 8),
+            ])
+            exact = AARegion([AARect(0, 0, 1, 2), AARect(0, 3, 1, 5), AARect(0, 6, 1, 8)])
+            back = _box(1, 0, 2, 8)
+            @test _same_within(facings([comb, back]), facings([exact, back]), tolerance)
+        end
+
+        # Budgets and ratios measured on 2026-10-15, before and after the sweep stopped
+        # allocating for every rectangle it looks at, with about twice the margin over the
+        # current code. Bytes are the same on every machine, and with coverage on.
+        @testset "performance" begin
+            # On a grid, each tile's side is looked at by every tile of the next column, but
+            # faces only one of them. Allocating for each tile looked at made the bytes grow as
+            # the number of tiles to the power 1.5: 40 times more for 16 times the tiles,
+            # against 19 once it allocated only for the tiles in front.
+            @testset "allocation grows with the tiles, not with the tiles looked at" begin
+                @test _bytes(_grid(64)) / _bytes(_grid(16)) < 25
+                # Along a diagonal with a cap that reaches every tile, nothing blocks, so every
+                # tile is looked at from every other: 16 times the bytes for 4 times the tiles
+                # before, 6 after.
+                @test _bytes(_diagonal(2000); max_gap=10^6) /
+                      _bytes(_diagonal(500); max_gap=10^6) < 10
+            end
+
+            @testset "bytes per tile stay within budget" begin
+                # 12,638 bytes per tile before, 4,572 after.
+                @test _bytes(_grid(64)) / 64^2 < 8_000
+                # 288,152 bytes per tile before, 136 after.
+                @test _bytes(_diagonal(2000); max_gap=10^6) / 2000 < 1_000
+            end
+
+            # Time is compared as a ratio, which cancels the machine's speed: 122 times longer
+            # for 16 times the tiles before, 27 after. Coverage counters add a cost to every
+            # line, which flattens the ratio to 69 before and 38 after, too close to tell
+            # apart, so with coverage on (as in CI) the test is skipped and shown as broken.
+            @testset "time grows with the tiles, not with the tiles looked at" begin
+                if Base.JLOptions().code_coverage == 0
+                    @test _seconds(_grid(128)) / _seconds(_grid(32)) < 60
+                else
+                    @test_skip _seconds(_grid(128)) / _seconds(_grid(32)) < 60
+                end
+            end
         end
     end
 
