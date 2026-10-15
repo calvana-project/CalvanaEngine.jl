@@ -74,24 +74,27 @@ _grid(n) = [AARegion(AARect(i, j, i + 1, j + 1)) for i in 0:(n - 1) for j in 0:(
 """`n` unit squares on a diagonal, none touching, so nothing hides one from another."""
 _diagonal(n) = [AARegion(AARect(2i, 2i, 2i + 1, 2i + 1)) for i in 0:(n - 1)]
 
-"""Bytes `find_adjacency` allocates on `regions`, after a warm-up."""
-function _bytes(regions; max_gap=0)
+"""Allocations `find_adjacency` makes on `regions`, after a warm-up."""
+function _allocations(regions; max_gap=0)
     find_adjacency(regions; tolerance=1e-9, max_gap)
-    return @allocated find_adjacency(regions; tolerance=1e-9, max_gap)
+    return Base.@allocations find_adjacency(regions; tolerance=1e-9, max_gap)
 end
 
-# What `find_adjacency` allocated when last measured, on Julia 1.12.7 on 2026-10-15. Bytes are
-# the same on every run and every machine, and with coverage on, so the limits allow only a
-# small margin over them. A change that legitimately allocates more fails these tests on
-# purpose: measure again, and raise the figure here in the same change.
-const _ALLOCATED = (
-    grid_growth=18.861,             # bytes on a 64² grid over bytes on a 16² grid
-    diagonal_growth=5.881,          # bytes on a 2000-tile diagonal over a 500-tile one
-    grid_per_tile=4572.207,         # bytes per tile, 64² grid
-    diagonal_per_tile=136.044,      # bytes per tile, 2000-tile diagonal
+# How many allocations `find_adjacency` made when last measured, on Julia 1.12.7 on
+# 2026-10-15. The count is the same on every run and every machine, and with coverage on, so
+# the limits allow only a small margin over it. It is tested rather than bytes because it
+# counts the objects the code creates, which is what grows when code is written wastefully;
+# bytes also grow when more data is kept on purpose. The benchmark suite in `benchmark/`
+# reports both. A change that legitimately allocates more fails these tests on purpose:
+# measure again, and raise the figure here in the same change.
+const _ALLOCATIONS = (
+    grid_16=15_474,         # a 16 × 16 grid
+    grid_64=258_210,        # a 64 × 64 grid
+    diagonal_500=46,        # 500 tiles on a diagonal, every tile within the cap
+    diagonal_2000=54,       # 2000 tiles on a diagonal
 )
 
-"""How far above its measured figure an allocation may go before a test fails."""
+"""How far above its measured figure an allocation count may go before a test fails."""
 const _ALLOCATION_MARGIN = 0.02
 
 """Whether `value` is at most `measured` plus the allocation margin."""
@@ -346,27 +349,30 @@ end
 
         @testset "performance" begin
             # On a grid, each tile's side is looked at by every tile of the next column, but
-            # faces only one of them. Allocating for each tile looked at made the bytes grow as
-            # the number of tiles to the power 1.5: 40 times more for 16 times the tiles,
-            # against 19 once it allocated only for the tiles in front. Along a diagonal with a
+            # faces only one of them. Allocating for each tile looked at made the count grow as
+            # the number of tiles to the power 1.5: 47 times more for 16 times the tiles,
+            # against 17 once it allocated only for the tiles in front. Along a diagonal with a
             # cap that reaches every tile, nothing blocks, so every tile is looked at from
-            # every other: 16 times the bytes for 4 times the tiles before, 6 after.
-            @testset "allocation grows with the tiles, not with the tiles looked at" begin
+            # every other: 16 times the allocations for 4 times the tiles before, about the
+            # same number after, since no tile faces another.
+            @testset "allocations grow with the tiles, not with the tiles looked at" begin
                 @test _within_margin(
-                    _bytes(_grid(64)) / _bytes(_grid(16)), _ALLOCATED.grid_growth
+                    _allocations(_grid(64)) / _allocations(_grid(16)),
+                    _ALLOCATIONS.grid_64 / _ALLOCATIONS.grid_16,
                 )
                 @test _within_margin(
-                    _bytes(_diagonal(2000); max_gap=10^6) /
-                    _bytes(_diagonal(500); max_gap=10^6),
-                    _ALLOCATED.diagonal_growth,
+                    _allocations(_diagonal(2000); max_gap=10^6) /
+                    _allocations(_diagonal(500); max_gap=10^6),
+                    _ALLOCATIONS.diagonal_2000 / _ALLOCATIONS.diagonal_500,
                 )
             end
 
-            @testset "bytes per tile stay within their measured figure" begin
-                @test _within_margin(_bytes(_grid(64)) / 64^2, _ALLOCATED.grid_per_tile)
+            # 219.6 allocations per tile on the grid before, 63.0 after; 6,001 per tile on the
+            # diagonal before, 54 in all after.
+            @testset "allocations stay within their measured figures" begin
+                @test _within_margin(_allocations(_grid(64)), _ALLOCATIONS.grid_64)
                 @test _within_margin(
-                    _bytes(_diagonal(2000); max_gap=10^6) / 2000,
-                    _ALLOCATED.diagonal_per_tile,
+                    _allocations(_diagonal(2000); max_gap=10^6), _ALLOCATIONS.diagonal_2000
                 )
             end
 
