@@ -30,24 +30,49 @@ sparse(n) = [AARegion(AARect(2i, 2j, 2i + 1, 2j + 1)) for i in 0:(n - 1) for j i
 """`n` unit squares on a diagonal, none touching, so nothing hides one from another."""
 diagonal(n) = [AARegion(AARect(2i, 2i, 2i + 1, 2i + 1)) for i in 0:(n - 1)]
 
+# Each case is a call with its layout built in, made once when this file is loaded, so that
+# only the call is measured. `SUITE` times the cases, and `instructions.jl` counts the
+# instructions of the same ones.
+const CASES = [
+    (
+        group="find_adjacency",
+        name="grid 128², touching",
+        call=let regions = grid(128)
+            () -> find_adjacency(regions; tolerance=1e-9)
+        end,
+    ),
+    (
+        group="find_adjacency",
+        name="grid 128², cap 128",
+        call=let regions = grid(128)
+            () -> find_adjacency(regions; tolerance=1e-9, max_gap=128)
+        end,
+    ),
+    (
+        group="find_adjacency",
+        name="sparse 128², cap 256",
+        call=let regions = sparse(128)
+            () -> find_adjacency(regions; tolerance=1e-9, max_gap=256)
+        end,
+    ),
+    (
+        group="find_adjacency",
+        name="diagonal 4000, cap 8000",
+        call=let regions = diagonal(4000)
+            () -> find_adjacency(regions; tolerance=1e-9, max_gap=8000)
+        end,
+    ),
+    (
+        group="find_overlap",
+        name="grids 128², offset by half a cell",
+        call=let lower = grid(128), upper = grid(128; offset=0.5)
+            () -> find_overlap(lower, upper; tolerance=1e-9)
+        end,
+    ),
+]
+
 const SUITE = BenchmarkGroup()
-
-# The layouts are built once, outside the timing, by interpolating them with `$`.
-SUITE["find_adjacency"] = BenchmarkGroup()
-SUITE["find_adjacency"]["grid 128², touching"] = @benchmarkable find_adjacency(
-    $(grid(128)); tolerance=1e-9
-)
-SUITE["find_adjacency"]["grid 128², cap 128"] = @benchmarkable find_adjacency(
-    $(grid(128)); tolerance=1e-9, max_gap=128
-)
-SUITE["find_adjacency"]["sparse 128², cap 256"] = @benchmarkable find_adjacency(
-    $(sparse(128)); tolerance=1e-9, max_gap=256
-)
-SUITE["find_adjacency"]["diagonal 4000, cap 8000"] = @benchmarkable find_adjacency(
-    $(diagonal(4000)); tolerance=1e-9, max_gap=8000
-)
-
-SUITE["find_overlap"] = BenchmarkGroup()
-SUITE["find_overlap"]["grids 128², offset by half a cell"] = @benchmarkable find_overlap(
-    $(grid(128)), $(grid(128; offset=0.5)); tolerance=1e-9
-)
+for (; group, name, call) in CASES
+    haskey(SUITE, group) || (SUITE[group] = BenchmarkGroup())
+    SUITE[group][name] = @benchmarkable $call()
+end
