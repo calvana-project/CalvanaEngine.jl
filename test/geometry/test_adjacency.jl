@@ -14,6 +14,7 @@ using CalvanaEngine.Geometry:
     Y_AXIS,
     find_adjacency,
     find_overlap
+using Random
 using Test
 
 """Every facing as a plain tuple, in the order returned, for whole-result assertions."""
@@ -21,6 +22,51 @@ _facing_tuples(facings) = [Tuple(facing) for facing in facings]
 
 """Every overlap as a plain tuple, in the order returned."""
 _overlap_tuples(overlaps) = [Tuple(overlap) for overlap in overlaps]
+
+"""
+    _cut_square(rng) -> Vector{Vector{NTuple{4,Int}}}
+
+Cut a 64 × 64 square at whole numbers into about 40 rectangles, `(west, south, east, north)`,
+and deal them into groups of one to three, a group per region. About a quarter of the groups
+are dropped, leaving gaps.
+"""
+function _cut_square(rng)
+    rects = [(0, 0, 64, 64)]
+    while length(rects) < 40
+        k = rand(rng, eachindex(rects))
+        (west, south, east, north) = rects[k]
+        if east - west >= 2 && (north - south < 2 || rand(rng, Bool))
+            x = rand(rng, (west + 1):(east - 1))
+            rects[k] = (west, south, x, north)
+            push!(rects, (x, south, east, north))
+        elseif north - south >= 2
+            y = rand(rng, (south + 1):(north - 1))
+            rects[k] = (west, south, east, y)
+            push!(rects, (west, y, east, north))
+        end
+    end
+    shuffle!(rng, rects)
+    groups = Vector{NTuple{4,Int}}[]
+    while !isempty(rects)
+        group = [pop!(rects) for _ in 1:min(rand(rng, 1:3), length(rects))]
+        rand(rng) < 0.25 || push!(groups, group)
+    end
+    return groups
+end
+
+"""
+Whether two results of `find_adjacency` hold the same rows, with `at`, `span` and `gap` equal
+to within `tolerance`.
+"""
+function _same_within(rows, others, tolerance)
+    length(rows) == length(others) || return false
+    return all(zip(rows, others)) do (row, other)
+        return (row.a, row.b, row.axis, row.label) ==
+               (other.a, other.b, other.axis, other.label) && all(
+            abs(row[field] - other[field]) <= tolerance for field in (:at, :span, :gap)
+        )
+    end
+end
 
 """Bytes `find_adjacency` allocates on an `n` × `n` grid of unit squares, after a warm-up."""
 function _bytes_on_grid(n)
@@ -197,6 +243,57 @@ end
         # only one of them. Allocating for each tile looked at made the bytes grow as the
         # number of tiles to the power 1.5: 40 times more for 16 times the tiles, against 19
         # once it allocated only for the tiles in front.
+        @testset "a side that wobbles within the tolerance faces as one straight side" begin
+            wobble = tolerance / 10
+            straight = facings([_box(0, 0, 34, 17), _box(35, 0, 40, 17)]; max_gap=2)
+            @test _facing_tuples(straight) == [(1, 2, X_AXIS, 34, 17, 1, Distant)]
+            # The west region's east side, then the east region's west side, drawn at two
+            # positions closer together than the tolerance.
+            west_wobbles = AARegion([
+                AARect(0, 0, 34 - wobble, 5),
+                AARect(0, 5, 34, 10),
+                AARect(0, 10, 34 - wobble, 17),
+            ])
+            east_wobbles = AARegion([
+                AARect(35 + wobble, 0, 40, 5),
+                AARect(35, 5, 40, 10),
+                AARect(35 + wobble, 10, 40, 17),
+            ])
+            for regions in
+                ([west_wobbles, _box(35, 0, 40, 17)], [_box(0, 0, 34, 17), east_wobbles])
+                @test _same_within(facings(regions; max_gap=2), straight, tolerance)
+            end
+        end
+
+        # Shrinking each rectangle by less than the tolerance on every side leaves sides that
+        # wobble, seams inside a region that open by a sliver, and gaps between regions that
+        # count as touching. None of it is visible at the tolerance, so no row may change.
+        @testset "shrinking every rectangle by less than the tolerance changes no row" begin
+            rng = Xoshiro(20261015)
+            shrink() = rand(rng) * tolerance / 4
+            failing = Int[]
+            for layout in 1:200
+                groups = _cut_square(rng)
+                exact = [AARegion([AARect(r...) for r in group]) for group in groups]
+                shrunk = [
+                    AARegion([
+                        AARect(w + shrink(), s + shrink(), e - shrink(), n - shrink()) for
+                        (w, s, e, n) in group
+                    ]) for group in groups
+                ]
+                max_gap = rand(rng, (0, 1, 3, 100))
+                rows = facings(exact; max_gap)
+                rows_shrunk = try
+                    facings(shrunk; max_gap)
+                catch
+                    nothing
+                end
+                rows_shrunk !== nothing && _same_within(rows, rows_shrunk, tolerance) ||
+                    push!(failing, layout)
+            end
+            @test isempty(failing)
+        end
+
         @testset "allocation grows with the tiles, not with the tiles looked at" begin
             @test _bytes_on_grid(64) / _bytes_on_grid(16) < 25
         end

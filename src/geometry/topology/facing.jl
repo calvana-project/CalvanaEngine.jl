@@ -166,6 +166,12 @@ function _sweep!(
             j == i && continue
             distance = nears[k] - far
             distance > max_gap + tolerance && break
+            # A candidate stands in front of the side only if it reaches past it. Its near edge
+            # may sit up to the tolerance behind the side and still count as touching, so a
+            # rectangle thinner than the tolerance, such as a sliver the normaliser leaves when
+            # two edges differ by rounding, can have a candidate that lies wholly behind it.
+            # Taken as in front, that candidate would face the side from the wrong direction.
+            _along(rects[j], axis).far <= far + tolerance && continue
             other = _across(rects[j], axis)
             # Most candidates lie beside the side, not in front of it: on a grid, every tile
             # of the next column but one. They hide nothing, so they are skipped before any
@@ -186,6 +192,29 @@ function _sweep!(
     return parts
 end
 
+"""
+    _snap(values::AbstractVector{<:Real}, tolerance::Real) -> Vector{Coordinate}
+
+Return `values` with each replaced by the smallest value of its group, where a group is a run
+of values that, in sorted order, each lie within `tolerance` of the one before.
+
+Groups chain: with a `tolerance` of 1, the values 0, 0.8 and 1.6 are one group, although the
+first and the last are 1.6 apart.
+"""
+function _snap(values::AbstractVector{<:Real}, tolerance::Real)
+    snapped = Vector{Coordinate}(undef, length(values))
+    anchor = previous = zero(Coordinate)
+    for (n, k) in enumerate(sortperm(values))
+        value = Coordinate(values[k])
+        if n == 1 || value - previous > tolerance
+            anchor = value
+        end
+        snapped[k] = anchor
+        previous = value
+    end
+    return snapped
+end
+
 # A face drawn as two rectangles side by side meets its neighbour as two parts, one per
 # rectangle. Joined, they are one part, so the result depends on the region rather than on how
 # its rectangles were cut.
@@ -196,20 +225,26 @@ Return `parts` sorted, with the parts of one pair that lie end to end on one lin
 gap, joined into one.
 """
 function _join(parts::Vector{_Part}, tolerance::Real)
+    # Why the sort compares with the tolerance too. Parts are joined only when they are
+    # neighbours in the sorted order, so the parts of one side must sort together, in order of
+    # position. Sorted by their raw lines, they do not when the side wobbles within the
+    # tolerance: parts at `x = 34 - 1e-10` for `y` 0–5 and 10–17, and at `x = 34` for `y`
+    # 5–10, sort as 0–5, 10–17, 5–10, so the part 5–10 is merged into 10–17 and lost. Lines
+    # and gaps within the tolerance count as one (they are the same line to every other test
+    # here), so they are snapped to one value first, and only then sorted by position.
+    ats = _snap([part.at for part in parts], tolerance)
+    gaps = _snap([part.gap for part in parts], tolerance)
+    group(k) = (parts[k].a, parts[k].b, parts[k].axis, ats[k], gaps[k])
     joined = _Part[]
-    for part in
-        sort(parts; by=part -> (part.a, part.b, part.axis, part.at, part.gap, part.lo))
-        if !isempty(joined)
-            previous = joined[end]
-            if (previous.a, previous.b, previous.axis) == (part.a, part.b, part.axis) &&
-                abs(previous.at - part.at) <= tolerance &&
-                abs(previous.gap - part.gap) <= tolerance &&
-                part.lo <= previous.hi + tolerance
-                joined[end] = merge(previous, (; hi=max(previous.hi, part.hi)))
-                continue
-            end
+    last_group = nothing
+    for k in sort!(collect(eachindex(parts)); by=k -> (group(k), parts[k].lo))
+        part = parts[k]
+        if group(k) == last_group && part.lo <= joined[end].hi + tolerance
+            joined[end] = merge(joined[end], (; hi=max(joined[end].hi, part.hi)))
+        else
+            push!(joined, part)
+            last_group = group(k)
         end
-        push!(joined, part)
     end
     return joined
 end
@@ -231,24 +266,35 @@ function _boundary(region::AARegion, axis::Axis, far::Bool, tolerance::Real)
         side = _across(rect, axis)
         push!(empty!(open), (side.lo, side.hi))
         # Where another rectangle of the region continues across this edge, the edge is inside
-        # the region, not on its boundary.
+        # the region, not on its boundary. Continuing means starting at the edge and reaching
+        # past it: as in `_sweep!`, a rectangle thinner than the tolerance can start at the
+        # edge while lying wholly behind it, and taken as continuing, it would erase a piece of
+        # the outer boundary.
         for (other_index, other) in pairs(rects)
             other_index == index && continue
-            meets = far ? _along(other, axis).near : _along(other, axis).far
-            abs(meets - line) <= tolerance || continue
+            edges = _along(other, axis)
+            meets, reach =
+                far ? (edges.near, edges.far - line) : (edges.far, line - edges.near)
+            abs(meets - line) <= tolerance && reach > tolerance || continue
             span = _across(other, axis)
             _subtract!(covered, open, kept, span.lo, span.hi, tolerance)
         end
         append!(pieces, (line, lo, hi) for (lo, hi) in open)
     end
+    # Lines within the tolerance are snapped to one before sorting, for the reason given in
+    # `_join`: sorted by their raw lines, the pieces of a side that wobbles within the
+    # tolerance come out of position order, and the side breaks into runs that each hold
+    # only some of a part.
+    lines = _snap([piece[1] for piece in pieces], tolerance)
     runs = _Run[]
-    for (line, lo, hi) in sort!(pieces)
-        if !isempty(runs) &&
-            abs(runs[end][1] - line) <= tolerance &&
-            lo <= runs[end][3] + tolerance
+    last_line = nothing
+    for k in sort!(collect(eachindex(pieces)); by=k -> (lines[k], pieces[k][2]))
+        (line, lo, hi) = pieces[k]
+        if lines[k] == last_line && lo <= runs[end][3] + tolerance
             runs[end] = (runs[end][1], runs[end][2], max(runs[end][3], hi))
         else
             push!(runs, (line, lo, hi))
+            last_line = lines[k]
         end
     end
     return runs
