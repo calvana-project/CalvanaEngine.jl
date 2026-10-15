@@ -10,5 +10,5 @@ made from numbers only.
 ```@autodocs
 Modules = [Main.CalvanaEngine.Compile]
 Public = false
-Pages = ["compile/build/graphs.jl", "compile/build/compiled_chip.jl"]
+Pages = ["compile/build/graphs.jl", "compile/build/adjacency.jl", "compile/build/compiled_chip.jl"]
 ```

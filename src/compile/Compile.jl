@@ -28,6 +28,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | number | `number/tile_codes.jl` | [`TileCodes`](@ref), every *Tile*'s value of one kind of name as an integer code |
 | number | `number/tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
 | build | `build/graphs.jl` | [`TileGraph`](@ref), a graph over the *Tiles* whose edges are rows of one kind |
+| build | `build/adjacency.jl` | where the *Tiles* meet: the rows of [`lateral`](@ref) and [`vertical`](@ref), and each *Tile*'s multiplier on vertical conduction |
 | build | `build/compiled_chip.jl` | [`CompiledChip`](@ref) and the functions that read it |
 | build | `catalog/` | the submodule [`Catalog`](@ref CalvanaEngine.Compile.Catalog), holding the `CompiledCatalog` and the questions asked of it |
 
@@ -37,7 +38,7 @@ name. The submodule is also reachable as `CalvanaEngine.Catalog`.
 module Compile
 
 using ..Description: ChipDescription
-using ..Geometry: AARegion, find_overlap
+using ..Geometry: AARegion, Axis, Coordinate, EdgeType, find_adjacency, find_overlap
 using ..Description.Floorplan:
     ChipFloorplan, FlatFloorplan, FlatSite, Subdivision, cut, tolerance
 using ..Description.Paths: NodePath
@@ -60,6 +61,7 @@ include("number/split.jl")
 include("number/tile_codes.jl")
 include("number/tile_indices.jl")
 include("build/graphs.jl")
+include("build/adjacency.jl")
 include("build/compiled_chip.jl")
 include("catalog/Catalog.jl")
 
@@ -137,7 +139,7 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
     # number
     indices = _index_tiles(_split(flat), description.tree, description.stack)
     # build
-    chip = _compiled_chip(indices, description.stack)
+    chip = _compiled_chip(indices, description.stack, flat)
     return (; chip, catalog=CompiledCatalog(chip, indices))
 end
 
@@ -145,7 +147,7 @@ end
 public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
-public CompiledChip, nstates, ntiles, region, regions
+public CompiledChip, nstates, ntiles, region, regions, lateral, vertical
 
 # --- the graphs over the tiles ----------------------------------------------------------
 public TileGraph, edges, neighbors

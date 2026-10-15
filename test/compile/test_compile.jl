@@ -3,7 +3,9 @@
 
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: CompiledChip, compile, nstates, ntiles, region, regions
+using CalvanaEngine.Compile:
+    CompiledChip, compile, edges, lateral, nstates, ntiles, region, regions, vertical
+using CalvanaEngine.Geometry: Coincident, Distant, Partial, Sub, Super, X_AXIS, Y_AXIS
 using CalvanaEngine.Catalog: CompiledCatalog, tiles
 using CalvanaEngine.Floorplan: translate!
 using CalvanaEngine.Geometry: AARect, AARegion, Point
@@ -109,6 +111,89 @@ const _FLOORPLAN = """
         translate!(edited_floorplan.layers[:DIE], Point(1, 0))
         @test tiles(catalog, VoltageDomain(:VC_IO)) == [6]
         @test region(chip, 1) == AARegion(AARect(1, 1, 5, 7))
+    end
+
+    # The tables of where the Tiles meet: Tile 1 is CORE_0, 2 to 5 the quarters of CORE_1
+    # from the south-west, 6 HBM_0, 7 to 10 the heatsink's quarters, 11 the ambient.
+    @testset "lateral: the tiles of one layer that face each other" begin
+        rows = [(row.a, row.b, row.span, row.gap) for row in edges(lateral(chip))]
+        # CORE_1 hides HBM_0 from CORE_0 over the whole span they face: no row 1–6.
+        @test sort(rows) == [
+            (1, 2, 3, 1),
+            (1, 4, 3, 1),
+            (2, 3, 3, 0),
+            (2, 4, 2, 0),
+            (3, 5, 2, 0),
+            (3, 6, 3, 2),
+            (4, 5, 3, 0),
+            (5, 6, 3, 2),
+            (7, 8, 5, 0),
+            (7, 9, 10, 0),
+            (8, 10, 10, 0),
+            (9, 10, 5, 0),
+        ]
+        first_row = edges(lateral(chip))[1]
+        @test (first_row.axis, first_row.at, first_row.label) == (X_AXIS, 5, Super)
+    end
+
+    @testset "vertical: the tiles of layers in contact that share area" begin
+        rows = [(row.a, row.b, row.shared) for row in edges(vertical(chip))]
+        @test rows == [
+            (1, 7, 16),
+            (1, 9, 8),
+            (2, 7, 6),
+            (3, 7, 6),
+            (4, 7, 2),
+            (4, 9, 4),
+            (5, 7, 2),
+            (5, 9, 4),
+            (6, 8, 28),
+            (6, 10, 28),
+            (7, 11, 50),
+            (8, 11, 50),
+            (9, 11, 50),
+            (10, 11, 50),
+        ]
+    end
+
+    @testset "the paste covers the die's contact with the heatsink, and nothing else" begin
+        # Layers are coded lowest first: DIE 1, SINK 2, AMBIENT 3.
+        between = chip.interfaces.between
+        @test between[1, 2] == 1
+        @test count(!iszero, between) == 1
+        @test chip.interfaces.thickness == [0.1]
+        @test chip.interfaces.conductivity == [5]
+    end
+
+    @testset "every tile's coupling is 1 where none is written" begin
+        @test chip.tiles.vertical_coupling == ones(11)
+    end
+
+    @testset "a coupling applies to the tiles of every leaf below its site" begin
+        # `/S0/C0` couples by 2, and CORE_1 within it by a half more: its Tiles take both.
+        cores =
+            "      - {path: /S0/C0/CORE_0, footprint: [1, 1, 5, 7]}\n" *
+            "      - {path: /S0/C0/CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2}\n"
+        cluster =
+            "      - path: /S0/C0\n" *
+            "        vertical_coupling: 2\n" *
+            "        contains:\n" *
+            "          - {path: CORE_0, footprint: [1, 1, 5, 7]}\n" *
+            "          - {path: CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2, " *
+            "vertical_coupling: 0.5}\n"
+        @test occursin(cores, _FLOORPLAN)
+        (; chip) = compile(
+            description, parse_floorplan(replace(_FLOORPLAN, cores => cluster))
+        )
+        @test chip.tiles.vertical_coupling == [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    end
+
+    @testset "a gap wider than the adjacency distance makes no row" begin
+        capped = "vocabulary:\n  adjacency_distance: 1.5\n" * _FLOORPLAN
+        (; chip) = compile(description, parse_floorplan(capped))
+        pairs = [(row.a, row.b) for row in edges(lateral(chip))]
+        @test (1, 2) in pairs
+        @test (3, 6) ∉ pairs
     end
 
     @testset "refuses what validate_chip refuses" begin

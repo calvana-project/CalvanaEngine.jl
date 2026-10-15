@@ -4,9 +4,10 @@
 """
     _ChipTiles
 
-Each *Tile*'s numbers, by *Tile* number: its *Region*, the code of its *Layer*, and the
-codes of its voltage domain, clock domain and power model, `0` where it has none. The first
-`nstates` *Tiles* have a temperature that evolves.
+Each *Tile*'s numbers, by *Tile* number: its *Region*, the code of its *Layer*, the codes
+of its voltage domain, clock domain and power model, `0` where it has none, and its
+multiplier on vertical conduction. The first `nstates` *Tiles* have a temperature that
+evolves.
 """
 struct _ChipTiles
     "The number of *Tiles* whose temperature evolves, numbered first."
@@ -21,6 +22,8 @@ struct _ChipTiles
     clock_domains::Vector{Int32}
     "Each *Tile*'s power model, as a code."
     power_models::Vector{Int32}
+    "Each *Tile*'s multiplier on vertical conduction, `1` where none is written."
+    vertical_coupling::Vector{Float64}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
     # converts every argument, and JET analyses that form with arguments of any type.
@@ -31,8 +34,17 @@ struct _ChipTiles
         voltage_domains::Vector{Int32},
         clock_domains::Vector{Int32},
         power_models::Vector{Int32},
+        vertical_coupling::Vector{Float64},
     )
-        return new(nstates, regions, layers, voltage_domains, clock_domains, power_models)
+        return new(
+            nstates,
+            regions,
+            layers,
+            voltage_domains,
+            clock_domains,
+            power_models,
+            vertical_coupling,
+        )
     end
 end
 
@@ -64,14 +76,48 @@ struct _ChipLayers
 end
 
 """
+    _ChipInterfaces
+
+Each *Interface*'s thickness and its *Material*'s conductivity, density and specific heat, by
+the *Interface*'s code, and which *Interface* covers each *Contact*: `between[lower, upper]`
+is the code of the one between the *Layers* coded `lower` and `upper`, `0` where none does
+or the two are not in *Contact*.
+"""
+struct _ChipInterfaces
+    "Each *Interface*'s thickness."
+    thickness::Vector{Float64}
+    "Each *Interface*'s *Material*'s conductivity."
+    conductivity::Vector{Float64}
+    "Each *Interface*'s *Material*'s density."
+    density::Vector{Float64}
+    "Each *Interface*'s *Material*'s specific heat."
+    specific_heat::Vector{Float64}
+    "The code of the *Interface* covering each *Contact*, by the lower and upper *Layer*'s codes."
+    between::Matrix{Int32}
+
+    # Narrows the arguments to the field types, as `_ChipTiles` does.
+    function _ChipInterfaces(
+        thickness::Vector{Float64},
+        conductivity::Vector{Float64},
+        density::Vector{Float64},
+        specific_heat::Vector{Float64},
+        between::Matrix{Int32},
+    )
+        return new(thickness, conductivity, density, specific_heat, between)
+    end
+end
+
+"""
     CompiledChip
 
-A compiled chip, in numbers only: each *Tile*'s *Region* and the codes of its *Layer* and
-names, and each *Layer*'s thickness and *Material*. [`compile`](@ref) returns one.
+A compiled chip, in numbers only: each *Tile*'s *Region*, the codes of its *Layer* and
+names, and its multiplier on vertical conduction; each *Layer*'s thickness and *Material*;
+each *Interface*'s, and the *Contact* it covers; and where the *Tiles* meet, as two graphs.
+[`compile`](@ref) returns one.
 
-Read it through [`ntiles`](@ref), [`nstates`](@ref), [`region`](@ref) and
-[`regions`](@ref). Its fields can be read too, but may change between releases where those
-functions do not.
+Read it through [`ntiles`](@ref), [`nstates`](@ref), [`region`](@ref), [`regions`](@ref),
+[`lateral`](@ref) and [`vertical`](@ref). Its fields can be read too, but may change between
+releases where those functions do not.
 
 *Tiles* `1:nstates(chip)` have a temperature that evolves; the rest, up to
 `ntiles(chip)`, are held at a fixed temperature, since their *Material*'s capacity is
@@ -111,9 +157,23 @@ struct CompiledChip
     tiles::_ChipTiles
     "Each *Layer*'s numbers, by the code its *Tiles* carry."
     layers::_ChipLayers
+    "Each *Interface*'s numbers, and the *Contact* each covers."
+    interfaces::_ChipInterfaces
+    "Every two *Tiles* of one *Layer* that face each other."
+    lateral::TileGraph{_Lateral}
+    "Every two *Tiles* of *Layers* in *Contact* that share area."
+    vertical::TileGraph{_Vertical}
 
     # Narrows the arguments to the field types, as `_ChipTiles` does.
-    CompiledChip(tiles::_ChipTiles, layers::_ChipLayers) = new(tiles, layers)
+    function CompiledChip(
+        tiles::_ChipTiles,
+        layers::_ChipLayers,
+        interfaces::_ChipInterfaces,
+        lateral::TileGraph{_Lateral},
+        vertical::TileGraph{_Vertical},
+    )
+        return new(tiles, layers, interfaces, lateral, vertical)
+    end
 end
 
 function Base.show(io::IO, chip::CompiledChip)
@@ -161,15 +221,74 @@ Return the *Region* of every *Tile*, by *Tile* number. Read the result; do not m
 regions(chip::CompiledChip) = chip.tiles.regions
 
 """
-    _compiled_chip(indices::TileIndices, stack::ChipStack) -> CompiledChip
+    lateral(chip::CompiledChip) -> TileGraph
 
-Return the numbers of `indices`, with each *Layer*'s from `stack`, as a
+Return the graph of every two *Tiles* of one *Layer* that face each other in clear sight,
+across a gap no wider than the *Floorplan*'s `adjacency_distance`: a
+[`TileGraph`](@ref) with a row for each place they face, as
+[`find_adjacency`](@ref CalvanaEngine.Geometry.find_adjacency) describes it, `a` the west
+or south *Tile*. Rows come *Layer* by *Layer*, lowest *Elevation* first. Read the graph; do
+not modify it.
+
+# Examples
+```jldoctest
+julia> description = parse_config(\"\"\"
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         copper: {conductivity: 400, density: 8960, specific_heat: 385}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: SINK, material: copper, thickness: 5, on: DIE}
+       tree: [{block: CORE_0}, {block: CORE_1}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: SINK, extent: [0, 0, 20, 10]}
+         - layer: DIE
+           extent: [0, 0, 20, 10]
+           contains:
+             - {path: /CORE_0, footprint: [1, 1, 5, 7]}
+             - {path: /CORE_1, footprint: [6, 1, 10, 7]}
+       \"\"\");
+
+julia> (; chip) = compile(description, floorplan);
+
+julia> [(row.a, row.b, row.span, row.gap) for row in edges(lateral(chip))]
+1-element Vector{Tuple{Int64, Int64, Float64, Float64}}:
+ (1, 2, 6.0, 1.0)
+
+julia> [(row.a, row.b, row.shared) for row in edges(vertical(chip))]
+2-element Vector{Tuple{Int64, Int64, Float64}}:
+ (1, 3, 24.0)
+ (2, 3, 24.0)
+```
+"""
+lateral(chip::CompiledChip) = chip.lateral
+
+"""
+    vertical(chip::CompiledChip) -> TileGraph
+
+Return the graph of every *Tile* that shares area with a *Tile* of a *Layer* in *Contact*
+with its own: a [`TileGraph`](@ref) with a row for each such pair, `a` the *Tile* of the
+lower *Layer*, `b` that of the upper, and `shared`, the *Area* they share. Rows come
+*Contact* by *Contact*, lowest *Elevation* first. Read the graph; do not modify it. See
+[`lateral`](@ref) for an example.
+"""
+vertical(chip::CompiledChip) = chip.vertical
+
+"""
+    _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorplan)
+        -> CompiledChip
+
+Return the numbers of `indices`, with each *Layer*'s and *Interface*'s from `stack` and each
+*Tile*'s coupling from `flat`, and the two graphs of where the *Tiles* meet, as a
 [`CompiledChip`](@ref): every name dropped, a *Layer* replaced by its code.
 """
-function _compiled_chip(indices::TileIndices, stack::ChipStack)
+function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorplan)
     order = _elevation_order(stack, keys(stack.layers))
     code = Dict(layer => Int32(i) for (i, layer) in enumerate(order))
-    material(layer) = stack.materials[stack.layers[layer].material]
+    material(name) = stack.materials[name]
     tiles = _ChipTiles(
         indices.nstates,
         indices.regions,
@@ -177,12 +296,38 @@ function _compiled_chip(indices::TileIndices, stack::ChipStack)
         indices.voltage_domains.codes,
         indices.clock_domains.codes,
         indices.power_models.codes,
+        _couplings(indices, flat),
     )
     layers = _ChipLayers(
         [stack.layers[layer].thickness for layer in order],
-        [material(layer).conductivity for layer in order],
-        [material(layer).density for layer in order],
-        [material(layer).specific_heat for layer in order],
+        [material(stack.layers[layer].material).conductivity for layer in order],
+        [material(stack.layers[layer].material).density for layer in order],
+        [material(stack.layers[layer].material).specific_heat for layer in order],
     )
-    return CompiledChip(tiles, layers)
+    found = sort!(contacts(stack); by=contact -> (code[contact.lower], code[contact.upper]))
+    films = Interface[]
+    between = zeros(Int32, length(order), length(order))
+    for (; lower, upper, interface) in found
+        interface === nothing && continue
+        known = findfirst(==(interface), films)
+        known === nothing && push!(films, interface)
+        between[code[lower], code[upper]] = something(known, length(films))
+    end
+    interfaces = _ChipInterfaces(
+        [film.thickness for film in films],
+        [material(film.material).conductivity for film in films],
+        [material(film.material).density for film in films],
+        [material(film.material).specific_heat for film in films],
+        between,
+    )
+    tiles_of = _tiles_by_layer(indices)
+    tol = tolerance(flat)
+    touching = [(contact.lower, contact.upper) for contact in found]
+    return CompiledChip(
+        tiles,
+        layers,
+        interfaces,
+        _lateral_graph(indices.regions, tiles_of, order, tol, flat.adjacency_distance),
+        _vertical_graph(indices.regions, tiles_of, touching, tol),
+    )
 end

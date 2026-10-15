@@ -99,12 +99,14 @@ DocMeta.setdocmeta!(
             TileGraph,
             compile,
             edges,
+            lateral,
             neighbors,
             nstates,
             ntiles,
             region,
             regions,
-            validate_chip
+            validate_chip,
+            vertical
         using CalvanaEngine.Catalog: CompiledCatalog, align, layername, leafpath, tiles
         using CalvanaEngine.Stack:
             ChipStack, Interface, Layer, Material, contacts, elevation, validate_stack
