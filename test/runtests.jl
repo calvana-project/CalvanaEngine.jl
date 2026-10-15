@@ -42,6 +42,27 @@ _names(result) = [String(node.name) for node in result]
 """A region of one rectangle, for tests that do not care what shape it is."""
 _box(west, south, east, north) = AARegion(AARect(west, south, east, north))
 
+# A die of six regions over a heatsink of four quarters under the ambient, for the facing and
+# overlap tests: the first two cores, one whole and one cut in four, then a memory stack two
+# units further east.
+
+"""The die: six regions on one plane."""
+function _die()
+    return [
+        _box(1, 1, 5, 7),
+        _box(6, 1, 8, 4),
+        _box(8, 1, 10, 4),
+        _box(6, 4, 8, 7),
+        _box(8, 4, 10, 7),
+        _box(12, 1, 19, 9),
+    ]
+end
+
+"""The heatsink under the die: four quarters."""
+function _heatsink()
+    return [_box(0, 0, 10, 5), _box(10, 0, 20, 5), _box(0, 5, 10, 10), _box(10, 5, 20, 10)]
+end
+
 """A layer's root big enough that nothing in these tests runs out of room."""
 _plane() = Site(; extent=AARect(0, 0, 50, 30))
 
