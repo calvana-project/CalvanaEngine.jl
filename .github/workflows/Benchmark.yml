@@ -1,0 +1,30 @@
+name: Benchmark
+# Times the suite in benchmark/benchmarks.jl on main and on the PR, one after the other on
+# the same runner, and writes a table of both to the run's summary page (the Summary of this
+# workflow's run, under the PR's Checks tab).
+#
+# Triggered by `pull_request`, not `pull_request_target`: the job runs the PR's code, so it
+# gets a read-only token and, for a PR from a fork, no secrets. Posting a PR comment instead
+# would need a write token, which is what `pull_request_target` grants, and running a
+# stranger's code with it is the risk this avoids.
+on:
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The table informs a reviewer; a slow or failed benchmark run never blocks a merge. The
+    # script is taken from main, so it runs only once main has one.
+    continue-on-error: true
+    steps:
+      - uses: MilesCranmer/AirspeedVelocity.jl@action-v1
+        with:
+          julia-version: '1.12'   # the compat floor, as in CI
+          job-summary: 'true'
