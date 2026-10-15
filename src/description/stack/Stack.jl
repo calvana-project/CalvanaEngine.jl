@@ -15,7 +15,7 @@ A [`ChipStack`](@ref) holds the *Materials* by name and the [`Layer`](@ref)s by 
 | File | Holds |
 |---|---|
 | `layer.jl` | [`Material`](@ref), [`Interface`](@ref) and [`Layer`](@ref), each checking its own values |
-| `chip_stack.jl` | [`ChipStack`](@ref), `push!`, [`elevation`](@ref) and [`validate_stack`](@ref) |
+| `chip_stack.jl` | [`ChipStack`](@ref), `push!`, [`elevation`](@ref), [`contacts`](@ref) and [`validate_stack`](@ref) |
 
 This package fixes no unit for a thickness or a *Material*'s properties.
 
@@ -31,6 +31,6 @@ include("chip_stack.jl")
 public ChipStack, Interface, Layer, Material, validate_stack
 
 # --- reading a stack --------------------------------------------------------------------
-public elevation
+public elevation, contacts
 
 end # module Stack

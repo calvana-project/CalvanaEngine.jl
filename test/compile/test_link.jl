@@ -278,6 +278,73 @@ end
     end
 end
 
+@testset "layers in contact share area in the plane" begin
+    # SINK rests on DIE; the paste on SINK's bottom face is for DIE and for DIE_B, a second
+    # die beside DIE at the same elevation.
+    with = "[DIE, DIE_B]"
+    chip = _link_chip(;
+        stack="""
+            - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+            - {layer: DIE_B, material: silicon, thickness: 0.7, datum: true}
+            - layer: SINK
+              material: silicon
+              thickness: 5
+              on: DIE
+              interface: {face: bottom, material: silicon, thickness: 0.1, with: $(with)}
+        """
+    )
+    die_b(extent) = "  - {layer: DIE_B, extent: $(extent)}\n"
+    sink(extent) = "  - {layer: SINK, extent: $(extent)}\n"
+    plan(sink_at, die_b_at) =
+        _link_plan(_LINK_PLACED; layers=sink(sink_at) * die_b(die_b_at))
+
+    @testset "layers drawn over each other pass" begin
+        @test validate_chip(chip, plan("[0, 0, 40, 10]", "[20, 0, 40, 10]")) === nothing
+    end
+
+    @testset "a layer drawn away from the layer it rests on is refused, once" begin
+        @test _link_problems(chip, plan("[50, 0, 90, 10]", "[60, 0, 80, 10]")) == [
+            "layer `SINK` rests on `DIE`, but the floorplan draws them apart: they share " *
+            "no area in the plane",
+        ]
+    end
+
+    @testset "an interface naming a layer its own does not touch is refused" begin
+        @test _link_problems(chip, plan("[0, 0, 40, 10]", "[80, 0, 90, 10]")) == [
+            "the interface on the bottom face of layer `SINK` names `DIE_B`, but the " *
+            "floorplan draws `SINK` and `DIE_B` apart: they share no area in the plane",
+        ]
+    end
+
+    @testset "a whole-face interface needs one contact that shares area" begin
+        whole = _link_chip(;
+            stack="""
+                - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+                - {layer: DIE_B, material: silicon, thickness: 0.7, datum: true}
+                - layer: SINK
+                  material: silicon
+                  thickness: 5
+                  below: DIE_B
+                  interface: {face: top, material: silicon, thickness: 0.1}
+            """
+        )
+        # SINK hangs below DIE_B and touches only DIE in the plane: its top face meets
+        # both, so the interface covers area through DIE.
+        layers = sink("[0, 0, 20, 10]") * die_b("[60, 0, 80, 10]")
+        found = _link_problems(whole, _link_plan(_LINK_PLACED; layers))
+        @test found == [
+            "layer `SINK` rests below `DIE_B`, but the floorplan draws them apart: they " *
+            "share no area in the plane",
+        ]
+        layers = sink("[100, 0, 120, 10]") * die_b("[100, 0, 120, 10]")
+        @test validate_chip(whole, _link_plan(_LINK_PLACED; layers)) === nothing
+        layers = sink("[50, 0, 70, 10]") * die_b("[100, 0, 120, 10]")
+        @test "the interface on the top face of layer `SINK` covers no area: the " *
+              "floorplan draws `SINK` apart from every layer that face meets" in
+            _link_problems(whole, _link_plan(_LINK_PLACED; layers))
+    end
+end
+
 @testset "link pairs each flat site with the node it names" begin
     chip = _link_chip()
     sites = "      - path: /S0/C0\n        extent: [0, 0, 11, 8]\n" * _LINK_PLACED

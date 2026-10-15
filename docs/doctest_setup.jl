@@ -107,7 +107,7 @@ DocMeta.setdocmeta!(
             validate_chip
         using CalvanaEngine.Catalog: CompiledCatalog, align, layername, leafpath, tiles
         using CalvanaEngine.Stack:
-            ChipStack, Interface, Layer, Material, elevation, validate_stack
+            ChipStack, Interface, Layer, Material, contacts, elevation, validate_stack
         using CalvanaEngine.Description: ChipDescription
         using CalvanaEngine.Format:
             emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan

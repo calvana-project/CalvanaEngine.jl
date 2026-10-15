@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Stack: ChipStack, Interface, Layer, Material, elevation, validate_stack
+using CalvanaEngine.Stack:
+    ChipStack, Interface, Layer, Material, contacts, elevation, validate_stack
 using Test
 
 """Return an empty stack holding the materials these tests name."""
@@ -117,6 +118,33 @@ _paste(face, with=Symbol[]) = Interface(face; material=:paste, thickness=0.1, wi
         @test _package() == _package()
         @test hash(_package()) == hash(_package())
         @test _package() != _package(; lid=[_paste(:bottom)])
+    end
+end
+
+@testset "contacts" begin
+    @testset "every two layers whose faces meet, found from their elevations" begin
+        # The lid rests on CCD_0 only, but its bottom meets IOD's top too.
+        found = [(contact.lower, contact.upper) for contact in contacts(_package())]
+        @test found == [(:CCD_0, :LID), (:IOD, :LID), (:LID, :HEATSINK)]
+    end
+
+    @testset "each contact carries the interface covering it, from either face" begin
+        paste = _paste(:bottom, [:IOD])
+        found = contacts(_package(; lid=[paste]))
+        @test [contact.interface for contact in found] == [nothing, paste, nothing]
+        top = _paste(:top)
+        @test contacts(_package(; iod=[top]))[2].interface === top
+    end
+
+    @testset "a whole-face interface covers every contact of its face" begin
+        paste = _paste(:bottom)
+        found = contacts(_package(; lid=[paste]))
+        @test [contact.interface for contact in found] == [paste, paste, nothing]
+    end
+
+    @testset "a stack with one layer has no contacts" begin
+        stack = push!(_materials(), Layer(:D; material=:si, thickness=1, datum=true))
+        @test isempty(contacts(stack))
     end
 end
 

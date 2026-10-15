@@ -41,7 +41,7 @@ using ..Geometry: AARegion, find_overlap
 using ..Description.Floorplan:
     ChipFloorplan, FlatFloorplan, FlatSite, Subdivision, cut, tolerance
 using ..Description.Paths: NodePath
-using ..Description.Stack: ChipStack, elevation, validate_stack
+using ..Description.Stack: ChipStack, Interface, contacts, elevation, validate_stack
 using ..Description.Tree:
     ChipTree,
     Node,

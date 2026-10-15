@@ -530,6 +530,9 @@ mistake that breaks two of them is reported once.
 | a *Footprint* reaching outside an *Extent* declared by its own *Site* or one naming a *Node* above it | the *Layer*, the *Path*, and the *Node* whose *Extent* it is |
 | a *Claim* reaching outside the *Claim* of a *Node* above it | the *Layer* and both *Paths* |
 | two *Claims* that overlap where neither *Node* holds the other | the *Layer*, both *Paths*, and the area they share |
+| a *Layer* drawn apart from the *Layer* it rests on | both *Layers* |
+| an *Interface* whose `with` names a *Layer* drawn apart from its own | the face, both *Layers* |
+| an *Interface* naming no *Layer*, whose *Layer* is drawn apart from every *Layer* its face meets | the face and its *Layer* |
 
 ```@meta
 DocTestSetup = nothing

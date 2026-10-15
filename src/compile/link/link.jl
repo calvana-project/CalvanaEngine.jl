@@ -26,6 +26,13 @@ view, with coordinates compared within its
 - a *Node*'s *Claim* lies inside the *Claim* of each *Node* above it on the same *Layer*,
   and overlaps no other *Node*'s.
 
+And, against the *Stack*:
+
+- every *Layer* shares some area in the plane with the *Layer* it rests on;
+- every *Interface* covers some area in the plane: each *Layer* its `with` names shares area
+  with the *Interface*'s own *Layer*, and one naming none covers at least one *Contact* whose
+  two *Layers* share area.
+
 A mistake that breaks two of these, such as a *Footprint* drawn across a declared *Extent*,
 is reported once.
 
@@ -120,7 +127,10 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
     _check_placed!(problems, tree, flat, unnamed)
     # The rules below read ancestry from the Paths, so a wrong name would make them report
     # problems that follow from it rather than from the geometry.
-    isempty(problems) && _check_invariants!(problems, flat)
+    if isempty(problems)
+        _check_invariants!(problems, flat)
+        _check_contacts!(problems, description.stack, flat)
+    end
     isempty(problems) || _throw_problems(problems)
     return linked
 end
@@ -149,6 +159,65 @@ function _check_layers!(
             "the stack has layer `$(layer)`, which the floorplan does not draw; " *
             "give it an entry with its extent"
         push!(problems, (String(layer), "", message))
+    end
+    return problems
+end
+
+"""
+    _check_contacts!(problems, stack::ChipStack, flat::FlatFloorplan)
+
+Record in `problems` every *Layer* of `stack` that shares no area in the plane with the
+*Layer* it rests on, and every *Interface* that covers no area in the plane, unless the
+*Layers* it would join are reported already.
+"""
+function _check_contacts!(problems::Vector{_Problem}, stack::ChipStack, flat::FlatFloorplan)
+    tol = tolerance(flat)
+    function touch(a::Symbol, b::Symbol)
+        return !isempty(find_overlap([flat.outlines[a]], [flat.outlines[b]]; tolerance=tol))
+    end
+    apart = Set{Tuple{Symbol,Symbol}}()
+    for name in sort!(collect(keys(stack.layers)))
+        layer = stack.layers[name]
+        support = something(layer.on, layer.below, Some(nothing))
+        (support === nothing || touch(name, support)) && continue
+        push!(apart, (name, support), (support, name))
+        relation = layer.on === nothing ? "below" : "on"
+        message =
+            "layer `$(name)` rests $(relation) `$(support)`, but the floorplan draws them " *
+            "apart: they share no area in the plane"
+        push!(problems, (String(name), "", message))
+    end
+    # Each Interface with the Layers across its face that it covers, and whether each shares
+    # area with the Layer carrying it.
+    covered = Dict{Tuple{Symbol,Interface},Vector{Tuple{Symbol,Bool}}}()
+    for (; lower, upper, interface) in contacts(stack)
+        interface === nothing && continue
+        carrier, other = interface.face === :top ? (lower, upper) : (upper, lower)
+        push!(
+            get!(Vector{Tuple{Symbol,Bool}}, covered, (carrier, interface)),
+            (other, touch(lower, upper)),
+        )
+    end
+    for (carrier, interface) in
+        sort!(collect(keys(covered)); by=key -> (key[1], key[2].face))
+        across = covered[(carrier, interface)]
+        face = "the $(interface.face) face of layer `$(carrier)`"
+        if isempty(interface.with)
+            any(last, across) && continue
+            all(((other, _),) -> (carrier, other) in apart, across) && continue
+            message =
+                "the interface on $(face) covers no area: the floorplan draws `$(carrier)` " *
+                "apart from every layer that face meets"
+            push!(problems, (String(carrier), "", message))
+        else
+            for (other, touches) in across
+                (touches || (carrier, other) in apart) && continue
+                message =
+                    "the interface on $(face) names `$(other)`, but the floorplan draws " *
+                    "`$(carrier)` and `$(other)` apart: they share no area in the plane"
+                push!(problems, (String(carrier), "", message))
+            end
+        end
     end
     return problems
 end
