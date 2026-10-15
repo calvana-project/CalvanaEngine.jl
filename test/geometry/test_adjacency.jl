@@ -88,10 +88,10 @@ end
 # reports both. A change that legitimately allocates more fails these tests on purpose:
 # measure again, and raise the figure here in the same change.
 const _ALLOCATIONS = (
-    grid_16=15_474,         # a 16 × 16 grid
-    grid_64=258_210,        # a 64 × 64 grid
-    diagonal_500=46,        # 500 tiles on a diagonal, every tile within the cap
-    diagonal_2000=54,       # 2000 tiles on a diagonal
+    grid_16=105,            # a 16 × 16 grid
+    grid_64=149,            # a 64 × 64 grid
+    diagonal_500=52,        # 500 tiles on a diagonal, every tile within the cap
+    diagonal_2000=60,       # 2000 tiles on a diagonal
 )
 
 """How far above its measured figure an allocation count may go before a test fails."""
@@ -354,7 +354,9 @@ end
             # against 17 once it allocated only for the tiles in front. Along a diagonal with a
             # cap that reaches every tile, nothing blocks, so every tile is looked at from
             # every other: 16 times the allocations for 4 times the tiles before, about the
-            # same number after, since no tile faces another.
+            # same number after, since no tile faces another. Since a region's boundary is
+            # found in reused vectors, the grid's count barely grows either: 1.4 times for 16
+            # times the tiles.
             @testset "allocations grow with the tiles, not with the tiles looked at" begin
                 @test _within_margin(
                     _allocations(_grid(64)) / _allocations(_grid(16)),
@@ -367,8 +369,12 @@ end
                 )
             end
 
-            # 219.6 allocations per tile on the grid before, 63.0 after; 6,001 per tile on the
-            # diagonal before, 54 in all after.
+            # On the grid: 219.6 allocations per tile while the sweep allocated for every tile
+            # it looked at, 63.0 once it did not, and 149 in all once a region's boundary was
+            # found in vectors reused from one region to the next, rather than in new ones
+            # (16 allocations a region, for each of about four boundaries). On the diagonal:
+            # 6,001 per tile, then 54 in all, then 60, the reused vectors costing a few to set
+            # up even where no region faces another.
             @testset "allocations stay within their measured figures" begin
                 @test _within_margin(_allocations(_grid(64)), _ALLOCATIONS.grid_64)
                 @test _within_margin(

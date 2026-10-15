@@ -193,26 +193,27 @@ function _sweep!(
 end
 
 """
-    _snap(values::AbstractVector{<:Real}, tolerance::Real) -> Vector{Coordinate}
+    _snap!(values::AbstractVector{Coordinate}, order::Vector{Int}, tolerance::Real)
+        -> values
 
-Return `values` with each replaced by the smallest value of its group, where a group is a run
-of values that, in sorted order, each lie within `tolerance` of the one before.
+Replace each of `values` by the smallest value of its group, where a group is a run of values
+that, in sorted order, each lie within `tolerance` of the one before, and return `values`.
+`order` is resized and overwritten.
 
 Groups chain: with a `tolerance` of 1, the values 0, 0.8 and 1.6 are one group, although the
 first and the last are 1.6 apart.
 """
-function _snap(values::AbstractVector{<:Real}, tolerance::Real)
-    snapped = Vector{Coordinate}(undef, length(values))
+function _snap!(values::AbstractVector{Coordinate}, order::Vector{Int}, tolerance::Real)
     anchor = previous = zero(Coordinate)
-    for (n, k) in enumerate(sortperm(values))
-        value = Coordinate(values[k])
+    for (n, k) in enumerate(sortperm!(resize!(order, length(values)), values))
+        value = values[k]
         if n == 1 || value - previous > tolerance
             anchor = value
         end
-        snapped[k] = anchor
+        values[k] = anchor
         previous = value
     end
-    return snapped
+    return values
 end
 
 # A face drawn as two rectangles side by side meets its neighbour as two parts, one per
@@ -232,8 +233,9 @@ function _join(parts::Vector{_Part}, tolerance::Real)
     # 5–10, sort as 0–5, 10–17, 5–10, so the part 5–10 is merged into 10–17 and lost. Lines
     # and gaps within the tolerance count as one (they are the same line to every other test
     # here), so they are snapped to one value first, and only then sorted by position.
-    ats = _snap([part.at for part in parts], tolerance)
-    gaps = _snap([part.gap for part in parts], tolerance)
+    order = Int[]
+    ats = _snap!([part.at for part in parts], order, tolerance)
+    gaps = _snap!([part.gap for part in parts], order, tolerance)
     group(k) = (parts[k].a, parts[k].b, parts[k].axis, ats[k], gaps[k])
     joined = _Part[]
     last_group = nothing
@@ -250,17 +252,67 @@ function _join(parts::Vector{_Part}, tolerance::Real)
 end
 
 """
-    _boundary(region::AARegion, axis::Axis, far::Bool, tolerance::Real) -> Vector{_Run}
+    _Boundaries(count::Integer)
 
-Return the boundary of `region` on its far sides along `axis` (east or north), or on its near
-sides (west or south) where `far` is `false`, as maximal runs, sorted.
+The boundaries [`_boundary!`](@ref) has found for regions numbered `1` to `count`, each found
+once and kept, and the vectors it works in.
+
+All the boundaries are kept end to end in `runs`, and `found[region, axis, far + 1]` is the
+range of `runs` holding one, empty until it is found. Since every vector is reused, a call
+allocates only when one of them has to grow, which a layout of small regions does a few dozen
+times in all rather than several times per region.
 """
-function _boundary(region::AARegion, axis::Axis, far::Bool, tolerance::Real)
+struct _Boundaries
+    runs::Vector{_Run}
+    found::Array{UnitRange{Int},3}
+    pieces::Vector{_Run}
+    lines::Vector{Coordinate}
+    order::Vector{Int}
+    open::Vector{NTuple{2,Coordinate}}
+    kept::Vector{NTuple{2,Coordinate}}
+    covered::Vector{NTuple{2,Coordinate}}
+
+    function _Boundaries(count::Integer)
+        intervals() = NTuple{2,Coordinate}[]
+        return new(
+            _Run[],
+            fill(1:0, count, 2, 2),
+            _Run[],
+            Coordinate[],
+            Int[],
+            intervals(),
+            intervals(),
+            intervals(),
+        )
+    end
+end
+
+"""
+    _boundary!(boundaries::_Boundaries, region::AARegion, position::Int, axis::Axis, far::Bool,
+        tolerance::Real) -> AbstractVector{_Run}
+
+Return the boundary of `region`, numbered `position` in `boundaries`, on its far sides along
+`axis` (east or north), or on its near sides (west or south) where `far` is `false`, as
+maximal runs, sorted.
+
+The boundary is found on the first call for `position`, `axis` and `far`, and returned again on
+later ones, as a view into `boundaries` that stays valid until `boundaries` is next asked for
+one not yet found.
+"""
+function _boundary!(
+    boundaries::_Boundaries,
+    region::AARegion,
+    position::Int,
+    axis::Axis,
+    far::Bool,
+    tolerance::Real,
+)
+    (; runs, found, pieces, lines, order, open, kept, covered) = boundaries
+    slot = CartesianIndex(position, Int(axis), far + 1)
+    # A region always has a boundary on every side, so an empty range means not yet found.
+    isempty(found[slot]) || return view(runs, found[slot])
     rects = shapes(region)
-    pieces = _Run[]
-    open = NTuple{2,Coordinate}[]
-    kept = similar(open)
-    covered = similar(open)
+    empty!(pieces)
     for (index, rect) in pairs(rects)
         line = far ? _along(rect, axis).far : _along(rect, axis).near
         side = _across(rect, axis)
@@ -279,16 +331,23 @@ function _boundary(region::AARegion, axis::Axis, far::Bool, tolerance::Real)
             span = _across(other, axis)
             _subtract!(covered, open, kept, span.lo, span.hi, tolerance)
         end
-        append!(pieces, (line, lo, hi) for (lo, hi) in open)
+        for (lo, hi) in open
+            push!(pieces, (line, lo, hi))
+        end
     end
     # Lines within the tolerance are snapped to one before sorting, for the reason given in
     # `_join`: sorted by their raw lines, the pieces of a side that wobbles within the
     # tolerance come out of position order, and the side breaks into runs that each hold
     # only some of a part.
-    lines = _snap([piece[1] for piece in pieces], tolerance)
-    runs = _Run[]
+    resize!(lines, length(pieces))
+    for (k, piece) in pairs(pieces)
+        lines[k] = piece[1]
+    end
+    _snap!(lines, order, tolerance)
+    first = length(runs) + 1
     last_line = nothing
-    for k in sort!(collect(eachindex(pieces)); by=k -> (lines[k], pieces[k][2]))
+    order .= eachindex(pieces)
+    for k in sort!(order; by=k -> (lines[k], pieces[k][2]))
         (line, lo, hi) = pieces[k]
         if lines[k] == last_line && lo <= runs[end][3] + tolerance
             runs[end] = (runs[end][1], runs[end][2], max(runs[end][3], hi))
@@ -297,18 +356,21 @@ function _boundary(region::AARegion, axis::Axis, far::Bool, tolerance::Real)
             last_line = lines[k]
         end
     end
-    return runs
+    found[slot] = first:length(runs)
+    return view(runs, found[slot])
 end
 
 """
-    _face_length(runs::Vector{_Run}, line::Real, lo::Real, hi::Real, tolerance::Real)
+    _face_length(runs::AbstractVector{_Run}, line::Real, lo::Real, hi::Real, tolerance::Real)
         -> Coordinate
 
 Return the length of the run in `runs` that holds the part from `lo` to `hi` on `line`.
 
 Throws `AssertionError` if no run holds it, which a part found by the sweep always has.
 """
-function _face_length(runs::Vector{_Run}, line::Real, lo::Real, hi::Real, tolerance::Real)
+function _face_length(
+    runs::AbstractVector{_Run}, line::Real, lo::Real, hi::Real, tolerance::Real
+)
     for (at, start, stop) in runs
         if abs(at - line) <= tolerance && start <= lo + tolerance && hi <= stop + tolerance
             return stop - start
@@ -390,11 +452,9 @@ function find_adjacency(regions::AbstractVector{AARegion}; tolerance::Real, max_
     for axis in (X_AXIS, Y_AXIS)
         _sweep!(parts, rects, owners, axis, tolerance, max_gap)
     end
-    faces = Dict{Tuple{Int,Axis,Bool},Vector{_Run}}()
+    boundaries = _Boundaries(length(regions))
     function face(owner::Int, axis::Axis, far::Bool)
-        return get!(
-            () -> _boundary(regions[owner], axis, far, tolerance), faces, (owner, axis, far)
-        )
+        return _boundary!(boundaries, regions[owner], owner, axis, far, tolerance)
     end
     facings = _Facing[]
     for part in _join(parts, tolerance)
