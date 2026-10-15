@@ -282,3 +282,19 @@ function scale(
     fixed = _fixed_point(region, about)
     return AARegion(AARect[_scale(rect, factors, fixed) for rect in region.rects])
 end
+
+"""
+    _tagged_rects(regions::AbstractVector{AARegion}) -> (; rects, owners)
+
+Return every rectangle of `regions`, with beside each the position of the region it belongs
+to.
+"""
+function _tagged_rects(regions::AbstractVector{AARegion})
+    rects = AARect[]
+    owners = Int[]
+    for (owner, region) in pairs(regions), rect in shapes(region)
+        push!(rects, rect)
+        push!(owners, owner)
+    end
+    return (; rects, owners)
+end

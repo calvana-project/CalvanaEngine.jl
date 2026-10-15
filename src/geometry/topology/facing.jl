@@ -1,20 +1,36 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Which regions of one plane face each other, and which regions of two planes overlap. Both
-# take regions by position in a vector and answer by position, so nothing here knows what a
+# Which regions of one plane face each other: a length, measured along their sides. Regions
+# are taken by position in a vector and answered by position, so nothing here knows what a
 # region stands for.
+#
+# Directions are fixed: `x` increases to the east and `y` to the north, as for every
+# `AARect`. A facing row is always ordered the same way: `a` is the region at the smaller
+# coordinate along the row's axis, the west one of two side by side or the south one of two
+# stacked, and `b` lies east or north of it.
 
 """
     EdgeType
 
-How much of the two *Faces* a facing part covers, where a region's *Face* is the stretch of
-its boundary that holds the part, on the line the part lies on.
+How much of each region's side a facing part covers, as one of five labels.
 
-The pair is ordered: the first region is the one on the west or south side, the second the
-one on the east or north. The thermal model reads the value to choose a formula: covering
-both *Faces* whole is one-dimensional conduction, covering one *Face* whole calls for
-spreading or constriction.
+A region's *Face* is the straight, unbroken piece of its boundary that the part lies on. For
+example, take a core whose east side runs from `y = 1` to `y = 7` at `x = 5`, and a cache
+whose west side runs from `y = 1` to `y = 4` at `x = 6`. They face each other for a length of
+3, across a gap of 1. That part is the whole of the cache's *Face*, 3 long, and half of the
+core's, 6 long. Since the core is the first region (the west one), the label is `Super`.
+
+| Label        | First region's *Face* | Second region's *Face* | Gap          |
+|:------------ |:--------------------- |:---------------------- |:------------ |
+| `Coincident` | whole                 | whole                  | none         |
+| `Distant`    | whole                 | whole                  | some         |
+| `Sub`        | whole                 | part                   | none or some |
+| `Super`      | part                  | whole                  | none or some |
+| `Partial`    | part                  | part                   | none or some |
+
+The first region is the one at the smaller coordinate: the west one of two side by side, the
+south one of two stacked.
 """
 @enum EdgeType::UInt8 begin
     Coincident = 1
@@ -31,24 +47,10 @@ end
 @doc "The part covers both *Faces* whole, across a gap." Distant
 
 """
-    Axis
-
-The axis a gap between two facing regions is measured along: `X_AXIS` when one region is west
-of the other, `Y_AXIS` when one is south of the other.
-"""
-@enum Axis::UInt8 begin
-    X_AXIS = 1
-    Y_AXIS = 2
-end
-
-@doc "Along `x`: one region west of the other, facing across a line `x = at`." X_AXIS
-@doc "Along `y`: one region south of the other, facing across a line `y = at`." Y_AXIS
-
-"""
     _Facing
 
 One place where two regions of a plane face each other, as [`find_adjacency`](@ref) returns
-it: the regions `a` (west or south) and `b` by position, the [`Axis`](@ref) of the gap, the
+it: the regions `a` (west or south of `b`) and `b` by position, the [`Axis`](@ref) of the gap, the
 *Coordinate* `at` of `a`'s *Face*, the `span` of the part, the `gap` across it, `0` where
 they touch, and its [`EdgeType`](@ref).
 """
@@ -61,14 +63,6 @@ const _Facing = @NamedTuple{
     gap::Coordinate,
     label::EdgeType,
 }
-
-"""
-    _Overlap
-
-Two regions of two planes that overlap, as [`find_overlap`](@ref) returns them: `a` in the
-lower plane and `b` in the upper, by position, and the area they share, `shared`.
-"""
-const _Overlap = @NamedTuple{a::Int, b::Int, shared::Coordinate}
 
 """
     _Part
@@ -89,65 +83,36 @@ const _Part = @NamedTuple{
 """
     _Run
 
-A stretch of a region's boundary: the *Coordinate* of the line it lies on, then where it
-starts and stops along that line.
+One unbroken, straight piece of a region's boundary, as three numbers `(line, start, stop)`.
+The piece lies on the line `x = line` when facing along `X_AXIS` (or `y = line` along `Y_AXIS`)
+and runs from `start` to `stop` in the other coordinate: `(5, 1, 7)` is the line `x = 5`
+from `y = 1` to `y = 7`.
+
+Three numbers are enough because every side of an [`AARect`](@ref) is parallel to an axis.
+A side broken into several pieces is several runs.
 """
 const _Run = NTuple{3,Coordinate}
 
 """
-    _along(rect::AARect, axis::Axis) -> (; near, far)
+    _subtract!(covered, open, kept, lo::Real, hi::Real, tolerance::Real) -> covered
 
-Return the two edges of `rect` that cross `axis`: `west` and `east` along `X_AXIS`, `south`
-and `north` along `Y_AXIS`.
+Remove the interval `lo` to `hi` from the intervals in `open`, and return in `covered` the
+parts of them it removed. All three are vectors of `(start, stop)` pairs. `covered` and `kept`
+are emptied first, and `kept` is left holding nothing useful. An overlap no longer than
+`tolerance` removes nothing, and a remainder no longer than `tolerance` is dropped.
 """
-function _along(rect::AARect, axis::Axis)
-    return if axis == X_AXIS
-        (; near=rect.west, far=rect.east)
-    else
-        (; near=rect.south, far=rect.north)
-    end
-end
-
-"""
-    _across(rect::AARect, axis::Axis) -> (; lo, hi)
-
-Return where `rect` starts and stops in the axis other than `axis`.
-"""
-function _across(rect::AARect, axis::Axis)
-    return if axis == X_AXIS
-        (; lo=rect.south, hi=rect.north)
-    else
-        (; lo=rect.west, hi=rect.east)
-    end
-end
-
-"""
-    _flatten(regions::AbstractVector{AARegion}) -> (; rects, owners)
-
-Return every rectangle of `regions`, with beside each the position of the region it belongs
-to.
-"""
-function _flatten(regions::AbstractVector{AARegion})
-    rects = AARect[]
-    owners = Int[]
-    for (owner, region) in pairs(regions), rect in shapes(region)
-        push!(rects, rect)
-        push!(owners, owner)
-    end
-    return (; rects, owners)
-end
-
-"""
-    _subtract!(open::Vector{NTuple{2,Coordinate}}, lo::Real, hi::Real, tolerance::Real)
-        -> Vector{NTuple{2,Coordinate}}
-
-Remove the interval `lo` to `hi` from the intervals in `open`, and return the parts of them it
-covered. An overlap no longer than `tolerance` covers nothing, and a remainder no longer than
-`tolerance` is dropped.
-"""
-function _subtract!(open::Vector{NTuple{2,Coordinate}}, lo::Real, hi::Real, tolerance::Real)
-    covered = NTuple{2,Coordinate}[]
-    kept = NTuple{2,Coordinate}[]
+function _subtract!(
+    covered::Vector{NTuple{2,Coordinate}},
+    open::Vector{NTuple{2,Coordinate}},
+    kept::Vector{NTuple{2,Coordinate}},
+    lo::Real,
+    hi::Real,
+    tolerance::Real,
+)
+    # The caller passes `covered` and `kept` in, so that a sweep calling this once per
+    # candidate reuses three vectors instead of allocating two on every call.
+    empty!(covered)
+    empty!(kept)
     for (start, stop) in open
         from, to = max(start, lo), min(stop, hi)
         if to - from <= tolerance
@@ -162,11 +127,16 @@ function _subtract!(open::Vector{NTuple{2,Coordinate}}, lo::Real, hi::Real, tole
     return covered
 end
 
-# The sweep looks out of each rectangle's far side and keeps the stretches of it still in
-# sight. Candidates come nearest first, since they are sorted by their near edge, and each one
-# covers what it overlaps whether it touches or stands across a gap, so a part hidden behind a
-# nearer rectangle is never reported. Only two sides of each rectangle are swept, east and
-# north; the west and south sides are the far sides of the rectangles that face them.
+# How the sweep works. For each rectangle, take its east side (its north side, along Y_AXIS)
+# and keep a list of the pieces of it that nothing hides yet: at the start, the whole side.
+# Visit the other rectangles nearest first. Each one hides the pieces of the side that it lies
+# in front of; those become facing parts and leave the list. A rectangle further away can
+# only face what is left, so a part hidden behind a nearer rectangle is never reported. Stop
+# when the list is empty, or when the next rectangle is beyond `max_gap`.
+#
+# Only east and north sides are swept, because facing is mutual. If A's west side faces B,
+# then B's east side faces A, and the sweep of B's east side has already found the pair.
+# Sweeping the west and south sides as well would find every pair twice.
 """
     _sweep!(parts::Vector{_Part}, rects::Vector{AARect}, owners::Vector{Int}, axis::Axis,
         tolerance::Real, max_gap::Real) -> Vector{_Part}
@@ -184,18 +154,25 @@ function _sweep!(
 )
     order = sortperm(rects; by=rect -> _along(rect, axis).near)
     nears = Coordinate[_along(rects[k], axis).near for k in order]
+    open = NTuple{2,Coordinate}[]
+    kept = similar(open)
+    covered = similar(open)
     for (i, rect) in enumerate(rects)
         far = _along(rect, axis).far
         side = _across(rect, axis)
-        open = [(side.lo, side.hi)]
+        push!(empty!(open), (side.lo, side.hi))
         for k in searchsortedfirst(nears, far - tolerance):length(order)
             j = order[k]
             j == i && continue
             distance = nears[k] - far
             distance > max_gap + tolerance && break
-            gap = distance <= tolerance ? zero(Coordinate) : distance
             other = _across(rects[j], axis)
-            covered = _subtract!(open, other.lo, other.hi, tolerance)
+            # Most candidates lie beside the side, not in front of it: on a grid, every tile
+            # of the next column but one. They hide nothing, so they are skipped before any
+            # interval work.
+            min(other.hi, side.hi) - max(other.lo, side.lo) <= tolerance && continue
+            gap = distance <= tolerance ? zero(Coordinate) : distance
+            _subtract!(covered, open, kept, other.lo, other.hi, tolerance)
             # A region's own rectangles block its sight and make no part: an L-shaped region
             # would otherwise face its neighbour through its own body.
             if owners[j] != owners[i]
@@ -246,10 +223,13 @@ sides (west or south) where `far` is `false`, as maximal runs, sorted.
 function _boundary(region::AARegion, axis::Axis, far::Bool, tolerance::Real)
     rects = shapes(region)
     pieces = _Run[]
+    open = NTuple{2,Coordinate}[]
+    kept = similar(open)
+    covered = similar(open)
     for (index, rect) in pairs(rects)
         line = far ? _along(rect, axis).far : _along(rect, axis).near
         side = _across(rect, axis)
-        open = [(side.lo, side.hi)]
+        push!(empty!(open), (side.lo, side.hi))
         # Where another rectangle of the region continues across this edge, the edge is inside
         # the region, not on its boundary.
         for (other_index, other) in pairs(rects)
@@ -257,7 +237,7 @@ function _boundary(region::AARegion, axis::Axis, far::Bool, tolerance::Real)
             meets = far ? _along(other, axis).near : _along(other, axis).far
             abs(meets - line) <= tolerance || continue
             span = _across(other, axis)
-            _subtract!(open, span.lo, span.hi, tolerance)
+            _subtract!(covered, open, kept, span.lo, span.hi, tolerance)
         end
         append!(pieces, (line, lo, hi) for (lo, hi) in open)
     end
@@ -359,7 +339,7 @@ true
 ```
 """
 function find_adjacency(regions::AbstractVector{AARegion}; tolerance::Real, max_gap::Real=0)
-    (; rects, owners) = _flatten(regions)
+    (; rects, owners) = _tagged_rects(regions)
     parts = _Part[]
     for axis in (X_AXIS, Y_AXIS)
         _sweep!(parts, rects, owners, axis, tolerance, max_gap)
@@ -379,52 +359,4 @@ function find_adjacency(regions::AbstractVector{AARegion}; tolerance::Real, max_
         push!(facings, (; a, b, axis, at, span=hi - lo, gap, label))
     end
     return facings
-end
-
-"""
-    find_overlap(lower::AbstractVector{AARegion}, upper::AbstractVector{AARegion};
-        tolerance::Real)
-
-Return a row for every pair of a region of `lower` and a region of `upper` that overlap: a
-`NamedTuple` of `a`, the region's position in `lower`, `b`, its position in `upper`, and
-`shared`, the *Area* they share. Rows are sorted by `a` and then `b`.
-
-An overlap no wider than `tolerance` in either axis is none, so regions that only touch
-share nothing.
-
-# Examples
-```jldoctest
-julia> lower = [AARegion(AARect(1, 1, 5, 7))];
-
-julia> upper = [AARegion(AARect(0, 0, 10, 5)), AARegion(AARect(0, 5, 10, 10))];
-
-julia> [(row.a, row.b, row.shared) for row in find_overlap(lower, upper; tolerance=1e-9)]
-2-element Vector{Tuple{Int64, Int64, Float64}}:
- (1, 1, 16.0)
- (1, 2, 8.0)
-```
-"""
-function find_overlap(
-    lower::AbstractVector{AARegion}, upper::AbstractVector{AARegion}; tolerance::Real
-)
-    below = _flatten(lower)
-    above = _flatten(upper)
-    order = sortperm(above.rects; by=rect -> rect.west)
-    areas = Dict{Tuple{Int,Int},Coordinate}()
-    for (i, rect) in enumerate(below.rects)
-        # Every upper rectangle starting west of this one's east edge is visited, not only those
-        # starting east of its west edge: one starting further west can be wide enough to reach
-        # it.
-        for k in order
-            other = above.rects[k]
-            other.west >= rect.east - tolerance && break
-            other.east <= rect.west + tolerance && continue
-            south, north = max(rect.south, other.south), min(rect.north, other.north)
-            north - south > tolerance || continue
-            west, east = max(rect.west, other.west), min(rect.east, other.east)
-            key = (below.owners[i], above.owners[k])
-            areas[key] = get(areas, key, zero(Coordinate)) + (east - west) * (north - south)
-        end
-    end
-    return _Overlap[(; a, b, shared) for ((a, b), shared) in sort!(collect(areas))]
 end

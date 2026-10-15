@@ -22,6 +22,13 @@ _facing_tuples(facings) = [Tuple(facing) for facing in facings]
 """Every overlap as a plain tuple, in the order returned."""
 _overlap_tuples(overlaps) = [Tuple(overlap) for overlap in overlaps]
 
+"""Bytes `find_adjacency` allocates on an `n` × `n` grid of unit squares, after a warm-up."""
+function _bytes_on_grid(n)
+    regions = [AARegion(AARect(i, j, i + 1, j + 1)) for i in 0:(n - 1) for j in 0:(n - 1)]
+    find_adjacency(regions; tolerance=1e-9)
+    return @allocated find_adjacency(regions; tolerance=1e-9)
+end
+
 @testset "adjacency" begin
     tolerance = 1e-9
     facings(regions; max_gap=0) = find_adjacency(regions; tolerance, max_gap)
@@ -184,6 +191,14 @@ _overlap_tuples(overlaps) = [Tuple(overlap) for overlap in overlaps]
         @testset "no regions, or one, face nothing" begin
             @test isempty(facings(AARegion[]))
             @test isempty(facings([_box(0, 0, 1, 1)]))
+        end
+
+        # On a grid, each tile's side is looked at by every tile of the next column, but faces
+        # only one of them. Allocating for each tile looked at made the bytes grow as the
+        # number of tiles to the power 1.5: 40 times more for 16 times the tiles, against 19
+        # once it allocated only for the tiles in front.
+        @testset "allocation grows with the tiles, not with the tiles looked at" begin
+            @test _bytes_on_grid(64) / _bytes_on_grid(16) < 25
         end
     end
 

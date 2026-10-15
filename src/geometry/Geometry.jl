@@ -26,9 +26,10 @@ algorithms, of its own.
 | `space/point.jl` | [`Point`](@ref), one point, which is also a displacement |
 | `space/handle.jl` | [`Handle`](@ref), the nine named points of a *Bounding box*, by which one thing is placed against another |
 | `regions/region.jl` | [`AbstractRegion`](@ref) and [`AbstractShape`](@ref), what every *Region* answers through its *Shapes*, and [`handle_origin`](@ref), which places one against another |
-| `regions/axis_aligned/aarect.jl` | [`AARect`](@ref) |
+| `regions/axis_aligned/aarect.jl` | [`AARect`](@ref), and [`Axis`](@ref), the two axes a rectangle is read along |
 | `regions/axis_aligned/aaregion.jl` | [`AARegion`](@ref), with `union`, `intersect` and `setdiff` |
-| `topology/adjacency.jl` | [`find_adjacency`](@ref), where *Regions* of one plane face each other, and [`find_overlap`](@ref), where *Regions* of two planes overlap |
+| `topology/facing.jl` | [`find_adjacency`](@ref), where *Regions* of one plane face each other: a length, along their sides |
+| `topology/overlap.jl` | [`find_overlap`](@ref), where *Regions* of two planes overlap: an area |
 
 *Shapes* and *Regions* are immutable values: an operation returns a new one.
 
@@ -65,6 +66,7 @@ include("space/handle.jl")
 include("regions/region.jl")
 include("regions/axis_aligned/aarect.jl")
 include("regions/axis_aligned/aaregion.jl")
-include("topology/adjacency.jl")
+include("topology/facing.jl")
+include("topology/overlap.jl")
 
 end # module Geometry
