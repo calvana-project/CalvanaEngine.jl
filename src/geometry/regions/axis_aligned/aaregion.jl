@@ -238,6 +238,35 @@ function Base.setdiff(a::_AxisAligned, b::_AxisAligned, rest::_AxisAligned...)
     return foldl(setdiff, rest; init=setdiff(a, b))
 end
 
+# What lies outside is measured one rectangle at a time, as `setdiff` leaves it, so a
+# staircase of slivers, each thinner than the tolerance, counts as inside however wide the
+# staircase is. Rounding leaves slivers along an edge, not staircases.
+"""
+    issubset(a, b; tolerance::Real) -> Bool
+
+Return whether `a` lies inside `b`: whether no part of `a` outside `b` is wider than
+`tolerance` in both directions. A sliver that rounding leaves along an edge still counts as
+inside. Each of `a` and `b` is a rectangle or a *Region*.
+
+`tolerance` is required: there is no exact form.
+
+# Examples
+```jldoctest
+julia> box = AARegion(AARect(0, 0, 10, 10));
+
+julia> issubset(AARect(6, 1, 10 + 1e-12, 7), box; tolerance=1e-9)
+true
+
+julia> issubset(AARect(8, 1, 12, 7), box; tolerance=1e-9)
+false
+```
+"""
+function Base.issubset(a::_AxisAligned, b::_AxisAligned; tolerance::Real)
+    return all(shapes(setdiff(a, b))) do rect
+        return min(width(rect), height(rect)) <= tolerance
+    end
+end
+
 function grid(region::_AxisAligned, columns::Integer, rows::Integer)
     (columns >= 1 && rows >= 1) || throw(
         ArgumentError(

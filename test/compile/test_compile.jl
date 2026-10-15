@@ -113,7 +113,7 @@ const _FLOORPLAN = """
 
     @testset "refuses what validate_chip refuses" begin
         misspelt = replace(_FLOORPLAN, "/S0/C0/CORE_0" => "/S0/C0/CORE_9")
-        @test_throws "the chip document and the floorplan disagree" compile(
+        @test_throws "the chip document and the floorplan have" compile(
             description, parse_floorplan(misspelt)
         )
     end

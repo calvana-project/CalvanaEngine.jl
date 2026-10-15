@@ -90,4 +90,18 @@ _overlap_tuples(overlaps) = [Tuple(overlap) for overlap in overlaps]
         @test isempty(overlaps(AARegion[], [_box(0, 0, 1, 1)]))
         @test isempty(overlaps([_box(0, 0, 1, 1)], AARegion[]))
     end
+
+    @testset "within one vector, each overlapping pair once, never a region with itself" begin
+        within(regions) = find_overlap(regions; tolerance)
+        cores = [_box(1, 1, 5, 7), _box(4, 1, 10, 7), _box(12, 1, 19, 9)]
+        @test _overlap_tuples(within(cores)) == [(1, 2, 6)]
+        @test isempty(within([_box(1, 1, 5, 7), _box(5, 1, 10, 7)]))
+        @test isempty(within([_box(1, 1, 5, 7), _box(5 - 1e-12, 1, 10, 7)]))
+        @test isempty(within([_box(0, 0, 1, 1), _box(1, 1, 2, 2)]))
+        l_shape = AARegion(AARect(0, 0, 4, 1), AARect(0, 1, 1, 4))
+        @test _overlap_tuples(within([l_shape, _box(2, 2, 4, 4), _box(0.5, 0.5, 3, 3)])) ==
+            [(1, 3, 2.25), (2, 3, 1)]
+        @test isempty(within(AARegion[]))
+        @test isempty(within([_box(0, 0, 1, 1)]))
+    end
 end

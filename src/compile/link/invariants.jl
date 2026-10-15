@@ -1,0 +1,154 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# The rules of a Floorplan that need every Site of a Layer in view at once, so that neither
+# reading a Site nor building one can check them. They need the Floorplan alone; compile runs
+# them because a Floorplan built in Julia reaches it without being read.
+#
+# One mistake can break two rules: a footprint drawn across a declared extent breaks the rule
+# on footprints and the rule on claims, since a leaf's claim is its footprint. Each pair of
+# Nodes is reported once, by the first rule it breaks, in the order of the three functions.
+
+"""
+    _check_invariants!(problems, flat::FlatFloorplan)
+
+Record in `problems`, for each *Layer* of `flat`, every two *Footprints* that overlap, every
+*Footprint* reaching outside an *Extent* declared at or above its *Site*, every *Claim*
+reaching outside the *Claim* of a *Node* above it, and every two *Claims* that overlap where
+neither *Node* holds the other. Coordinates are compared within `flat`'s
+[`tolerance`](@ref CalvanaEngine.Description.Floorplan.tolerance).
+"""
+function _check_invariants!(problems::Vector{_Problem}, flat::FlatFloorplan)
+    tol = tolerance(flat)
+    for layer in sort!(collect(keys(flat.sites)))
+        sites = flat.sites[layer]
+        reported = Set{Tuple{NodePath,NodePath}}()
+        _check_footprints_apart!(problems, reported, layer, sites, tol)
+        _check_contained!(problems, reported, layer, sites, tol)
+        _check_claims_apart!(problems, reported, layer, sites, tol)
+    end
+    return problems
+end
+
+"""
+    _check_footprints_apart!(problems, reported, layer::Symbol, sites, tolerance::Real)
+
+Record in `problems` every two of `sites`, on `layer`, whose *Footprints* overlap, and each
+pair's *Paths* in `reported`, both ways round.
+"""
+function _check_footprints_apart!(
+    problems::Vector{_Problem},
+    reported::Set{Tuple{NodePath,NodePath}},
+    layer::Symbol,
+    sites::Vector{FlatSite},
+    tolerance::Real,
+)
+    placed = filter(site -> site.footprint !== nothing, sites)
+    footprints = AARegion[something(site.footprint) for site in placed]
+    for row in find_overlap(footprints; tolerance)
+        a, b = placed[row.a].path, placed[row.b].path
+        push!(reported, (a, b), (b, a))
+        message =
+            "on layer `$(layer)`, the footprints of `$(string(a))` and `$(string(b))` " *
+            "overlap over an area of $(row.shared); two footprints on one layer may not " *
+            "overlap"
+        push!(problems, (String(layer), string(a), message))
+    end
+    return problems
+end
+
+"""
+    _check_contained!(problems, reported, layer::Symbol, sites, tolerance::Real)
+
+Record in `problems` every *Footprint* among `sites`, on `layer`, that reaches outside the
+*Extent* its own *Site* declares, or one that a *Site* naming a *Node* above it declares;
+and every *Claim* that reaches outside the *Claim* of a *Node* above it, unless `reported`
+already holds the pair.
+"""
+function _check_contained!(
+    problems::Vector{_Problem},
+    reported::Set{Tuple{NodePath,NodePath}},
+    layer::Symbol,
+    sites::Vector{FlatSite},
+    tolerance::Real,
+)
+    by_path = Dict(site.path => site for site in sites)
+    for site in sites
+        path = string(site.path)
+        if _sticks_out(site.footprint, site.declared_extent, tolerance)
+            message =
+                "on layer `$(layer)`, the footprint of `$(path)` reaches outside the " *
+                "extent it declares"
+            push!(problems, (String(layer), path, message))
+        end
+        for ancestor in _ancestors(site.path)
+            above = get(by_path, ancestor, nothing)
+            above === nothing && continue
+            (site.path, ancestor) in reported && continue
+            outer = string(ancestor)
+            if _sticks_out(site.footprint, above.declared_extent, tolerance)
+                message =
+                    "on layer `$(layer)`, the footprint of `$(path)` reaches outside the " *
+                    "extent `$(outer)` declares"
+            elseif !issubset(site.claim, above.claim; tolerance)
+                message =
+                    "on layer `$(layer)`, the claim of `$(path)` reaches outside that of " *
+                    "`$(outer)`, which holds it"
+            else
+                continue
+            end
+            push!(reported, (site.path, ancestor), (ancestor, site.path))
+            push!(problems, (String(layer), path, message))
+        end
+    end
+    return problems
+end
+
+"""
+    _sticks_out(inner, outer, tolerance::Real) -> Bool
+
+Return whether `inner` reaches outside `outer`, where both are *Regions*; `false` where either
+is `nothing`.
+"""
+_sticks_out(::Nothing, outer, tolerance::Real) = false
+_sticks_out(inner::AARegion, ::Nothing, tolerance::Real) = false
+function _sticks_out(inner::AARegion, outer::AARegion, tolerance::Real)
+    return !issubset(inner, outer; tolerance)
+end
+
+"""
+    _check_claims_apart!(problems, reported, layer::Symbol, sites, tolerance::Real)
+
+Record in `problems` every two of `sites`, on `layer`, whose *Claims* overlap though neither
+*Node* holds the other, unless `reported` already holds the pair.
+"""
+function _check_claims_apart!(
+    problems::Vector{_Problem},
+    reported::Set{Tuple{NodePath,NodePath}},
+    layer::Symbol,
+    sites::Vector{FlatSite},
+    tolerance::Real,
+)
+    claims = AARegion[site.claim for site in sites]
+    for row in find_overlap(claims; tolerance)
+        a, b = sites[row.a].path, sites[row.b].path
+        (a, b) in reported && continue
+        (a in _ancestors(b) || b in _ancestors(a)) && continue
+        message =
+            "on layer `$(layer)`, the claims of `$(string(a))` and `$(string(b))` overlap " *
+            "over an area of $(row.shared), though neither node holds the other; a " *
+            "node's claim may overlap only those of the nodes above and below it"
+        push!(problems, (String(layer), string(a), message))
+    end
+    return problems
+end
+
+"""
+    _ancestors(path::NodePath) -> Vector{NodePath}
+
+Return the *Paths* of the *Nodes* above the one `path` names, the *Root* excluded, nearest
+the *Root* first.
+"""
+function _ancestors(path::NodePath)
+    return [NodePath(path.segments[1:k], path.absolute) for k in 1:(length(path) - 1)]
+end

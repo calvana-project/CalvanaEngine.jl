@@ -177,9 +177,7 @@ end
         @test startswith(found[3], "on layer `DIE`, `/S0/C0/CORE_9` names no node")
         @test startswith(found[4], "the floorplan has layer `LID`")
         @test _link_problems(chip, _link_plan(sites; layers=lid)) == found
-        @test_throws "disagree in 4 places:" validate_chip(
-            chip, _link_plan(sites; layers=lid)
-        )
+        @test_throws "have 4 problems:" validate_chip(chip, _link_plan(sites; layers=lid))
     end
 
     @testset "each document's own checks come first, and stop at their first problem" begin
@@ -188,6 +186,95 @@ end
         @test_throws "two sites name the node `/S0/HBM_0`" validate_chip(
             _link_chip(), _link_plan(twice)
         )
+    end
+end
+
+@testset "the floorplan's rules over a whole layer" begin
+    # `/S0/C0` holds CORE_0 and CORE_1; HBM_0 is beside it, under `/S0`.
+    problems(sites) = _link_problems(_link_chip(), _link_plan(sites))
+    placed(core_1, hbm) = """
+              - path: /S0/C0/CORE_0
+                footprint: [1, 1, 5, 7]
+              - path: /S0/C0/CORE_1
+                footprint: $(core_1)
+              - path: /S0/HBM_0
+                footprint: $(hbm)
+        """
+    in_cluster(extent, core_1) = """
+              - path: /S0/C0
+                extent: $(extent)
+                contains:
+                  - path: CORE_0
+                    footprint: [1, 1, 5, 7]
+                  - path: CORE_1
+                    footprint: $(core_1)
+              - path: /S0/HBM_0
+                footprint: [12, 1, 19, 9]
+        """
+
+    @testset "two footprints that overlap are refused once, with the area they share" begin
+        @test problems(placed("[4, 1, 10, 7]", "[12, 1, 19, 9]")) == [
+            "on layer `DIE`, the footprints of `/S0/C0/CORE_0` and `/S0/C0/CORE_1` " *
+            "overlap over an area of 6.0; two footprints on one layer may not overlap",
+        ]
+    end
+
+    @testset "footprints that touch, or overlap by less than the tolerance, pass" begin
+        chip = _link_chip()
+        @test validate_chip(chip, _link_plan(placed("[5, 1, 10, 7]", "[10, 1, 19, 9]"))) ===
+            nothing
+        sliver = placed("[$(5 - 1e-12), 1, 10, 7]", "[12, 1, 19, 9]")
+        @test validate_chip(chip, _link_plan(sliver)) === nothing
+    end
+
+    @testset "a footprint outside an extent declared above it is refused once" begin
+        @test problems(in_cluster("[0, 0, 10, 10]", "[8, 1, 12, 7]")) == [
+            "on layer `DIE`, the footprint of `/S0/C0/CORE_1` reaches outside the extent " *
+            "`/S0/C0` declares",
+        ]
+        @test validate_chip(
+            _link_chip(), _link_plan(in_cluster("[0, 0, 10, 10]", "[6, 1, 10, 7]"))
+        ) === nothing
+    end
+
+    @testset "a footprint outside the extent its own site declares is refused" begin
+        own = replace(
+            _LINK_PLACED,
+            "footprint: [12, 1, 19, 9]" => "footprint: [12, 1, 19, 9]\n        extent: [12, 1, 18, 9]",
+        )
+        @test "on layer `DIE`, the footprint of `/S0/HBM_0` reaches outside the extent " *
+              "it declares" in problems(own)
+    end
+
+    @testset "two claims that overlap where neither node holds the other are refused" begin
+        @test problems(in_cluster("[0, 0, 14, 10]", "[6, 1, 10, 7]")) == [
+            "on layer `DIE`, the claims of `/S0/C0` and `/S0/HBM_0` overlap over an area " *
+            "of 16.0, though neither node holds the other; a node's claim may overlap " *
+            "only those of the nodes above and below it",
+        ]
+    end
+
+    @testset "a claim outside the claim of a node above it is refused" begin
+        nested = """
+                  - path: /S0
+                    extent: [0, 0, 10, 10]
+                    contains:
+                      - path: C0
+                        extent: [0, 0, 11, 10]
+                        contains:
+                          - path: CORE_0
+                            footprint: [1, 1, 5, 7]
+                          - path: CORE_1
+                            footprint: [6, 1, 10, 7]
+                  - path: /S0/HBM_0
+                    footprint: [12, 1, 19, 9]
+            """
+        found = problems(nested)
+        @test "on layer `DIE`, the claim of `/S0/C0` reaches outside that of `/S0`, which " *
+              "holds it" in found
+        @test "on layer `DIE`, the footprint of `/S0/HBM_0` reaches outside the extent " *
+              "`/S0` declares" in found
+        @test length(found) == 2
     end
 end
 

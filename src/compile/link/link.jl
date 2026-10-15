@@ -16,6 +16,19 @@ uses is looked up in `description`:
 - every *Path* names a *Node* of the tree, and a *Site* with a *Footprint* names a *Leaf*;
 - every *Leaf* has a *Footprint* on some *Layer*.
 
+Once all of these pass, the rules of the *Floorplan* that need every *Site* of a *Layer* in
+view, with coordinates compared within its
+[`tolerance`](@ref CalvanaEngine.Description.Floorplan.tolerance):
+
+- no two *Footprints* on one *Layer* overlap;
+- a *Footprint* lies inside the *Extent* its *Site* declares, and inside every *Extent* that
+  a *Site* naming a *Node* above it declares on the same *Layer*;
+- a *Node*'s *Claim* lies inside the *Claim* of each *Node* above it on the same *Layer*,
+  and overlaps no other *Node*'s.
+
+A mistake that breaks two of these, such as a *Footprint* drawn across a declared *Extent*,
+is reported once.
+
 # Errors
 
 Throws one `ArgumentError` listing every problem, in an order that depends only on the
@@ -52,7 +65,7 @@ julia> floorplan = parse_floorplan(\"\"\"
        \"\"\");
 
 julia> validate_chip(description, floorplan)
-ERROR: ArgumentError: the chip document and the floorplan disagree in 2 places:
+ERROR: ArgumentError: the chip document and the floorplan have 2 problems:
   - `/S0/CORE_1` is a leaf no site places; give it a footprint on some layer. On layer `DIE`, `/S0/CORE_9` names no node beside it
   - on layer `DIE`, `/S0/CORE_9` names no node of the tree; `/S0` holds `CORE_0`, `CORE_1`
 [...]
@@ -82,8 +95,8 @@ Look up in `description` every name `flat` uses, and return, for each *Layer*, e
 names, in `flat`'s order.
 
 Throws the one `ArgumentError` [`validate_chip`](@ref) documents, listing every problem
-found. Checks neither document alone: the caller runs `validate_tree` and `validate_stack`,
-and building `flat` ran `validate_floorplan`.
+found. Runs none of the checks each document makes of itself: the caller runs
+`validate_tree` and `validate_stack`, and building `flat` ran `validate_floorplan`.
 """
 function _link(description::ChipDescription, flat::FlatFloorplan)
     problems = _Problem[]
@@ -105,6 +118,9 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
         end
     end
     _check_placed!(problems, tree, flat, unnamed)
+    # The rules below read ancestry from the Paths, so a wrong name would make them report
+    # problems that follow from it rather than from the geometry.
+    isempty(problems) && _check_invariants!(problems, flat)
     isempty(problems) || _throw_problems(problems)
     return linked
 end
@@ -246,8 +262,8 @@ function _throw_problems(problems::Vector{_Problem})
     lines = join(("  - " * message for (_, _, message) in sorted), "\n")
     return throw(
         ArgumentError(
-            "the chip document and the floorplan disagree in $(length(sorted)) " *
-            "place$(length(sorted) == 1 ? "" : "s"):\n" *
+            "the chip document and the floorplan have $(length(sorted)) " *
+            "problem$(length(sorted) == 1 ? "" : "s"):\n" *
             lines,
         ),
     )

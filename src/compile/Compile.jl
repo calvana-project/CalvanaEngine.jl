@@ -23,6 +23,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | Phase | File | Holds |
 |---|---|---|
 | link | `link/link.jl` | [`validate_chip`](@ref), the two documents checked against each other, and the pairing of each *Site* with its *Node* |
+| link | `link/invariants.jl` | the rules of the *Floorplan* that need every *Site* of a *Layer* in view: *Footprints* apart, *Claims* nested or apart |
 | number | `number/split.jl` | each *Footprint* and *Outline* cut into the shapes of its *Tiles* |
 | number | `number/tile_codes.jl` | [`TileCodes`](@ref), every *Tile*'s value of one kind of name as an integer code |
 | number | `number/tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
@@ -36,8 +37,9 @@ name. The submodule is also reachable as `CalvanaEngine.Catalog`.
 module Compile
 
 using ..Description: ChipDescription
-using ..Geometry: AARegion
-using ..Description.Floorplan: ChipFloorplan, FlatFloorplan, FlatSite, Subdivision, cut
+using ..Geometry: AARegion, find_overlap
+using ..Description.Floorplan:
+    ChipFloorplan, FlatFloorplan, FlatSite, Subdivision, cut, tolerance
 using ..Description.Paths: NodePath
 using ..Description.Stack: ChipStack, elevation, validate_stack
 using ..Description.Tree:
@@ -53,6 +55,7 @@ using ..Description.Vocabulary:
     AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain, declared_symbols
 
 include("link/link.jl")
+include("link/invariants.jl")
 include("number/split.jl")
 include("number/tile_codes.jl")
 include("number/tile_indices.jl")
@@ -86,7 +89,7 @@ catalog.
 # Errors
 
 Throws what [`validate_chip`](@ref) throws, after the same checks: those of each document,
-then one `ArgumentError` listing every place the two documents disagree.
+then one `ArgumentError` listing every problem found.
 
 # Examples
 ```jldoctest

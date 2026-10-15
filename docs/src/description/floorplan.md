@@ -514,7 +514,10 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 ### Checked with the chip document
 
 `validate_chip` reports every problem it finds in one error, headed *the chip document and the
-floorplan disagree in N places*, one line per problem.
+floorplan have N problems*, one line per problem. Once every name is right, it also checks
+the rules of the floorplan that need every *Site* of a *Layer* in view at once, which reading
+one *Site* at a time cannot, comparing coordinates within the floorplan's tolerance. A
+mistake that breaks two of them is reported once.
 
 | Situation | The line names |
 |---|---|
@@ -523,6 +526,10 @@ floorplan disagree in N places*, one line per problem.
 | a *Path* naming no *Node* | the *Layer*, the *Path*, the deepest *Node* it reaches and what that *Node* holds |
 | a *Footprint* on a *Node* with children | the *Layer*, the *Path*, and the *Nodes* it holds |
 | a *Leaf* no *Site* gives a *Footprint* | the *Leaf*, and any *Path* beside it that named no *Node* |
+| two *Footprints* on one *Layer* that overlap | the *Layer*, both *Paths*, and the area they share |
+| a *Footprint* reaching outside an *Extent* declared by its own *Site* or one naming a *Node* above it | the *Layer*, the *Path*, and the *Node* whose *Extent* it is |
+| a *Claim* reaching outside the *Claim* of a *Node* above it | the *Layer* and both *Paths* |
+| two *Claims* that overlap where neither *Node* holds the other | the *Layer*, both *Paths*, and the area they share |
 
 ```@meta
 DocTestSetup = nothing

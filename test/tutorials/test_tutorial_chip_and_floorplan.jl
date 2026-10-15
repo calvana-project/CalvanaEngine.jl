@@ -88,7 +88,7 @@ using CalvanaEngine.Floorplan: Subdivision
             subdivision: grid_2x2
         """
 
-    header = "the chip document and the floorplan disagree"
+    header = "the chip document and the floorplan have"
 
     # The message of the ArgumentError `f` throws, or `nothing` if it throws none.
     function refusal(f)
@@ -144,7 +144,7 @@ using CalvanaEngine.Floorplan: Subdivision
             floorplan = edited("path: L3_0" => "path: L3_O")
             msg = refusal(description, floorplan)
             @test msg isa String
-            @test startswith(msg, "$header in 2 places:")
+            @test startswith(msg, "$header 2 problems:")
             @test entries(msg) == [
                 "`/S0/CCD_0/L3_0` is a leaf no site places; give it a footprint on " *
                 "some layer. On layer `DIE`, `/S0/CCD_0/L3_O` names no node beside it",
@@ -261,7 +261,7 @@ using CalvanaEngine.Floorplan: Subdivision
             )
             msg = refusal(description, floorplan)
             @test msg isa String
-            @test startswith(msg, "$header in 5 places:")
+            @test startswith(msg, "$header 5 problems:")
             listed = entries(msg)
             @test length(listed) == 5
             # The unplaced leaf, which belongs to no layer, first; then by layer name,
