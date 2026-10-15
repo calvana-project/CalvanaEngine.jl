@@ -80,6 +80,23 @@ function _bytes(regions; max_gap=0)
     return @allocated find_adjacency(regions; tolerance=1e-9, max_gap)
 end
 
+# What `find_adjacency` allocated when last measured, on Julia 1.12.7 on 2026-10-15. Bytes are
+# the same on every run and every machine, and with coverage on, so the limits allow only a
+# small margin over them. A change that legitimately allocates more fails these tests on
+# purpose: measure again, and raise the figure here in the same change.
+const _ALLOCATED = (
+    grid_growth=18.861,             # bytes on a 64² grid over bytes on a 16² grid
+    diagonal_growth=5.881,          # bytes on a 2000-tile diagonal over a 500-tile one
+    grid_per_tile=4572.207,         # bytes per tile, 64² grid
+    diagonal_per_tile=136.044,      # bytes per tile, 2000-tile diagonal
+)
+
+"""How far above its measured figure an allocation may go before a test fails."""
+const _ALLOCATION_MARGIN = 0.02
+
+"""Whether `value` is at most `measured` plus the allocation margin."""
+_within_margin(value, measured) = value <= measured * (1 + _ALLOCATION_MARGIN)
+
 """Seconds `find_adjacency` takes on `regions`: the fastest of seven runs, after a warm-up."""
 function _seconds(regions; max_gap=0)
     find_adjacency(regions; tolerance=1e-9, max_gap)
@@ -327,34 +344,39 @@ end
             @test _same_within(facings([comb, back]), facings([exact, back]), tolerance)
         end
 
-        # Budgets and ratios measured on 2026-10-15, before and after the sweep stopped
-        # allocating for every rectangle it looks at, with about twice the margin over the
-        # current code. Bytes are the same on every machine, and with coverage on.
         @testset "performance" begin
             # On a grid, each tile's side is looked at by every tile of the next column, but
             # faces only one of them. Allocating for each tile looked at made the bytes grow as
             # the number of tiles to the power 1.5: 40 times more for 16 times the tiles,
-            # against 19 once it allocated only for the tiles in front.
+            # against 19 once it allocated only for the tiles in front. Along a diagonal with a
+            # cap that reaches every tile, nothing blocks, so every tile is looked at from
+            # every other: 16 times the bytes for 4 times the tiles before, 6 after.
             @testset "allocation grows with the tiles, not with the tiles looked at" begin
-                @test _bytes(_grid(64)) / _bytes(_grid(16)) < 25
-                # Along a diagonal with a cap that reaches every tile, nothing blocks, so every
-                # tile is looked at from every other: 16 times the bytes for 4 times the tiles
-                # before, 6 after.
-                @test _bytes(_diagonal(2000); max_gap=10^6) /
-                      _bytes(_diagonal(500); max_gap=10^6) < 10
+                @test _within_margin(
+                    _bytes(_grid(64)) / _bytes(_grid(16)), _ALLOCATED.grid_growth
+                )
+                @test _within_margin(
+                    _bytes(_diagonal(2000); max_gap=10^6) /
+                    _bytes(_diagonal(500); max_gap=10^6),
+                    _ALLOCATED.diagonal_growth,
+                )
             end
 
-            @testset "bytes per tile stay within budget" begin
-                # 12,638 bytes per tile before, 4,572 after.
-                @test _bytes(_grid(64)) / 64^2 < 8_000
-                # 288,152 bytes per tile before, 136 after.
-                @test _bytes(_diagonal(2000); max_gap=10^6) / 2000 < 1_000
+            @testset "bytes per tile stay within their measured figure" begin
+                @test _within_margin(_bytes(_grid(64)) / 64^2, _ALLOCATED.grid_per_tile)
+                @test _within_margin(
+                    _bytes(_diagonal(2000); max_gap=10^6) / 2000,
+                    _ALLOCATED.diagonal_per_tile,
+                )
             end
 
             # Time is compared as a ratio, which cancels the machine's speed: 122 times longer
-            # for 16 times the tiles before, 27 after. Coverage counters add a cost to every
-            # line, which flattens the ratio to 69 before and 38 after, too close to tell
-            # apart, so with coverage on (as in CI) the test is skipped and shown as broken.
+            # for 16 times the tiles before, 27 after. Unlike bytes, the ratio is noisy: 23 to
+            # 42 over eight runs on one quiet machine, so the limit catches a change in how the
+            # cost grows, not a slowdown by some percent; the benchmark suite in `benchmark/`
+            # is what shows those. Coverage counters add a cost to every line, which flattens
+            # the ratio to 69 before and 38 after, too close to tell apart, so with coverage on
+            # (as in CI) the test is skipped and shown as broken.
             @testset "time grows with the tiles, not with the tiles looked at" begin
                 if Base.JLOptions().code_coverage == 0
                     @test _seconds(_grid(128)) / _seconds(_grid(32)) < 60
