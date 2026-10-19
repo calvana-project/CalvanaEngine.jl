@@ -4,7 +4,7 @@
 using CalvanaEngine
 using CalvanaEngine: parse_floorplan
 using CalvanaEngine.Floorplan: FlatFloorplan
-using CalvanaEngine.Geometry: AARect, AARegion
+using CalvanaEngine.Geometry: AARect, AARegion, area
 using CalvanaEngine.Paths: NodePath
 using Test
 
@@ -74,7 +74,7 @@ using Test
         @test length(cells[NodePath("/S0/CORE_1")]) == 1
     end
 
-    @testset "a layer whose sites only claim area makes its tiles from its outline" begin
+    @testset "a layer whose sites only claim area makes its tiles from their remainders" begin
         claimed = split("""
             floorplan:
               - layer: BASE_DIE
@@ -84,7 +84,43 @@ using Test
                     extent: [0, 0, 10, 10]
             """)
         @test isempty(claimed.leaves)
-        @test claimed.layers[:BASE_DIE] == [region(0, 0, 20, 10)]
+        # The layer's outline less the site, then the site: together, the whole outline.
+        @test claimed.layers[:BASE_DIE] == [region(10, 0, 20, 10), region(0, 0, 10, 10)]
+    end
+
+    @testset "a site drawn on a layer without footprints is cut by its own subdivision" begin
+        # The layer's subdivision cuts its outline less the site; the site's cuts the site.
+        sink = split("""
+            floorplan:
+              - layer: SINK
+                extent: [0, 0, 20, 10]
+                subdivision: grid_2x2
+                contains:
+                  - extent: [0, 0, 10, 5]
+                    subdivision: grid_3x3
+            """)
+        # The grid cell the site takes is empty in the layer's remainder, and is dropped.
+        cells = sink.layers[:SINK]
+        @test length(cells) == 3 + 9
+        @test sum(area, cells) ≈ 200
+        @test all(cell -> issubset(cell, region(0, 0, 10, 5); tolerance=0), cells[4:end])
+        @test all(cell -> isempty(cell ∩ region(0, 0, 10, 5)), cells[1:3])
+    end
+
+    @testset "on a layer with footprints a remainder makes no tiles" begin
+        die = split("""
+            floorplan:
+              - layer: DIE
+                extent: [0, 0, 20, 10]
+                subdivision: grid_2x2
+                contains:
+                  - extent: [10, 0, 20, 10]
+                    subdivision: grid_2x2
+                  - path: /S0/CORE_0
+                    footprint: [0, 0, 4, 4]
+            """)
+        @test isempty(die.layers)
+        @test only(only(die.leaves[:DIE]).second) == region(0, 0, 4, 4)
     end
 
     @testset "a footprint of two separate shapes is cut whole" begin

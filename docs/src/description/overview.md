@@ -218,6 +218,7 @@ ruling out.
 | *Extent* | the *Region* a *Site* claims: declared, or computed from what it holds | its *Bounding box*; a *Footprint*, which is occupied rather than claimed |
 | *Claim* | the *Extent* of the *Site* naming a *Node*, in the global *Frame* | an *Outline* |
 | *Outline* | the *Extent* of an *Unbound* *Site* or of a *Layer*: area drawn around, claimed by no *Node* | a *Claim* |
+| *Remainder* | the part of a *Site*'s or a *Layer*'s *Extent* that the *Sites* it holds do not take: what its *Subdivision* cuts where it has no *Footprint* | the gaps between *Footprints* in general |
 | *Flat Floorplan* | a *Floorplan* read into the global *Frame*: for each *Site* naming a *Node*, its absolute *Path* and its *Regions*, with each *Template* expanded at each *Placement* | the *Floorplan* as written, whose *Sites* nest |
 | *Tolerance* | the distance a *Floorplan* declares for its comparisons | an error bound on a solution |
 | *Adjacency distance* | the largest distance at which two *Footprints* count as adjacent, declared by a *Floorplan* | a gap written between two *Sites* |
@@ -242,7 +243,7 @@ Words these pages use for what compile makes of a *Description*.
 | Term | Means | Not |
 |---|---|---|
 | *Tile* | one temperature in the compiled model: a state, or fixed where its *Material*'s capacity is infinite | a *Node*, and never a "thermal node" |
-| *Subdivision* | the named scheme cutting a *Footprint*, or a *Layer*'s *Outline*, into *Tiles* | a count |
+| *Subdivision* | the named scheme cutting a *Footprint*, or a *Remainder*, into *Tiles*: only that of the *Site* or *Layer* it is written on | a count; inherited |
 | *Tier* | one of description, compile and runtime | a *Layer* |
 
 ```@meta

@@ -641,8 +641,8 @@ end
     @test floorplan.layers[:HEATSINK].subdivision == Subdivision(:grid_2x2)
 end
 
-@testset "a layer's subdivision beside footprints is refused, since it cuts nothing" begin
-    @test_throws "layer `DIE` has a subdivision and footprints" parse_floorplan("""
+@testset "a layer's subdivision is read beside sites naming nodes" begin
+    floorplan = parse_floorplan("""
     floorplan:
       - layer: DIE
         extent: [0, 0, 10, 10]
@@ -651,4 +651,5 @@ end
           - path: /S0/CORE_0
             footprint: [0, 0, 3, 5]
     """)
+    @test floorplan.layers[:DIE].subdivision == Subdivision(:grid_2x2)
 end

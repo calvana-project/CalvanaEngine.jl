@@ -27,9 +27,10 @@ that positions what it holds.
 - **`name`** makes the *Site* a *Template*, which other *Sites* place with `from`.
 - **`from`** makes the *Site* a *Placement* of that *Template*: its *Footprint*, *Extent*
   and the *Sites* it holds are the *Template*'s, read in this *Site*'s *Frame*.
-- **`subdivision`**, a [`Subdivision`](@ref), cuts the *Footprint* into *Tiles*; where it
-  is `nothing` the *Footprint* is not cut. On a *Layer*'s root, it cuts the *Layer*'s
-  *Outline* instead (see [`ChipFloorplan`](@ref)).
+- **`subdivision`**, a [`Subdivision`](@ref), cuts the *Site*'s own area into *Tiles*: its
+  *Footprint*, or, on a *Site* without one, its *Remainder*, the *Extent* less the
+  *Extents* of the *Sites* it holds. Where it is `nothing` that area is not cut. It does not
+  reach the *Sites* below.
 
 A rectangle is accepted wherever a *Region* is, and every *Region* is held as an `AARegion`.
 A *Site* may hold and state nothing while it is built; `push!` adds the *Sites* it holds.
@@ -80,7 +81,7 @@ mutable struct Site
     footprint::Union{Nothing,AARegion}
     "The *Sites* this one holds, in the order they were added."
     const contains::Vector{Site}
-    "The *Subdivision* splitting the *Footprint*, or a *Layer*'s *Outline*, into *Tiles*, or `nothing`."
+    "The *Subdivision* cutting the *Footprint*, or the *Remainder* where there is none, or `nothing`."
     subdivision::Union{Nothing,Subdivision}
     "The *Template* this *Site* is a *Placement* of, or `nothing` where it carries its own geometry."
     from::Union{Nothing,Site}

@@ -51,19 +51,24 @@ fields, every one optional:
 A *Layer*'s root is a *Site* too: an *Unbound* one at the global origin, whose `extent:` is the
 *Layer*'s *Outline*.
 
-A `subdivision:` is part of the geometry: it cuts the *Footprint* of the *Site* it is written
-on, and nothing else. **Nothing in a floorplan is inherited**: a *Site* passes its *Frame* to
-the *Sites* it holds, and a relative *Path* is read from the *Node* above, but no value written
-on a *Site* applies to the *Sites* below it.
+A `subdivision:` is part of the geometry: it cuts the area of the *Site* or *Layer* it is
+written on, and nothing else, by the same rule on every *Layer*:
 
-- **On a *Layer* with *Footprints***, each *Leaf*'s *Footprint* is cut by its own *Site*'s
-  `subdivision:`, and is one *Tile* where it has none.
-- **On a *Layer* without *Footprints***, such as a heatsink's, the *Layer* entry's
-  `subdivision:` cuts its *Outline*, and *Sites* drawn inside it make no *Tiles*.
+- on a *Site* with a *Footprint*, it cuts the *Footprint*;
+- on a *Site* without one, or on a *Layer* entry, it cuts the
+  [*Remainder*](@ref glossary-plane): the *Extent*, or the *Outline*, less the *Extents* of the
+  *Sites* it holds.
 
-A `subdivision:` on a *Site* with no *Footprint* of its own, or on the entry of a *Layer* with
-*Footprints*, would cut nothing, and is refused. To cut many *Footprints* the same way, write
-them once in a *Template* and place it.
+**Nothing in a floorplan is inherited**: a *Site* passes its *Frame* to the *Sites* it holds,
+and a relative *Path* is read from the *Node* above, but no value written on a *Site* applies
+to the *Sites* below it. To cut many *Footprints* the same way, write them once in a
+*Template* and place it.
+
+Which areas become *Tiles* depends on the *Layer*. Every *Footprint* does. On a *Layer* without
+*Footprints*, such as a heatsink's, every *Remainder* does, its own and those of the *Sites*
+drawn on it, so together they cover the *Outline*. On a *Layer* with *Footprints*, the area no
+*Footprint* covers has no state, and its *Remainders* make no *Tiles*: a `subdivision:` there is
+kept, and written back, but cuts nothing yet.
 
 ```yaml
 floorplan:
@@ -80,7 +85,10 @@ floorplan:
             footprint: [5, 0, 9, 6]   # one Tile
   - layer: HEATSINK
     extent: [0, 0, 20, 10]
-    subdivision: grid_2x2          # cuts the Outline: four Tiles
+    subdivision: grid_2x2          # cuts the Outline less [5, 0, 10, 5]
+    contains:
+      - extent: [5, 0, 10, 5]
+        subdivision: grid_3x3      # cuts its own area: nine Tiles
 ```
 
 A *Subdivision* is a name the engine defines, not a count: `subdivision: grid_2x2` cuts the
@@ -242,8 +250,9 @@ The *Extent* of a *Bound* *Site*, in the global *Frame*, is its *Node*'s
 *Placement*'s *Nodes* their own.
 
 `FlatFloorplan(floorplan)` reads the whole floorplan into the global *Frame* at once, as a
-[*Flat Floorplan*](@ref glossary-plane): each *Layer*'s *Outline*, *Subdivision* and vertical
-coupling, and for each *Site* naming a *Node* a `FlatSite` holding its absolute *Path*, its
+[*Flat Floorplan*](@ref glossary-plane): each *Layer*'s *Outline* and vertical coupling, the
+*Remainder* of its root and of each *Site* without a *Footprint* with that *Site*'s
+*Subdivision*, and for each *Site* naming a *Node* a `FlatSite` holding its absolute *Path*, its
 *Footprint*, its *Claim*, the *Extent* it declares and the *Subdivision* that cuts its
 *Footprint*. A *Template* placed twice gives each *Placement* its own `FlatSite`s. It is read once, when
 built, so a later edit to the floorplan does not reach it.
@@ -377,7 +386,6 @@ floorplan.
 | one object | one *Site* object held in two places, or holding itself | `validate_floorplan` |
 | a *Layer*'s root | a *Path*, an origin, an *Orientation* | `validate_floorplan` |
 | a *Subdivision* | a name the engine cannot cut by | the reader; `Subdivision(…)` |
-| cutting nothing | a `subdivision` on a *Site* with no *Footprint* of its own, or on the root of a *Layer* with *Footprints* | `validate_floorplan` |
 | a vertical coupling | a *Layer* with no root, a *Region* with no area, a multiplier negative or not finite | `validate_floorplan` |
 | a vertical coupling | *Regions* that overlap, or reach outside the *Outline* | `validate_chip` |
 
@@ -558,7 +566,6 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 | an entry of a `vertical_coupling:` without its `region:` or `value:` | the entry and the *Layer* |
 | a `vertical_coupling:` on a *Site* | the key, as one a *Site* does not have |
 | a `vertical_coupling:` with a *Region* of no area, or a multiplier negative or not finite | the *Region*'s place in the list, the *Layer*, and the value |
-| a `subdivision:` on a *Site* with no *Footprint* of its own, or on the entry of a *Layer* with *Footprints* | the *Site* or the *Layer*, and what a subdivision cuts |
 | a `subdivision:` the engine cannot cut by | the *Layer* or the *Site*, the name, and the *Subdivisions* it can cut by |
 
 ### Checked with the chip document

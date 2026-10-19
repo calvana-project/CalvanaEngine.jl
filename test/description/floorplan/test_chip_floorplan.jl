@@ -182,20 +182,17 @@ using Test
     end
 end
 
-@testset "a subdivision is refused where it would cut nothing" begin
-    # A heatsink: the layer's subdivision cuts its outline, with or without sites inside.
-    body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_2x2))
-    push!(body, Site(; extent=AARect(0, 0, 10, 10)))
-    @test validate_floorplan(_one_layer(body)) isa ChipFloorplan
-    # A site with a subdivision and no footprint cuts nothing.
-    inside = Site(; extent=AARect(0, 0, 10, 10), subdivision=Subdivision(:grid_2x2))
+@testset "a subdivision is accepted wherever it is written" begin
+    # It cuts the area of what it is written on: a footprint, or a remainder, which on a
+    # layer with footprints has no tiles yet but is kept for when that area has state.
+    chiplet = Site(; path="/S0/C0", extent=AARect(0, 0, 20, 20))
+    chiplet.subdivision = Subdivision(:grid_2x2)
+    push!(chiplet, Site(; path="CORE_0", footprint=AARect(0, 0, 2, 2)))
+    outline = Site(; extent=AARect(30, 0, 40, 10), subdivision=Subdivision(:grid_3x3))
     plane = _plane()
-    push!(plane, inside)
-    @test_throws "on layer `DIE`, an unbound site has a subdivision and no footprint, so it " *
-        "cuts nothing" validate_floorplan(_one_layer(plane))
-    # Its own footprint is what it cuts.
-    inside.footprint = AARegion(AARect(0, 0, 2, 2))
-    inside.path = NodePath("/S0/CORE_0")
+    plane.subdivision = Subdivision(:grid_2x2)
+    push!(plane, chiplet)
+    push!(plane, outline)
     @test validate_floorplan(_one_layer(plane)) isa ChipFloorplan
 end
 
@@ -217,24 +214,6 @@ end
     floorplan = _one_layer(_plane())
     floorplan.vertical_coupling[:TOP] = [AARegion(AARect(0, 0, 5, 5)) => 2]
     @test_throws "names layer `TOP`, which the floorplan does not draw" validate_floorplan(
-        floorplan
-    )
-end
-
-@testset "a subdivision is not inherited by the sites below" begin
-    # A footprint below the site does not make its subdivision cut anything.
-    chiplet = Site(; path="/S0/C0", subdivision=Subdivision(:grid_2x2))
-    push!(chiplet, Site(; path="CORE_0", footprint=AARect(0, 0, 2, 2)))
-    plane = _plane()
-    push!(plane, chiplet)
-    @test_throws "`/S0/C0` has a subdivision and no footprint, so it cuts nothing; a " *
-        "subdivision cuts only the footprint of the site it is written on" validate_floorplan(
-        _one_layer(plane)
-    )
-    # Nor does a layer's: its subdivision cuts its outline, which makes no tiles here.
-    floorplan, s = _example()
-    s.die.subdivision = Subdivision(:grid_2x2)
-    @test_throws "layer `DIE` has a subdivision and footprints" validate_floorplan(
         floorplan
     )
 end

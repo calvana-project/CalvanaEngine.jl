@@ -1071,7 +1071,7 @@ using CalvanaEngine.Floorplan: FlatFloorplan, Subdivision
         """)
     end
 
-    @testset "a layer's subdivision cuts its outline, and is refused beside footprints" begin
+    @testset "a subdivision is accepted on any layer and any site" begin
         sink = """
         floorplan:
           - layer: SINK
@@ -1105,13 +1105,13 @@ using CalvanaEngine.Floorplan: FlatFloorplan, Subdivision
                   - path: /S0
                     footprint: [0, 0, 1, 1]
         """
-        # A subdivision is not inherited, so on a layer with footprints the layer's cuts nothing.
+        # On a layer with footprints the layer's subdivision cuts what no site takes, which
+        # has no tiles yet; it is kept, and written back.
         for text in (direct, nested)
-            @test occursin(
-                "has a subdivision and footprints", errmsg(() -> parse_floorplan(text))
-            )
+            @test parse_floorplan(text).layers[:DIE].subdivision == Subdivision(:grid_2x2)
+            @test roundtrip(roundtrip(text)) == roundtrip(text)
         end
-        # An unbound site with a subdivision and no footprint would cut nothing.
+        # So is one on an unbound site with no footprint: it cuts that site's own area.
         idle = """
         floorplan:
           - layer: DIE
@@ -1120,8 +1120,8 @@ using CalvanaEngine.Floorplan: FlatFloorplan, Subdivision
               - extent: [0, 0, 5, 5]
                 subdivision: grid_2x2
         """
-        @test_throws ArgumentError parse_floorplan(idle)
-        @test occursin("cuts nothing", errmsg(() -> parse_floorplan(idle)))
+        @test only(parse_floorplan(idle).layers[:DIE].contains).subdivision ==
+            Subdivision(:grid_2x2)
     end
 
     @testset "one site object in two places, or holding itself, is refused" begin

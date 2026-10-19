@@ -175,7 +175,7 @@ Return one `layer:` entry as `(; name, root, coupling)`: its name, its root *Sit
 everything on it, and its vertical coupling, or `nothing` where it writes none.
 
 The root is an *Unbound* *Site* at the global origin whose declared *Extent* is the
-*Layer*'s *Outline*, and whose *Subdivision*, if written, cuts that *Outline* into *Tiles*.
+*Layer*'s *Outline*, and whose *Subdivision*, if written, cuts its *Remainder*.
 
 Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an entry with
 no `layer:` name, and whatever [`_read_coupling`](@ref) throws.

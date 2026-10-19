@@ -174,7 +174,7 @@ const FLOORPLAN_VOCABULARY = (adjacency_distance=:adjacency_distance, tolerance=
 
 The keys of a *Floorplan*'s `layer:` entry, by role, in the order the writer emits them.
 `name` is the key holding the *Layer*'s name, which the *Stack*'s entry for the *Layer*
-shares; `subdivision` cuts the *Outline* of a *Layer* without *Footprints* into *Tiles*;
+shares; `subdivision` cuts the *Layer*'s *Remainder*, the *Outline* less the *Sites* on it;
 `vertical_coupling` lists the *Regions* of the *Layer* whose vertical conduction is
 multiplied, each an entry of [`COUPLING`](@ref).
 """

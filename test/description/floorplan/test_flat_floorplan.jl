@@ -93,7 +93,7 @@ end
         @test chiplet.claim == AARegion(AARect(1, 1, 6, 6))
     end
 
-    @testset "each layer has its outline and its subdivision" begin
+    @testset "each layer has its outline, and its remainders with their subdivisions" begin
         die = Site(; extent=AARect(0, 0, 20, 10))
         push!(die, Site(; path="/S0/CORE_0", footprint=AARect(1, 1, 5, 7)))
         sink = Site(; extent=AARect(0, 0, 20, 10), subdivision=Subdivision(:grid_2x2))
@@ -104,9 +104,28 @@ end
         flat = FlatFloorplan(floorplan)
         @test flat.outlines[:DIE] == AARegion(AARect(0, 0, 20, 10))
         @test flat.outlines[:LID] == AARegion(AARect(2, 2, 4, 4))
-        @test flat.subdivisions[:SINK] == Subdivision(:grid_2x2)
-        @test flat.subdivisions[:DIE] === nothing
+        @test flat.remainders[:SINK] ==
+            [AARegion(AARect(0, 0, 20, 10)) => Subdivision(:grid_2x2)]
+        # A site with a footprint has none; the layer's is its outline less that footprint.
+        @test flat.remainders[:DIE] ==
+            [setdiff(AARegion(AARect(0, 0, 20, 10)), AARect(1, 1, 5, 7)) => nothing]
+        # An outline computed from what the root holds leaves nothing of its own.
+        @test flat.remainders[:LID] ==
+            [AARegion() => nothing, AARegion(AARect(2, 2, 4, 4)) => nothing]
         @test isempty(flat.sites[:SINK])
+    end
+
+    @testset "a remainder is the extent less the sites held, in the global frame" begin
+        group = Site(; origin=(10, 0), extent=AARect(0, 0, 6, 4))
+        group.subdivision = Subdivision(:grid_2x2)
+        push!(group, Site(; origin=(1, 0), extent=AARect(0, 0, 2, 4)))
+        root = Site(; extent=AARect(0, 0, 20, 10))
+        push!(root, group)
+        remainders = FlatFloorplan(_one_layer(root)).remainders[:DIE]
+        @test length(remainders) == 3
+        @test remainders[2] ==
+            ((AARect(10, 0, 11, 4) ∪ AARect(13, 0, 16, 4)) => Subdivision(:grid_2x2))
+        @test remainders[3] == (AARegion(AARect(11, 0, 13, 4)) => nothing)
     end
 
     @testset "each layer's vertical coupling is read once, as written" begin

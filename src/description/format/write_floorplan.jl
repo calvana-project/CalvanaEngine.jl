@@ -32,9 +32,7 @@ Throws `ArgumentError`, before writing anything:
   compiled: a *Layer*'s root with a *Path*, an origin or an *Orientation*; a *Site* that
   states nothing; an *Unbound* *Site* with a *Footprint*; an absolute *Path* that does not
   start with the *Path* of the *Node* above it; two *Sites* naming one *Node* on a *Layer*;
-  one *Site* held in two places; a *Subdivision* on a *Site* with no *Footprint* of its own,
-  or on the root of a *Layer* with *Footprints*; a vertical coupling on a *Layer* with no
-  root, or with a *Region* of no area or a multiplier that is negative or not finite;
+  one *Site* held in two places; a vertical coupling on a *Layer* with no root, or with a *Region* of no area or a multiplier that is negative or not finite;
 - for a *Layer*'s root that is a *Placement* of a *Template*, which a *Layer* does not
   write;
 - for a *Template* with no name, two *Templates* with one name, and a *Template* carrying a

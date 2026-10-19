@@ -56,16 +56,20 @@ end
 """
     FlatFloorplan(floorplan::ChipFloorplan)
 
-Return `floorplan` as it lands in the global *Frame*: for each *Layer*, its *Outline*, its
-*Subdivision*, its vertical coupling and a [`FlatSite`](@ref) for each *Site* that names a
-*Node*.
+Return `floorplan` as it lands in the global *Frame*: for each *Layer*, its *Outline*, the
+*Remainder* of its root and of each *Site* without a *Footprint*, its vertical coupling, and
+a [`FlatSite`](@ref) for each *Site* that names a *Node*.
 
 Everything is read once, when it is built: an edit made to `floorplan` afterwards does not
 reach it. Runs [`validate_floorplan`](@ref) first.
 
 - **`outlines`** holds each *Layer*'s *Outline*, the *Extent* of its root, by the *Layer*'s
   name.
-- **`subdivisions`** holds each *Layer*'s *Subdivision*, or `nothing` where it has none.
+- **`remainders`** holds, for each *Layer*, the *Remainder* of its root and of every *Site*
+  on it without a *Footprint*, named or not, each paired with that *Site*'s own
+  *Subdivision* or `nothing`: `remainder => subdivision`, in the order of `sites`, the root
+  first. A *Remainder* is the *Site*'s *Extent* less the *Extents* of the *Sites* it holds,
+  and may be empty.
 - **`sites`** holds each *Layer*'s `FlatSite`s: depth first, each *Site* before the *Sites*
   it holds, in the order they were added, with a *Template*'s *Sites* at each *Placement*.
   A *Template* placed twice gives two `FlatSite`s for each *Site* in it, one under each
@@ -110,8 +114,8 @@ AARegion(AARect(0.0, 0.0, 20.0, 10.0))
 struct FlatFloorplan
     "Each *Layer*'s *Outline*, by the *Layer*'s name."
     outlines::Dict{Symbol,AARegion}
-    "Each *Layer*'s *Subdivision*, or `nothing` where it has none, by the *Layer*'s name."
-    subdivisions::Dict{Symbol,Union{Nothing,Subdivision}}
+    "Each *Layer*'s *Remainders*, each with its *Subdivision*, by the *Layer*'s name."
+    remainders::Dict{Symbol,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}}
     "Each *Layer*'s *Sites* that name a *Node*, by the *Layer*'s name."
     sites::Dict{Symbol,Vector{FlatSite}}
     "Each *Layer*'s *Regions* with their multiplier on vertical conduction, by the *Layer*'s name."
@@ -125,14 +129,14 @@ struct FlatFloorplan
     # converts every argument, and JET analyses that form with arguments of any type.
     function FlatFloorplan(
         outlines::Dict{Symbol,AARegion},
-        subdivisions::Dict{Symbol,Union{Nothing,Subdivision}},
+        remainders::Dict{Symbol,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}},
         sites::Dict{Symbol,Vector{FlatSite}},
         vertical_coupling::Dict{Symbol,Vector{Pair{AARegion,Coordinate}}},
         adjacency_distance::Coordinate,
         tolerance::Union{Nothing,Coordinate},
     )
         return new(
-            outlines, subdivisions, sites, vertical_coupling, adjacency_distance, tolerance
+            outlines, remainders, sites, vertical_coupling, adjacency_distance, tolerance
         )
     end
 end
@@ -140,12 +144,14 @@ end
 function FlatFloorplan(floorplan::ChipFloorplan)
     validate_floorplan(floorplan)
     outlines = Dict{Symbol,AARegion}()
-    subdivisions = Dict{Symbol,Union{Nothing,Subdivision}}()
+    remainders = Dict{Symbol,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}}()
     sites = Dict{Symbol,Vector{FlatSite}}()
     for (layer, root) in floorplan.layers
         outlines[layer] = extent(root)
-        subdivisions[layer] = root.subdivision
-        sites[layer] = _flat_sites(root)
+        left = remainders[layer] = Pair{AARegion,Union{Nothing,Subdivision}}[]
+        sites[layer] = _flatten!(
+            FlatSite[], left, root, NodePath(Symbol[], true), Point(0, 0), R0
+        )
     end
     # A copy of each Layer's vector, so that an edit to the floorplan does not reach it.
     coupling = Dict{Symbol,Vector{Pair{AARegion,Coordinate}}}(
@@ -153,7 +159,7 @@ function FlatFloorplan(floorplan::ChipFloorplan)
     )
     return FlatFloorplan(
         outlines,
-        subdivisions,
+        remainders,
         sites,
         coupling,
         floorplan.adjacency_distance,
@@ -163,7 +169,7 @@ end
 
 function Base.:(==)(a::FlatFloorplan, b::FlatFloorplan)
     return a.outlines == b.outlines &&
-           a.subdivisions == b.subdivisions &&
+           a.remainders == b.remainders &&
            a.sites == b.sites &&
            a.vertical_coupling == b.vertical_coupling &&
            a.adjacency_distance == b.adjacency_distance &&
@@ -173,7 +179,7 @@ end
 function Base.hash(floorplan::FlatFloorplan, h::UInt)
     h = hash(:FlatFloorplan, h)
     h = hash(floorplan.outlines, h)
-    h = hash(floorplan.subdivisions, h)
+    h = hash(floorplan.remainders, h)
     h = hash(floorplan.sites, h)
     h = hash(floorplan.vertical_coupling, h)
     h = hash(floorplan.adjacency_distance, h)
@@ -294,21 +300,25 @@ the global one.
 Checks nothing: the caller runs [`validate_floorplan`](@ref) first.
 """
 function _flat_sites(root::Site)
-    return _flatten!(FlatSite[], root, NodePath(Symbol[], true), Point(0, 0), R0)
+    return _flatten!(FlatSite[], nothing, root, NodePath(Symbol[], true), Point(0, 0), R0)
 end
 
 # The one place a Site's frame is composed down to the global one. `origin` and
 # `orientation` are the frame of `site` itself, already carried to global; a child's frame
 # is its own origin turned into this one, then its orientation composed after this one's.
 """
-    _flatten!(found, site::Site, base::NodePath, origin::Point, orientation::Orientation)
+    _flatten!(found, remainders, site::Site, base::NodePath, origin::Point,
+              orientation::Orientation)
 
-Push onto `found` a [`FlatSite`](@ref) for `site`, if it names a *Node*, then for each
-*Site* below it, and return `found`. `base` is as for [`_named`](@ref), and `origin` and
-`orientation` carry `site`'s *Frame* into the global one.
+Push onto `found` a [`FlatSite`](@ref) for `site`, if it names a *Node*, and onto
+`remainders` its *Remainder* with its *Subdivision*, if it has no *Footprint*; then do the
+same for each *Site* below it, and return `found`. `remainders` may be `nothing`, to skip
+them. `base` is as for [`_named`](@ref), and `origin` and `orientation` carry `site`'s
+*Frame* into the global one.
 """
 function _flatten!(
     found::Vector{FlatSite},
+    remainders::Union{Nothing,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}},
     site::Site,
     base::NodePath,
     origin::Point,
@@ -316,8 +326,11 @@ function _flatten!(
 )
     here = _named(site, base)
     source = geometry(site)
+    to_global(region) = translate(transform(region, orientation), origin)
+    if remainders !== nothing && source.footprint === nothing
+        push!(remainders, to_global(_remainder(site)) => source.subdivision)
+    end
     if site.path !== nothing
-        to_global(region) = translate(transform(region, orientation), origin)
         occupied = source.footprint
         declared = source.extent
         push!(
@@ -334,6 +347,7 @@ function _flatten!(
     for child in source.contains
         _flatten!(
             found,
+            remainders,
             child,
             here,
             origin + transform(child.origin, orientation),
@@ -341,4 +355,20 @@ function _flatten!(
         )
     end
     return found
+end
+
+"""
+    _remainder(site::Site) -> AARegion
+
+Return `site`'s *Remainder*, in its own *Frame*: its *Extent* less the *Extents* of the
+*Sites* it holds. Empty where those cover it, as they always do where the *Extent* is
+computed from them.
+"""
+function _remainder(site::Site)
+    source = geometry(site)
+    held = AARegion()
+    for child in source.contains
+        held = held ∪ translate(transform(extent(child), child.orientation), child.origin)
+    end
+    return setdiff(extent(site), held)
 end

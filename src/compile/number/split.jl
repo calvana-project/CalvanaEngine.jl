@@ -5,7 +5,7 @@
     _Cells
 
 What [`_split`](@ref) returns: the shapes of the *Tiles*, by *Layer*, each *Leaf*'s under
-`leaves` and each *Outline*'s under `layers`.
+`leaves` and those of each *Layer* without *Footprints* under `layers`.
 """
 const _Cells = @NamedTuple{
     leaves::Dict{Symbol,Vector{Pair{NodePath,Vector{AARegion}}}},
@@ -22,10 +22,14 @@ Cut `flat` into the shapes of its *Tiles*, one shape per *Tile*, kept apart by w
   the cells its *Footprint* is cut into, in the order of the *Layer*'s `FlatSite`s. A
   *Footprint* is cut by the *Subdivision* its own *Site* states, and is one cell where it
   states none.
-- **`layers`** holds, for each *Layer* without *Footprints*, the cells its *Outline* is cut
-  into by the *Subdivision* of its root, one cell where it has none.
+- **`layers`** holds, for each *Layer* without *Footprints*, the cells of its *Remainders*,
+  in the order of `flat`'s `remainders`: each cut by its own *Site*'s *Subdivision*, one
+  cell where it has none, and none where it is empty. Together they cover the *Outline*.
 
-The cells of one *Footprint* or *Outline* are in the order [`cut`](@ref
+On a *Layer* with *Footprints* the *Remainders* make no *Tiles*: the area no *Footprint*
+covers has no state.
+
+The cells of one *Footprint* or *Remainder* are in the order [`cut`](@ref
 CalvanaEngine.Description.Floorplan.cut) gives them. Checks nothing: a *Site* with a
 *Footprint* is taken to name a *Leaf*, which link checks first.
 """
@@ -41,7 +45,11 @@ function _split(flat::FlatFloorplan)::_Cells
             push!(placed, site.path => _cells(site.subdivision, footprint))
         end
         if isempty(placed)
-            layers[layer] = _cells(flat.subdivisions[layer], flat.outlines[layer])
+            layers[layer] = AARegion[
+                cell for
+                (remainder, subdivision) in flat.remainders[layer] if !isempty(remainder)
+                for cell in _cells(subdivision, remainder)
+            ]
         else
             leaves[layer] = placed
         end

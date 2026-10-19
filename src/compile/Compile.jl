@@ -75,8 +75,10 @@ Compile a chip's two documents into its *Tiles*, and return `chip`, a [`Compiled
 and `catalog`, a [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.CompiledCatalog).
 
 - **Every *Leaf* becomes one *Tile* for each cell its *Subdivision* cuts its *Footprint*
-  into,** or one *Tile* where it has none; a *Layer* without *Footprints* becomes *Tiles*
-  from its *Outline* the same way.
+  into,** or one *Tile* where it has none. A *Layer* without *Footprints* becomes *Tiles*
+  from its *Remainder* and those of the *Sites* drawn on it, each cut the same way by its
+  own *Site*'s *Subdivision*; together they cover its *Outline*. On a *Layer* with
+  *Footprints*, the area no *Footprint* covers makes no *Tile*.
 - **The *Tiles* that evolve are numbered first**, those of a *Material* of infinite capacity
   after them. In each group, the *Leaves* come in the order of the tree, a *Leaf*'s *Tiles*
   together, lowest *Layer* first; then the *Layers* without *Footprints*, lowest first.
