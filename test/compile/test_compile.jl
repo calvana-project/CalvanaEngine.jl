@@ -266,6 +266,42 @@ const _FLOORPLAN = """
             "temperature, so their temperatures have no steady state",
             message,
         )
+        @test occursin("no tile they face within the adjacency distance of 1.5,", message)
+    end
+
+    @testset "two groups that reach no fixed temperature are two problems" begin
+        # The heatsink and the ambient over CORE_1 alone: CORE_0, one unit west of it, and
+        # HBM_0, two units east, each face it across a gap wider than the cap.
+        over_one = replace(
+            _FLOORPLAN,
+            "AMBIENT, extent: [0, 0, 20, 10]" => "AMBIENT, extent: [6, 0, 10, 10]",
+            "SINK, extent: [0, 0, 20, 10]" => "SINK, extent: [6, 0, 10, 10]",
+        )
+        @test count("[6, 0, 10, 10]", over_one) == 2
+        capped = "vocabulary:\n  adjacency_distance: 0.5\n" * over_one
+        message = try
+            compile(description, parse_floorplan(capped))
+            ""
+        catch error
+            sprint(showerror, error)
+        end
+        @test occursin("have 2 problems:", message)
+        @test occursin("the tiles of `/S0/C0/CORE_0` reach no tile", message)
+        @test occursin("the tiles of `/S0/HBM_0` reach no tile", message)
+    end
+
+    @testset "a stranded tile of a layer without footprints is named by its layer" begin
+        # Tiles 7 and 8 are two quarters of the heatsink, which has no footprints.
+        message = CalvanaEngine.Compile._stranded_problem(catalog.indices, [7, 8], Inf)[3]
+        @test occursin("on layer `SINK`, the tiles of layer `SINK` reach no tile", message)
+        @test occursin("no tile they face, and none", message)
+    end
+
+    @testset "a list of names is cut after four where it holds more than five" begin
+        short_list(n) = CalvanaEngine.Compile._short_list(["`N$(i)`" for i in 1:n])
+        @test short_list(1) == "`N1`"
+        @test short_list(5) == "`N1`, `N2`, `N3`, `N4` and `N5`"
+        @test short_list(6) == "`N1`, `N2`, `N3`, `N4` and 2 more"
     end
 
     @testset "a stranded leaf cut in four is one problem" begin

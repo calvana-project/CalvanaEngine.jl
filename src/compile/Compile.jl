@@ -103,8 +103,8 @@ then one `ArgumentError` listing every problem found.
 Once those pass and the *Tiles* are found, throws an `ArgumentError` of the same form if some
 *Tiles* whose temperature evolves reach no *Tile* held at a fixed temperature, through the
 rows of [`lateral`](@ref) and [`vertical`](@ref): heat has no way out of them, so they have
-no steady state. A chip with no *Tile* at a fixed temperature at all is not refused, since
-its transients can still be run, but logs a warning.
+no steady state. A chip with no *Tile* at a fixed temperature at all is not refused, but
+logs a warning.
 
 # Examples
 ```jldoctest
@@ -156,7 +156,7 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
     indices = _index_tiles(_split(flat), description.tree, description.stack)
     # build
     chip = _compiled_chip(indices, description.stack, flat)
-    _check_reach(chip, indices)
+    _check_reach(chip, indices, flat.adjacency_distance)
     return (; chip, catalog=CompiledCatalog(chip, indices))
 end
 
