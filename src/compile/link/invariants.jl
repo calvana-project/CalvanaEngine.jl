@@ -144,6 +144,34 @@ function _check_claims_apart!(
 end
 
 """
+    _check_couplings!(problems, flat::FlatFloorplan)
+
+Record in `problems`, for each *Layer* of `flat` with a vertical coupling, every two of its
+*Regions* that overlap, and every one that reaches outside the *Layer*'s *Outline*.
+Coordinates are compared within `flat`'s
+[`tolerance`](@ref CalvanaEngine.Description.Floorplan.tolerance).
+"""
+function _check_couplings!(problems::Vector{_Problem}, flat::FlatFloorplan)
+    tol = tolerance(flat)
+    for layer in sort!(collect(keys(flat.vertical_coupling)))
+        regions = AARegion[first(entry) for entry in flat.vertical_coupling[layer]]
+        here = "the vertical coupling of layer `$(layer)`"
+        for row in find_overlap(regions; tolerance=tol)
+            message =
+                "regions $(row.a) and $(row.b) of $(here) overlap over an area of " *
+                "$(row.shared); a point has one multiplier, so the regions may not overlap"
+            push!(problems, (String(layer), "", message))
+        end
+        for (index, region) in enumerate(regions)
+            issubset(region, flat.outlines[layer]; tolerance=tol) && continue
+            message = "region $(index) of $(here) reaches outside the layer's outline"
+            push!(problems, (String(layer), "", message))
+        end
+    end
+    return problems
+end
+
+"""
     _ancestors(path::NodePath) -> Vector{NodePath}
 
 Return the *Paths* of the *Nodes* above the one `path` names, the *Root* excluded, nearest

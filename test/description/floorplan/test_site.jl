@@ -66,12 +66,9 @@ using Test
         @test site.path === nothing
     end
 
-    @testset "a negative vertical coupling is refused" begin
-        # It multiplies a conductance, and no conductance is negative.
-        @test_throws ArgumentError Site(; vertical_coupling=-5)
-        @test Site(; vertical_coupling=0).vertical_coupling == 0
-        @test Site().vertical_coupling == 1
-        @test Site(; vertical_coupling=2).vertical_coupling == 2
+    @testset "a site carries no vertical coupling, which belongs to its layer" begin
+        @test !hasfield(Site, :vertical_coupling)
+        @test_throws MethodError Site(; vertical_coupling=2)
     end
 
     @testset "a placement carries a frame and a path, and nothing else" begin
@@ -85,7 +82,6 @@ using Test
         @test_throws ArgumentError Site(; from=core, extent=AARect(0, 0, 1, 1))
         @test_throws ArgumentError Site(; from=core, extent=:boundingbox)
         @test_throws ArgumentError Site(; from=core, subdivision=Subdivision(:grid_2x2))
-        @test_throws ArgumentError Site(; from=core, vertical_coupling=2)
     end
 
     @testset "a placement of a placement shows the geometry at the end of the chain" begin

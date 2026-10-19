@@ -21,10 +21,10 @@ using Test
 
 Return a floorplan whose one layer, `DIE`, places the template `ccd` twice: at `(1, 1)` as
 `/S0/CCD_0`, and turned `R180` at `(31, 9)` as `/S0/CCD_1`. The template declares an extent
-and a coupling of `2`, and holds one core, `CORE_0`, cut by its own subdivision.
+and holds one core, `CORE_0`, cut by its own subdivision.
 """
 function _two_placements()
-    ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 8), vertical_coupling=2)
+    ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 8))
     push!(
         ccd,
         Site(;
@@ -47,7 +47,6 @@ end
         @test core_1.claim == AARegion(AARect(7, 2, 13, 6))
         @test core_1.declared_extent === nothing
         @test core_1.subdivision === nothing
-        @test core_1.vertical_coupling == 1
     end
 
     @testset "sites come depth first, in the order added; unbound sites give none" begin
@@ -80,7 +79,6 @@ end
         @test ccd_1.declared_extent == AARegion(AARect(17, 1, 31, 9))
         @test ccd_1.claim == ccd_1.declared_extent
         @test ccd_1.subdivision === nothing
-        @test ccd_1.vertical_coupling == 2
         @test sites[4].footprint == AARegion(AARect(28, 4, 31, 9))
     end
 
@@ -109,6 +107,18 @@ end
         @test flat.subdivisions[:SINK] == Subdivision(:grid_2x2)
         @test flat.subdivisions[:DIE] === nothing
         @test isempty(flat.sites[:SINK])
+    end
+
+    @testset "each layer's vertical coupling is read once, as written" begin
+        floorplan = _one_layer(_plane())
+        floorplan.vertical_coupling[:DIE] = [AARegion(AARect(0, 0, 10, 10)) => 2]
+        flat = FlatFloorplan(floorplan)
+        @test flat.vertical_coupling ==
+            Dict(:DIE => [AARegion(AARect(0, 0, 10, 10)) => 2.0])
+        # An edit to the floorplan afterwards does not reach it.
+        push!(floorplan.vertical_coupling[:DIE], AARegion(AARect(10, 0, 20, 10)) => 3)
+        @test length(flat.vertical_coupling[:DIE]) == 1
+        @test FlatFloorplan(_one_layer(_plane())).vertical_coupling == Dict()
     end
 
     @testset "each site carries its own subdivision, never one from above" begin

@@ -22,7 +22,7 @@ struct _ChipTiles
     clock_domains::Vector{Int32}
     "Each *Tile*'s power model, as a code."
     power_models::Vector{Int32}
-    "Each *Tile*'s multiplier on vertical conduction, `1` where none is written."
+    "Each *Tile*'s multiplier on vertical conduction: the area-weighted mean over the *Tile*."
     vertical_coupling::Vector{Float64}
 
     # Narrows the arguments to the field types. Without it Julia also defines a form that
@@ -289,6 +289,8 @@ function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorp
     order = _elevation_order(stack, keys(stack.layers))
     code = Dict(layer => Int32(i) for (i, layer) in enumerate(order))
     material(name) = stack.materials[name]
+    tiles_of = _tiles_by_layer(indices)
+    tol = tolerance(flat)
     tiles = _ChipTiles(
         indices.nstates,
         indices.regions,
@@ -296,7 +298,7 @@ function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorp
         indices.voltage_domains.codes,
         indices.clock_domains.codes,
         indices.power_models.codes,
-        _couplings(indices, flat),
+        _couplings(indices.regions, tiles_of, flat.vertical_coupling, tol),
     )
     layers = _ChipLayers(
         [stack.layers[layer].thickness for layer in order],
@@ -320,8 +322,6 @@ function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorp
         [material(film.material).specific_heat for film in films],
         between,
     )
-    tiles_of = _tiles_by_layer(indices)
-    tol = tolerance(flat)
     touching = [(contact.lower, contact.upper) for contact in found]
     return CompiledChip(
         tiles,

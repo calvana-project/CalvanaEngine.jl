@@ -94,26 +94,33 @@ function _vertical_graph(
     return graph
 end
 
+# Vertical paths side by side conduct in parallel, so where a multiplier scales a Tile's
+# conductance, the Tile's own is the area-weighted mean of the multipliers over it. The
+# Regions of one Layer's coupling are disjoint (link checks it), so each part of a Tile is
+# counted once, and the part no Region covers keeps 1.
 """
-    _couplings(indices::TileIndices, flat::FlatFloorplan) -> Vector{Float64}
+    _couplings(regions, tiles_of, coupling, tolerance::Real) -> Vector{Float64}
 
-Return each *Tile*'s multiplier on vertical conduction: the product of the
-`vertical_coupling` of its *Leaf*'s *Site* and of every *Site* on its *Layer* naming a
-*Node* above that *Leaf*. A *Tile* of a *Layer* without *Footprints* has `1`.
+Return each *Tile*'s multiplier on vertical conduction: the mean over the *Tile* of its
+*Layer*'s vertical coupling, weighted by area, `1` outside every *Region* of it. `regions`
+and `tiles_of` are as for [`_lateral_graph`](@ref), and `coupling` holds each *Layer*'s
+*Regions* with their multipliers, by the *Layer*'s name.
 """
-function _couplings(indices::TileIndices, flat::FlatFloorplan)
-    # A coupling is written on a Site and applies to everything the Site holds, so a Leaf's
-    # Tiles take the coupling of every named Site above the Leaf as well as its own.
-    coupling = Dict{Tuple{Symbol,NodePath},Float64}()
-    for (layer, sites) in flat.sites
-        own = Dict(site.path => site.vertical_coupling for site in sites)
-        for site in sites
-            above = (get(own, path, 1.0) for path in _ancestors(site.path))
-            coupling[(layer, site.path)] = prod(above; init=site.vertical_coupling)
+function _couplings(
+    regions::Vector{AARegion},
+    tiles_of::Dict{Symbol,Vector{Int}},
+    coupling::Dict{Symbol,Vector{Pair{AARegion,Coordinate}}},
+    tolerance::Real,
+)
+    multiplier = ones(length(regions))
+    for (layer, entries) in coupling
+        numbers = get(tiles_of, layer, Int[])
+        covered = AARegion[first(entry) for entry in entries]
+        for row in find_overlap(view(regions, numbers), covered; tolerance)
+            tile = numbers[row.a]
+            weight = row.shared / area(regions[tile])
+            multiplier[tile] += (last(entries[row.b]) - 1) * weight
         end
     end
-    return Float64[
-        leaf === nothing ? 1.0 : coupling[(layer, leaf)] for
-        (layer, leaf) in zip(indices.layers, indices.leaves)
-    ]
+    return multiplier
 end

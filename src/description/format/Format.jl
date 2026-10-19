@@ -105,7 +105,7 @@ using ..Vocabulary:
     declare!,
     declared_symbols,
     resolve!
-using ...Geometry: AARect, AARegion, Handle, Orientation, Point, R0, shapes
+using ...Geometry: AARect, AARegion, Coordinate, Handle, Orientation, Point, R0, shapes
 using ..Paths: NodePath
 using ..Tree:
     ChipTree,

@@ -169,23 +169,64 @@ const _FLOORPLAN = """
         @test chip.tiles.vertical_coupling == ones(11)
     end
 
-    @testset "a coupling applies to the tiles of every leaf below its site" begin
-        # `/S0/C0` couples by 2, and CORE_1 within it by a half more: its Tiles take both.
-        cores =
-            "      - {path: /S0/C0/CORE_0, footprint: [1, 1, 5, 7]}\n" *
-            "      - {path: /S0/C0/CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2}\n"
-        cluster =
-            "      - path: /S0/C0\n" *
-            "        vertical_coupling: 2\n" *
-            "        contains:\n" *
-            "          - {path: CORE_0, footprint: [1, 1, 5, 7]}\n" *
-            "          - {path: CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2, " *
-            "vertical_coupling: 0.5}\n"
-        @test occursin(cores, _FLOORPLAN)
-        (; chip) = compile(
-            description, parse_floorplan(replace(_FLOORPLAN, cores => cluster))
+    @testset "a tile's coupling is the mean of its layer's coupling over it, by area" begin
+        die = "  - layer: DIE\n    extent: [0, 0, 20, 10]\n"
+        sink = "  - {layer: SINK, extent: [0, 0, 20, 10], subdivision: grid_2x2}\n"
+        coupled = replace(
+            _FLOORPLAN,
+            die =>
+                die *
+                "    vertical_coupling:\n" *
+                "      - {region: [1, 1, 3, 7], value: 3}\n" *
+                "      - {region: [6, 1, 8, 4], value: 0.5}\n",
+            sink =>
+                "  - layer: SINK\n    extent: [0, 0, 20, 10]\n    subdivision: grid_2x2\n" *
+                "    vertical_coupling: [{region: [0, 0, 10, 10], value: 4}]\n",
         )
-        @test chip.tiles.vertical_coupling == [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        @test count("vertical_coupling", coupled) == 2
+        (; chip) = compile(description, parse_floorplan(coupled))
+        coupling = chip.tiles.vertical_coupling
+        # Half of CORE_0 is coupled by 3, the other half by 1.
+        @test coupling[1] == 2
+        # One cell of CORE_1 is the region coupled by a half; the rest keep 1.
+        cell = only(t for t in 2:5 if region(chip, t) == AARegion(AARect(6, 1, 8, 4)))
+        @test coupling[cell] == 0.5
+        @test all(coupling[t] == 1 for t in 2:5 if t != cell)
+        @test coupling[6] == 1
+        # The heatsink has no footprints: its cells take the map all the same.
+        @test sort(coupling[7:10]) == [1, 1, 4, 4]
+        @test coupling[11] == 1
+    end
+
+    @testset "a coupling's regions that overlap, or reach past the outline, are refused" begin
+        die = "  - layer: DIE\n    extent: [0, 0, 20, 10]\n"
+        crossed = replace(
+            _FLOORPLAN,
+            die =>
+                die *
+                "    vertical_coupling:\n" *
+                "      - {region: [0, 0, 5, 5], value: 2}\n" *
+                "      - {region: [4, 4, 8, 8], value: 3}\n" *
+                "      - {region: [15, 5, 25, 10], value: 2}\n",
+        )
+        @test count("vertical_coupling", crossed) == 1
+        message = try
+            compile(description, parse_floorplan(crossed))
+            ""
+        catch error
+            sprint(showerror, error)
+        end
+        @test occursin("have 2 problems", message)
+        @test occursin(
+            "regions 1 and 2 of the vertical coupling of layer `DIE` overlap over an area " *
+            "of 1.0",
+            message,
+        )
+        @test occursin(
+            "region 3 of the vertical coupling of layer `DIE` reaches outside the layer's " *
+            "outline",
+            message,
+        )
     end
 
     @testset "a gap wider than the adjacency distance makes no row" begin

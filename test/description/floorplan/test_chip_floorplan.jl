@@ -31,7 +31,12 @@ using Test
         @test_throws ArgumentError ChipFloorplan(; tolerance=-1e-9)
         @test_throws ArgumentError ChipFloorplan(; adjacency_distance=NaN)
         # The generated constructor must not be a way around the check.
-        @test_throws ArgumentError ChipFloorplan(Dict{Symbol,Site}(), -1.0, nothing)
+        @test_throws ArgumentError ChipFloorplan(
+            Dict{Symbol,Site}(),
+            Dict{Symbol,Vector{Pair{AARegion,Float64}}}(),
+            -1.0,
+            nothing,
+        )
     end
 
     @testset "the worked example's extents and claims" begin
@@ -192,6 +197,28 @@ end
     inside.footprint = AARegion(AARect(0, 0, 2, 2))
     inside.path = NodePath("/S0/CORE_0")
     @test validate_floorplan(_one_layer(plane)) isa ChipFloorplan
+end
+
+@testset "a vertical coupling the floorplan cannot apply is refused" begin
+    function coupled(regions...)
+        floorplan = _one_layer(_plane())
+        floorplan.vertical_coupling[:DIE] = collect(Pair{AARegion,Float64}, regions)
+        return floorplan
+    end
+    @test validate_floorplan(coupled(AARegion(AARect(0, 0, 5, 5)) => 0)) isa ChipFloorplan
+    @test_throws "region 2 of the vertical coupling of layer `DIE` has no area" validate_floorplan(
+        coupled(AARegion(AARect(0, 0, 5, 5)) => 2, AARegion() => 2)
+    )
+    for value in (-1, Inf, NaN)
+        @test_throws "must be finite and not negative" validate_floorplan(
+            coupled(AARegion(AARect(0, 0, 5, 5)) => value)
+        )
+    end
+    floorplan = _one_layer(_plane())
+    floorplan.vertical_coupling[:TOP] = [AARegion(AARect(0, 0, 5, 5)) => 2]
+    @test_throws "names layer `TOP`, which the floorplan does not draw" validate_floorplan(
+        floorplan
+    )
 end
 
 @testset "a subdivision is not inherited by the sites below" begin

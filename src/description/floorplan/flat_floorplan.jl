@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    FlatSite(path, footprint, claim, declared_extent, subdivision, vertical_coupling)
+    FlatSite(path, footprint, claim, declared_extent, subdivision)
 
 One *Site* that names a *Node*, as it lands in the global *Frame*: what a
 [`FlatFloorplan`](@ref) holds for each such *Site*.
 
 Every *Region* is in the global *Frame*, carried there through the *Site*'s own origin and
 *Orientation* and those of every *Site* above it. A *Placement* shows its *Template*'s
-*Footprint*, *Extent*, *Subdivision* and `vertical_coupling`.
+*Footprint*, *Extent* and *Subdivision*.
 
 - **`path`** is the absolute *Path* of the *Node* the *Site* names.
 - **`footprint`** is the *Region* the *Node* occupies, or `nothing` where the *Site* states
@@ -20,7 +20,6 @@ Every *Region* is in the global *Frame*, carried there through the *Site*'s own 
 - **`subdivision`** is the [`Subdivision`](@ref) the *Site* states to cut its *Footprint*,
   or `nothing` where it states none. A *Subdivision* is not inherited: one written on a
   *Site* above does not reach this one.
-- **`vertical_coupling`** multiplies vertical conduction through the *Site*.
 
 Each is a field of the same name. Two `FlatSite`s are equal when all their fields are.
 """
@@ -35,8 +34,6 @@ struct FlatSite
     declared_extent::Union{Nothing,AARegion}
     "The *Subdivision* the *Site* states to cut its *Footprint*, or `nothing`."
     subdivision::Union{Nothing,Subdivision}
-    "The multiplier on vertical conduction through the *Site*."
-    vertical_coupling::Coordinate
 end
 
 function Base.:(==)(a::FlatSite, b::FlatSite)
@@ -44,8 +41,7 @@ function Base.:(==)(a::FlatSite, b::FlatSite)
            a.footprint == b.footprint &&
            a.claim == b.claim &&
            a.declared_extent == b.declared_extent &&
-           a.subdivision == b.subdivision &&
-           a.vertical_coupling == b.vertical_coupling
+           a.subdivision == b.subdivision
 end
 
 function Base.hash(site::FlatSite, h::UInt)
@@ -54,15 +50,15 @@ function Base.hash(site::FlatSite, h::UInt)
     h = hash(site.footprint, h)
     h = hash(site.claim, h)
     h = hash(site.declared_extent, h)
-    h = hash(site.subdivision, h)
-    return hash(site.vertical_coupling, h)
+    return hash(site.subdivision, h)
 end
 
 """
     FlatFloorplan(floorplan::ChipFloorplan)
 
 Return `floorplan` as it lands in the global *Frame*: for each *Layer*, its *Outline*, its
-*Subdivision* and a [`FlatSite`](@ref) for each *Site* that names a *Node*.
+*Subdivision*, its vertical coupling and a [`FlatSite`](@ref) for each *Site* that names a
+*Node*.
 
 Everything is read once, when it is built: an edit made to `floorplan` afterwards does not
 reach it. Runs [`validate_floorplan`](@ref) first.
@@ -74,6 +70,8 @@ reach it. Runs [`validate_floorplan`](@ref) first.
   it holds, in the order they were added, with a *Template*'s *Sites* at each *Placement*.
   A *Template* placed twice gives two `FlatSite`s for each *Site* in it, one under each
   *Placement*'s *Path*. *Sites* that name no *Node* have none.
+- **`vertical_coupling`** holds each *Layer*'s *Regions* with their multipliers on vertical
+  conduction, as [`ChipFloorplan`](@ref) does, for the *Layers* that write one.
 - **`adjacency_distance`** and **`tolerance`** are `floorplan`'s.
 
 Each is a field of the same name. Whether the *Paths* name *Nodes* of a tree, and whether a
@@ -116,6 +114,8 @@ struct FlatFloorplan
     subdivisions::Dict{Symbol,Union{Nothing,Subdivision}}
     "Each *Layer*'s *Sites* that name a *Node*, by the *Layer*'s name."
     sites::Dict{Symbol,Vector{FlatSite}}
+    "Each *Layer*'s *Regions* with their multiplier on vertical conduction, by the *Layer*'s name."
+    vertical_coupling::Dict{Symbol,Vector{Pair{AARegion,Coordinate}}}
     "The largest distance at which two *Footprints* count as adjacent; `Inf` for no cap."
     adjacency_distance::Coordinate
     "The *Tolerance* the *Floorplan* declares, or `nothing` where it declares none."
@@ -127,10 +127,13 @@ struct FlatFloorplan
         outlines::Dict{Symbol,AARegion},
         subdivisions::Dict{Symbol,Union{Nothing,Subdivision}},
         sites::Dict{Symbol,Vector{FlatSite}},
+        vertical_coupling::Dict{Symbol,Vector{Pair{AARegion,Coordinate}}},
         adjacency_distance::Coordinate,
         tolerance::Union{Nothing,Coordinate},
     )
-        return new(outlines, subdivisions, sites, adjacency_distance, tolerance)
+        return new(
+            outlines, subdivisions, sites, vertical_coupling, adjacency_distance, tolerance
+        )
     end
 end
 
@@ -144,8 +147,17 @@ function FlatFloorplan(floorplan::ChipFloorplan)
         subdivisions[layer] = root.subdivision
         sites[layer] = _flat_sites(root)
     end
+    # A copy of each Layer's vector, so that an edit to the floorplan does not reach it.
+    coupling = Dict{Symbol,Vector{Pair{AARegion,Coordinate}}}(
+        layer => copy(regions) for (layer, regions) in floorplan.vertical_coupling
+    )
     return FlatFloorplan(
-        outlines, subdivisions, sites, floorplan.adjacency_distance, floorplan.tolerance
+        outlines,
+        subdivisions,
+        sites,
+        coupling,
+        floorplan.adjacency_distance,
+        floorplan.tolerance,
     )
 end
 
@@ -153,6 +165,7 @@ function Base.:(==)(a::FlatFloorplan, b::FlatFloorplan)
     return a.outlines == b.outlines &&
            a.subdivisions == b.subdivisions &&
            a.sites == b.sites &&
+           a.vertical_coupling == b.vertical_coupling &&
            a.adjacency_distance == b.adjacency_distance &&
            a.tolerance == b.tolerance
 end
@@ -162,6 +175,7 @@ function Base.hash(floorplan::FlatFloorplan, h::UInt)
     h = hash(floorplan.outlines, h)
     h = hash(floorplan.subdivisions, h)
     h = hash(floorplan.sites, h)
+    h = hash(floorplan.vertical_coupling, h)
     h = hash(floorplan.adjacency_distance, h)
     return hash(floorplan.tolerance, h)
 end
@@ -314,7 +328,6 @@ function _flatten!(
                 to_global(extent(site)),
                 declared isa AARegion ? to_global(declared) : nothing,
                 source.subdivision,
-                source.vertical_coupling,
             ),
         )
     end

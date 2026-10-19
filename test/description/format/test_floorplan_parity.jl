@@ -139,7 +139,6 @@ _only_root(floorplan) = only(values(floorplan.layers))
               - path: S0/A
                 origin: [0, 0]
                 orientation: R0
-                vertical_coupling: 1
                 footprint: [0.0, 0.0, 3.0, 5.0]
               - path: S0/B
                 origin:
@@ -152,23 +151,24 @@ _only_root(floorplan) = only(values(floorplan.layers))
         @test emit_floorplan(parse_floorplan(once)) == once
         # What the first pass normalised away, stated rather than assumed.
         @test !occursin("orientation:", once)
-        @test !occursin("vertical_coupling:", once)
         @test occursin("extent: [0, 0, 20, 20]", once)
         @test occursin("origin: [3, 0]", once)
     end
 
     @testset "a document the writer would not write still reads back" begin
-        # Two layers, a multi-rectangle region, a subdivision and a non-default coupling --
+        # Two layers, a multi-rectangle region, a subdivision and a vertical coupling --
         # none of which the seven-die package exercises together.
         authored = """
         floorplan:
           - layer: DIE_0
             extent: [0, 0, 20, 20]
+            vertical_coupling:
+              - {region: [0, 0, 10, 10], value: 0.5}
+              - {region: [[10, 0, 12, 4], [12, 0, 20, 4]], value: 2}
             contains:
               - path: S0/A
                 footprint: [[0, 0, 2, 6], [2, 0, 8, 8]]
                 subdivision: grid_2x2
-                vertical_coupling: 0.5
           - layer: TIM_0
             extent: [0, 0, 20, 20]
             contains:
@@ -178,6 +178,10 @@ _only_root(floorplan) = only(values(floorplan.layers))
         once = emit_floorplan(parse_floorplan(authored))
         @test emit_floorplan(parse_floorplan(once)) == once
         @test occursin("subdivision: grid_2x2", once)
-        @test occursin("vertical_coupling: 0.5", once)
+        @test occursin(
+            "vertical_coupling:\n      - region: [0, 0, 10, 10]\n        value: 0.5", once
+        )
+        # Two rectangles sharing an edge are one rectangle, as any region is.
+        @test occursin("- region: [10, 0, 20, 4]\n        value: 2", once)
     end
 end

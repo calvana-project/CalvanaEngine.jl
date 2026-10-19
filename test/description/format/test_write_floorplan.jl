@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Geometry: AARect, MX, NORTH_WEST, SOUTH_WEST
+using CalvanaEngine.Geometry: AARect, AARegion, MX, NORTH_WEST, SOUTH_WEST
 using CalvanaEngine.Floorplan: ChipFloorplan, Site, scale!
 using CalvanaEngine.Format: emit_floorplan, parse_floorplan
 using CalvanaEngine.Floorplan: Subdivision
@@ -148,8 +148,29 @@ end
     end
 
     @testset "a root with what a layer does not write" begin
-        root = Site(; extent=AARect(0, 0, 1, 1), vertical_coupling=2)
+        root = Site(; from=Site(; name=:t, extent=AARect(0, 0, 1, 1)))
         @test_throws "which a layer does not write" emit_floorplan(_one_layer(root))
+    end
+
+    @testset "a layer's vertical coupling is written in the order held" begin
+        floorplan = _one_layer(_plane())
+        floorplan.vertical_coupling[:DIE] = [
+            AARegion(AARect(10, 0, 20, 10)) => 2, AARegion(AARect(0, 0, 10, 10)) => 0.5
+        ]
+        @test occursin(
+            "    vertical_coupling:\n" *
+            "      - region: [10, 0, 20, 10]\n        value: 2\n" *
+            "      - region: [0, 0, 10, 10]\n        value: 0.5\n",
+            emit_floorplan(floorplan),
+        )
+    end
+
+    @testset "a vertical coupling the floorplan would not read back is refused" begin
+        floorplan = _one_layer(_plane())
+        floorplan.vertical_coupling[:TOP] = [AARegion(AARect(0, 0, 1, 1)) => 2]
+        @test_throws "names layer `TOP`, which the floorplan does not draw" emit_floorplan(
+            floorplan
+        )
     end
 end
 

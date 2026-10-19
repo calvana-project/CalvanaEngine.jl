@@ -24,7 +24,9 @@ view, with coordinates compared within its
 - a *Footprint* lies inside the *Extent* its *Site* declares, and inside every *Extent* that
   a *Site* naming a *Node* above it declares on the same *Layer*;
 - a *Node*'s *Claim* lies inside the *Claim* of each *Node* above it on the same *Layer*,
-  and overlaps no other *Node*'s.
+  and overlaps no other *Node*'s;
+- the *Regions* of a *Layer*'s vertical coupling overlap no other, and lie inside the
+  *Layer*'s *Outline*.
 
 And, against the *Stack*:
 
@@ -129,6 +131,7 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
     # problems that follow from it rather than from the geometry.
     if isempty(problems)
         _check_invariants!(problems, flat)
+        _check_couplings!(problems, flat)
         _check_contacts!(problems, description.stack, flat)
     end
     isempty(problems) || _throw_problems(problems)

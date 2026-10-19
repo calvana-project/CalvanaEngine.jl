@@ -23,7 +23,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | Phase | File | Holds |
 |---|---|---|
 | link | `link/link.jl` | [`validate_chip`](@ref), the two documents checked against each other, and the pairing of each *Site* with its *Node* |
-| link | `link/invariants.jl` | the rules of the *Floorplan* that need every *Site* of a *Layer* in view: *Footprints* apart, *Claims* nested or apart |
+| link | `link/invariants.jl` | the rules of the *Floorplan* that need a whole *Layer* in view: *Footprints* apart, *Claims* nested or apart, the *Regions* of its vertical coupling apart and inside its *Outline* |
 | number | `number/split.jl` | each *Footprint* and *Outline* cut into the shapes of its *Tiles* |
 | number | `number/tile_codes.jl` | [`TileCodes`](@ref), every *Tile*'s value of one kind of name as an integer code |
 | number | `number/tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
@@ -38,7 +38,7 @@ name. The submodule is also reachable as `CalvanaEngine.Catalog`.
 module Compile
 
 using ..Description: ChipDescription
-using ..Geometry: AARegion, Axis, Coordinate, EdgeType, find_adjacency, find_overlap
+using ..Geometry: AARegion, Axis, Coordinate, EdgeType, area, find_adjacency, find_overlap
 using ..Description.Floorplan:
     ChipFloorplan, FlatFloorplan, FlatSite, Subdivision, cut, tolerance
 using ..Description.Paths: NodePath
@@ -82,6 +82,8 @@ and `catalog`, a [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.Compiled
   together, lowest *Layer* first; then the *Layers* without *Footprints*, lowest first.
 - **Each *Tile* carries its *Leaf*'s voltage domain, clock domain, power model and class**,
   as the tree resolves them.
+- **Each *Tile*'s multiplier on vertical conduction is the mean of its *Layer*'s vertical
+  coupling over the *Tile*, weighted by area**, `1` where no *Region* covers it.
 
 The result holds no reference to `description` or `floorplan`: editing them afterwards
 changes nothing compiled. The same documents give the same numbers. Two documents that
