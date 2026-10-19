@@ -20,8 +20,8 @@ Cut `flat` into the shapes of its *Tiles*, one shape per *Tile*, kept apart by w
 
 - **`leaves`** holds, for each *Layer* with *Footprints*, each *Leaf*'s *Path* paired with
   the cells its *Footprint* is cut into, in the order of the *Layer*'s `FlatSite`s. A
-  *Footprint* is cut by the *Subdivision* that applies to its *Site*, and is one cell where
-  none does.
+  *Footprint* is cut by the *Subdivision* its own *Site* states, and is one cell where it
+  states none.
 - **`layers`** holds, for each *Layer* without *Footprints*, the cells its *Outline* is cut
   into by the *Subdivision* of its root, one cell where it has none.
 

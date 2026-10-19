@@ -10,8 +10,8 @@ A chip's *Floorplan*: for each *Layer* of its *Stack*, by the *Layer*'s name, th
 A *Layer*'s root is an *Unbound* *Site* at the global origin: its *Frame* is the *Frame*
 every *Layer* shares, and a *Region* it declares as its *Extent* is the *Layer*'s *Outline*.
 On a *Layer* without *Footprints*, such as a heatsink's, the root's *Subdivision* cuts that
-*Outline* into *Tiles*; on a *Layer* with *Footprints* it reaches every *Footprint*, as the
-*Subdivision* of any *Site* reaches those below it.
+*Outline* into *Tiles*. On a *Layer* with *Footprints* the root takes none: a *Subdivision*
+cuts only the *Footprint* of the *Site* that states it, and is not inherited.
 
 - **`adjacency_distance`** is the largest distance at which two *Footprints* still count as
   adjacent; `Inf` means no cap.
@@ -94,8 +94,8 @@ Throws `ArgumentError`, naming the *Layer* and the *Site*:
 - for an absolute *Path* that does not start with the *Path* of the *Node* named by the
   nearest *Site* above it;
 - for two *Sites* on one *Layer* naming one *Node*;
-- for a *Subdivision* on a *Site*, other than a *Layer*'s root, with no *Footprint* at or
-  below it, since it would cut nothing.
+- for a *Subdivision* on a *Site* with no *Footprint* of its own, or on the root of a
+  *Layer* with *Footprints*, since it would cut nothing.
 
 # Examples
 ```jldoctest
@@ -128,28 +128,45 @@ function validate_floorplan(floorplan::ChipFloorplan)
     return floorplan
 end
 
-# A subdivision cuts the footprints below the site it is written on, or, on a layer's root
-# where there are none, the layer's outline. Anywhere else with no footprint below, it would
-# be a line that looks meaningful and does nothing.
+# A subdivision cuts the footprint of the site it is written on, or, on a layer's root where
+# the layer has no footprints, the layer's outline. It does not reach the sites below, so
+# anywhere else it would be a line that looks meaningful and does nothing.
 """
-    _check_cuts(layer::Symbol, site::Site)
+    _check_cuts(layer::Symbol, root::Site)
+
+Validate that every *Site* on `layer` that states a *Subdivision* has a *Footprint* of its
+own, and that `root`, the *Layer*'s root, states one only where the *Layer* has no
+*Footprints*.
+"""
+function _check_cuts(layer::Symbol, root::Site)
+    (root.subdivision === nothing || !_has_footprint(root)) || throw(
+        ArgumentError(
+            "layer `$(layer)` has a subdivision and footprints; a layer's subdivision cuts " *
+            "its outline, which makes no tiles where the layer has footprints, so write " *
+            "the subdivision on the site of each footprint it should cut",
+        ),
+    )
+    _check_site_cuts(layer, root)
+    return nothing
+end
+
+"""
+    _check_site_cuts(layer::Symbol, site::Site)
 
 Validate that every *Site* below `site` on `layer` that states a *Subdivision* has a
-*Footprint* at or below it.
+*Footprint* of its own.
 """
-function _check_cuts(layer::Symbol, site::Site)
+function _check_site_cuts(layer::Symbol, site::Site)
     for child in geometry(site).contains
-        geometry(child).subdivision === nothing ||
-            _has_footprint(child) ||
-            throw(
-                ArgumentError(
-                    "on layer `$(layer)`, $(_describe(child)) has a subdivision and no " *
-                    "footprint at or below it, so it cuts nothing; a subdivision cuts the " *
-                    "footprints below the site it is written on, or a layer's outline where " *
-                    "the layer has no footprints",
-                ),
-            )
-        _check_cuts(layer, child)
+        source = geometry(child)
+        (source.subdivision === nothing || source.footprint !== nothing) || throw(
+            ArgumentError(
+                "on layer `$(layer)`, $(_describe(child)) has a subdivision and no " *
+                "footprint, so it cuts nothing; a subdivision cuts only the footprint of " *
+                "the site it is written on, and is not inherited by the sites below",
+            ),
+        )
+        _check_site_cuts(layer, child)
     end
     return nothing
 end

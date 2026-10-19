@@ -170,8 +170,7 @@ end
 Return one `layer:` entry as its name and its root *Site*, with everything on it.
 
 The root is an *Unbound* *Site* at the global origin whose declared *Extent* is the
-*Layer*'s *Outline*, and whose *Subdivision*, if written, cuts that *Outline* into *Tiles*
-on a *Layer* without *Footprints*, and reaches every *Footprint* on one with them.
+*Layer*'s *Outline*, and whose *Subdivision*, if written, cuts that *Outline* into *Tiles*.
 
 Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an entry with
 no `layer:` name.

@@ -1072,7 +1072,7 @@ using CalvanaEngine.Floorplan: FlatFloorplan, Subdivision
         """)
     end
 
-    @testset "a layer's subdivision cuts its outline, or reaches every footprint on it" begin
+    @testset "a layer's subdivision cuts its outline, and is refused beside footprints" begin
         sink = """
         floorplan:
           - layer: SINK
@@ -1106,11 +1106,13 @@ using CalvanaEngine.Floorplan: FlatFloorplan, Subdivision
                   - path: /S0
                     footprint: [0, 0, 1, 1]
         """
+        # A subdivision is not inherited, so on a layer with footprints the layer's cuts nothing.
         for text in (direct, nested)
-            flat = FlatFloorplan(parse_floorplan(text))
-            @test only(flat.sites[:DIE]).subdivision == Subdivision(:grid_2x2)
+            @test occursin(
+                "has a subdivision and footprints", errmsg(() -> parse_floorplan(text))
+            )
         end
-        # An unbound site with a subdivision and no footprint below it would cut nothing.
+        # An unbound site with a subdivision and no footprint would cut nothing.
         idle = """
         floorplan:
           - layer: DIE

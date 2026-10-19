@@ -41,7 +41,7 @@ fields, every one optional:
 | `orientation:` | this *Frame*'s *Orientation*, against its parent's | `R0` |
 | `extent:` | the *Region* this *Site* claims, or the word `boundingbox` | none: computed from what the *Site* holds |
 | `footprint:` | the *Region* this *Site*'s *Node* occupies: only a *Leaf*'s | none |
-| `subdivision:` | the *Subdivision* its *Footprint*, and every *Footprint* below it, is cut into *Tiles* by | that of the nearest *Site* above that writes one; with none, the *Footprint* is not cut |
+| `subdivision:` | the *Subdivision* its *Footprint* is cut into *Tiles* by | none: the *Footprint* is one *Tile* |
 | `vertical_coupling:` | a multiplier on the vertical conduction through this *Site* | `1` |
 | `from:` | the name of a *Template* this *Site* is a *Placement* of | none |
 | `contains:` | the *Sites* it holds | none |
@@ -52,17 +52,19 @@ fields, every one optional:
 A *Layer*'s root is a *Site* too: an *Unbound* one at the global origin, whose `extent:` is the
 *Layer*'s *Outline*.
 
-A `subdivision:` cuts into *Tiles* what makes them at or below the *Site* it is written on, and
-the nearest one wins, as an attribute does in the tree:
+A `subdivision:` is part of the geometry: it cuts the *Footprint* of the *Site* it is written
+on, and nothing else. **Nothing in a floorplan is inherited**: a *Site* passes its *Frame* to
+the *Sites* it holds, and a relative *Path* is read from the *Node* above, but no value written
+on a *Site* applies to the *Sites* below it.
 
-- **on a *Layer* with *Footprints***, each *Leaf*'s *Footprint* is cut by its own *Site*'s
-  `subdivision:` or, failing that, by the nearest *Site* above it that writes one, the
-  *Layer* entry included; one line on a chiplet cuts every core under it;
-- **on a *Layer* without *Footprints***, such as a heatsink's, the *Layer* entry's
+- **On a *Layer* with *Footprints***, each *Leaf*'s *Footprint* is cut by its own *Site*'s
+  `subdivision:`, and is one *Tile* where it has none.
+- **On a *Layer* without *Footprints***, such as a heatsink's, the *Layer* entry's
   `subdivision:` cuts its *Outline*, and *Sites* drawn inside it make no *Tiles*.
 
-A `subdivision:` on a *Site* with no *Footprint* at or below it would cut nothing, and is
-refused.
+A `subdivision:` on a *Site* with no *Footprint* of its own, or on the entry of a *Layer* with
+*Footprints*, would cut nothing, and is refused. To cut many *Footprints* the same way, write
+them once in a *Template* and place it.
 
 ```yaml
 floorplan:
@@ -71,13 +73,12 @@ floorplan:
     contains:
       - path: /S0/CCD_0
         extent: [0, 0, 14, 10]
-        subdivision: grid_2x2      # reaches CORE_0
         contains:
           - path: CORE_0
             footprint: [0, 0, 4, 6]
+            subdivision: grid_2x2  # four Tiles
           - path: CORE_1
-            footprint: [5, 0, 9, 6]
-            subdivision: grid_3x3  # its own wins
+            footprint: [5, 0, 9, 6]   # one Tile
   - layer: HEATSINK
     extent: [0, 0, 20, 10]
     subdivision: grid_2x2          # cuts the Outline: four Tiles
@@ -333,7 +334,7 @@ floorplan.
 | one object | one *Site* object held in two places, or holding itself | `validate_floorplan` |
 | a *Layer*'s root | a *Path*, an origin, an *Orientation* | `validate_floorplan` |
 | a *Subdivision* | a name the engine cannot cut by | the reader; `Subdivision(…)` |
-| cutting nothing | a `subdivision` on a *Site* with no *Footprint* at or below it | `validate_floorplan` |
+| cutting nothing | a `subdivision` on a *Site* with no *Footprint* of its own, or on the root of a *Layer* with *Footprints* | `validate_floorplan` |
 
 `validate_floorplan` checks every *Layer*, in the order of their names, so the same floorplan
 always fails on the same problem. It runs at the end of every read and before every write. A
@@ -508,7 +509,7 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 | a *Handle* on a *Site* with no box | the *Site* |
 | a number `offset:` other than `0` between *Handles* naming no single direction | both *Handles* |
 | a negative `vertical_coupling:`, `adjacency_distance:` or `tolerance:` | the value |
-| a `subdivision:` on a *Site* with no *Footprint* at or below it | the *Site*, and what a subdivision cuts |
+| a `subdivision:` on a *Site* with no *Footprint* of its own, or on the entry of a *Layer* with *Footprints* | the *Site* or the *Layer*, and what a subdivision cuts |
 | a `subdivision:` the engine cannot cut by | the *Layer* or the *Site*, the name, and the *Subdivisions* it can cut by |
 
 ### Checked with the chip document

@@ -57,22 +57,21 @@ using Test
         @test sort!(collect(keys(example.layers))) == [:AMBIENT, :SINK]
     end
 
-    @testset "a layer's subdivision reaches every footprint on it" begin
-        cut_all = split("""
+    @testset "a footprint is cut by its own site's subdivision alone" begin
+        cut_own = split("""
             floorplan:
               - layer: DIE
                 extent: [0, 0, 20, 10]
-                subdivision: grid_2x2
                 contains:
                   - path: /S0/CORE_0
                     footprint: [0, 0, 4, 4]
+                    subdivision: grid_2x2
                   - path: /S0/CORE_1
                     footprint: [10, 0, 16, 6]
-                    subdivision: grid_3x3
             """)
-        cells = Dict(cut_all.leaves[:DIE])
+        cells = Dict(cut_own.leaves[:DIE])
         @test length(cells[NodePath("/S0/CORE_0")]) == 4
-        @test length(cells[NodePath("/S0/CORE_1")]) == 9
+        @test length(cells[NodePath("/S0/CORE_1")]) == 1
     end
 
     @testset "a layer whose sites only claim area makes its tiles from its outline" begin

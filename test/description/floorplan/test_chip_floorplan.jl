@@ -182,17 +182,32 @@ end
     body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_2x2))
     push!(body, Site(; extent=AARect(0, 0, 10, 10)))
     @test validate_floorplan(_one_layer(body)) isa ChipFloorplan
-    # On a layer with footprints, the layer's subdivision reaches them.
-    floorplan, s = _example()
-    s.die.subdivision = Subdivision(:grid_2x2)
-    @test validate_floorplan(floorplan) === floorplan
-    # A site below a layer's root with a subdivision and no footprint under it cuts nothing.
+    # A site with a subdivision and no footprint cuts nothing.
     inside = Site(; extent=AARect(0, 0, 10, 10), subdivision=Subdivision(:grid_2x2))
     plane = _plane()
     push!(plane, inside)
-    @test_throws "on layer `DIE`, an unbound site has a subdivision and no footprint at " *
-        "or below it, so it cuts nothing" validate_floorplan(_one_layer(plane))
-    # One footprint anywhere below is enough.
-    push!(inside, Site(; path="/S0/CORE_0", footprint=AARect(0, 0, 2, 2)))
+    @test_throws "on layer `DIE`, an unbound site has a subdivision and no footprint, so it " *
+        "cuts nothing" validate_floorplan(_one_layer(plane))
+    # Its own footprint is what it cuts.
+    inside.footprint = AARegion(AARect(0, 0, 2, 2))
+    inside.path = NodePath("/S0/CORE_0")
     @test validate_floorplan(_one_layer(plane)) isa ChipFloorplan
+end
+
+@testset "a subdivision is not inherited by the sites below" begin
+    # A footprint below the site does not make its subdivision cut anything.
+    chiplet = Site(; path="/S0/C0", subdivision=Subdivision(:grid_2x2))
+    push!(chiplet, Site(; path="CORE_0", footprint=AARect(0, 0, 2, 2)))
+    plane = _plane()
+    push!(plane, chiplet)
+    @test_throws "`/S0/C0` has a subdivision and no footprint, so it cuts nothing; a " *
+        "subdivision cuts only the footprint of the site it is written on" validate_floorplan(
+        _one_layer(plane)
+    )
+    # Nor does a layer's: its subdivision cuts its outline, which makes no tiles here.
+    floorplan, s = _example()
+    s.die.subdivision = Subdivision(:grid_2x2)
+    @test_throws "layer `DIE` has a subdivision and footprints" validate_floorplan(
+        floorplan
+    )
 end

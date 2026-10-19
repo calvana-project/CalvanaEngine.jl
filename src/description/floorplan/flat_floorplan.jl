@@ -17,9 +17,9 @@ Every *Region* is in the global *Frame*, carried there through the *Site*'s own 
 - **`claim`** is the *Node*'s *Claim*: the *Site*'s *Extent*, declared or computed.
 - **`declared_extent`** is the *Extent* the *Site* declares as a *Region*, or `nothing`
   where it declares none or declares `:boundingbox`.
-- **`subdivision`** is the [`Subdivision`](@ref) that cuts the *Site*'s *Footprint*: its
-  own or, failing that, that of the nearest *Site* above it that states one, the *Layer*'s
-  root included; `nothing` where none does.
+- **`subdivision`** is the [`Subdivision`](@ref) the *Site* states to cut its *Footprint*,
+  or `nothing` where it states none. A *Subdivision* is not inherited: one written on a
+  *Site* above does not reach this one.
 - **`vertical_coupling`** multiplies vertical conduction through the *Site*.
 
 Each is a field of the same name. Two `FlatSite`s are equal when all their fields are.
@@ -33,7 +33,7 @@ struct FlatSite
     claim::AARegion
     "The *Extent* the *Site* declares as a *Region*, in the global *Frame*, or `nothing`."
     declared_extent::Union{Nothing,AARegion}
-    "The *Subdivision* that cuts the *Footprint*, the *Site*'s own or inherited, or `nothing`."
+    "The *Subdivision* the *Site* states to cut its *Footprint*, or `nothing`."
     subdivision::Union{Nothing,Subdivision}
     "The multiplier on vertical conduction through the *Site*."
     vertical_coupling::Coordinate
@@ -280,20 +280,18 @@ the global one.
 Checks nothing: the caller runs [`validate_floorplan`](@ref) first.
 """
 function _flat_sites(root::Site)
-    return _flatten!(FlatSite[], root, NodePath(Symbol[], true), Point(0, 0), R0, nothing)
+    return _flatten!(FlatSite[], root, NodePath(Symbol[], true), Point(0, 0), R0)
 end
 
 # The one place a Site's frame is composed down to the global one. `origin` and
 # `orientation` are the frame of `site` itself, already carried to global; a child's frame
 # is its own origin turned into this one, then its orientation composed after this one's.
 """
-    _flatten!(found, site::Site, base::NodePath, origin::Point, orientation::Orientation,
-              inherited::Union{Nothing,Subdivision})
+    _flatten!(found, site::Site, base::NodePath, origin::Point, orientation::Orientation)
 
 Push onto `found` a [`FlatSite`](@ref) for `site`, if it names a *Node*, then for each
-*Site* below it, and return `found`. `base` is as for [`_named`](@ref), `origin` and
-`orientation` carry `site`'s *Frame* into the global one, and `inherited` is the
-*Subdivision* of the nearest *Site* above `site` that states one.
+*Site* below it, and return `found`. `base` is as for [`_named`](@ref), and `origin` and
+`orientation` carry `site`'s *Frame* into the global one.
 """
 function _flatten!(
     found::Vector{FlatSite},
@@ -301,12 +299,9 @@ function _flatten!(
     base::NodePath,
     origin::Point,
     orientation::Orientation,
-    inherited::Union{Nothing,Subdivision},
 )
     here = _named(site, base)
     source = geometry(site)
-    own = source.subdivision
-    applies = own === nothing ? inherited : own
     if site.path !== nothing
         to_global(region) = translate(transform(region, orientation), origin)
         occupied = source.footprint
@@ -318,7 +313,7 @@ function _flatten!(
                 occupied === nothing ? nothing : to_global(occupied),
                 to_global(extent(site)),
                 declared isa AARegion ? to_global(declared) : nothing,
-                applies,
+                source.subdivision,
                 source.vertical_coupling,
             ),
         )
@@ -330,7 +325,6 @@ function _flatten!(
             here,
             origin + transform(child.origin, orientation),
             orientation * child.orientation,
-            applies,
         )
     end
     return found

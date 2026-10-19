@@ -20,17 +20,17 @@ using Test
     _two_placements() -> ChipFloorplan
 
 Return a floorplan whose one layer, `DIE`, places the template `ccd` twice: at `(1, 1)` as
-`/S0/CCD_0`, and turned `R180` at `(31, 9)` as `/S0/CCD_1`. The template declares an extent,
-a subdivision and a coupling of `2`, and holds one core, `CORE_0`.
+`/S0/CCD_0`, and turned `R180` at `(31, 9)` as `/S0/CCD_1`. The template declares an extent
+and a coupling of `2`, and holds one core, `CORE_0`, cut by its own subdivision.
 """
 function _two_placements()
-    ccd = Site(;
-        name=:ccd,
-        extent=AARect(0, 0, 14, 8),
-        subdivision=Subdivision(:grid_2x2),
-        vertical_coupling=2,
+    ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 8), vertical_coupling=2)
+    push!(
+        ccd,
+        Site(;
+            path="CORE_0", footprint=AARect(0, 0, 3, 5), subdivision=Subdivision(:grid_2x2)
+        ),
     )
-    push!(ccd, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5)))
     root = Site(; extent=AARect(0, 0, 40, 20))
     push!(root, Site(; from=ccd, path="/S0/CCD_0", origin=(1, 1)))
     push!(root, Site(; from=ccd, path="/S0/CCD_1", origin=(31, 9), orientation=R180))
@@ -79,7 +79,7 @@ end
         ccd_1 = sites[3]
         @test ccd_1.declared_extent == AARegion(AARect(17, 1, 31, 9))
         @test ccd_1.claim == ccd_1.declared_extent
-        @test ccd_1.subdivision == Subdivision(:grid_2x2)
+        @test ccd_1.subdivision === nothing
         @test ccd_1.vertical_coupling == 2
         @test sites[4].footprint == AARegion(AARect(28, 4, 31, 9))
     end
@@ -111,8 +111,8 @@ end
         @test isempty(flat.sites[:SINK])
     end
 
-    @testset "a subdivision reaches the footprints below its site, and a child's own wins" begin
-        root = Site(; extent=AARect(0, 0, 40, 20), subdivision=Subdivision(:grid_3x3))
+    @testset "each site carries its own subdivision, never one from above" begin
+        root = Site(; extent=AARect(0, 0, 40, 20))
         chiplet = Site(; path="/S0/C0", extent=AARect(0, 0, 20, 20))
         push!(chiplet, Site(; path="CORE_0", footprint=AARect(0, 0, 4, 6)))
         own = Site(;
@@ -125,9 +125,8 @@ end
             site.path => site.subdivision for
             site in FlatFloorplan(_one_layer(root)).sites[:DIE]
         )
-        # The layer's root reaches every footprint, through a site naming no leaf.
-        @test cuts[NodePath("/S0/C0/CORE_0")] == Subdivision(:grid_3x3)
-        @test cuts[NodePath("/S0/HBM_0")] == Subdivision(:grid_3x3)
+        @test cuts[NodePath("/S0/C0/CORE_0")] === nothing
+        @test cuts[NodePath("/S0/HBM_0")] === nothing
         @test cuts[NodePath("/S0/C0/CORE_1")] == Subdivision(:grid_2x2)
     end
 
