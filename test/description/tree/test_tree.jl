@@ -133,13 +133,12 @@ end
     end
 
     @testset "an unset attribute names the node and the key" begin
-        @test_throws ArgumentError resolved_attribute(top, :subdivision)
-        @test_throws "no attribute `subdivision` at `/SOCKET_1/COMPUTE/West_Compute/TOP_ROW`" resolved_attribute(
-            top, :subdivision
+        @test_throws ArgumentError resolved_attribute(top, :clock_domain)
+        @test_throws "no attribute `clock_domain` at `/SOCKET_1/COMPUTE/West_Compute/TOP_ROW`" resolved_attribute(
+            top, :clock_domain
         )
-        @test resolved_attribute(top, :subdivision, Subdivision(:grid_2x2)) ==
-            Subdivision(:grid_2x2)
-        @test !hasattribute(top, :subdivision)
+        @test resolved_attribute(top, :clock_domain, ClockDomain(:CLK)) == ClockDomain(:CLK)
+        @test !hasattribute(top, :clock_domain)
     end
 
     @testset "an unknown attribute key is rejected at the node" begin
@@ -152,13 +151,13 @@ end
     end
 
     @testset "a wrongly typed value is rejected at the node" begin
-        @test_throws "expects a value of type `Subdivision`" set_attribute!(
-            tree, top, :subdivision, "four"
+        @test_throws "expects a value of type `Class`" set_attribute!(
+            tree, top, :class, "four"
         )
         # A symbol of the wrong kind is the mistake this catches: the type is what tells a
-        # power model from a subdivision, since both are a bare name in the file.
-        @test_throws "expects a value of type `Subdivision`" set_attribute!(
-            tree, top, :subdivision, PowerModel(:cmos)
+        # power model from a class, since both are a bare name in the file.
+        @test_throws "expects a value of type `Class`" set_attribute!(
+            tree, top, :class, PowerModel(:cmos)
         )
     end
 

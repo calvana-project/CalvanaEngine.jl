@@ -117,6 +117,36 @@ using Test
         @test isempty(intersect(a, b, c))
     end
 
+    @testset "inside, within the tolerance" begin
+        tolerance = 1e-9
+        box = AARegion(AARect(0, 0, 10, 10))
+        @test issubset(AARect(1, 1, 5, 7), box; tolerance)
+        @test !issubset(AARect(8, 1, 12, 7), box; tolerance)
+        @test issubset(AARect(6, 1, 10, 7), box; tolerance)
+        @test issubset(AARect(6, 1, 10 + 1e-12, 7), box; tolerance)
+        @test !issubset(AARect(6, 1, 10 + 1e-3, 7), box; tolerance)
+        two = AARegion(AARect(0, 0, 4, 4), AARect(6, 0, 10, 4))
+        @test issubset(two, box; tolerance)
+        @test !issubset(box, two; tolerance)
+        @test issubset(AARegion(), box; tolerance)
+        @test_throws UndefKeywordError issubset(two, box)
+    end
+
+    @testset "a staircase of slivers reaching far outside is outside" begin
+        # Each step is half the tolerance wide, so each piece outside is a sliver, but the
+        # last step lies 500 tolerances east of the box.
+        tolerance = 1e-9
+        box = AARegion(AARect(0, 0, 10, 10))
+        step = tolerance / 2
+        steps = [
+            AARect(10 + (k - 1) * step, 0, 10 + k * step, 10 - k * 1e-3) for k in 1:1000
+        ]
+        staircase = AARegion(AARect(0, 0, 10, 10), steps...)
+        @test !issubset(staircase, box; tolerance)
+        # Within the tolerance everywhere, it is inside.
+        @test issubset(AARegion(AARect(0, 0, 10, 10), steps[1:2]...), box; tolerance)
+    end
+
     @testset "moving a region changes where it is and nothing else" begin
         shape = AARegion(AARect(0, 0, 2, 1), AARect(0, 1, 1, 2))
         moved = translate(shape, (10, -5))

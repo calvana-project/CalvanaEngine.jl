@@ -1,0 +1,123 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+using CalvanaEngine
+using CalvanaEngine: parse_config, parse_floorplan
+using CalvanaEngine.Compile: compile
+using CalvanaEngine.Catalog: align, layername, leafpath, tiles
+using CalvanaEngine.Paths: NodePath
+using CalvanaEngine.Tree: Selection, clock_domain, domain_of, select, voltage_domain
+using Test
+
+@testset "catalog" begin
+    # Two cores on a die, one cut in four, of class core; a memory stack on its own rail and
+    # model; a heatsink, under an ambient held at a fixed temperature. VC_SPARE is declared
+    # and on no tile.
+    description = parse_config("""
+        vocabulary:
+          voltage_domains: [VC_CORE, VC_IO, VC_SPARE]
+          clock_domains: [CLK]
+          classes: [core]
+          power_models: [cmos, dram]
+        materials:
+          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+          copper: {conductivity: 400, density: 8960, specific_heat: 385}
+          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+        stack:
+          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+          - {layer: SINK, material: copper, thickness: 5, on: DIE}
+          - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
+        tree:
+          - socket: S0
+            voltage_domain: VC_CORE
+            clock_domain: CLK
+            power_model: cmos
+            contains:
+              - chiplet: C0
+                contains: [{block: CORE_0, class: core}, {block: CORE_1, class: core}]
+              - {block: HBM_0, voltage_domain: VC_IO, power_model: dram}
+        """)
+    floorplan = parse_floorplan("""
+        floorplan:
+          - {layer: AMBIENT, extent: [0, 0, 20, 10]}
+          - {layer: SINK, extent: [0, 0, 20, 10]}
+          - layer: DIE
+            extent: [0, 0, 20, 10]
+            contains:
+              - {path: /S0/C0/CORE_0, footprint: [1, 1, 5, 7]}
+              - {path: /S0/C0/CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2}
+              - {path: /S0/HBM_0, footprint: [12, 1, 19, 9]}
+        """)
+    (; chip, catalog) = compile(description, floorplan)
+
+    @testset "tiles by path, read from the root with or without its slash" begin
+        @test tiles(catalog, "/S0/C0/CORE_1") == [2, 3, 4, 5]
+        @test tiles(catalog, "S0/C0") == [1, 2, 3, 4, 5]
+        @test tiles(catalog, NodePath("/S0")) == [1, 2, 3, 4, 5, 6]
+        @test tiles(catalog, "/S0") isa AbstractVector{Int}
+    end
+
+    @testset "tiles by node, and by a selection's nodes together" begin
+        @test tiles(catalog, select(description.tree, "S0/C0/*")) == [1, 2, 3, 4, 5]
+        cores_and_memory = select(description.tree, Selection("S0/**"; kind=:block))
+        @test tiles(catalog, cores_and_memory) == [1, 2, 3, 4, 5, 6]
+        @test tiles(catalog, cores_and_memory[1]) == [1]
+    end
+
+    @testset "tiles by any layer, with footprints or without" begin
+        @test tiles(catalog, :DIE) == [1, 2, 3, 4, 5, 6]
+        @test tiles(catalog, :SINK) == [7]
+    end
+
+    @testset "tiles by domain, power model or class" begin
+        @test tiles(catalog, VoltageDomain(:VC_CORE)) == [1, 2, 3, 4, 5]
+        @test tiles(catalog, VoltageDomain(:VC_IO)) == [6]
+        @test tiles(catalog, ClockDomain(:CLK)) == [1, 2, 3, 4, 5, 6]
+        @test tiles(catalog, PowerModel(:dram)) == [6]
+        @test tiles(catalog, Class(:core)) == [1, 2, 3, 4, 5]
+        @test isempty(tiles(catalog, VoltageDomain(:VC_SPARE)))
+    end
+
+    @testset "an unknown name is refused, naming what exists" begin
+        @test_throws "`/S0/C0/CORE_9` names no node of the compiled chip; `/S0/C0` holds " *
+            "`CORE_0`, `CORE_1`" tiles(catalog, "/S0/C0/CORE_9")
+        @test_throws "the root holds `S0`" tiles(catalog, "/S1/C0")
+        @test_throws "no layer `LID`; it has `AMBIENT`, `DIE`, `SINK`" tiles(catalog, :LID)
+        @test_throws "declares no VoltageDomain `:VC_X`" tiles(
+            catalog, VoltageDomain(:VC_X)
+        )
+    end
+
+    @testset "what a tile is, by name" begin
+        @test leafpath(catalog, 3) == NodePath("/S0/C0/CORE_1")
+        @test leafpath(catalog, 7) === nothing
+        @test layername(catalog, 7) == :SINK
+        @test layername(catalog, 8) == :AMBIENT
+        @test voltage_domain(catalog, 6) == VoltageDomain(:VC_IO)
+        @test clock_domain(catalog, 1) == ClockDomain(:CLK)
+        @test domain_of(catalog, VoltageDomain, 7) === nothing
+        @test_throws BoundsError leafpath(catalog, 9)
+        @test_throws "is not a domain type" domain_of(catalog, PowerModel, 1)
+    end
+
+    @testset "align puts values by name in the order of the codes" begin
+        models = align(catalog, PowerModel, Dict(:dram => "D", :cmos => "C", :other => "X"))
+        @test collect(models) == ["C", "D"]
+        @test models[1] == "C"
+        @test models.chip === chip
+        rails = align(catalog, VoltageDomain, Dict(:VC_CORE => 0.9, :VC_IO => 1.2))
+        @test collect(rails) == [0.9, 1.2, nothing]
+    end
+
+    @testset "align refuses a name some tile has and the values lack" begin
+        @test_throws "no value for the PowerModel `:dram`, which tiles of this chip have" align(
+            catalog, PowerModel, Dict(:cmos => "C")
+        )
+    end
+
+    @testset "a recompiled chip has its own catalog" begin
+        again = compile(description, floorplan)
+        @test again.catalog.chip === again.chip
+        @test again.catalog.chip !== chip
+    end
+end

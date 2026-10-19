@@ -129,6 +129,87 @@ function elevation(stack::ChipStack, name::Symbol)
     return z
 end
 
+"""
+    contacts(stack::ChipStack)
+        -> Vector{@NamedTuple{lower::Symbol, upper::Symbol, interface::Union{Nothing,Interface}}}
+
+Return every *Contact* of `stack`: each two *Layers* where the top of `lower` meets the
+bottom of `upper`, with the [`Interface`](@ref) that covers the *Contact*, or `nothing`.
+Sorted by `lower`, then by `upper`.
+
+Two faces meet when their *Elevations* are one, allowing for the rounding of the
+thicknesses summed to reach them. Where the *Layers* lie in the plane is the *Floorplan*'s,
+so two *Layers* in *Contact* here need not touch there.
+
+For a *Stack* that [`validate_stack`](@ref) accepts. Throws what [`elevation`](@ref) throws.
+
+# Examples
+```jldoctest
+julia> stack = ChipStack();
+
+julia> stack.materials[:silicon] = Material(; conductivity=150, density=2330, specific_heat=700);
+
+julia> stack.materials[:paste] = Material(; conductivity=5, density=2600, specific_heat=800);
+
+julia> push!(stack, Layer(:DIE; material=:silicon, thickness=0.7, datum=true));
+
+julia> paste = Interface(:bottom; material=:paste, thickness=0.1);
+
+julia> push!(stack, Layer(:SINK; material=:silicon, thickness=5, on=:DIE, interfaces=[paste]));
+
+julia> only(contacts(stack)).upper, only(contacts(stack)).interface === paste
+(:SINK, true)
+```
+"""
+function contacts(stack::ChipStack)
+    names = sort!(collect(keys(stack.layers)))
+    bottoms = Dict(name => elevation(stack, name) for name in names)
+    height = sum(stack.layers[name].thickness for name in names; init=0.0)
+    found = @NamedTuple{lower::Symbol, upper::Symbol, interface::Union{Nothing,Interface}}[]
+    for lower in names, upper in _across(stack, bottoms, height, lower, :top)
+        push!(found, (; lower, upper, interface=_covering(stack, lower, upper)))
+    end
+    return found
+end
+
+"""
+    _covering(stack::ChipStack, lower::Symbol, upper::Symbol) -> Union{Nothing,Interface}
+
+Return the *Interface* on the top face of `lower` or the bottom face of `upper` that covers
+their *Contact*, or `nothing` where none does.
+"""
+function _covering(stack::ChipStack, lower::Symbol, upper::Symbol)
+    for (name, face, other) in ((lower, :top, upper), (upper, :bottom, lower))
+        for interface in stack.layers[name].interfaces
+            interface.face === face || continue
+            (isempty(interface.with) || other in interface.with) && return interface
+        end
+    end
+    return nothing
+end
+
+"""
+    _across(stack::ChipStack, bottoms, height, name::Symbol, face::Symbol) -> Vector{Symbol}
+
+Return, sorted, the *Layers* whose opposite face meets the `face` (`:top` or `:bottom`) of
+*Layer* `name`. `bottoms` holds each *Layer*'s *Elevation*, and `height` is the *Stack*'s.
+"""
+function _across(
+    stack::ChipStack,
+    bottoms::Dict{Symbol,Float64},
+    height::Float64,
+    name::Symbol,
+    face::Symbol,
+)
+    top(other) = bottoms[other] + stack.layers[other].thickness
+    below = face === :bottom
+    level = below ? bottoms[name] : top(name)
+    return [
+        other for other in sort!(collect(keys(bottoms))) if
+        other !== name && _meets(below ? top(other) : bottoms[other], level, height)
+    ]
+end
+
 # The checks `push!` cannot make, because they need every layer in view. The supports are
 # checked by computing every elevation, which walks each one's chain down to its datum.
 """
@@ -248,13 +329,8 @@ function _cover!(
     name::Symbol,
     interface::Interface,
 )
-    top(other) = bottoms[other] + stack.layers[other].thickness
     below = interface.face === :bottom
-    level = below ? bottoms[name] : top(name)
-    across = [
-        other for other in sort!(collect(keys(bottoms))) if
-        other !== name && _meets(below ? top(other) : bottoms[other], level, height)
-    ]
+    across = _across(stack, bottoms, height, name, interface.face)
     face = "the $(interface.face) face of layer `$(name)`"
     isempty(across) &&
         throw(ArgumentError("$(face) carries an interface, and meets no layer"))

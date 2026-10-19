@@ -16,8 +16,9 @@ Render `floorplan` as a *Floorplan* document.
   this document is its artifact.
 - **Layers are written in the order of their names**, and *Templates* likewise.
 - **Defaults are left out**, so a document says what was set: a *Site*'s *Path* where it has
-  none, an origin of `[0, 0]`, an *Orientation* of `R0`, a vertical coupling of `1`, and the
-  *Floorplan*'s settings where it declares none.
+  none, an origin of `[0, 0]`, an *Orientation* of `R0`, and the *Floorplan*'s settings where
+  it declares none. A *Layer*'s vertical coupling is written where `floorplan` holds an entry
+  for the *Layer*, in the order of its *Regions*.
 - **An *Extent* is written as declared**, a *Region* or `boundingbox`, never as computed, so
   an *Extent* that follows what a *Site* holds still follows it after a round trip.
 - **A *Region* is written as its rectangles**: one as the four numbers `[west, south, east,
@@ -31,10 +32,9 @@ Throws `ArgumentError`, before writing anything:
   compiled: a *Layer*'s root with a *Path*, an origin or an *Orientation*; a *Site* that
   states nothing; an *Unbound* *Site* with a *Footprint*; an absolute *Path* that does not
   start with the *Path* of the *Node* above it; two *Sites* naming one *Node* on a *Layer*;
-  one *Site* held in two places; a *Layer*'s root with a *Subdivision* on a *Layer* holding
-  a *Site* that names a *Node*;
-- for a *Layer*'s root carrying a vertical coupling or a *Template*, which a *Layer* does
-  not write;
+  one *Site* held in two places; a vertical coupling on a *Layer* with no root, or with a *Region* of no area or a multiplier that is negative or not finite;
+- for a *Layer*'s root that is a *Placement* of a *Template*, which a *Layer* does not
+  write;
 - for a *Template* with no name, two *Templates* with one name, and a *Template* carrying a
   *Path*, an origin or an *Orientation*, which its *Placements* carry.
 
@@ -95,10 +95,10 @@ end
     _emit_layers(io::IO, floorplan::ChipFloorplan, templates)
 
 Write `floorplan:`, one entry per *Layer* in the order of their names, each with its
-*Outline*, its *Subdivision* and the *Sites* on it.
+*Outline*, its *Subdivision*, its vertical coupling and the *Sites* on it.
 
-Throws `ArgumentError` for a root carrying a vertical coupling other than `1` or a
-*Template*, neither of which a *Layer* entry writes.
+Throws `ArgumentError` for a root that is a *Placement* of a *Template*, which a *Layer*
+entry does not write.
 """
 function _emit_layers(io::IO, floorplan::ChipFloorplan, _)
     words = Grammar.LAYER
@@ -106,10 +106,10 @@ function _emit_layers(io::IO, floorplan::ChipFloorplan, _)
     isempty(floorplan.layers) && println(io, "  []")
     for name in sort!(collect(keys(floorplan.layers)))
         root = floorplan.layers[name]
-        (root.vertical_coupling == 1 && root.from === nothing) || throw(
+        root.from === nothing || throw(
             ArgumentError(
-                "the root of layer `$(name)` carries a vertical coupling or a template, " *
-                "which a layer does not write; give them to a site on it",
+                "the root of layer `$(name)` is a placement of a template, which a layer " *
+                "does not write; place the template on a site of the layer instead",
             ),
         )
         println(io, "  - ", words.name, ": ", _emit(name))
@@ -117,11 +117,31 @@ function _emit_layers(io::IO, floorplan::ChipFloorplan, _)
         outline === nothing || println(io, "    ", words.extent, ": ", _emit(outline))
         split = root.subdivision
         split === nothing || println(io, "    ", words.subdivision, ": ", _emit(split))
+        coupling = get(floorplan.vertical_coupling, name, nothing)
+        coupling === nothing || _emit_coupling(io, coupling)
         isempty(root.contains) && continue
         println(io, "    ", words.contains, ":")
         for site in root.contains
             _emit_site(io, site, "      - ", "        ")
         end
+    end
+    return nothing
+end
+
+"""
+    _emit_coupling(io::IO, coupling::Vector{Pair{AARegion,Coordinate}})
+
+Write a *Layer* entry's `vertical_coupling:`, one entry per *Region* in the order held,
+each with its multiplier.
+"""
+function _emit_coupling(io::IO, coupling::Vector{Pair{AARegion,Coordinate}})
+    words = Grammar.COUPLING
+    println(
+        io, "    ", Grammar.LAYER.vertical_coupling, ":", isempty(coupling) ? " []" : ""
+    )
+    for (region, value) in coupling
+        println(io, "      - ", words.region, ": ", _emit(region))
+        println(io, "        ", words.value, ": ", _emit(value))
     end
     return nothing
 end
@@ -164,8 +184,6 @@ function _emit_site(io::IO, site::Site, lead::AbstractString, pad::AbstractStrin
     occupied === nothing || push!(lines, (words.footprint, _emit(occupied)))
     split = site.subdivision
     split === nothing || push!(lines, (words.subdivision, _emit(split)))
-    site.vertical_coupling == 1 ||
-        push!(lines, (words.vertical_coupling, _emit(site.vertical_coupling)))
     source = template(site)
     source === nothing || push!(lines, (words.template, _emit(something(source.name))))
     isempty(site.contains) || push!(lines, (words.contains, ""))

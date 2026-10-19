@@ -7,7 +7,7 @@
     AARegion()
 
 A *Region* made of axis-aligned rectangles: any finite union of them, possibly disconnected
-and with holes.
+and with holes. Its pieces are `AARect`s only; no other kind of *Shape* can be one.
 
 **A *Region* is normalised when it is built**, into the one decomposition its point set
 admits: maximal vertical strips, ordered west to east and then south to north. Two *Regions*
@@ -49,12 +49,10 @@ AARegion(rects::Vector{AARect}) = _aaregion(_normalise(rects))
 AARegion(rect::AARect, rest::AARect...) = _aaregion(_normalise(AARect[rect, rest...]))
 AARegion(region::AARegion) = region
 
-shapes(shape::AbstractShape) = (shape,)
 shapes(region::AARegion) = region.rects
 
 Base.:(==)(a::AARegion, b::AARegion) = a.rects == b.rects
 Base.hash(region::AARegion, h::UInt) = hash(region.rects, hash(:AARegion, h))
-Base.isempty(region::AbstractRegion) = isempty(shapes(region))
 
 function Base.show(io::IO, region::AARegion)
     print(io, "AARegion(")
@@ -240,33 +238,56 @@ function Base.setdiff(a::_AxisAligned, b::_AxisAligned, rest::_AxisAligned...)
     return foldl(setdiff, rest; init=setdiff(a, b))
 end
 
-# Summing over the shapes is right because their interiors are pairwise disjoint, which the
-# contract of `shapes` requires.
-area(region::AbstractRegion) = sum(area, shapes(region); init=zero(Coordinate))
+"""
+    issubset(a, b; tolerance::Real) -> Bool
 
-function boundingbox(region::AbstractRegion)
-    isempty(region) && throw(
-        ArgumentError("an empty region has no bounding box; nothing encloses no points")
-    )
-    return mapreduce(boundingbox, _hull, shapes(region))
+Return whether `a` lies inside `b`: whether every point of `a` is within `tolerance` of `b`
+in both directions. A sliver that rounding leaves along an edge still counts as inside.
+Each of `a` and `b` is a rectangle or a *Region*.
+
+`tolerance` is required: there is no exact form.
+
+# Examples
+```jldoctest
+julia> box = AARegion(AARect(0, 0, 10, 10));
+
+julia> issubset(AARect(6, 1, 10 + 1e-12, 7), box; tolerance=1e-9)
+true
+
+julia> issubset(AARect(8, 1, 12, 7), box; tolerance=1e-9)
+false
+```
+"""
+function Base.issubset(a::_AxisAligned, b::_AxisAligned; tolerance::Real)
+    # `b` grown by the tolerance on every side holds exactly the points within the tolerance
+    # of `b`, so nothing of `a` may lie outside it.
+    grown = AARect[
+        AARect(
+            rect.west - tolerance,
+            rect.south - tolerance,
+            rect.east + tolerance,
+            rect.north + tolerance,
+        ) for rect in shapes(b)
+    ]
+    return isempty(setdiff(a, AARegion(grown...)))
 end
 
-"""
-    _hull(a::AARect, b::AARect) -> AARect
-
-Return the smallest rectangle containing both `a` and `b`.
-"""
-function _hull(a::AARect, b::AARect)
-    return AARect(
-        min(a.west, b.west),
-        min(a.south, b.south),
-        max(a.east, b.east),
-        max(a.north, b.north),
+function grid(region::_AxisAligned, columns::Integer, rows::Integer)
+    (columns >= 1 && rows >= 1) || throw(
+        ArgumentError(
+            "a grid needs at least one column and one row, got $(columns) × $(rows)"
+        ),
     )
-end
-
-function handle_point(region::AbstractRegion, handle::Handle)
-    return handle_point(boundingbox(region), handle)
+    isempty(region) && return AARegion[]
+    box = boundingbox(region)
+    xs = range(box.west, box.east; length=Int(columns) + 1)
+    ys = range(box.south, box.north; length=Int(rows) + 1)
+    cells = AARegion[]
+    for row in 1:rows, column in 1:columns
+        cell = intersect(region, AARect(xs[column], ys[row], xs[column + 1], ys[row + 1]))
+        isempty(cell) || push!(cells, cell)
+    end
+    return cells
 end
 
 # Each operation maps the rectangles and normalises the result again. Moving or turning a
@@ -294,4 +315,20 @@ function scale(
     isempty(region) && return region
     fixed = _fixed_point(region, about)
     return AARegion(AARect[_scale(rect, factors, fixed) for rect in region.rects])
+end
+
+"""
+    _tagged_rects(regions::AbstractVector{AARegion}) -> (; rects, owners)
+
+Return every rectangle of `regions`, with beside each the position of the region it belongs
+to.
+"""
+function _tagged_rects(regions::AbstractVector{AARegion})
+    rects = AARect[]
+    owners = Int[]
+    for (owner, region) in pairs(regions), rect in shapes(region)
+        push!(rects, rect)
+        push!(owners, owner)
+    end
+    return (; rects, owners)
 end

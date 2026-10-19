@@ -23,7 +23,8 @@ absent: `vocabulary:` holds the *Floorplan*'s own settings, `floorplan:` its *La
   and defaults to the parent. Siblings are added in the order their `of:` references
   require, whatever order they are written in.
 - **A left-out field takes its default**: no *Path*, which makes the *Site* *Unbound*, an
-  origin of `[0, 0]`, an *Orientation* of `R0` and a vertical coupling of `1`.
+  origin of `[0, 0]` and an *Orientation* of `R0`; a *Layer* with no `vertical_coupling:`
+  has a multiplier of `1` everywhere.
 
 # Errors
 
@@ -34,6 +35,8 @@ Throws `ArgumentError` for:
 - two *Layers* with one name, or a *Layer* entry with no `layer:`;
 - a value that does not read as what its key holds: a *Region*, a point, an *Orientation*, a
   *Handle*, a *Path*, a number;
+- an entry of a `vertical_coupling:` without its `region:` or its `value:`, a *Region* in it
+  with no area, or a multiplier that is negative;
 - a *Site* stating nothing, or an *Unbound* *Site* with a *Footprint*;
 - an absolute *Path* that does not start with the *Path* of the *Node* named by the nearest
   *Site* above it, or two *Sites* on one *Layer* naming one *Node*;
@@ -42,7 +45,7 @@ Throws `ArgumentError` for:
   carry;
 - a `from:` naming no *Template*, or *Templates* placing each other in a cycle;
 - an `of:` naming no sibling, or siblings placed against each other in a cycle;
-- anything `Site` or `push!` refuses, such as a negative vertical coupling.
+- anything `Site` or `push!` refuses.
 
 # Examples
 ```jldoctest
@@ -133,7 +136,7 @@ function _read_floorplan(document::AbstractDict)
     templates = _Templates(get(document, String(sections.templates), nothing))
     top = "`$(sections.floorplan)`"
     for entry in _as_list(get(document, String(sections.floorplan), []), top)
-        name, root = _read_layer(entry, templates)
+        (; name, root, coupling) = _read_layer(entry, templates)
         haskey(floorplan.layers, name) && throw(
             ArgumentError(
                 "$(top) writes the layer `$(name)` twice; a layer is written once, with " *
@@ -141,6 +144,7 @@ function _read_floorplan(document::AbstractDict)
             ),
         )
         floorplan.layers[name] = root
+        coupling === nothing || (floorplan.vertical_coupling[name] = coupling)
     end
     return validate_floorplan(floorplan)
 end
@@ -165,15 +169,16 @@ function _read_floorplan_vocabulary(section)
 end
 
 """
-    _read_layer(entry, templates::_Templates) -> Pair{Symbol,Site}
+    _read_layer(entry, templates::_Templates) -> NamedTuple
 
-Return one `layer:` entry as its name and its root *Site*, with everything on it.
+Return one `layer:` entry as `(; name, root, coupling)`: its name, its root *Site* with
+everything on it, and its vertical coupling, or `nothing` where it writes none.
 
 The root is an *Unbound* *Site* at the global origin whose declared *Extent* is the
-*Layer*'s *Outline*, and whose *Subdivision*, if written, cuts that *Outline* into *Tiles*.
+*Layer*'s *Outline*, and whose *Subdivision*, if written, cuts its *Remainder*.
 
 Throws `ArgumentError` for an entry that is not a mapping, an unknown key, and an entry with
-no `layer:` name.
+no `layer:` name, and whatever [`_read_coupling`](@ref) throws.
 """
 function _read_layer(entry, templates::_Templates)
     words = Grammar.LAYER
@@ -196,7 +201,34 @@ function _read_layer(entry, templates::_Templates)
     subdivision = _field(Subdivision, body, words.subdivision, context)
     root = _within(() -> Site(; extent=extent, subdivision=subdivision), context)
     _read_contains!(root, get(body, String(words.contains), nothing), templates, context)
-    return name => root
+    written = get(body, String(words.vertical_coupling), nothing)
+    coupling = written === nothing ? nothing : _read_coupling(written, context)
+    return (; name, root, coupling)
+end
+
+"""
+    _read_coupling(section, context::AbstractString) -> Vector{Pair{AARegion,Coordinate}}
+
+Return a *Layer*'s `vertical_coupling:` list, `context` naming the *Layer*, as its
+*Regions* paired with their multipliers, in the order written.
+
+Throws `ArgumentError` for a section that is not a list, an entry that is not a mapping or
+writes an unknown key, and an entry without its `region:` or its `value:`, or with one
+that does not read as a *Region* or a number.
+"""
+function _read_coupling(section, context::AbstractString)
+    words = Grammar.COUPLING
+    here = "the `$(Grammar.LAYER.vertical_coupling):` of $(context)"
+    coupling = Pair{AARegion,Coordinate}[]
+    for (index, entry) in enumerate(_as_list(section, here))
+        place = "entry $(index) of $(here)"
+        body = _as_mapping(entry, place)
+        _check_keys(body, words, place, "key")
+        region = _required(AARegion, body, words.region, place)
+        value = _required(Real, body, words.value, place)
+        push!(coupling, region => Coordinate(value))
+    end
+    return coupling
 end
 
 """
@@ -293,8 +325,8 @@ end
     _site_fields(body::AbstractDict, context::AbstractString) -> NamedTuple
 
 Return the fields of a *Site*'s own geometry and *Frame* that `body` writes, as keywords of
-`Site`: its *Orientation*, *Extent*, *Footprint*, *Subdivision* and vertical coupling, each
-left out where the document leaves it out.
+`Site`: its *Orientation*, *Extent*, *Footprint* and *Subdivision*, each left out where the
+document leaves it out.
 """
 function _site_fields(body::AbstractDict, context::AbstractString)
     words = Grammar.SITE
@@ -308,7 +340,6 @@ function _site_fields(body::AbstractDict, context::AbstractString)
         end,
         footprint=_field(AARegion, body, words.footprint, context),
         subdivision=_field(Subdivision, body, words.subdivision, context),
-        vertical_coupling=_field(Real, body, words.vertical_coupling, context),
     )
     return (; (field for field in pairs(fields) if field.second !== nothing)...)
 end

@@ -86,6 +86,13 @@ function _read(::Type{T}, value, context::AbstractString) where {T<:AbstractType
 end
 _emit(name::AbstractTypedSymbol) = _emit(name.name)
 
+# A subdivision is not a declared name: the engine defines them, and building one checks it.
+function _read(::Type{Subdivision}, value, context::AbstractString)
+    name = _read(Symbol, value, context)
+    return _within(() -> Subdivision(name), context)
+end
+_emit(subdivision::Subdivision) = _emit(subdivision.name)
+
 # From a string only: `NodePath(Symbol("/A/B"))` would be one relative segment holding
 # slashes, not the absolute path written.
 function _read(::Type{NodePath}, value, context::AbstractString)

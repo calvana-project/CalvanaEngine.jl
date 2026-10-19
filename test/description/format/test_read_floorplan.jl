@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine
-using CalvanaEngine.Geometry: AARect, MX, MY, Point, R0
+using CalvanaEngine.Geometry: AARect, AARegion, MX, MY, Point, R0
 using CalvanaEngine.Floorplan: ChipFloorplan, extent, haspath, template
 using CalvanaEngine.Format: load_floorplan, parse_floorplan
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 using Test
 
 """The root of the one layer of the floorplan document `text`."""
@@ -58,7 +58,6 @@ _root(text) = only(values(parse_floorplan(text).layers))
         """).contains)
         @test site.origin == Point(0, 0)
         @test site.orientation === R0
-        @test site.vertical_coupling == 1
         @test site.extent === nothing
         @test site.subdivision === nothing
     end
@@ -124,11 +123,26 @@ _root(text) = only(values(parse_floorplan(text).layers))
             contains:
               - path: A
                 footprint: [0, 0, 3, 5]
-                subdivision: uniform
-                vertical_coupling: 0.5
+                subdivision: grid_2x2
         """).contains)
-        @test site.subdivision == Subdivision(:uniform)
-        @test site.vertical_coupling == 0.5
+        @test site.subdivision == Subdivision(:grid_2x2)
+    end
+
+    @testset "a layer's vertical coupling is read as its regions and their multipliers" begin
+        floorplan = parse_floorplan("""
+        floorplan:
+          - layer: D
+            extent: [0, 0, 10, 10]
+            vertical_coupling:
+              - region: [0, 0, 5, 5]
+                value: 2
+              - {region: [[5, 0, 6, 1], [6, 0, 7, 1]], value: 0.5}
+          - layer: E
+            extent: [0, 0, 10, 10]
+        """)
+        @test floorplan.vertical_coupling[:D] ==
+            [AARegion(AARect(0, 0, 5, 5)) => 2.0, AARegion(AARect(5, 0, 7, 1)) => 0.5]
+        @test !haskey(floorplan.vertical_coupling, :E)
     end
 
     @testset "nesting and a relative path survive the read" begin
@@ -358,8 +372,7 @@ end
     end
 
     @testset "a placement carrying geometry of its own" begin
-        for field in
-            ("footprint: [0, 0, 3, 5]", "extent: [0, 0, 3, 5]", "vertical_coupling: 2")
+        for field in ("footprint: [0, 0, 3, 5]", "extent: [0, 0, 3, 5]")
             @test_throws "cannot also carry" parse_floorplan("""
             floorplan:
               - layer: D
@@ -497,8 +510,8 @@ end
           - layer: D
             contains:
               - path: A
+                origin: [0, True]
                 footprint: [0, 0, 3, 5]
-                vertical_coupling: True
         """)
     end
 
@@ -533,14 +546,42 @@ end
 # Tests below are named for the defect they pin.
 
 @testset "a negative vertical coupling was accepted" begin
-    @test_throws "cannot be negative" parse_floorplan("""
+    @test_throws "must be finite and not negative" parse_floorplan("""
     floorplan:
       - layer: D
-        contains:
-          - path: A
-            footprint: [0, 0, 3, 5]
-            vertical_coupling: -5
+        extent: [0, 0, 3, 5]
+        vertical_coupling: [{region: [0, 0, 3, 5], value: -5}]
     """)
+end
+
+@testset "a vertical coupling on an unbound site was read and then dropped" begin
+    # A coupling belongs to an area of a layer, so a site may not write one, bound or not.
+    for site in ("- {extent: [0, 0, 5, 5]", "- {path: /S0/C0, extent: [0, 0, 5, 5]")
+        @test_throws "vertical_coupling" parse_floorplan("""
+        floorplan:
+          - layer: D
+            contains:
+              $(site), vertical_coupling: 3}
+        """)
+    end
+end
+
+@testset "an entry of a vertical coupling missing its region or value" begin
+    for entry in
+        ("{value: 2}", "{region: [0, 0, 1, 1]}", "{region: [0, 0, 1, 1], value: 2, x: 1}")
+        @test_throws ArgumentError parse_floorplan("""
+        floorplan:
+          - layer: D
+            vertical_coupling: [$(entry)]
+        """)
+    end
+    @test_throws "entry 1 of the `vertical_coupling:` of layer `D` has no `region:`" parse_floorplan(
+        """
+        floorplan:
+          - layer: D
+            vertical_coupling: [{value: 2}]
+        """
+    )
 end
 
 @testset "a site holding only an outline and children could not be read publicly" begin
@@ -595,21 +636,20 @@ end
     floorplan:
       - layer: HEATSINK
         extent: [-10, -10, 30, 30]
-        subdivision: grid_4x4
+        subdivision: grid_2x2
     """)
-    @test floorplan.layers[:HEATSINK].subdivision == Subdivision(:grid_4x4)
+    @test floorplan.layers[:HEATSINK].subdivision == Subdivision(:grid_2x2)
 end
 
-@testset "a layer's subdivision beside a site naming a node is refused" begin
-    @test_throws "layer `DIE` has a subdivision and holds sites naming nodes" parse_floorplan(
-        """
-floorplan:
-  - layer: DIE
-    extent: [0, 0, 10, 10]
-    subdivision: grid_4x4
-    contains:
-      - path: /S0/CORE_0
-        footprint: [0, 0, 3, 5]
-"""
-    )
+@testset "a layer's subdivision is read beside sites naming nodes" begin
+    floorplan = parse_floorplan("""
+    floorplan:
+      - layer: DIE
+        extent: [0, 0, 10, 10]
+        subdivision: grid_2x2
+        contains:
+          - path: /S0/CORE_0
+            footprint: [0, 0, 3, 5]
+    """)
+    @test floorplan.layers[:DIE].subdivision == Subdivision(:grid_2x2)
 end

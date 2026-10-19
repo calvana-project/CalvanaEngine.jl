@@ -126,7 +126,6 @@ vocabulary:
   clock_domains: [CD1]
   classes: [core, cache]
   power_models: [cmos_7nm, sram_7nm]
-  subdivisions: [grid_2x2]
 ```
 
 ### Strict and non-strict
@@ -153,7 +152,6 @@ Attribute keys are **not declarable**. The engine defines them, and the type eac
 | `clock_domain` | `ClockDomain` | the clock this node is on |
 | `class` | `Class` | what the node is: core, cache, phy |
 | `power_model` | `PowerModel` | the power model the node is evaluated with |
-| `subdivision` | `Subdivision` | the scheme compile cuts the node's *Footprint* into *Tiles* by |
 
 So a misspelled key is an **error**, naming every key there is, rather than a line silently
 ignored: `powr_model` is refused. It is also what tells the reader how to read a value: a bare
@@ -168,13 +166,7 @@ could pass.
 
 ```text
 power_model: cmsos      # refused: undeclared PowerModel `:cmsos`
-subdivision: grid_2x3   # refused: undeclared Subdivision `:grid_2x3`
 ```
-
-!!! note "A subdivision is a name, not a count"
-    `subdivision: 4` cannot be written; `subdivision: grid_2x2` can. How many *Tiles* the scheme
-    makes, and in which direction, belongs to the scheme, written once in engine code rather
-    than on every node that wants it.
 
 ### Inheritance
 
@@ -403,7 +395,6 @@ vocabulary:
   clock_domains: [CD1]
   classes: [core, cache]
   power_models: [cmos_7nm]
-  subdivisions: [grid_2x2]
 ```
 
 There is **no `attributes:` key**: the engine owns that namespace.
@@ -464,7 +455,6 @@ vocabulary:
   clock_domains: [CLK_CORE, CLK_UNCORE, CLK_MEM]
   classes: [core, cache, phy, memory, uncore]
   power_models: [cmos_7nm, cmos_12nm, sram_7nm]
-  subdivisions: [grid_2x2]
 
 tree:
   - socket: SOCKET_0
@@ -477,7 +467,6 @@ tree:
             contains:
               - block: CORE_0
                 class: core
-                subdivision: grid_2x2
               - block: CORE_1
                 class: core
               - block: L3_SLICE_0

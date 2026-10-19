@@ -46,7 +46,7 @@ using CalvanaEngine.Geometry:
     transform,
     translate
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: FlatFloorplan, Subdivision
 
 @testset "floorplan" begin
     region(rects...) = AARegion(AARect[AARect(r...) for r in rects])
@@ -767,8 +767,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         t = Site(; name=:t, footprint=AARect(0, 0, 1, 1))
         @test_throws ArgumentError Site(; from=t, footprint=AARect(0, 0, 1, 1))
         @test_throws ArgumentError Site(; from=t, extent=AARect(0, 0, 1, 1))
-        @test_throws ArgumentError Site(; from=t, subdivision=Subdivision(:grid))
-        @test_throws ArgumentError Site(; from=t, vertical_coupling=2)
+        @test_throws ArgumentError Site(; from=t, subdivision=Subdivision(:grid_2x2))
         @test template(Site(; from=t, path="/A", origin=(1, 1), orientation=R90)) === t
 
         placement(extra) =
@@ -778,7 +777,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         for extra in (
             "footprint: [0, 0, 1, 1]",
             "extent: [0, 0, 1, 1]",
-            "subdivision: grid",
+            "subdivision: grid_2x2",
             "vertical_coupling: 2",
         )
             @test_throws ArgumentError parse_floorplan(placement(extra))
@@ -1072,12 +1071,12 @@ using CalvanaEngine.Vocabulary: Subdivision
         """)
     end
 
-    @testset "a layer's subdivision is refused beside any site that names a node" begin
+    @testset "a subdivision is accepted on any layer and any site" begin
         sink = """
         floorplan:
           - layer: SINK
             extent: [0, 0, 10, 10]
-            subdivision: grid
+            subdivision: grid_2x2
             contains:
               - extent: [0, 0, 5, 5]
         """
@@ -1090,7 +1089,7 @@ using CalvanaEngine.Vocabulary: Subdivision
         floorplan:
           - layer: DIE
             extent: [0, 0, 10, 10]
-            subdivision: grid
+            subdivision: grid_2x2
             contains:
               - path: /S0
                 footprint: [0, 0, 1, 1]
@@ -1099,17 +1098,30 @@ using CalvanaEngine.Vocabulary: Subdivision
         floorplan:
           - layer: DIE
             extent: [0, 0, 10, 10]
-            subdivision: grid
+            subdivision: grid_2x2
             contains:
               - extent: [0, 0, 5, 5]
                 contains:
                   - path: /S0
                     footprint: [0, 0, 1, 1]
         """
+        # On a layer with footprints the layer's subdivision cuts what no site takes, which
+        # has no tiles yet; it is kept, and written back.
         for text in (direct, nested)
-            @test_throws ArgumentError parse_floorplan(text)
-            @test occursin("DIE", errmsg(() -> parse_floorplan(text)))
+            @test parse_floorplan(text).layers[:DIE].subdivision == Subdivision(:grid_2x2)
+            @test roundtrip(roundtrip(text)) == roundtrip(text)
         end
+        # So is one on an unbound site with no footprint: it cuts that site's own area.
+        idle = """
+        floorplan:
+          - layer: DIE
+            extent: [0, 0, 10, 10]
+            contains:
+              - extent: [0, 0, 5, 5]
+                subdivision: grid_2x2
+        """
+        @test only(parse_floorplan(idle).layers[:DIE].contains).subdivision ==
+            Subdivision(:grid_2x2)
     end
 
     @testset "one site object in two places, or holding itself, is refused" begin
@@ -1213,30 +1225,36 @@ using CalvanaEngine.Vocabulary: Subdivision
         """)
     end
 
-    @testset "vertical coupling defaults to one, and may not be negative" begin
+    @testset "vertical coupling is written on a layer, and may not be negative" begin
         fp = parse_floorplan("""
         floorplan:
           - layer: DIE
+            extent: [0, 0, 10, 10]
+            vertical_coupling:
+              - {region: [0, 0, 5, 10], value: 2.5}
             contains:
               - path: /A
-                vertical_coupling: 1
                 footprint: [0, 0, 1, 1]
-              - path: /B
-                vertical_coupling: 2.5
-                footprint: [2, 0, 3, 1]
         """)
+        @test fp.vertical_coupling[:DIE] == [AARegion(AARect(0, 0, 5, 10)) => 2.5]
         written = emit_floorplan(fp)
-        @test count("vertical_coupling", written) == 1
-        @test occursin("vertical_coupling: 2.5", written)
+        @test occursin("vertical_coupling:\n      - region: [0, 0, 5, 10]\n", written)
         @test roundtrip(written) == written
-        @test_throws ArgumentError Site(; path="/A", vertical_coupling=-1)
-        negative = """
+        # On a site it is an unknown key: a coupling belongs to an area of the layer.
+        on_site = """
         floorplan:
           - layer: DIE
             contains:
               - path: /A
-                vertical_coupling: -2
+                vertical_coupling: 2
                 footprint: [0, 0, 1, 1]
+        """
+        @test occursin("vertical_coupling", errmsg(() -> parse_floorplan(on_site)))
+        negative = """
+        floorplan:
+          - layer: DIE
+            extent: [0, 0, 1, 1]
+            vertical_coupling: [{region: [0, 0, 1, 1], value: -2}]
         """
         @test_throws ArgumentError parse_floorplan(negative)
         @test occursin("-2", errmsg(() -> parse_floorplan(negative)))
@@ -1423,7 +1441,6 @@ using CalvanaEngine.Vocabulary: Subdivision
         cases = (
             ("origin: [1, 2, 3]", "origin"),
             ("orientation: R45", "orientation"),
-            ("vertical_coupling: lots", "vertical_coupling"),
             ("subdivision: [1, 2]", "subdivision"),
         )
         for (line, key) in cases
@@ -1501,14 +1518,12 @@ using CalvanaEngine.Vocabulary: Subdivision
                   - path: /S0/X
                     origin: [0, 0]
                     orientation: R0
-                    vertical_coupling: 1
                     footprint: [0, 0, 1, 1]
         """)
         @test !occursin("#", written)
         @test !occursin("origin", written)
         @test !occursin("orientation", written)
         @test !occursin("R0", written)
-        @test !occursin("vertical_coupling", written)
         @test count("path:", written) == 1
     end
 
@@ -1620,10 +1635,6 @@ using CalvanaEngine.Vocabulary: Subdivision
                 layer(Site(; from=carrying, path="/Z"))
             )
         end
-
-        coupled = ChipFloorplan()
-        coupled.layers[:DIE] = Site(; extent=AARect(0, 0, 5, 5), vertical_coupling=2)
-        @test_throws ArgumentError emit_floorplan(coupled)
 
         placed = ChipFloorplan()
         placed.layers[:DIE] = Site(; from=Site(; name=:t, extent=AARect(0, 0, 5, 5)))

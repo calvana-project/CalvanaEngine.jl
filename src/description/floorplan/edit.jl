@@ -86,7 +86,6 @@ function _materialise!(site::Site)
     site.footprint = source.footprint
     append!(site.contains, Site[_copy_subtree(child) for child in source.contains])
     site.subdivision = source.subdivision
-    site.vertical_coupling = source.vertical_coupling
     site.from = nothing
     return site
 end
@@ -112,7 +111,6 @@ function _copy_subtree(site::Site)
         site.footprint,
         Site[_copy_subtree(child) for child in site.contains],
         site.subdivision,
-        site.vertical_coupling,
         site.from,
     )
 end

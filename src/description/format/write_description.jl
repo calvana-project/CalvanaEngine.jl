@@ -73,7 +73,6 @@ vocabulary:
   clock_domains: []
   classes: []
   power_models: [cmos, sram]
-  subdivisions: []
 materials:
   silicon: {conductivity: 150, density: 2330, specific_heat: 700}
 stack:

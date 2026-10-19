@@ -32,7 +32,9 @@ Each section belongs to one concept, and each concept has its page:
 [*Node*](@ref glossary-tree) of the tree by its *Path*, and a [*Layer*](@ref glossary-stack) of
 the stack by the layer's name. So each document is read on its own: a floorplan is read without
 a tree, and a path in it stays a path until something resolves it. Checking the two documents
-against each other is the job of compile. [Future features](future.md) lists what that covers.
+against each other is the job of `validate_chip(description, floorplan)`, in
+`CalvanaEngine.Compile`: every name the floorplan uses is looked up in the chip document.
+[Future features](future.md) lists the checks still to come.
 
 ## Two ways in, one representation
 
@@ -56,6 +58,7 @@ write("expanded.yaml", CalvanaEngine.emit_config(description))   # back out, can
 | from a string | `parse_config(text)` | `parse_floorplan(text)` |
 | written with | `emit_config(description)` | `emit_floorplan(floorplan)` |
 | checked with | `validate_tree`, `validate_stack` | `validate_floorplan` |
+| checked together with | `validate_chip(description, floorplan)` | |
 
 Every reader runs its document's checks at the end, and every writer runs the same checks before
 it writes, so a document that reads is whole and a document written reads back. `emit_config`
@@ -131,7 +134,7 @@ and `from` are reserved too, so one word never means two things across the docum
 
 ```jldoctest
 julia> join(sort!(collect(CalvanaEngine.Grammar.RESERVED_WORDS)), ", ")
-"allow_empty, below, classes, clock_domains, conductivity, contains, datum, density, face, from, interface, kind, kinds, layer, matching, material, materials, on, overrides, path, power_models, root, specific_heat, stack, strict, subdivisions, templates, thickness, tree, vocabulary, voltage_domains, warn_conflicts, with"
+"allow_empty, below, classes, clock_domains, conductivity, contains, datum, density, face, from, interface, kind, kinds, layer, matching, material, materials, on, overrides, path, power_models, root, specific_heat, stack, strict, templates, thickness, tree, vocabulary, voltage_domains, warn_conflicts, with"
 ```
 
 ## Writing a document back
@@ -200,7 +203,7 @@ ruling out.
 |---|---|---|
 | *Region* | a set of points in a *Layer*'s plane, held as a finite union of axis-aligned rectangles; possibly disconnected, possibly with holes | a *Shape*, which is connected |
 | *Shape* | one connected drawing primitive; every *Shape* is a *Region* | a *Region* of several |
-| *Rect* | an axis-aligned rectangle, `AARect`, named by its four edges: the one *Shape* | a rectangle at an angle |
+| *Rect* | an axis-aligned rectangle, `AARect`, named by its four edges: a *Shape*, and the only one an `AARegion` is made of | a rectangle at an angle |
 | *Coordinate* | the number a position, a distance or an area is held in: `Float64`, in no unit the package fixes | a count |
 | *Area* | the measure of a *Region* | the *Region* itself |
 | *Bounding box* | the smallest *Rect* containing a *Region* | an *Extent* |
@@ -215,8 +218,11 @@ ruling out.
 | *Extent* | the *Region* a *Site* claims: declared, or computed from what it holds | its *Bounding box*; a *Footprint*, which is occupied rather than claimed |
 | *Claim* | the *Extent* of the *Site* naming a *Node*, in the global *Frame* | an *Outline* |
 | *Outline* | the *Extent* of an *Unbound* *Site* or of a *Layer*: area drawn around, claimed by no *Node* | a *Claim* |
+| *Remainder* | the part of a *Site*'s or a *Layer*'s *Extent* that the *Sites* it holds do not take: what its *Subdivision* cuts where it has no *Footprint* | the gaps between *Footprints* in general |
+| *Flat Floorplan* | a *Floorplan* read into the global *Frame*: for each *Site* naming a *Node*, its absolute *Path* and its *Regions*, with each *Template* expanded at each *Placement* | the *Floorplan* as written, whose *Sites* nest |
 | *Tolerance* | the distance a *Floorplan* declares for its comparisons | an error bound on a solution |
 | *Adjacency distance* | the largest distance at which two *Footprints* count as adjacent, declared by a *Floorplan* | a gap written between two *Sites* |
+| *Face* | the stretch of a *Region*'s boundary, on one straight line and one side, that holds the place where it faces another *Region*: for a *Rect*, a whole side; for an L-shaped *Region*, its whole eastern edge where that edge is straight | a side of one of the *Region*'s rectangles, which depends on how the *Region* is cut |
 
 ### [The stack](@id glossary-stack)
 
@@ -236,8 +242,8 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Tile* | one thermal state in the compiled model | a *Node*, and never a "thermal node" |
-| *Subdivision* | the named scheme cutting a *Footprint*, or a *Layer*'s *Outline*, into *Tiles* | a count |
+| *Tile* | one temperature in the compiled model: a state, or fixed where its *Material*'s capacity is infinite | a *Node*, and never a "thermal node" |
+| *Subdivision* | the named scheme cutting a *Footprint*, or a *Remainder*, into *Tiles*: only that of the *Site* or *Layer* it is written on | a count; inherited |
 | *Tier* | one of description, compile and runtime | a *Layer* |
 
 ```@meta

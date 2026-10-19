@@ -1,0 +1,8 @@
+[deps]
+BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
+CalvanaEngine = "731df680-296a-4b94-872a-40f77719e871"
+LinuxPerf = "b4c46c6c-4fb0-484d-a11a-41bc3392d094"
+
+[compat]
+BenchmarkTools = "1.8"
+LinuxPerf = "0.4"

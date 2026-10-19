@@ -24,6 +24,7 @@ holding YAML `String` keys converts at its own boundary, for example with
 | [`FLOORPLAN_DOCUMENT`](@ref) | the *Floorplan* document's top level |
 | [`FLOORPLAN_VOCABULARY`](@ref) | its `vocabulary:` section |
 | [`LAYER`](@ref) | a *Floorplan*'s `layer:` entry |
+| [`COUPLING`](@ref) | an entry of a *Layer*'s `vertical_coupling:` |
 | [`SITE`](@ref) | a *Site* |
 | [`PLACEMENT`](@ref) | the *Handle* form of a *Site*'s `origin:` |
 
@@ -40,7 +41,7 @@ module Grammar
 public DOCUMENT, VOCABULARY, MATERIAL, STACK_LAYER, INTERFACE, NODE, DOMAIN, SELECTION, ROOT
 
 # --- the floorplan document -------------------------------------------------------------
-public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, SITE, PLACEMENT
+public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, COUPLING, SITE, PLACEMENT
 
 # --- reserved words ---------------------------------------------------------------------
 public RESERVED_WORDS, isreserved
@@ -79,7 +80,6 @@ const VOCABULARY = (
     clock_domains=DOCUMENT.clock_domains,
     classes=:classes,
     power_models=:power_models,
-    subdivisions=:subdivisions,
 )
 
 """
@@ -174,12 +174,25 @@ const FLOORPLAN_VOCABULARY = (adjacency_distance=:adjacency_distance, tolerance=
 
 The keys of a *Floorplan*'s `layer:` entry, by role, in the order the writer emits them.
 `name` is the key holding the *Layer*'s name, which the *Stack*'s entry for the *Layer*
-shares; `subdivision` cuts the *Outline* of a *Layer* holding no *Bound* *Site* into
-*Tiles*.
+shares; `subdivision` cuts the *Layer*'s *Remainder*, the *Outline* less the *Sites* on it;
+`vertical_coupling` lists the *Regions* of the *Layer* whose vertical conduction is
+multiplied, each an entry of [`COUPLING`](@ref).
 """
 const LAYER = (
-    name=STACK_LAYER.name, extent=:extent, subdivision=:subdivision, contains=NODE.contains
+    name=STACK_LAYER.name,
+    extent=:extent,
+    subdivision=:subdivision,
+    vertical_coupling=:vertical_coupling,
+    contains=NODE.contains,
 )
+
+"""
+    COUPLING
+
+The keys of one entry of a *Layer*'s `vertical_coupling:`, by role, in the order the writer
+emits them: the *Region*, and the multiplier on vertical conduction through it.
+"""
+const COUPLING = (region=:region, value=:value)
 
 """
     SITE
@@ -194,7 +207,6 @@ const SITE = (
     extent=LAYER.extent,
     footprint=:footprint,
     subdivision=LAYER.subdivision,
-    vertical_coupling=:vertical_coupling,
     template=:from,
     contains=NODE.contains,
 )

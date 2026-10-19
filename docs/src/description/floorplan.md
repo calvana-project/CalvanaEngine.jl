@@ -4,7 +4,7 @@
 DocTestSetup = quote
     using CalvanaEngine
     using CalvanaEngine.Floorplan: ChipFloorplan, Site, extent, footprint, validate_floorplan
-    using CalvanaEngine.Geometry: AARect, MY, SOUTH_EAST, SOUTH_WEST
+    using CalvanaEngine.Geometry: AARect, AARegion, MY, SOUTH_EAST, SOUTH_WEST
 end
 ```
 
@@ -41,8 +41,7 @@ fields, every one optional:
 | `orientation:` | this *Frame*'s *Orientation*, against its parent's | `R0` |
 | `extent:` | the *Region* this *Site* claims, or the word `boundingbox` | none: computed from what the *Site* holds |
 | `footprint:` | the *Region* this *Site*'s *Node* occupies: only a *Leaf*'s | none |
-| `subdivision:` | the *Subdivision* its *Footprint* is cut into *Tiles* by, overriding the *Node*'s | the *Node*'s `subdivision` attribute |
-| `vertical_coupling:` | a multiplier on the vertical conduction through this *Site* | `1` |
+| `subdivision:` | the *Subdivision* its *Footprint* is cut into *Tiles* by | none: the *Footprint* is one *Tile* |
 | `from:` | the name of a *Template* this *Site* is a *Placement* of | none |
 | `contains:` | the *Sites* it holds | none |
 
@@ -50,8 +49,98 @@ fields, every one optional:
 *Areas* are in no unit the package fixes.
 
 A *Layer*'s root is a *Site* too: an *Unbound* one at the global origin, whose `extent:` is the
-*Layer*'s *Outline*. A *Layer* entry may also carry a `subdivision:`, which cuts that *Outline*
-into *Tiles*, but only on a *Layer* holding no *Site* that names a *Node*, such as a heatsink's.
+*Layer*'s *Outline*.
+
+A `subdivision:` is part of the geometry: it cuts the area of the *Site* or *Layer* it is
+written on, and nothing else, by the same rule on every *Layer*:
+
+- on a *Site* with a *Footprint*, it cuts the *Footprint*;
+- on a *Site* without one, or on a *Layer* entry, it cuts the
+  [*Remainder*](@ref glossary-plane): the *Extent*, or the *Outline*, less the *Extents* of the
+  *Sites* it holds.
+
+**Nothing in a floorplan is inherited**: a *Site* passes its *Frame* to the *Sites* it holds,
+and a relative *Path* is read from the *Node* above, but no value written on a *Site* applies
+to the *Sites* below it. To cut many *Footprints* the same way, write them once in a
+*Template* and place it.
+
+Which areas become *Tiles* depends on the *Layer*. Every *Footprint* does. On a *Layer* without
+*Footprints*, such as a heatsink's, every *Remainder* does, its own and those of the *Sites*
+drawn on it, so together they cover the *Outline*. On a *Layer* with *Footprints*, the area no
+*Footprint* covers has no state, and its *Remainders* make no *Tiles*: a `subdivision:` there is
+kept, and written back, but cuts nothing yet. On a *Layer* without *Footprints*, where every
+*Remainder* is *Tiles*, two *Sites* may not overlap: `validate_chip` refuses it.
+
+```yaml
+floorplan:
+  - layer: DIE
+    extent: [0, 0, 20, 10]
+    contains:
+      - path: /S0/CCD_0
+        extent: [0, 0, 14, 10]
+        contains:
+          - path: CORE_0
+            footprint: [0, 0, 4, 6]
+            subdivision: grid_2x2  # four Tiles
+          - path: CORE_1
+            footprint: [5, 0, 9, 6]   # one Tile
+  - layer: HEATSINK
+    extent: [0, 0, 20, 10]
+    subdivision: grid_2x2          # cuts the Outline less [5, 0, 10, 5]
+    contains:
+      - extent: [5, 0, 10, 5]
+        subdivision: grid_3x3      # cuts its own area: nine Tiles
+```
+
+A *Subdivision* is a name the engine defines, not a count: `subdivision: grid_2x2` cuts the
+bounding box into 2 × 2 equal cells, `grid_3x3` into 3 × 3, and `subdivision: 4` cannot be
+written. Any other name is refused when the floorplan is read, or when a `Subdivision` is built
+in Julia. The chip document does not mention subdivisions.
+
+## Vertical coupling
+
+Vertical conduction can be made better or worse over part of a *Layer*: under a field of
+through-silicon vias, or where bumps are denser. A *Layer* entry writes this as its
+`vertical_coupling:`, a list of *Regions*, each with the multiplier on the vertical conduction
+through it:
+
+```yaml
+floorplan:
+  - layer: DIE
+    extent: [0, 0, 20, 10]
+    vertical_coupling:
+      - region: [1, 1, 3, 7]      # a via field over half of CORE_0
+        value: 3
+      - region: [12, 0, 20, 10]   # denser bumps under the memory
+        value: 1.5
+    contains:
+      - {path: /S0/CORE_0, footprint: [1, 1, 5, 7]}
+      - {path: /S1/HBM_0, footprint: [12, 1, 19, 9]}
+```
+
+- **It belongs to the *Layer*, not to a *Site***: the *Regions* are drawn in the *Layer*'s
+  *Frame*, the global one, and a *Site* cannot write a coupling. A *Tile* takes the coupling of
+  the area it covers, whatever *Site* it comes from, on a *Layer* without *Footprints* too.
+- **A *Tile* takes the mean over its area.** CORE_0 above is one *Tile*, half of it under the
+  via field, so its multiplier is `(3 + 1) / 2 = 2`. Where no *Region* covers it, the
+  multiplier is `1`, as it is on a *Layer* with no `vertical_coupling:`.
+- **The *Regions* of one *Layer* do not overlap, and lie inside its *Outline***, so every point
+  has one multiplier. Both are checked by `validate_chip`.
+- **A multiplier is finite and not negative.**
+
+In Julia the coupling is `floorplan.vertical_coupling`, which holds each *Layer*'s list by its
+name, as `region => value` pairs:
+
+```jldoctest
+julia> floorplan = ChipFloorplan();
+
+julia> floorplan.layers[:DIE] = Site(; extent=AARect(0, 0, 20, 10));
+
+julia> floorplan.vertical_coupling[:DIE] = [AARegion(AARect(1, 1, 3, 7)) => 3];
+
+julia> validate_floorplan(floorplan) === floorplan
+true
+```
 
 ## Regions
 
@@ -130,10 +219,11 @@ it is being built in Julia.
 |---|---|---|
 | *Unbound* | `origin`, `orientation`, `extent`, `contains` | `footprint`: an occupation names the *Leaf* that occupies |
 | *Bound* | every field | |
-| a *Placement* (`from:`) | `path`, `origin`, `orientation` | `footprint`, `extent`, `contains`, `subdivision`, `vertical_coupling`: they are the *Template*'s |
+| a *Placement* (`from:`) | `path`, `origin`, `orientation` | `footprint`, `extent`, `contains`, `subdivision`: they are the *Template*'s |
 
 A `footprint:` is for a *Leaf*. Whether a *Path* names one is known only against the tree, so a
-*Footprint* on a *Node* with children is refused by compile, not when the floorplan is read.
+*Footprint* on a *Node* with children is refused by `validate_chip`, which reads the floorplan
+beside the chip document, not when the floorplan is read.
 
 ## Footprints and extents
 
@@ -159,6 +249,14 @@ The *Extent* of a *Bound* *Site*, in the global *Frame*, is its *Node*'s
 *Outline*: area drawn around, claimed by no *Node*. `claims(floorplan, layer)` returns every
 *Claim* on a *Layer*, by the *Node*'s absolute *Path*, so a *Template* placed twice gives each
 *Placement*'s *Nodes* their own.
+
+`FlatFloorplan(floorplan)` reads the whole floorplan into the global *Frame* at once, as a
+[*Flat Floorplan*](@ref glossary-plane): each *Layer*'s *Outline* and vertical coupling, the
+*Remainder* of its root and of each *Site* without a *Footprint* with that *Site*'s
+*Subdivision*, and for each *Site* naming a *Node* a `FlatSite` holding its absolute *Path*, its
+*Footprint*, its *Claim*, the *Extent* it declares and the *Subdivision* that cuts its
+*Footprint*. A *Template* placed twice gives each *Placement* its own `FlatSite`s. It is read once, when
+built, so a later edit to the floorplan does not reach it.
 
 ## Handles
 
@@ -229,10 +327,11 @@ A floorplan's own `vocabulary:` holds two settings, each optional:
 | Key | Holds | When left out |
 |---|---|---|
 | `adjacency_distance:` | the largest distance at which two *Footprints* still count as adjacent | no limit |
-| `tolerance:` | the *Tolerance* this floorplan declares for its comparisons | none declared |
+| `tolerance:` | the *Tolerance* this floorplan declares for its comparisons | `sqrt(eps(Float64))`, about `1.5e-8`, times the longest side of the drawing |
 
 Both must be non-negative numbers. They are read, stored on the `ChipFloorplan`, and written
-back.
+back. [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance) returns the *Tolerance* that
+applies, declared or not.
 
 ## Building a floorplan in Julia
 
@@ -240,7 +339,7 @@ Each job has one call, and reading a document builds the same objects through th
 
 | Job | Call |
 |---|---|
-| make any *Site* | `Site(; path, origin, orientation, footprint, extent, subdivision, vertical_coupling)`; `extent` takes a *Region*, a *Rect* or `:boundingbox` |
+| make any *Site* | `Site(; path, origin, orientation, footprint, extent, subdivision)`; `extent` takes a *Region*, a *Rect* or `:boundingbox` |
 | make a *Template* | `Site(; name, …)` |
 | make a *Placement* | `Site(; from=template, path, origin, orientation)` |
 | add a *Site*, where its own `origin` says | `push!(parent, site)`, which returns `parent` |
@@ -249,6 +348,7 @@ Each job has one call, and reading a document builds the same objects through th
 | move, turn, resize | `translate!`, `orient!`, `transform!`, `scale!` |
 | read its *Extent*, its *Footprint* | `extent(site)`, `footprint(site)` |
 | check a whole floorplan | `validate_floorplan(floorplan)` |
+| read every *Site* naming a *Node* in the global *Frame* | `FlatFloorplan(floorplan)` |
 
 The mirrored placement of the second worked example below, in Julia:
 
@@ -285,13 +385,17 @@ floorplan.
 | the base | an absolute *Path* not starting with its base | `validate_floorplan` |
 | uniqueness | two *Sites* naming one *Node* on a *Layer* | `validate_floorplan` |
 | one object | one *Site* object held in two places, or holding itself | `validate_floorplan` |
-| a *Layer*'s root | a *Path*, an origin, an *Orientation*; a `subdivision` on a *Layer* holding a *Bound* *Site* | `validate_floorplan` |
+| a *Layer*'s root | a *Path*, an origin, an *Orientation* | `validate_floorplan` |
+| a *Subdivision* | a name the engine cannot cut by | the reader; `Subdivision(…)` |
+| a vertical coupling | a *Layer* with no root, a *Region* with no area, a multiplier negative or not finite | `validate_floorplan` |
+| a vertical coupling | *Regions* that overlap, or reach outside the *Outline* | `validate_chip` |
 
 `validate_floorplan` checks every *Layer*, in the order of their names, so the same floorplan
 always fails on the same problem. It runs at the end of every read and before every write. A
 floorplan built in Julia may pass through states that fail it; the check runs at those
-boundaries, not at each `push!`. What needs the tree, such as a *Path* naming no *Node*, is
-checked by compile: see [Future features](future.md).
+boundaries, not at each `push!`. What needs the tree or the stack, such as a *Path* naming no
+*Node*, is checked by `validate_chip(description, floorplan)`, in `CalvanaEngine.Compile`. It
+runs every check of both documents, then lists at once every problem it finds between them.
 
 ## Writing back
 
@@ -304,7 +408,8 @@ checked by compile: see [Future features](future.md).
   source of a parameterised design, and the document its result.
 - **An *Extent* is written as declared**, a *Region* or `boundingbox`, never as computed.
 - **Defaults are left out**: no `path:` for an *Unbound* *Site*, no origin of `[0, 0]`, no
-  `R0`, no coupling of `1`, and no setting the floorplan does not declare.
+  `R0`, no `vertical_coupling:` for a *Layer* without one, and no setting the floorplan does not
+  declare.
 - **A *Region* is written as its canonical rectangles**: one as four numbers, several as a list.
 - **Layers and *Templates* are written in the order of their names.**
 
@@ -458,8 +563,38 @@ Messages name the *Layer* and the *Site*, by its *Path* or as an *Unbound* *Site
 | an `of:` naming no sibling, or siblings placed against each other in a cycle | the sibling *Paths* there are, or the chain |
 | a *Handle* on a *Site* with no box | the *Site* |
 | a number `offset:` other than `0` between *Handles* naming no single direction | both *Handles* |
-| a negative `vertical_coupling:`, `adjacency_distance:` or `tolerance:` | the value |
-| a *Layer*'s `subdivision:` beside a *Site* that names a *Node* | the *Layer* |
+| a negative `adjacency_distance:` or `tolerance:` | the value |
+| an entry of a `vertical_coupling:` without its `region:` or `value:` | the entry and the *Layer* |
+| a `vertical_coupling:` on a *Site* | the key, as one a *Site* does not have |
+| a `vertical_coupling:` with a *Region* of no area, or a multiplier negative or not finite | the *Region*'s place in the list, the *Layer*, and the value |
+| a `subdivision:` the engine cannot cut by | the *Layer* or the *Site*, the name, and the *Subdivisions* it can cut by |
+
+### Checked with the chip document
+
+`validate_chip` reports every problem it finds in one error, headed *the chip document and the
+floorplan have N problems*, one line per problem. Once every name is right, it also checks
+the rules of the floorplan that need every *Site* of a *Layer* in view at once, which reading
+one *Site* at a time cannot, comparing coordinates within the floorplan's tolerance. A
+mistake that breaks two of them is reported once.
+
+| Situation | The line names |
+|---|---|
+| a *Layer* the floorplan draws and the *Stack* does not have | the *Layer*, and the *Stack*'s *Layers* |
+| a *Layer* of the *Stack* the floorplan does not draw | the *Layer*, and that it needs an entry with its extent |
+| a *Path* naming no *Node* | the *Layer*, the *Path*, the deepest *Node* it reaches and what that *Node* holds |
+| a *Footprint* on a *Node* with children | the *Layer*, the *Path*, and the *Nodes* it holds |
+| a *Leaf* no *Site* gives a *Footprint* | the *Leaf*, and any *Path* beside it that named no *Node* |
+| two *Footprints* on one *Layer* that overlap | the *Layer*, both *Paths*, and the area they share |
+| a *Footprint* reaching outside an *Extent* declared by its own *Site* or one naming a *Node* above it | the *Layer*, the *Path*, and the *Node* whose *Extent* it is |
+| a *Claim* reaching outside the *Claim* of a *Node* above it | the *Layer* and both *Paths* |
+| two *Claims* that overlap where neither *Node* holds the other | the *Layer*, both *Paths*, and the area they share |
+| a *Footprint*, a declared *Extent* or an *Unbound* *Site* reaching outside its *Layer*'s *Outline* | the *Layer*, the *Site* by its *Path* or as unbound, and the area outside with the box it lies in |
+| on a *Layer* without *Footprints*, two *Sites* whose areas overlap, or one reaching outside the *Site* holding it | the *Layer*, each *Site* by its *Path* or as unbound, the area they share and the box it lies in |
+| a *Layer* drawn apart from the *Layer* it rests on | both *Layers* |
+| an *Interface* whose `with` names a *Layer* drawn apart from its own | the face, both *Layers* |
+| an *Interface* naming no *Layer*, whose *Layer* is drawn apart from every *Layer* its face meets | the face and its *Layer* |
+| two *Regions* of a *Layer*'s vertical coupling that overlap | their places in the list, the *Layer*, and the area they share |
+| a *Region* of a *Layer*'s vertical coupling reaching outside its *Outline* | its place in the list and the *Layer* |
 
 ```@meta
 DocTestSetup = nothing

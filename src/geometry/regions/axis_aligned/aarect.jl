@@ -151,27 +151,6 @@ function scale(rect::AARect, factors::Tuple{Real,Real}; about::Union{Handle,Poin
     return _scale(rect, factors, _fixed_point(rect, about))
 end
 
-"""
-    _fixed_point(region::AbstractRegion, about::Union{Handle,Point}) -> Point
-
-Return the point a transform or a scale about `about` holds still: a *Handle* read on the
-*Bounding box* of `region`, or the point itself.
-"""
-_fixed_point(region::AbstractRegion, about::Handle) = handle_point(region, about)
-_fixed_point(::AbstractRegion, about::Point) = about
-
-"""
-    _check_factors(factors::Tuple{Real,Real})
-
-Validate that neither scale factor is zero.
-"""
-function _check_factors(factors::Tuple{Real,Real})
-    x, y = factors
-    iszero(x) && throw(ArgumentError("a scale factor cannot be zero, got x = $(x)"))
-    iszero(y) && throw(ArgumentError("a scale factor cannot be zero, got y = $(y)"))
-    return nothing
-end
-
 # A negative factor reflects, which swaps the two edges on that axis; `min` and `max` put them
 # back in order, as they do in `transform`.
 """
@@ -188,10 +167,60 @@ function _scale(rect::AARect, factors::Tuple{Real,Real}, fixed::Point)
     return AARect(min(west, east), min(south, north), max(west, east), max(south, north))
 end
 
-# The conveniences reach the typed methods through one forwarder each, for every point, shape
-# and region at once.
-translate(x, offset::Tuple{Real,Real}) = translate(x, Point(offset))
+"""
+    _hull(a::AARect, b::AARect) -> AARect
 
-function scale(x, factor::Real; about::Union{Handle,Point}=CENTRE)
-    return scale(x, (factor, factor); about=about)
+Return the smallest rectangle containing both `a` and `b`.
+"""
+function _hull(a::AARect, b::AARect)
+    return AARect(
+        min(a.west, b.west),
+        min(a.south, b.south),
+        max(a.east, b.east),
+        max(a.north, b.north),
+    )
+end
+
+# An AARect along an axis: what the search for facing regions reads off each rectangle.
+
+"""
+    Axis
+
+One of the plane's two axes. A facing row from [`find_adjacency`](@ref) names the one its gap
+is measured along: `X_AXIS` when one region is west of the other, `Y_AXIS` when one is south
+of the other.
+"""
+@enum Axis::UInt8 begin
+    X_AXIS = 1
+    Y_AXIS = 2
+end
+
+@doc "Along `x`: one region west of the other, facing across a line `x = at`." X_AXIS
+@doc "Along `y`: one region south of the other, facing across a line `y = at`." Y_AXIS
+
+"""
+    _along(rect::AARect, axis::Axis) -> (; near, far)
+
+Return the two edges of `rect` that cross `axis`: `west` and `east` along `X_AXIS`, `south`
+and `north` along `Y_AXIS`.
+"""
+function _along(rect::AARect, axis::Axis)
+    return if axis == X_AXIS
+        (; near=rect.west, far=rect.east)
+    else
+        (; near=rect.south, far=rect.north)
+    end
+end
+
+"""
+    _across(rect::AARect, axis::Axis) -> (; lo, hi)
+
+Return where `rect` starts and stops in the axis other than `axis`.
+"""
+function _across(rect::AARect, axis::Axis)
+    return if axis == X_AXIS
+        (; lo=rect.south, hi=rect.north)
+    else
+        (; lo=rect.west, hi=rect.east)
+    end
 end

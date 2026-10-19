@@ -6,17 +6,11 @@ of a date or of a form.
 
 ## Joining the two documents
 
-Compile reads a *Description* and its *Floorplan* together, and is not built. These checks wait
-for it, since each needs both documents, or the tree beside the floorplan:
+`validate_chip`, in `CalvanaEngine.Compile`, checks the names that join the two documents. These
+checks, which compare the regions of a *Floorplan*, are still to come:
 
-- every *Path* in a floorplan names a *Node* of the tree;
-- a `footprint:` is on a *Leaf* only;
-- a *Site*'s `subdivision:` names a *Subdivision* the chip document declares;
-- every floorplan *Layer* is a *Layer* of the *Stack*, and every *Layer* of the *Stack* has an
-  outline in the floorplan;
 - the *Footprints* of two *Leaves* on one *Layer* do not overlap;
 - a *Leaf*'s *Footprint* lies inside every *Extent* declared above it;
-- every *Leaf* has a *Footprint* on some *Layer*;
 - *Claims* are nested or disjoint, following the tree.
 
 Also at compile: cutting *Footprints* and *Outlines* into *Tiles*, finding which *Tiles* are in
@@ -34,8 +28,8 @@ temperature.
 - **Mixed or none.** A *Node* whose *Leaves* are on different *Domains* reports `nothing`, as a
   *Node* on no *Domain* does; telling the two apart.
 - **Display names**: the shortest unambiguous end of a *Path*, or a `label`.
-- **Parameters on a declaration**, such as a *Subdivision* written with its grid,
-  `{strategy: grid, nx: 2}`, rather than a bare name defined in engine code.
+- ***Subdivisions* an author defines**, such as a grid of any size, beside the ones the
+  engine defines.
 - **Difference and intersection of *Selections***, beside the union `|`.
 
 ## Documents

@@ -3,45 +3,10 @@
 
 using CalvanaEngine
 using CalvanaEngine.Geometry: AARect, AARegion, Point, R90, R180, WEST, EAST
-using CalvanaEngine.Floorplan:
-    ChipFloorplan, Site, bind!, claims, extent, validate_floorplan
+using CalvanaEngine.Floorplan: ChipFloorplan, Site, bind!, extent, validate_floorplan
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Vocabulary: Subdivision
+using CalvanaEngine.Floorplan: Subdivision
 using Test
-
-# The worked example: one layer, a chiplet holding one core directly and one inside an
-# unbound frame, and a memory stack inside an unbound outline.
-#
-#   DIE, extent [0, 0, 50, 30]
-#   ├── A  /S0/C0 at (2, 2)
-#   │   ├── B  CORE_0, footprint [0, 0, 4, 6]
-#   │   └── C  unbound, at (11, 0), turned R90
-#   │       └── D  CORE_1, footprint [0, 0, 4, 6]
-#   └── E  unbound, extent [30, 0, 50, 30]
-#       └── F  /S1/HBM_0 at (32, 2), footprint [0, 0, 8, 10]
-"""
-    _example() -> (ChipFloorplan, NamedTuple)
-
-Return the worked example's floorplan and its sites by letter.
-"""
-function _example()
-    die = Site(; extent=AARect(0, 0, 50, 30))
-    a = Site(; path="/S0/C0", origin=(2, 2))
-    b = Site(; path="CORE_0", footprint=AARect(0, 0, 4, 6))
-    c = Site(; origin=(11, 0), orientation=R90)
-    d = Site(; path="CORE_1", footprint=AARect(0, 0, 4, 6))
-    e = Site(; extent=AARect(30, 0, 50, 30))
-    f = Site(; path="/S1/HBM_0", origin=(32, 2), footprint=AARect(0, 0, 8, 10))
-    push!(c, d)
-    push!(a, b)
-    push!(a, c)
-    push!(e, f)
-    push!(die, a)
-    push!(die, e)
-    floorplan = ChipFloorplan()
-    floorplan.layers[:DIE] = die
-    return floorplan, (; die, a, b, c, d, e, f)
-end
 
 @testset "chip floorplan" begin
     @testset "a floorplan holds each layer's root by name" begin
@@ -66,7 +31,12 @@ end
         @test_throws ArgumentError ChipFloorplan(; tolerance=-1e-9)
         @test_throws ArgumentError ChipFloorplan(; adjacency_distance=NaN)
         # The generated constructor must not be a way around the check.
-        @test_throws ArgumentError ChipFloorplan(Dict{Symbol,Site}(), -1.0, nothing)
+        @test_throws ArgumentError ChipFloorplan(
+            Dict{Symbol,Site}(),
+            Dict{Symbol,Vector{Pair{AARegion,Float64}}}(),
+            -1.0,
+            nothing,
+        )
     end
 
     @testset "the worked example's extents and claims" begin
@@ -212,56 +182,38 @@ end
     end
 end
 
-@testset "claims" begin
-    @testset "each named node's extent, carried into the global frame" begin
-        floorplan, _ = _example()
-        # CORE_1 sits in an unbound frame turned R90, which names no node itself.
-        @test claims(floorplan, :DIE) == Dict(
-            NodePath("/S0/C0") => AARect(2, 2, 6, 8) ∪ AARect(7, 2, 13, 6),
-            NodePath("/S0/C0/CORE_0") => AARegion(AARect(2, 2, 6, 8)),
-            NodePath("/S0/C0/CORE_1") => AARegion(AARect(7, 2, 13, 6)),
-            NodePath("/S1/HBM_0") => AARegion(AARect(32, 2, 40, 12)),
-        )
-    end
-
-    @testset "a template placed twice gives each placement's nodes their own claims" begin
-        ccd = Site(; name=:ccd, extent=AARect(0, 0, 14, 8))
-        push!(ccd, Site(; path="CORE_0", footprint=AARect(0, 0, 3, 5)))
-        root = Site(; extent=AARect(0, 0, 40, 20))
-        push!(root, Site(; from=ccd, path="/S0/CCD_0", origin=(1, 1)))
-        push!(root, Site(; from=ccd, path="/S0/CCD_1", origin=(31, 9), orientation=R180))
-        found = claims(_one_layer(root), :DIE)
-        @test found[NodePath("/S0/CCD_0")] == AARegion(AARect(1, 1, 15, 9))
-        @test found[NodePath("/S0/CCD_0/CORE_0")] == AARegion(AARect(1, 1, 4, 6))
-        @test found[NodePath("/S0/CCD_1")] == AARegion(AARect(17, 1, 31, 9))
-        @test found[NodePath("/S0/CCD_1/CORE_0")] == AARegion(AARect(28, 4, 31, 9))
-    end
-
-    @testset "a layer holding no named site claims nothing" begin
-        @test isempty(claims(_one_layer(Site(; extent=AARect(0, 0, 5, 5))), :DIE))
-    end
-
-    @testset "a layer the floorplan does not have is refused, naming those it has" begin
-        floorplan, _ = _example()
-        @test_throws "no layer `LID`; its layers are `DIE`" claims(floorplan, :LID)
-    end
-
-    @testset "the floorplan is validated first" begin
-        floorplan, s = _example()
-        push!(s.die, Site(; path="/S0/C0", extent=AARect(40, 0, 41, 1)))
-        @test_throws "two sites name the node `/S0/C0`" claims(floorplan, :DIE)
-    end
+@testset "a subdivision is accepted wherever it is written" begin
+    # It cuts the area of what it is written on: a footprint, or a remainder, which on a
+    # layer with footprints has no tiles yet but is kept for when that area has state.
+    chiplet = Site(; path="/S0/C0", extent=AARect(0, 0, 20, 20))
+    chiplet.subdivision = Subdivision(:grid_2x2)
+    push!(chiplet, Site(; path="CORE_0", footprint=AARect(0, 0, 2, 2)))
+    outline = Site(; extent=AARect(30, 0, 40, 10), subdivision=Subdivision(:grid_3x3))
+    plane = _plane()
+    plane.subdivision = Subdivision(:grid_2x2)
+    push!(plane, chiplet)
+    push!(plane, outline)
+    @test validate_floorplan(_one_layer(plane)) isa ChipFloorplan
 end
 
-@testset "a layer's subdivision is for a layer whose tiles come from no node" begin
-    # A heatsink: an outline and a subdivision, and no site naming a node.
-    body = Site(; extent=AARect(0, 0, 50, 30), subdivision=Subdivision(:grid_4x4))
-    push!(body, Site(; extent=AARect(0, 0, 10, 10)))
-    @test validate_floorplan(_one_layer(body)) isa ChipFloorplan
-    # On a layer holding sites that name nodes, the two subdivisions would contradict.
-    floorplan, s = _example()
-    s.die.subdivision = Subdivision(:grid_4x4)
-    @test_throws "has a subdivision and holds sites naming nodes" validate_floorplan(
+@testset "a vertical coupling the floorplan cannot apply is refused" begin
+    function coupled(regions...)
+        floorplan = _one_layer(_plane())
+        floorplan.vertical_coupling[:DIE] = collect(Pair{AARegion,Float64}, regions)
+        return floorplan
+    end
+    @test validate_floorplan(coupled(AARegion(AARect(0, 0, 5, 5)) => 0)) isa ChipFloorplan
+    @test_throws "region 2 of the vertical coupling of layer `DIE` has no area" validate_floorplan(
+        coupled(AARegion(AARect(0, 0, 5, 5)) => 2, AARegion() => 2)
+    )
+    for value in (-1, Inf, NaN)
+        @test_throws "must be finite and not negative" validate_floorplan(
+            coupled(AARegion(AARect(0, 0, 5, 5)) => value)
+        )
+    end
+    floorplan = _one_layer(_plane())
+    floorplan.vertical_coupling[:TOP] = [AARegion(AARect(0, 0, 5, 5)) => 2]
+    @test_throws "names layer `TOP`, which the floorplan does not draw" validate_floorplan(
         floorplan
     )
 end

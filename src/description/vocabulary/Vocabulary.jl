@@ -19,7 +19,7 @@ module Vocabulary
 # kind; do not treat them as part of the user surface when changing them.
 
 # --- typed symbols ----------------------------------------------------------------------
-public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModel, Subdivision
+public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModel
 
 # --- attributes -------------------------------------------------------------------------
 public ATTRIBUTE_TYPES, attribute_keys, attribute_type, isattribute, validate_attribute!
@@ -101,18 +101,6 @@ struct PowerModel <: AbstractTypedSymbol
 end
 
 """
-    Subdivision(name::Symbol)
-
-The scheme a *Node* is discretized by. The type of `subdivision` *Attribute* values.
-
-A scheme name, not a count: a bare number is not a legal value.
-"""
-struct Subdivision <: AbstractTypedSymbol
-    "The *Subdivision* scheme's name."
-    name::Symbol
-end
-
-"""
     ATTRIBUTE_TYPES
 
 The engine's *Attribute* namespace: every *Attribute* key, and the type its value must take.
@@ -125,12 +113,11 @@ Keys are not declarable. An unrecognised key is an error, not a new *Attribute*.
 | `clock_domain` | [`ClockDomain`](@ref) | the clock this *Node* is on; beats *Domain* membership |
 | `class` | [`Class`](@ref) | what the *Node* is: core, cache, phy |
 | `power_model` | [`PowerModel`](@ref) | the power model to evaluate the *Node* with |
-| `subdivision` | [`Subdivision`](@ref) | the scheme the *Node* is discretized by |
 
 # Examples
 ```jldoctest
-julia> CalvanaEngine.Vocabulary.ATTRIBUTE_TYPES[:subdivision]
-Subdivision
+julia> CalvanaEngine.Vocabulary.ATTRIBUTE_TYPES[:class]
+Class
 ```
 """
 const ATTRIBUTE_TYPES = Dict{Symbol,Type}(
@@ -138,7 +125,6 @@ const ATTRIBUTE_TYPES = Dict{Symbol,Type}(
     :clock_domain => ClockDomain,
     :class => Class,
     :power_model => PowerModel,
-    :subdivision => Subdivision,
 )
 
 # Every symbol type a vocabulary declares is the value type of an attribute, so the types are

@@ -17,6 +17,13 @@ provides:
 - [`Selection`](@ref), a pattern that names many *Nodes* at once;
 - voltage and clock *Domains*, whose members are named by *Selection*.
 
+| File | Holds |
+|---|---|
+| `kinds.jl` | [`KindTable`](@ref) and [`NodeKind`](@ref): the *Kinds*, and which may nest inside which |
+| `chip_tree.jl` | [`ChipTree`](@ref) and [`Node`](@ref), building the tree ([`add_node!`](@ref), [`set_attribute!`](@ref)), and reading it ([`resolve_node`](@ref), [`resolved_attribute`](@ref), [`select`](@ref)) |
+| `selection.jl` | [`Selection`](@ref), and the patterns and conditions it is made of |
+| `domains.jl` | the voltage and clock *Domains*: [`define_domain!`](@ref), [`domain_of`](@ref), [`voltage_domain`](@ref), [`clock_domain`](@ref); and [`validate_tree`](@ref) |
+
 A malformed tree is rejected while it is built: [`add_node!`](@ref) checks each *Node*'s
 *Kind*, name and *Attributes* as it adds it. [`validate_tree`](@ref) runs the checks that
 need the whole tree, such as a *Domain* that selects no *Node*.

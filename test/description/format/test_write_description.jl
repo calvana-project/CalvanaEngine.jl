@@ -103,7 +103,7 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
 
     @testset "a tree built in code survives a round trip" begin
         vocabulary = ChipVocabulary()
-        declare!(vocabulary, Subdivision, :grid_2x2)
+        declare!(vocabulary, PowerModel, :cmos)
         built = ChipTree(vocabulary)
         socket = add_node!(built, "", :SOCKET_1, :socket)
         add_node!(
@@ -111,7 +111,7 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
             socket,
             :CORE_0,
             :block;
-            attributes=Dict(:subdivision => Subdivision(:grid_2x2)),
+            attributes=Dict(:power_model => PowerModel(:cmos)),
         )
         @test parse_config(emit_config(ChipDescription(built))) == ChipDescription(built)
     end

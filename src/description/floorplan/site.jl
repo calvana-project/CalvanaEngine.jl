@@ -6,7 +6,7 @@
 # authored site is the thing an edit rewrites, so it mirrors the tree rather than the region.
 """
     Site(; path=nothing, name=nothing, origin=Point(0, 0), orientation=R0, footprint=nothing,
-         extent=nothing, subdivision=nothing, vertical_coupling=nothing, from=nothing)
+         extent=nothing, subdivision=nothing, from=nothing)
 
 One entry of a *Floorplan*: what it says about one *Node* of the logical tree, or a *Frame*
 that positions what it holds.
@@ -27,11 +27,10 @@ that positions what it holds.
 - **`name`** makes the *Site* a *Template*, which other *Sites* place with `from`.
 - **`from`** makes the *Site* a *Placement* of that *Template*: its *Footprint*, *Extent*
   and the *Sites* it holds are the *Template*'s, read in this *Site*'s *Frame*.
-- **`subdivision`**, a [`Subdivision`](@ref), overrides how the *Footprint* is split into
-  *Tiles*; on a *Layer*'s root, it cuts the *Layer*'s *Outline* instead (see
-  [`ChipFloorplan`](@ref)).
-  **`vertical_coupling`** multiplies vertical conduction through the *Site*, `1` where not
-  given.
+- **`subdivision`**, a [`Subdivision`](@ref), cuts the *Site*'s own area into *Tiles*: its
+  *Footprint*, or, on a *Site* without one, its *Remainder*, the *Extent* less the
+  *Extents* of the *Sites* it holds. Where it is `nothing` that area is not cut. It does not
+  reach the *Sites* below.
 
 A rectangle is accepted wherever a *Region* is, and every *Region* is held as an `AARegion`.
 A *Site* may hold and state nothing while it is built; `push!` adds the *Sites* it holds.
@@ -46,9 +45,8 @@ Throws `ArgumentError` for:
 
 - the empty *Path*, since leaving `path` out is how a *Site* names no *Node*;
 - an `extent` that is a `Symbol` other than `:boundingbox`;
-- a `footprint`, `extent`, `subdivision` or `vertical_coupling` beside `from`, since a
-  *Placement* takes all four from its *Template*;
-- a negative `vertical_coupling`.
+- a `footprint`, `extent` or `subdivision` beside `from`, since a *Placement* takes all
+  three from its *Template*.
 
 Note that a *Site* is mutable and is never copied when it is added: `push!` inserts the
 *Site* itself, so an edit to it after adding it is an edit to the *Floorplan*.
@@ -83,10 +81,8 @@ mutable struct Site
     footprint::Union{Nothing,AARegion}
     "The *Sites* this one holds, in the order they were added."
     const contains::Vector{Site}
-    "The *Subdivision* splitting the *Footprint*, or a *Layer*'s *Outline*, into *Tiles*, or `nothing`."
+    "The *Subdivision* cutting the *Footprint*, or the *Remainder* where there is none, or `nothing`."
     subdivision::Union{Nothing,Subdivision}
-    "The multiplier on vertical conduction through this *Site*."
-    vertical_coupling::Coordinate
     "The *Template* this *Site* is a *Placement* of, or `nothing` where it carries its own geometry."
     from::Union{Nothing,Site}
 
@@ -101,20 +97,10 @@ mutable struct Site
         footprint::Union{Nothing,AARegion},
         contains::Vector{Site},
         subdivision::Union{Nothing,Subdivision},
-        vertical_coupling::Coordinate,
         from::Union{Nothing,Site},
     )
         return new(
-            path,
-            name,
-            origin,
-            orientation,
-            extent,
-            footprint,
-            contains,
-            subdivision,
-            vertical_coupling,
-            from,
+            path, name, origin, orientation, extent, footprint, contains, subdivision, from
         )
     end
 end
@@ -127,17 +113,13 @@ function Site(;
     footprint=nothing,
     extent=nothing,
     subdivision::Union{Nothing,Subdivision}=nothing,
-    vertical_coupling::Union{Nothing,Real}=nothing,
     from::Union{Nothing,Site}=nothing,
 )
     if from !== nothing
         stated = [
-            field for (field, value) in (
-                :footprint => footprint,
-                :extent => extent,
-                :subdivision => subdivision,
-                :vertical_coupling => vertical_coupling,
-            ) if value !== nothing
+            field for (field, value) in
+            (:footprint => footprint, :extent => extent, :subdivision => subdivision) if
+            value !== nothing
         ]
         isempty(stated) || throw(
             ArgumentError(
@@ -146,13 +128,6 @@ function Site(;
             ),
         )
     end
-    coupling = vertical_coupling === nothing ? 1 : vertical_coupling
-    coupling < 0 && throw(
-        ArgumentError(
-            "`vertical_coupling` multiplies a conductance, so it cannot be negative; " *
-            "got $(coupling)",
-        ),
-    )
     return Site(
         _site_path(path),
         name === nothing ? nothing : Symbol(name),
@@ -162,7 +137,6 @@ function Site(;
         _site_region(footprint, "footprint"),
         Site[],
         subdivision,
-        Coordinate(coupling),
         from,
     )
 end

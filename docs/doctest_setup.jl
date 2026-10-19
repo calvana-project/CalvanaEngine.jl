@@ -18,13 +18,7 @@ DocMeta.setdocmeta!(
     quote
         using CalvanaEngine
         using CalvanaEngine.Vocabulary:
-            ChipVocabulary,
-            Class,
-            ClockDomain,
-            PowerModel,
-            Subdivision,
-            VoltageDomain,
-            declare!
+            ChipVocabulary, Class, ClockDomain, PowerModel, VoltageDomain, declare!
         using CalvanaEngine.Paths: NodePath
         using CalvanaEngine.Tree:
             NodeKind,
@@ -62,10 +56,14 @@ DocMeta.setdocmeta!(
             SOUTH,
             SOUTH_EAST,
             SOUTH_WEST,
+            Super,
             WEST,
             area,
             boundingbox,
             distance,
+            find_adjacency,
+            find_overlap,
+            grid,
             handle_origin,
             handle_point,
             height,
@@ -78,9 +76,13 @@ DocMeta.setdocmeta!(
             width
         using CalvanaEngine.Floorplan:
             ChipFloorplan,
+            FlatFloorplan,
+            FlatSite,
             Site,
+            Subdivision,
             bind!,
             claims,
+            cut,
             extent,
             footprint,
             geometry,
@@ -88,11 +90,26 @@ DocMeta.setdocmeta!(
             orient!,
             scale!,
             template,
+            tolerance,
             transform!,
             translate!,
             validate_floorplan
+        using CalvanaEngine.Compile:
+            CompiledChip,
+            TileGraph,
+            compile,
+            edges,
+            lateral,
+            neighbors,
+            nstates,
+            ntiles,
+            region,
+            regions,
+            validate_chip,
+            vertical
+        using CalvanaEngine.Catalog: CompiledCatalog, align, layername, leafpath, tiles
         using CalvanaEngine.Stack:
-            ChipStack, Interface, Layer, Material, elevation, validate_stack
+            ChipStack, Interface, Layer, Material, contacts, elevation, validate_stack
         using CalvanaEngine.Description: ChipDescription
         using CalvanaEngine.Format:
             emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
