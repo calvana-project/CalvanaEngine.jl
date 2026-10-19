@@ -588,6 +588,7 @@ mistake that breaks two of them is reported once.
 | a *Footprint* reaching outside an *Extent* declared by its own *Site* or one naming a *Node* above it | the *Layer*, the *Path*, and the *Node* whose *Extent* it is |
 | a *Claim* reaching outside the *Claim* of a *Node* above it | the *Layer* and both *Paths* |
 | two *Claims* that overlap where neither *Node* holds the other | the *Layer*, both *Paths*, and the area they share |
+| a *Footprint*, a declared *Extent* or an *Unbound* *Site* reaching outside its *Layer*'s *Outline* | the *Layer*, the *Site* by its *Path* or as unbound, and the area outside with the box it lies in |
 | on a *Layer* without *Footprints*, two *Sites* whose areas overlap, or one reaching outside the *Site* holding it | the *Layer*, each *Site* by its *Path* or as unbound, the area they share and the box it lies in |
 | a *Layer* drawn apart from the *Layer* it rests on | both *Layers* |
 | an *Interface* whose `with` names a *Layer* drawn apart from its own | the face, both *Layers* |

@@ -15,8 +15,8 @@
 Record in `problems`, for each *Layer* of `flat`, every two *Footprints* that overlap, every
 *Footprint* reaching outside an *Extent* declared at or above its *Site*, every *Claim*
 reaching outside the *Claim* of a *Node* above it, every two *Claims* that overlap where
-neither *Node* holds the other, and, on a *Layer* without *Footprints*, every two
-*Remainders* that overlap. Coordinates are compared within `flat`'s
+neither *Node* holds the other, every *Site* drawn past the *Layer*'s *Outline*, and, on a
+*Layer* without *Footprints*, every two *Remainders* that overlap. Coordinates are compared within `flat`'s
 [`tolerance`](@ref CalvanaEngine.Description.Floorplan.tolerance).
 """
 function _check_invariants!(problems::Vector{_Problem}, flat::FlatFloorplan)
@@ -27,6 +27,7 @@ function _check_invariants!(problems::Vector{_Problem}, flat::FlatFloorplan)
         _check_footprints_apart!(problems, reported, layer, sites, tol)
         _check_contained!(problems, reported, layer, sites, tol)
         _check_claims_apart!(problems, reported, layer, sites, tol)
+        _check_inside_outline!(problems, reported, layer, flat, tol)
         all(site -> site.footprint === nothing, sites) &&
             _check_remainders_apart!(problems, layer, flat.remainders[layer], tol)
     end
@@ -142,6 +143,55 @@ function _check_claims_apart!(
             "over an area of $(row.shared), though neither node holds the other; a " *
             "node's claim may overlap only those of the nodes above and below it"
         push!(problems, (String(layer), string(a), message))
+    end
+    return problems
+end
+
+# A Site is reported by what it draws itself: its Footprint, or the Extent it declares. An
+# Extent computed from its contents reaches outside only where something it holds does, and
+# that is reported instead, so one mistake gives one message. An Unbound Site has no FlatSite,
+# and is found by its Remainder, which lies outside wherever its declared Extent does and
+# nothing it holds covers that part.
+"""
+    _check_inside_outline!(problems, reported, layer::Symbol, flat::FlatFloorplan,
+                           tolerance::Real)
+
+Record in `problems` every *Footprint*, every declared *Extent* and every *Remainder* of an
+*Unbound* *Site* on `layer` that reaches outside the *Layer*'s *Outline*, unless `reported`
+holds the *Site*'s *Path* already.
+"""
+function _check_inside_outline!(
+    problems::Vector{_Problem},
+    reported::Set{Tuple{NodePath,NodePath}},
+    layer::Symbol,
+    flat::FlatFloorplan,
+    tolerance::Real,
+)
+    outline = flat.outlines[layer]
+    seen = Set{NodePath}(first(pair) for pair in reported)
+    function report(what::AbstractString, region::AARegion, path::AbstractString)
+        outside = setdiff(region, outline)
+        box = boundingbox(outside)
+        message =
+            "on layer `$(layer)`, $(what) reaches outside the layer's outline over an area " *
+            "of $(area(outside)), within [$(box.west), $(box.south), $(box.east), " *
+            "$(box.north)]"
+        push!(problems, (String(layer), path, message))
+        return nothing
+    end
+    for site in flat.sites[layer]
+        site.path in seen && continue
+        path = string(site.path)
+        if _sticks_out(site.footprint, outline, tolerance)
+            report("the footprint of `$(path)`", something(site.footprint), path)
+        elseif _sticks_out(site.declared_extent, outline, tolerance)
+            report("the extent `$(path)` declares", something(site.declared_extent), path)
+        end
+    end
+    for left in flat.remainders[layer]
+        left.path === nothing || continue
+        _sticks_out(left.region, outline, tolerance) &&
+            report("an unbound site", left.region, "")
     end
     return problems
 end

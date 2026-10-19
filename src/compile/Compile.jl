@@ -23,7 +23,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | Phase | File | Holds |
 |---|---|---|
 | link | `link/link.jl` | [`validate_chip`](@ref), the two documents checked against each other, and the pairing of each *Site* with its *Node* |
-| link | `link/invariants.jl` | the rules of the *Floorplan* that need a whole *Layer* in view: *Footprints* apart, *Claims* nested or apart, the *Regions* of its vertical coupling apart and inside its *Outline* |
+| link | `link/invariants.jl` | the rules of the *Floorplan* that need a whole *Layer* in view: *Footprints* apart, *Claims* nested or apart, everything inside its *Outline*, the *Regions* of its vertical coupling apart and inside its *Outline* |
 | number | `number/split.jl` | each *Footprint* and *Outline* cut into the shapes of its *Tiles* |
 | number | `number/tile_codes.jl` | [`TileCodes`](@ref), every *Tile*'s value of one kind of name as an integer code |
 | number | `number/tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |

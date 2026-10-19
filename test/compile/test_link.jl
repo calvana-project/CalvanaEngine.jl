@@ -278,6 +278,73 @@ end
     end
 end
 
+@testset "everything drawn on a layer lies inside its outline" begin
+    chip = _link_chip(; stack="""
+                            - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+                            - {layer: SINK, material: silicon, thickness: 5, on: DIE}
+                        """)
+    die(sites) = _link_plan(sites; layers="  - {layer: SINK, extent: [0, 0, 20, 10]}\n")
+    on_sink(sites) = _link_plan(
+        _LINK_PLACED;
+        layers="  - layer: SINK\n    extent: [0, 0, 20, 10]\n    contains:\n" * sites,
+    )
+
+    @testset "a footprint drawn past the outline is refused" begin
+        past = replace(_LINK_PLACED, "[12, 1, 19, 9]" => "[16, 1, 25, 9]")
+        @test past != _LINK_PLACED
+        @test _link_problems(chip, die(past)) == [
+            "on layer `DIE`, the footprint of `/S0/HBM_0` reaches outside the layer's " *
+            "outline over an area of 40.0, within [20.0, 1.0, 25.0, 9.0]",
+        ]
+    end
+
+    @testset "a declared extent past the outline is refused once, not also for its leaves" begin
+        cluster = """
+              - path: /S0/C0
+                extent: [0, 0, 22, 10]
+                contains:
+                  - {path: CORE_0, footprint: [1, 1, 5, 7]}
+                  - {path: CORE_1, footprint: [6, 1, 10, 7]}
+              - {path: /S0/HBM_0, footprint: [12, 1, 19, 9]}
+        """
+        found = _link_problems(chip, die(cluster))
+        @test "on layer `DIE`, the extent `/S0/C0` declares reaches outside the layer's " *
+              "outline over an area of 20.0, within [20.0, 0.0, 22.0, 10.0]" in found
+        @test !any(line -> occursin("CORE", line), found)
+    end
+
+    @testset "an unbound site past the outline of a heatsink is refused" begin
+        @test _link_problems(chip, on_sink("      - extent: [15, 0, 30, 10]\n")) == [
+            "on layer `SINK`, an unbound site reaches outside the layer's outline over an " *
+            "area of 100.0, within [20.0, 0.0, 30.0, 10.0]",
+        ]
+    end
+
+    @testset "a computed extent is not reported for what it holds" begin
+        # The frame's extent follows CORE_1 out; only CORE_1 itself is reported.
+        framed = """
+              - path: /S0/C0
+                contains:
+                  - {path: CORE_0, footprint: [1, 1, 5, 7]}
+                  - origin: [18, 0]
+                    contains:
+                      - {path: CORE_1, footprint: [0, 1, 4, 7]}
+              - {path: /S0/HBM_0, footprint: [12, 1, 17, 9]}
+        """
+        @test _link_problems(chip, die(framed)) == [
+            "on layer `DIE`, the footprint of `/S0/C0/CORE_1` reaches outside the layer's " *
+            "outline over an area of 12.0, within [20.0, 1.0, 22.0, 7.0]",
+        ]
+    end
+
+    @testset "what touches the outline, or crosses it by less than the tolerance, passes" begin
+        edge = replace(_LINK_PLACED, "[12, 1, 19, 9]" => "[12, 1, 20, 9]")
+        @test validate_chip(chip, die(edge)) === nothing
+        sliver = replace(_LINK_PLACED, "[12, 1, 19, 9]" => "[12, 1, $(20 + 1e-12), 9]")
+        @test validate_chip(chip, die(sliver)) === nothing
+    end
+end
+
 @testset "sites that overlap on a layer without footprints" begin
     chip = _link_chip(; stack="""
                             - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
