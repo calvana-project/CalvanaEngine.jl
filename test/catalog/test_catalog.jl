@@ -11,7 +11,8 @@ using Test
 
 @testset "catalog" begin
     # Two cores on a die, one cut in four, of class core; a memory stack on its own rail and
-    # model; a heatsink. VC_SPARE is declared and on no tile.
+    # model; a heatsink, under an ambient held at a fixed temperature. VC_SPARE is declared
+    # and on no tile.
     description = parse_config("""
         vocabulary:
           voltage_domains: [VC_CORE, VC_IO, VC_SPARE]
@@ -21,9 +22,11 @@ using Test
         materials:
           silicon: {conductivity: 150, density: 2330, specific_heat: 700}
           copper: {conductivity: 400, density: 8960, specific_heat: 385}
+          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
         stack:
           - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
           - {layer: SINK, material: copper, thickness: 5, on: DIE}
+          - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
         tree:
           - socket: S0
             voltage_domain: VC_CORE
@@ -36,6 +39,7 @@ using Test
         """)
     floorplan = parse_floorplan("""
         floorplan:
+          - {layer: AMBIENT, extent: [0, 0, 20, 10]}
           - {layer: SINK, extent: [0, 0, 20, 10]}
           - layer: DIE
             extent: [0, 0, 20, 10]
@@ -78,7 +82,7 @@ using Test
         @test_throws "`/S0/C0/CORE_9` names no node of the compiled chip; `/S0/C0` holds " *
             "`CORE_0`, `CORE_1`" tiles(catalog, "/S0/C0/CORE_9")
         @test_throws "the root holds `S0`" tiles(catalog, "/S1/C0")
-        @test_throws "no layer `LID`; it has `DIE`, `SINK`" tiles(catalog, :LID)
+        @test_throws "no layer `LID`; it has `AMBIENT`, `DIE`, `SINK`" tiles(catalog, :LID)
         @test_throws "declares no VoltageDomain `:VC_X`" tiles(
             catalog, VoltageDomain(:VC_X)
         )
@@ -88,10 +92,11 @@ using Test
         @test leafpath(catalog, 3) == NodePath("/S0/C0/CORE_1")
         @test leafpath(catalog, 7) === nothing
         @test layername(catalog, 7) == :SINK
+        @test layername(catalog, 8) == :AMBIENT
         @test voltage_domain(catalog, 6) == VoltageDomain(:VC_IO)
         @test clock_domain(catalog, 1) == ClockDomain(:CLK)
         @test domain_of(catalog, VoltageDomain, 7) === nothing
-        @test_throws BoundsError leafpath(catalog, 8)
+        @test_throws BoundsError leafpath(catalog, 9)
         @test_throws "is not a domain type" domain_of(catalog, PowerModel, 1)
     end
 

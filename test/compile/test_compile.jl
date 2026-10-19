@@ -237,6 +237,59 @@ const _FLOORPLAN = """
         @test (3, 6) ∉ pairs
     end
 
+    # The heatsink and the ambient cut back to the west half: HBM_0, at [12, 1, 19, 9], has
+    # nothing above it, and only CORE_1, two units west, beside it.
+    narrow = replace(
+        _FLOORPLAN,
+        "AMBIENT, extent: [0, 0, 20, 10]" => "AMBIENT, extent: [0, 0, 10, 10]",
+        "SINK, extent: [0, 0, 20, 10]" => "SINK, extent: [0, 0, 10, 10]",
+    )
+
+    @testset "a tile with nothing above it reaches the ambient through its neighbours" begin
+        @test count("[0, 0, 10, 10]", narrow) == 2
+        (; chip) = compile(description, parse_floorplan(narrow))
+        @test (5, 6) in [(row.a, row.b) for row in edges(lateral(chip))]
+        @test all(row.a != 6 for row in edges(vertical(chip)))
+    end
+
+    @testset "tiles that reach no tile held at a fixed temperature are refused" begin
+        capped = "vocabulary:\n  adjacency_distance: 1.5\n" * narrow
+        message = try
+            compile(description, parse_floorplan(capped))
+            ""
+        catch error
+            sprint(showerror, error)
+        end
+        @test occursin("have 1 problem:", message)
+        @test occursin(
+            "on layer `DIE`, the tiles of `/S0/HBM_0` reach no tile held at a fixed " *
+            "temperature, so their temperatures have no steady state",
+            message,
+        )
+    end
+
+    @testset "a stranded leaf cut in four is one problem" begin
+        cut = replace(
+            narrow,
+            "footprint: [12, 1, 19, 9]}" => "footprint: [12, 1, 19, 9], subdivision: grid_2x2}",
+        )
+        @test occursin("grid_2x2}\n", cut)
+        capped = "vocabulary:\n  adjacency_distance: 1.5\n" * cut
+        @test_throws "have 1 problem:" compile(description, parse_floorplan(capped))
+    end
+
+    @testset "a chip with no tile held at a fixed temperature compiles, with a warning" begin
+        finite = replace(
+            _CHIP_DOCUMENT,
+            "density: .inf, specific_heat: .inf" => "density: 1.2, specific_heat: 1000",
+        )
+        @test !occursin(".inf", finite)
+        (; chip) = @test_logs (:warn, r"no tile held at a fixed temperature") compile(
+            parse_config(finite), floorplan
+        )
+        @test nstates(chip) == ntiles(chip)
+    end
+
     @testset "refuses what validate_chip refuses" begin
         misspelt = replace(_FLOORPLAN, "/S0/C0/CORE_0" => "/S0/C0/CORE_9")
         @test_throws "the chip document and the floorplan have" compile(

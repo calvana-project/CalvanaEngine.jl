@@ -30,6 +30,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | build | `build/graphs.jl` | [`TileGraph`](@ref), a graph over the *Tiles* whose edges are rows of one kind |
 | build | `build/adjacency.jl` | where the *Tiles* meet: the rows of [`lateral`](@ref) and [`vertical`](@ref), and each *Tile*'s multiplier on vertical conduction |
 | build | `build/compiled_chip.jl` | [`CompiledChip`](@ref) and the functions that read it |
+| build | `build/reach.jl` | the check that heat from every *Tile* reaches one held at a fixed temperature |
 | build | `catalog/` | the submodule [`Catalog`](@ref CalvanaEngine.Compile.Catalog), holding the `CompiledCatalog` and the questions asked of it |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Compile.compile`, or import it by
@@ -64,6 +65,7 @@ include("number/tile_indices.jl")
 include("build/graphs.jl")
 include("build/adjacency.jl")
 include("build/compiled_chip.jl")
+include("build/reach.jl")
 include("catalog/Catalog.jl")
 
 using .Catalog: CompiledCatalog
@@ -98,15 +100,23 @@ catalog.
 Throws what [`validate_chip`](@ref) throws, after the same checks: those of each document,
 then one `ArgumentError` listing every problem found.
 
+Once those pass and the *Tiles* are found, throws an `ArgumentError` of the same form if some
+*Tiles* whose temperature evolves reach no *Tile* held at a fixed temperature, through the
+rows of [`lateral`](@ref) and [`vertical`](@ref): heat has no way out of them, so they have
+no steady state. A chip with no *Tile* at a fixed temperature at all is not refused, since
+its transients can still be run, but logs a warning.
+
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          copper: {conductivity: 400, density: 8960, specific_heat: 385}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: SINK, material: copper, thickness: 5, on: DIE}
+         - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
        tree:
          - socket: S0
            contains: [{block: CORE_0}, {block: CORE_1}]
@@ -114,6 +124,7 @@ julia> description = parse_config(\"\"\"
 
 julia> floorplan = parse_floorplan(\"\"\"
        floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
          - {layer: SINK, extent: [0, 0, 20, 10], subdivision: grid_2x2}
          - layer: DIE
            extent: [0, 0, 20, 10]
@@ -125,7 +136,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 julia> (; chip, catalog) = compile(description, floorplan);
 
 julia> chip
-CompiledChip: 6 Tiles (6 states), 2 Layers
+CompiledChip: 7 Tiles (6 states), 3 Layers
 
 julia> tiles(catalog, :SINK)
 4-element Vector{Int64}:
@@ -145,6 +156,7 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
     indices = _index_tiles(_split(flat), description.tree, description.stack)
     # build
     chip = _compiled_chip(indices, description.stack, flat)
+    _check_reach(chip, indices)
     return (; chip, catalog=CompiledCatalog(chip, indices))
 end
 

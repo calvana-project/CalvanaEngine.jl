@@ -19,8 +19,12 @@ it holds that chip too.
 ```jldoctest
 julia> description = parse_config(\"\"\"
        vocabulary: {voltage_domains: [VC_CORE, VC_IO]}
-       materials: {silicon: {conductivity: 150, density: 2330, specific_heat: 700}}
-       stack: [{layer: DIE, material: silicon, thickness: 0.7, datum: true}]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
        tree:
          - socket: S0
            voltage_domain: VC_CORE
@@ -29,6 +33,7 @@ julia> description = parse_config(\"\"\"
 
 julia> floorplan = parse_floorplan(\"\"\"
        floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
          - layer: DIE
            extent: [0, 0, 20, 10]
            contains:
@@ -39,7 +44,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 julia> (; chip, catalog) = compile(description, floorplan);
 
 julia> catalog
-CompiledCatalog: 5 Tiles, 3 Nodes
+CompiledCatalog: 6 Tiles, 3 Nodes
 
 julia> catalog.chip === chip
 true
@@ -91,8 +96,12 @@ does not have, or a name its *Vocabulary* does not declare.
 ```jldoctest
 julia> description = parse_config(\"\"\"
        vocabulary: {voltage_domains: [VC_CORE, VC_IO]}
-       materials: {silicon: {conductivity: 150, density: 2330, specific_heat: 700}}
-       stack: [{layer: DIE, material: silicon, thickness: 0.7, datum: true}]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
        tree:
          - socket: S0
            voltage_domain: VC_CORE
@@ -101,6 +110,7 @@ julia> description = parse_config(\"\"\"
 
 julia> floorplan = parse_floorplan(\"\"\"
        floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
          - layer: DIE
            extent: [0, 0, 20, 10]
            contains:
@@ -182,14 +192,17 @@ julia> description = parse_config(\"\"\"
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          copper: {conductivity: 400, density: 8960, specific_heat: 385}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: SINK, material: copper, thickness: 5, on: DIE}
+         - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
        tree: [{block: CORE}]
        \"\"\");
 
 julia> floorplan = parse_floorplan(\"\"\"
        floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
          - {layer: SINK, extent: [0, 0, 10, 10]}
          - layer: DIE
            extent: [0, 0, 10, 10]
@@ -234,13 +247,18 @@ neither *Domain* type.
 ```jldoctest
 julia> description = parse_config(\"\"\"
        vocabulary: {voltage_domains: [VC_CORE]}
-       materials: {silicon: {conductivity: 150, density: 2330, specific_heat: 700}}
-       stack: [{layer: DIE, material: silicon, thickness: 0.7, datum: true}]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
        tree: [{block: CORE, voltage_domain: VC_CORE}]
        \"\"\");
 
 julia> floorplan = parse_floorplan(\"\"\"
        floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
          - layer: DIE
            extent: [0, 0, 10, 10]
            contains: [{path: /CORE, footprint: [1, 1, 9, 9]}]

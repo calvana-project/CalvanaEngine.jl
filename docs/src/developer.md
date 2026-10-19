@@ -107,8 +107,10 @@ the drawing. Pass it to every geometric comparison made on that *Floorplan*.
 julia> description = parse_config("""
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
        tree:
          - socket: S0
            contains: [{block: CORE_0}, {block: CORE_1}]
@@ -116,6 +118,7 @@ julia> description = parse_config("""
 
 julia> floorplan = parse_floorplan("""
        floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
          - layer: DIE
            extent: [0, 0, 20, 10]
            contains:
@@ -143,7 +146,7 @@ true
 julia> (; chip, catalog) = compile(description, floorplan);
 
 julia> chip
-CompiledChip: 5 Tiles (5 states), 1 Layers
+CompiledChip: 6 Tiles (5 states), 2 Layers
 
 julia> tiles(catalog, "/S0/CORE_1")
 4-element Vector{Int64}:

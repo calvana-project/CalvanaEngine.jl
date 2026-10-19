@@ -236,14 +236,17 @@ julia> description = parse_config(\"\"\"
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          copper: {conductivity: 400, density: 8960, specific_heat: 385}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: SINK, material: copper, thickness: 5, on: DIE}
+         - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
        tree: [{block: CORE_0}, {block: CORE_1}]
        \"\"\");
 
 julia> floorplan = parse_floorplan(\"\"\"
        floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
          - {layer: SINK, extent: [0, 0, 20, 10]}
          - layer: DIE
            extent: [0, 0, 20, 10]
@@ -259,9 +262,10 @@ julia> [(row.a, row.b, row.span, row.gap) for row in edges(lateral(chip))]
  (1, 2, 6.0, 1.0)
 
 julia> [(row.a, row.b, row.shared) for row in edges(vertical(chip))]
-2-element Vector{Tuple{Int64, Int64, Float64}}:
+3-element Vector{Tuple{Int64, Int64, Float64}}:
  (1, 3, 24.0)
  (2, 3, 24.0)
+ (3, 4, 200.0)
 ```
 """
 lateral(chip::CompiledChip) = chip.lateral
