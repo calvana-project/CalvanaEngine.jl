@@ -25,6 +25,8 @@ view, with coordinates compared within its
   a *Site* naming a *Node* above it declares on the same *Layer*;
 - a *Node*'s *Claim* lies inside the *Claim* of each *Node* above it on the same *Layer*,
   and overlaps no other *Node*'s;
+- on a *Layer* without *Footprints*, where every *Site*'s *Remainder* makes *Tiles*, no two
+  *Remainders* overlap, so no two *Sites* drawn side by side overlap;
 - the *Regions* of a *Layer*'s vertical coupling overlap no other, and lie inside the
   *Layer*'s *Outline*.
 

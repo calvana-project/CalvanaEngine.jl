@@ -278,6 +278,62 @@ end
     end
 end
 
+@testset "sites that overlap on a layer without footprints" begin
+    chip = _link_chip(; stack="""
+                            - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+                            - {layer: SINK, material: silicon, thickness: 5, on: DIE}
+                        """)
+    sink(sites) = _link_plan(
+        _LINK_PLACED;
+        layers="  - layer: SINK\n    extent: [0, 0, 20, 10]\n    contains:\n" * sites,
+    )
+
+    @testset "two sites that overlap are refused, with where they overlap" begin
+        # Each site's area makes tiles here, so the overlap would be in the model twice.
+        crossed = """
+              - extent: [0, 0, 10, 10]
+                subdivision: grid_2x2
+              - extent: [5, 0, 15, 10]
+        """
+        @test _link_problems(chip, sink(crossed)) == [
+            "on layer `SINK`, an unbound site and an unbound site overlap over an area of " *
+            "50.0, within [5.0, 0.0, 10.0, 10.0]; on a layer without footprints every " *
+            "site's area makes tiles, so sites may not overlap",
+        ]
+    end
+
+    @testset "a site that reaches outside the one holding it is refused" begin
+        reaching = """
+              - extent: [0, 0, 10, 10]
+                contains:
+                  - extent: [8, 0, 12, 5]
+        """
+        @test _link_problems(chip, sink(reaching)) == [
+            "on layer `SINK`, the layer's own area and an unbound site overlap over an " *
+            "area of 10.0, within [10.0, 0.0, 12.0, 5.0]; on a layer without footprints " *
+            "every site's area makes tiles, so sites may not overlap",
+        ]
+    end
+
+    @testset "sites side by side, or one inside another, pass" begin
+        apart = """
+              - extent: [0, 0, 10, 10]
+                contains:
+                  - extent: [2, 2, 4, 4]
+              - extent: [10, 0, 15, 10]
+        """
+        @test validate_chip(chip, sink(apart)) === nothing
+    end
+
+    @testset "on a layer with footprints, overlapping areas have no state and pass" begin
+        outlines = """
+              - extent: [0, 0, 10, 10]
+              - extent: [5, 0, 15, 10]
+        """
+        @test validate_chip(_link_chip(), _link_plan(_LINK_PLACED * outlines)) === nothing
+    end
+end
+
 @testset "layers in contact share area in the plane" begin
     # SINK rests on DIE; the paste on SINK's bottom face is for DIE and for DIE_B, a second
     # die beside DIE at the same elevation.

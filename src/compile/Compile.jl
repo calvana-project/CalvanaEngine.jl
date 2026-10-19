@@ -38,7 +38,8 @@ name. The submodule is also reachable as `CalvanaEngine.Catalog`.
 module Compile
 
 using ..Description: ChipDescription
-using ..Geometry: AARegion, Axis, Coordinate, EdgeType, area, find_adjacency, find_overlap
+using ..Geometry:
+    AARegion, Axis, Coordinate, EdgeType, area, boundingbox, find_adjacency, find_overlap
 using ..Description.Floorplan:
     ChipFloorplan, FlatFloorplan, FlatSite, Subdivision, cut, tolerance
 using ..Description.Paths: NodePath

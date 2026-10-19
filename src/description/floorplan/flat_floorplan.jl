@@ -54,6 +54,17 @@ function Base.hash(site::FlatSite, h::UInt)
 end
 
 """
+    _FlatRemainder
+
+One *Remainder* as a [`FlatFloorplan`](@ref) holds it: its `region`, in the global *Frame*,
+its *Site*'s own `subdivision`, and the `path` of the *Node* its *Site* names, `nothing`
+where it names none.
+"""
+const _FlatRemainder = @NamedTuple{
+    region::AARegion, subdivision::Union{Nothing,Subdivision}, path::Union{Nothing,NodePath}
+}
+
+"""
     FlatFloorplan(floorplan::ChipFloorplan)
 
 Return `floorplan` as it lands in the global *Frame*: for each *Layer*, its *Outline*, the
@@ -66,9 +77,10 @@ reach it. Runs [`validate_floorplan`](@ref) first.
 - **`outlines`** holds each *Layer*'s *Outline*, the *Extent* of its root, by the *Layer*'s
   name.
 - **`remainders`** holds, for each *Layer*, the *Remainder* of its root and of every *Site*
-  on it without a *Footprint*, named or not, each paired with that *Site*'s own
-  *Subdivision* or `nothing`: `remainder => subdivision`, in the order of `sites`, the root
-  first. A *Remainder* is the *Site*'s *Extent* less the *Extents* of the *Sites* it holds,
+  on it without a *Footprint*, named or not, in the order of `sites`, the root first. Each
+  is a `NamedTuple`: `region`, the *Remainder*; `subdivision`, its *Site*'s own, or
+  `nothing`; and `path`, the absolute *Path* of the *Node* its *Site* names, or `nothing`
+  for an *Unbound* *Site* or the root. A *Remainder* is the *Site*'s *Extent* less the *Extents* of the *Sites* it holds,
   and may be empty.
 - **`sites`** holds each *Layer*'s `FlatSite`s: depth first, each *Site* before the *Sites*
   it holds, in the order they were added, with a *Template*'s *Sites* at each *Placement*.
@@ -115,7 +127,7 @@ struct FlatFloorplan
     "Each *Layer*'s *Outline*, by the *Layer*'s name."
     outlines::Dict{Symbol,AARegion}
     "Each *Layer*'s *Remainders*, each with its *Subdivision*, by the *Layer*'s name."
-    remainders::Dict{Symbol,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}}
+    remainders::Dict{Symbol,Vector{_FlatRemainder}}
     "Each *Layer*'s *Sites* that name a *Node*, by the *Layer*'s name."
     sites::Dict{Symbol,Vector{FlatSite}}
     "Each *Layer*'s *Regions* with their multiplier on vertical conduction, by the *Layer*'s name."
@@ -129,7 +141,7 @@ struct FlatFloorplan
     # converts every argument, and JET analyses that form with arguments of any type.
     function FlatFloorplan(
         outlines::Dict{Symbol,AARegion},
-        remainders::Dict{Symbol,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}},
+        remainders::Dict{Symbol,Vector{_FlatRemainder}},
         sites::Dict{Symbol,Vector{FlatSite}},
         vertical_coupling::Dict{Symbol,Vector{Pair{AARegion,Coordinate}}},
         adjacency_distance::Coordinate,
@@ -144,11 +156,11 @@ end
 function FlatFloorplan(floorplan::ChipFloorplan)
     validate_floorplan(floorplan)
     outlines = Dict{Symbol,AARegion}()
-    remainders = Dict{Symbol,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}}()
+    remainders = Dict{Symbol,Vector{_FlatRemainder}}()
     sites = Dict{Symbol,Vector{FlatSite}}()
     for (layer, root) in floorplan.layers
         outlines[layer] = extent(root)
-        left = remainders[layer] = Pair{AARegion,Union{Nothing,Subdivision}}[]
+        left = remainders[layer] = _FlatRemainder[]
         sites[layer] = _flatten!(
             FlatSite[], left, root, NodePath(Symbol[], true), Point(0, 0), R0
         )
@@ -318,7 +330,7 @@ them. `base` is as for [`_named`](@ref), and `origin` and `orientation` carry `s
 """
 function _flatten!(
     found::Vector{FlatSite},
-    remainders::Union{Nothing,Vector{Pair{AARegion,Union{Nothing,Subdivision}}}},
+    remainders::Union{Nothing,Vector{_FlatRemainder}},
     site::Site,
     base::NodePath,
     origin::Point,
@@ -328,7 +340,15 @@ function _flatten!(
     source = geometry(site)
     to_global(region) = translate(transform(region, orientation), origin)
     if remainders !== nothing && source.footprint === nothing
-        push!(remainders, to_global(_remainder(site)) => source.subdivision)
+        region = to_global(_remainder(site))
+        push!(
+            remainders,
+            (;
+                region,
+                subdivision=source.subdivision,
+                path=site.path === nothing ? nothing : here,
+            ),
+        )
     end
     if site.path !== nothing
         occupied = source.footprint

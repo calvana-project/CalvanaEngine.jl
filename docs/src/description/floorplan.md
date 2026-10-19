@@ -68,7 +68,8 @@ Which areas become *Tiles* depends on the *Layer*. Every *Footprint* does. On a 
 *Footprints*, such as a heatsink's, every *Remainder* does, its own and those of the *Sites*
 drawn on it, so together they cover the *Outline*. On a *Layer* with *Footprints*, the area no
 *Footprint* covers has no state, and its *Remainders* make no *Tiles*: a `subdivision:` there is
-kept, and written back, but cuts nothing yet.
+kept, and written back, but cuts nothing yet. On a *Layer* without *Footprints*, where every
+*Remainder* is *Tiles*, two *Sites* may not overlap: `validate_chip` refuses it.
 
 ```yaml
 floorplan:
@@ -587,6 +588,7 @@ mistake that breaks two of them is reported once.
 | a *Footprint* reaching outside an *Extent* declared by its own *Site* or one naming a *Node* above it | the *Layer*, the *Path*, and the *Node* whose *Extent* it is |
 | a *Claim* reaching outside the *Claim* of a *Node* above it | the *Layer* and both *Paths* |
 | two *Claims* that overlap where neither *Node* holds the other | the *Layer*, both *Paths*, and the area they share |
+| on a *Layer* without *Footprints*, two *Sites* whose areas overlap, or one reaching outside the *Site* holding it | the *Layer*, each *Site* by its *Path* or as unbound, the area they share and the box it lies in |
 | a *Layer* drawn apart from the *Layer* it rests on | both *Layers* |
 | an *Interface* whose `with` names a *Layer* drawn apart from its own | the face, both *Layers* |
 | an *Interface* naming no *Layer*, whose *Layer* is drawn apart from every *Layer* its face meets | the face and its *Layer* |

@@ -46,9 +46,8 @@ function _split(flat::FlatFloorplan)::_Cells
         end
         if isempty(placed)
             layers[layer] = AARegion[
-                cell for
-                (remainder, subdivision) in flat.remainders[layer] if !isempty(remainder)
-                for cell in _cells(subdivision, remainder)
+                cell for left in flat.remainders[layer] if !isempty(left.region) for
+                cell in _cells(left.subdivision, left.region)
             ]
         else
             leaves[layer] = placed

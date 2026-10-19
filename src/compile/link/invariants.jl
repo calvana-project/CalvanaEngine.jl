@@ -14,8 +14,9 @@
 
 Record in `problems`, for each *Layer* of `flat`, every two *Footprints* that overlap, every
 *Footprint* reaching outside an *Extent* declared at or above its *Site*, every *Claim*
-reaching outside the *Claim* of a *Node* above it, and every two *Claims* that overlap where
-neither *Node* holds the other. Coordinates are compared within `flat`'s
+reaching outside the *Claim* of a *Node* above it, every two *Claims* that overlap where
+neither *Node* holds the other, and, on a *Layer* without *Footprints*, every two
+*Remainders* that overlap. Coordinates are compared within `flat`'s
 [`tolerance`](@ref CalvanaEngine.Description.Floorplan.tolerance).
 """
 function _check_invariants!(problems::Vector{_Problem}, flat::FlatFloorplan)
@@ -26,6 +27,8 @@ function _check_invariants!(problems::Vector{_Problem}, flat::FlatFloorplan)
         _check_footprints_apart!(problems, reported, layer, sites, tol)
         _check_contained!(problems, reported, layer, sites, tol)
         _check_claims_apart!(problems, reported, layer, sites, tol)
+        all(site -> site.footprint === nothing, sites) &&
+            _check_remainders_apart!(problems, layer, flat.remainders[layer], tol)
     end
     return problems
 end
@@ -139,6 +142,43 @@ function _check_claims_apart!(
             "over an area of $(row.shared), though neither node holds the other; a " *
             "node's claim may overlap only those of the nodes above and below it"
         push!(problems, (String(layer), string(a), message))
+    end
+    return problems
+end
+
+# On a Layer without Footprints every Remainder makes Tiles, so two that overlap would put
+# the overlap in the model twice: twice its capacity, and twice the conduction into the Layers
+# in Contact. On a Layer with Footprints the Remainders are filler, with no state, and are not
+# checked.
+"""
+    _check_remainders_apart!(problems, layer::Symbol, remainders, tolerance::Real)
+
+Record in `problems` every two of `remainders`, on `layer`, that overlap, unless both
+*Sites* name a *Node*: their *Claims* overlap too, which [`_check_claims_apart!`](@ref)
+reports.
+"""
+function _check_remainders_apart!(
+    problems::Vector{_Problem}, layer::Symbol, remainders::AbstractVector, tolerance::Real
+)
+    regions = AARegion[left.region for left in remainders]
+    # The root's Remainder comes first, and its Site names nothing.
+    name(index) =
+        if index == 1
+            "the layer's own area"
+        else
+            path = remainders[index].path
+            path === nothing ? "an unbound site" : "`$(string(path))`"
+        end
+    for row in find_overlap(regions; tolerance)
+        a, b = remainders[row.a].path, remainders[row.b].path
+        (a === nothing || b === nothing) || continue
+        box = boundingbox(regions[row.a] ∩ regions[row.b])
+        message =
+            "on layer `$(layer)`, $(name(row.a)) and $(name(row.b)) overlap over an area " *
+            "of $(row.shared), within [$(box.west), $(box.south), $(box.east), " *
+            "$(box.north)]; on a layer without footprints every site's area makes tiles, " *
+            "so sites may not overlap"
+        push!(problems, (String(layer), string(something(a, b, "")), message))
     end
     return problems
 end

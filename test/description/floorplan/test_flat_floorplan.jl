@@ -104,14 +104,15 @@ end
         flat = FlatFloorplan(floorplan)
         @test flat.outlines[:DIE] == AARegion(AARect(0, 0, 20, 10))
         @test flat.outlines[:LID] == AARegion(AARect(2, 2, 4, 4))
+        left(region, subdivision=nothing, path=nothing) = (; region, subdivision, path)
         @test flat.remainders[:SINK] ==
-            [AARegion(AARect(0, 0, 20, 10)) => Subdivision(:grid_2x2)]
+            [left(AARegion(AARect(0, 0, 20, 10)), Subdivision(:grid_2x2))]
         # A site with a footprint has none; the layer's is its outline less that footprint.
         @test flat.remainders[:DIE] ==
-            [setdiff(AARegion(AARect(0, 0, 20, 10)), AARect(1, 1, 5, 7)) => nothing]
+            [left(setdiff(AARegion(AARect(0, 0, 20, 10)), AARect(1, 1, 5, 7)))]
         # An outline computed from what the root holds leaves nothing of its own.
         @test flat.remainders[:LID] ==
-            [AARegion() => nothing, AARegion(AARect(2, 2, 4, 4)) => nothing]
+            [left(AARegion()), left(AARegion(AARect(2, 2, 4, 4)))]
         @test isempty(flat.sites[:SINK])
     end
 
@@ -123,9 +124,16 @@ end
         push!(root, group)
         remainders = FlatFloorplan(_one_layer(root)).remainders[:DIE]
         @test length(remainders) == 3
-        @test remainders[2] ==
-            ((AARect(10, 0, 11, 4) ∪ AARect(13, 0, 16, 4)) => Subdivision(:grid_2x2))
-        @test remainders[3] == (AARegion(AARect(11, 0, 13, 4)) => nothing)
+        @test remainders[2].region == AARect(10, 0, 11, 4) ∪ AARect(13, 0, 16, 4)
+        @test remainders[2].subdivision == Subdivision(:grid_2x2)
+        @test remainders[3].region == AARegion(AARect(11, 0, 13, 4))
+        @test remainders[3].subdivision === nothing
+        # A remainder knows the node its site names, and none for an unbound one.
+        @test all(left -> left.path === nothing, remainders)
+        named = Site(; path="/S0/C0", extent=AARect(0, 0, 5, 5))
+        root = _one_layer(Site(; extent=AARect(0, 0, 20, 10)))
+        push!(root.layers[:DIE], named)
+        @test FlatFloorplan(root).remainders[:DIE][2].path == NodePath("/S0/C0")
     end
 
     @testset "each layer's vertical coupling is read once, as written" begin
