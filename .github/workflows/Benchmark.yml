@@ -23,6 +23,9 @@ jobs:
     # The table informs a reviewer; a slow or failed benchmark run never blocks a merge. The
     # script is taken from main, so it runs only once main has one.
     continue-on-error: true
+    # The action clones the repository without credentials to read main's script, which a
+    # private repository refuses. Skipped until the repository is public.
+    if: ${{ !github.event.repository.private }}
     steps:
       - uses: MilesCranmer/AirspeedVelocity.jl@action-v1
         with:
