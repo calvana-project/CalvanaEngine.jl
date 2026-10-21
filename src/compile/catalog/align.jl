@@ -13,14 +13,6 @@ struct Aligned{T<:AbstractTypedSymbol,V} <: AbstractVector{Union{V,Nothing}}
     chip::CompiledChip
     "Each name's value, by code, or `nothing` for a name no *Tile* has and the caller left out."
     values::Vector{Union{V,Nothing}}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type. `V`
-    # is given, not inferred: a vector of `Union{V,Nothing}` does not determine `V` when
-    # every entry is `nothing`.
-    function Aligned{T,V}(chip::CompiledChip, values::Vector{Union{V,Nothing}}) where {T,V}
-        return new{T,V}(chip, values)
-    end
 end
 
 Base.size(aligned::Aligned) = size(aligned.values)

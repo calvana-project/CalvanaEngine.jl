@@ -55,10 +55,6 @@ struct CompiledCatalog
     chip::CompiledChip
     "Every *Tile*'s names and numbers, as compiling numbered them."
     indices::TileIndices
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    CompiledCatalog(chip::CompiledChip, indices::TileIndices) = new(chip, indices)
 end
 
 function Base.show(io::IO, catalog::CompiledCatalog)

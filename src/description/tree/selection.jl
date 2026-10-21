@@ -277,10 +277,6 @@ true
 struct PathPattern
     "The pattern's segments, one per `/`-separated piece, in *Path* order."
     segments::Vector{PatternSegment}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    PathPattern(segments::Vector{PatternSegment}) = new(segments)
 end
 
 function PathPattern(str::AbstractString)
@@ -464,12 +460,6 @@ struct Selection <: AbstractSelection
     pattern::PathPattern
     "The conditions that must all hold on a *Node* the pattern matched; empty means none."
     predicates::Vector{AbstractPredicate}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function Selection(pattern::PathPattern, predicates::Vector{AbstractPredicate})
-        return new(pattern, predicates)
-    end
 end
 
 function Selection(
@@ -538,10 +528,6 @@ julia> length(selection.parts)
 struct SelectionUnion <: AbstractSelection
     "The *Selections* making up the union, in the order given."
     parts::Vector{AbstractSelection}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    SelectionUnion(parts::Vector{AbstractSelection}) = new(parts)
 end
 
 Base.:(==)(a::SelectionUnion, b::SelectionUnion) = a.parts == b.parts

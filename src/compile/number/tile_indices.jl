@@ -52,34 +52,6 @@ struct TileIndices
     power_models::TileCodes{PowerModel}
     "Each *Tile*'s class, as a code."
     classes::TileCodes{Class}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function TileIndices(
-        layers::Vector{Symbol},
-        leaves::Vector{Union{Nothing,NodePath}},
-        regions::Vector{AARegion},
-        nstates::Int,
-        node_tiles::Dict{NodePath,Tuple{UnitRange{Int},UnitRange{Int}}},
-        layer_tiles::Dict{Symbol,UnitRange{Int}},
-        voltage_domains::TileCodes{VoltageDomain},
-        clock_domains::TileCodes{ClockDomain},
-        power_models::TileCodes{PowerModel},
-        classes::TileCodes{Class},
-    )
-        return new(
-            layers,
-            leaves,
-            regions,
-            nstates,
-            node_tiles,
-            layer_tiles,
-            voltage_domains,
-            clock_domains,
-            power_models,
-            classes,
-        )
-    end
 end
 
 """

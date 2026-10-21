@@ -32,18 +32,6 @@ mutable struct Node
     const children::Vector{Node}
     "The *Attributes* set on this *Node* itself; [`resolved_attribute`](@ref) gives the inherited value."
     const attributes::Dict{Symbol,Any}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function Node(
-        name::Symbol,
-        kind::NodeKind,
-        parent::Union{Nothing,Node},
-        children::Vector{Node},
-        attributes::Dict{Symbol,Any},
-    )
-        return new(name, kind, parent, children, attributes)
-    end
 end
 
 function Node(name::Symbol, kind::NodeKind)

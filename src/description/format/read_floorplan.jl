@@ -96,14 +96,6 @@ struct _Templates
     built::Dict{String,Site}
     "The *Templates* being built, outermost first, for the message naming a cycle."
     building::Vector{String}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function _Templates(
-        bodies::Dict{String,Any}, built::Dict{String,Site}, building::Vector{String}
-    )
-        return new(bodies, built, building)
-    end
 end
 
 function _Templates(section)

@@ -24,28 +24,6 @@ struct _ChipTiles
     power_models::Vector{Int32}
     "Each *Tile*'s multiplier on vertical conduction: the area-weighted mean over the *Tile*."
     vertical_coupling::Vector{Float64}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function _ChipTiles(
-        nstates::Int,
-        regions::Vector{AARegion},
-        layers::Vector{Int32},
-        voltage_domains::Vector{Int32},
-        clock_domains::Vector{Int32},
-        power_models::Vector{Int32},
-        vertical_coupling::Vector{Float64},
-    )
-        return new(
-            nstates,
-            regions,
-            layers,
-            voltage_domains,
-            clock_domains,
-            power_models,
-            vertical_coupling,
-        )
-    end
 end
 
 """
@@ -63,16 +41,6 @@ struct _ChipLayers
     density::Vector{Float64}
     "Each *Layer*'s *Material*'s specific heat."
     specific_heat::Vector{Float64}
-
-    # Narrows the arguments to the field types, as `_ChipTiles` does.
-    function _ChipLayers(
-        thickness::Vector{Float64},
-        conductivity::Vector{Float64},
-        density::Vector{Float64},
-        specific_heat::Vector{Float64},
-    )
-        return new(thickness, conductivity, density, specific_heat)
-    end
 end
 
 """
@@ -94,17 +62,6 @@ struct _ChipInterfaces
     specific_heat::Vector{Float64}
     "The code of the *Interface* covering each *Contact*, by the lower and upper *Layer*'s codes."
     between::Matrix{Int32}
-
-    # Narrows the arguments to the field types, as `_ChipTiles` does.
-    function _ChipInterfaces(
-        thickness::Vector{Float64},
-        conductivity::Vector{Float64},
-        density::Vector{Float64},
-        specific_heat::Vector{Float64},
-        between::Matrix{Int32},
-    )
-        return new(thickness, conductivity, density, specific_heat, between)
-    end
 end
 
 """
@@ -163,17 +120,6 @@ struct CompiledChip
     lateral::TileGraph{_Lateral}
     "Every two *Tiles* of *Layers* in *Contact* that share area."
     vertical::TileGraph{_Vertical}
-
-    # Narrows the arguments to the field types, as `_ChipTiles` does.
-    function CompiledChip(
-        tiles::_ChipTiles,
-        layers::_ChipLayers,
-        interfaces::_ChipInterfaces,
-        lateral::TileGraph{_Lateral},
-        vertical::TileGraph{_Vertical},
-    )
-        return new(tiles, layers, interfaces, lateral, vertical)
-    end
 end
 
 function Base.show(io::IO, chip::CompiledChip)
