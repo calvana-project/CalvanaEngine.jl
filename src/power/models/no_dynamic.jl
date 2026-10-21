@@ -6,7 +6,7 @@
 
 The dynamic model of a power model that draws no dynamic power: every *Channel*'s is `0`,
 whatever its voltage, frequency and trace. It reads no trace, and [`power`](@ref) does not
-warn about a *Leaf* using it that no *Activity* drives.
+warn about *Tiles* using it that no *Activity* drives.
 
 # Examples
 ```jldoctest
