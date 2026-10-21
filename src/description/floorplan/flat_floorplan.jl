@@ -136,21 +136,6 @@ struct FlatFloorplan
     adjacency_distance::Coordinate
     "The *Tolerance* the *Floorplan* declares, or `nothing` where it declares none."
     tolerance::Union{Nothing,Coordinate}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function FlatFloorplan(
-        outlines::Dict{Symbol,AARegion},
-        remainders::Dict{Symbol,Vector{_FlatRemainder}},
-        sites::Dict{Symbol,Vector{FlatSite}},
-        vertical_coupling::Dict{Symbol,Vector{Pair{AARegion,Coordinate}}},
-        adjacency_distance::Coordinate,
-        tolerance::Union{Nothing,Coordinate},
-    )
-        return new(
-            outlines, remainders, sites, vertical_coupling, adjacency_distance, tolerance
-        )
-    end
 end
 
 function FlatFloorplan(floorplan::ChipFloorplan)

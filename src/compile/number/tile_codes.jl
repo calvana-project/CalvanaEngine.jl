@@ -17,12 +17,4 @@ struct TileCodes{T<:AbstractTypedSymbol}
     codes::Vector{Int32}
     "Every name the *Vocabulary* declares as `T`, sorted."
     names::Vector{T}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function TileCodes(
-        codes::Vector{Int32}, names::Vector{T}
-    ) where {T<:AbstractTypedSymbol}
-        return new{T}(codes, names)
-    end
 end

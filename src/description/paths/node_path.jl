@@ -55,10 +55,6 @@ struct NodePath
     segments::Vector{Symbol}
     "Whether the *Path* was written with a leading `/`."
     absolute::Bool
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    NodePath(segments::Vector{Symbol}, absolute::Bool) = new(segments, absolute)
 end
 
 function NodePath(str::AbstractString)

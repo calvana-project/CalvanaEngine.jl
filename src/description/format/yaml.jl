@@ -19,10 +19,6 @@ struct _Mapping <: AbstractDict{String,Any}
     entries::Dict{String,Any}
     "Each key stored when it was already present, in the order it happened."
     repeated::Vector{String}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    _Mapping(entries::Dict{String,Any}, repeated::Vector{String}) = new(entries, repeated)
 end
 
 _Mapping() = _Mapping(Dict{String,Any}(), String[])

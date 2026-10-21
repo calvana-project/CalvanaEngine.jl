@@ -85,24 +85,6 @@ mutable struct Site
     subdivision::Union{Nothing,Subdivision}
     "The *Template* this *Site* is a *Placement* of, or `nothing` where it carries its own geometry."
     from::Union{Nothing,Site}
-
-    # Narrows the arguments to the field types. Without it Julia also defines a form that
-    # converts every argument, and JET analyses that form with arguments of any type.
-    function Site(
-        path::Union{Nothing,NodePath},
-        name::Union{Nothing,Symbol},
-        origin::Point,
-        orientation::Orientation,
-        extent::Union{Nothing,AARegion,Symbol},
-        footprint::Union{Nothing,AARegion},
-        contains::Vector{Site},
-        subdivision::Union{Nothing,Subdivision},
-        from::Union{Nothing,Site},
-    )
-        return new(
-            path, name, origin, orientation, extent, footprint, contains, subdivision, from
-        )
-    end
 end
 
 function Site(;
