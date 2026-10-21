@@ -9,6 +9,7 @@ using CalvanaEngine.Thermal: thermal, time_constants
 using CalvanaEngine.Thermal.Conductance:
     AbstractConductanceModel, OneDimensional, PathToBoundary
 using LinearAlgebra: Diagonal, issymmetric
+using SparseArrays: nonzeros
 using Test
 
 import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conductance
@@ -38,11 +39,11 @@ const _THERMAL_CHIP = """
           - block: HBM_0
     """
 
-function _thermal_floorplan(coupling="")
+function _thermal_floorplan(coupling=""; sink="")
     return parse_floorplan("""
     floorplan:
       - {layer: AMBIENT, extent: [0, 0, 20, 10]}
-      - {layer: SINK, extent: [0, 0, 20, 10], subdivision: grid_2x2}
+      - {layer: SINK, extent: [0, 0, 20, 10], subdivision: grid_2x2$(sink)}
       - layer: DIE
         extent: [0, 0, 20, 10]
         $(coupling)
@@ -53,8 +54,15 @@ function _thermal_floorplan(coupling="")
     """)
 end
 
-function _thermal_example(coupling="")
-    return compile(parse_config(_THERMAL_CHIP), _thermal_floorplan(coupling))
+function _thermal_example(coupling=""; sink="")
+    return compile(parse_config(_THERMAL_CHIP), _thermal_floorplan(coupling; sink))
+end
+
+"""The running example with a vertical coupling of 0, its warnings checked."""
+function _cancelled(coupling=""; sink="")
+    return @test_logs (:warn, r"cancels vertical conduction") match_mode = :any _thermal_example(
+        coupling; sink
+    )
 end
 
 """The conductance between `i`, a state, and `j`, read back from the model."""
@@ -79,9 +87,9 @@ function vertical_conductance(model::_Recorder, edge, a, b, interface)
     return vertical_conductance(OneDimensional(), edge, a, b, interface)
 end
 
-"""A conductance model whose lateral conductance is never positive."""
+"""A conductance model whose lateral conductance is negative."""
 struct _Insulating <: AbstractConductanceModel end
-lateral_conductance(::_Insulating, edge, a, b) = 0.0
+lateral_conductance(::_Insulating, edge, a, b) = -1.0
 vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
 
 @testset "thermal" begin
@@ -163,6 +171,38 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         @test _conductance(coupled, 2, 7) ≈ _conductance(model, 2, 7)
     end
 
+    @testset "a coupling of 0 cancels vertical conduction, and nothing becomes NaN" begin
+        # Over CORE_0: its edges to the heatsink carry nothing; its lateral edges still lead
+        # to the heatsink through CORE_1.
+        die = thermal(
+            _cancelled("vertical_coupling: [{region: [1, 1, 5, 7], value: 0}]").chip
+        )
+        @test _conductance(die, 1, 7) == 0
+        @test _conductance(die, 1, 9) == 0
+        @test all(isfinite, nonzeros(die.A))
+        # Over a heatsink quarter: on the die's edge, the side PathToBoundary weighs 0, so the
+        # infinite resistance of a coupling of 0 takes no part; on the quarter's own edge to
+        # the ambient, it is the origin, and conducts nothing.
+        sink =
+            _cancelled(; sink=", vertical_coupling: [{region: [0, 0, 10, 5], value: 0}]").chip
+        quarter = thermal(sink)
+        @test _conductance(quarter, 1, 7) ≈ _conductance(model, 1, 7)
+        @test _conductance(quarter, 7, 11) == 0
+        @test all(isfinite, nonzeros(quarter.A))
+        halves = thermal(sink; conductance=OneDimensional())
+        @test _conductance(halves, 1, 7) == 0
+        @test all(isfinite, nonzeros(halves.A))
+    end
+
+    @testset "a coupling of 0 that strands Tiles is refused, naming them" begin
+        sealed = _cancelled(;
+            sink=", vertical_coupling: [{region: [0, 0, 20, 10], value: 0}]"
+        )
+        @test_throws "Tiles 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 reach no Tile held at a fixed" thermal(
+            sealed.chip
+        )
+    end
+
     @testset "the conductances are symmetric and each row of Γ sums to zero" begin
         Γ_ss = -(Diagonal(capacity) * A)
         @test issymmetric(round.(Γ_ss; digits=12))
@@ -193,8 +233,8 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         @test_throws DimensionMismatch time_constants(A, capacity[1:9])
     end
 
-    @testset "a conductance that is not positive is refused, naming the Tiles" begin
-        @test_throws "`lateral_conductance` returned 0.0 W/K between Tiles 1 and 2" thermal(
+    @testset "a negative conductance is refused, naming the Tiles" begin
+        @test_throws "`lateral_conductance` returned -1.0 W/K between Tiles 1 and 2" thermal(
             chip; conductance=_Insulating()
         )
     end

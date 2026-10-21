@@ -81,15 +81,30 @@ function vertical_conductance(model::PathToBoundary, edge, a, b, interface)
     # stack, would make the choice right for a chip cooled from below as well.
     origin, destination = a.boundary ? (b, a) : (a, b)
     film = isnothing(interface) ? 0.0 : interface.thickness / interface.conductivity
-    return edge.shared /
-           (model.origin * _whole(origin) + film + model.destination * _whole(destination))
+    resistance =
+        _weighted(model.origin, origin) + film + _weighted(model.destination, destination)
+    return edge.shared / resistance
+end
+
+"""
+    _weighted(weight::Float64, tile) -> Float64
+
+Return `weight` times the resistance of `tile`'s whole thickness, `0.0` where `weight` is
+zero, whatever the *Tile*'s `coupling`.
+"""
+function _weighted(weight::Float64, tile)
+    # A coupling of 0 makes the resistance infinite, and `0 * Inf` is `NaN`: a side that
+    # takes no part takes none whatever its coupling.
+    iszero(weight) && return 0.0
+    return weight * _whole(tile)
 end
 
 """
     _whole(tile) -> Float64
 
 Return the resistance of `tile`'s whole thickness, per unit of *Area*, in K·m²/W, scaled by
-its `coupling`; `0.0` for a *Tile* held at a fixed temperature.
+its `coupling`: `Inf` for a `coupling` of `0`, and `0.0` for a *Tile* held at a fixed
+temperature.
 """
 function _whole(tile)
     # TEMPORARY, by design: the coupling divides the Tile's own resistance, as in

@@ -46,9 +46,10 @@ abstract type AbstractConductanceModel end
     lateral_conductance(model::AbstractConductanceModel, edge, a, b) -> Float64
 
 Return the conductance, in W/K, across `edge`, where two *Tiles* of one *Layer*, `a` and
-`b`, face each other. A conductance model adds a method; [`thermal`](@ref CalvanaEngine.Thermal.thermal) calls it once
-for each edge of [`lateral`](@ref CalvanaEngine.Compile.lateral)`(chip)`, and refuses a
-result that is not finite and positive.
+`b`, face each other. A conductance model adds a method;
+[`thermal`](@ref CalvanaEngine.Thermal.thermal) calls it once for each edge of
+[`lateral`](@ref CalvanaEngine.Compile.lateral)`(chip)`, and refuses a result that is
+negative, infinite or `NaN`.
 
 Every length is in metres, every *Area* in square metres, and every property in SI.
 
@@ -73,8 +74,8 @@ function lateral_conductance end
 Return the conductance, in W/K, across `edge`, where a *Tile* `a` of a lower *Layer* and a
 *Tile* `b` of the *Layer* resting on it share an *Area*. A conductance model adds a method;
 [`thermal`](@ref CalvanaEngine.Thermal.thermal) calls it once for each edge of
-[`vertical`](@ref CalvanaEngine.Compile.vertical)`(chip)`, and refuses a result that is not
-finite and positive.
+[`vertical`](@ref CalvanaEngine.Compile.vertical)`(chip)`, and refuses a result that is
+negative, infinite or `NaN`.
 
 - **`edge`** has the fields `a` and `b`, the two *Tiles*' numbers, and `shared`, the *Area*
   they share, in square metres.

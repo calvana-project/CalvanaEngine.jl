@@ -28,8 +28,13 @@ The documents' lengths are read as millimetres, and every *Material* property as
 
 # Errors
 
-Throws `ArgumentError` where `conductance` returns a conductance that is not finite and
-positive, naming the two *Tiles*.
+Throws `ArgumentError`:
+
+- where `conductance` returns a conductance that is negative, infinite or `NaN`, naming the two
+  *Tiles*;
+- where a state reaches no *Boundary Tile* through a conductance above zero, as a vertical
+  coupling of `0` can make it, naming the *Tiles*. A chip with no *Boundary Tile* at all is not
+  checked.
 
 # Examples
 ```jldoctest
@@ -74,6 +79,7 @@ function thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathT
     tiles = _tiles(chip)
     Γ = _conductance_matrix(conductance, chip, tiles)
     n, N = nstates(chip), ntiles(chip)
+    _check_reach(Γ, n)
     capacity = [t.density * t.specific_heat * t.area * t.thickness for t in tiles[1:n]]
     inverse = Diagonal(inv.(capacity))
     # Γ holds each Tile's total conductance on its diagonal and minus each pair's off it, so
@@ -94,17 +100,19 @@ it, so every row sums to zero. Edges joining two *Boundary Tiles* are left out.
 
 # Errors
 
-Throws `ArgumentError` where `model` returns a conductance that is not finite and positive.
+Throws `ArgumentError` where `model` returns a conductance that is negative, infinite or
+`NaN`. An edge whose conductance is `0` carries no heat and is left out.
 """
 function _conductance_matrix(model::AbstractConductanceModel, chip::CompiledChip, tiles)
     rows, columns, values = Int[], Int[], Float64[]
     function couple!(edge, g, method)
-        (isfinite(g) && g > 0) || throw(
+        (isfinite(g) && g >= 0) || throw(
             ArgumentError(
                 "`$(method)` returned $(g) W/K between Tiles $(edge.a) and $(edge.b) for " *
-                "`$(repr(model))`; a conductance must be finite and positive",
+                "`$(repr(model))`; a conductance must be finite and not negative",
             ),
         )
+        iszero(g) && return nothing
         append!(rows, (edge.a, edge.b, edge.a, edge.b))
         append!(columns, (edge.a, edge.b, edge.b, edge.a))
         append!(values, (g, g, -g, -g))
@@ -131,4 +139,43 @@ function _conductance_matrix(model::AbstractConductanceModel, chip::CompiledChip
     # Tiles need: their conductances add.
     N = ntiles(chip)
     return sparse(rows, columns, values, N, N)
+end
+
+"""
+    _check_reach(Γ::SparseMatrixCSC{Float64,Int}, n::Int) -> Nothing
+
+Check that every state, `1:n`, reaches a *Boundary Tile*, `n+1:size(Γ, 1)`, through the
+conductances of `Γ` above zero, directly or through other *Tiles*; nothing where there is no
+*Boundary Tile*.
+
+Throws `ArgumentError` naming the states that reach none.
+"""
+function _check_reach(Γ::SparseMatrixCSC{Float64,Int}, n::Int)
+    # Compile has already refused a chip whose edges leave a Tile unreachable; this catches
+    # what those edges cannot show, an edge whose conductance is 0. A chip with no Boundary
+    # Tile at all was warned about by compile, and has no steady state to protect.
+    N = size(Γ, 1)
+    N == n && return nothing
+    reached = falses(N)
+    reached[(n + 1):N] .= true
+    queue = collect((n + 1):N)
+    rows, held = rowvals(Γ), nonzeros(Γ)
+    while !isempty(queue)
+        tile = pop!(queue)
+        for k in nzrange(Γ, tile)
+            other = rows[k]
+            (reached[other] || iszero(held[k])) && continue
+            reached[other] = true
+            push!(queue, other)
+        end
+    end
+    stranded = findall(!, view(reached, 1:n))
+    isempty(stranded) && return nothing
+    return throw(
+        ArgumentError(
+            "Tiles $(join(stranded, ", ", " and ")) reach no Tile held at a fixed temperature " *
+            "through a conductance above zero, so their temperatures have no steady state; " *
+            "a vertical coupling of 0 cancels conduction across its region",
+        ),
+    )
 end

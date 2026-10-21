@@ -22,7 +22,7 @@ name.
 module Thermal
 
 using LinearAlgebra: Diagonal, Symmetric, eigvals
-using SparseArrays: SparseMatrixCSC, sparse
+using SparseArrays: SparseMatrixCSC, nonzeros, nzrange, rowvals, sparse
 using ..Geometry: AARegion, area, shapes
 using ..Compile: CompiledChip, edges, lateral, nstates, ntiles, region, vertical
 

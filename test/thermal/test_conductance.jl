@@ -56,6 +56,18 @@ end
             1e-6 / (4e-3 / 100)
     end
 
+    @testset "PathToBoundary: a coupling of 0 conducts nothing, and gives no NaN" begin
+        lower = _model_tile(; thickness=2e-3)
+        cut = _model_tile(; thickness=4e-3, coupling=0.0)
+        edge = (; a=1, b=2, shared=1e-6)
+        # the upper Tile, weighed 0: its infinite resistance takes no part
+        @test vertical_conductance(PathToBoundary(), edge, lower, cut, nothing) ≈
+            1e-6 / (2e-3 / 100)
+        # the lower Tile, the origin: nothing passes
+        @test vertical_conductance(PathToBoundary(), edge, cut, lower, nothing) == 0
+        @test vertical_conductance(OneDimensional(), edge, lower, cut, nothing) == 0
+    end
+
     @testset "a model with no methods is refused, naming the method to add" begin
         @test_throws "`_Unfinished` has no method of `lateral_conductance`" validate_conductance_model(
             _Unfinished()
