@@ -280,8 +280,8 @@ function grid(region::_AxisAligned, columns::Integer, rows::Integer)
     )
     isempty(region) && return AARegion[]
     box = boundingbox(region)
-    xs = range(box.west, box.east; length=Int(columns) + 1)
-    ys = range(box.south, box.north; length=Int(rows) + 1)
+    xs = range(box.west, box.east; length=columns + 1)
+    ys = range(box.south, box.north; length=rows + 1)
     cells = AARegion[]
     for row in 1:rows, column in 1:columns
         cell = intersect(region, AARect(xs[column], ys[row], xs[column + 1], ys[row + 1]))
