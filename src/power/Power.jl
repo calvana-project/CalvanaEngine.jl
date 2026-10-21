@@ -11,7 +11,7 @@ model, which turns voltages and temperatures into power; each computes one value
 
 | File | Holds |
 |---|---|
-| `models/interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`trace_fields`](@ref) and [`static_power!`](@ref), and [`PowerModel`](@ref), one model of each family |
+| `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`trace_fields`](@ref) and [`static_power!`](@ref), and [`PowerModel`](@ref), one model of each family |
 | `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic |
 | `models/exponential_leakage.jl` | [`ExponentialLeakage`](@ref), leakage exponential in voltage and temperature |
 
@@ -20,7 +20,7 @@ name.
 """
 module Power
 
-include("models/interface.jl")
+include("interface.jl")
 include("models/cmos_dynamic.jl")
 include("models/exponential_leakage.jl")
 
