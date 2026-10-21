@@ -32,7 +32,8 @@ Each model is built for its *Channels* by [`instantiate`](@ref): a static model 
 Throws what [`align`](@ref CalvanaEngine.Compile.Catalog.align) throws where `models` has no
 model for a name some *Tile* has, and what
 [`tiles`](@ref CalvanaEngine.Compile.Catalog.tiles) throws for a *Path* that names no *Node*.
-Throws `ArgumentError` where an *Activity* drives a *Leaf* with no power model, naming both.
+Throws `ArgumentError` where two *Activities* share a name, since each names one row of the
+trace, and where an *Activity* drives a *Leaf* with no power model, naming both.
 
 Logs a warning, and carries on, for:
 
@@ -100,6 +101,7 @@ function power(
     N = ntiles(chip)
     leaves = [leafpath(catalog, tile) for tile in 1:N]
     powered = [leaves[tile] !== nothing && !iszero(model_code[tile]) for tile in 1:N]
+    _refuse_repeated(activities)
     driven = [_driven(catalog, paths) for (_, paths) in activities]
     _refuse_unpowered(activities, driven, leaves, powered)
     library = align(catalog, PowerModelType, models)
@@ -180,6 +182,29 @@ function power(
         zeros(S),
         zeros(S),
         zeros(S),
+    )
+end
+
+"""
+    _refuse_repeated(activities) -> Nothing
+
+Throw `ArgumentError` where two of `activities` share a name, naming each such name once.
+"""
+function _refuse_repeated(activities)
+    # One pass with a set of the names seen, where counting each name would be quadratic.
+    seen, found = Set{Symbol}(), Set{Symbol}()
+    for (name, _) in activities
+        name in seen ? push!(found, name) : push!(seen, name)
+    end
+    repeated = sort!(collect(found))
+    isempty(repeated) && return nothing
+    return throw(
+        ArgumentError(
+            "the Activities " *
+            join(("`:$(name)`" for name in repeated), ", ") *
+            " are listed more than once; each names one row of the trace, so list each " *
+            "once, with every Node it drives",
+        ),
     )
 end
 

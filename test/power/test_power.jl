@@ -207,6 +207,15 @@ end
         )
     end
 
+    @testset "an Activity listed twice is refused, naming it" begin
+        activities = [
+            :COMPUTE => ["/S0/CORE_0"], :IO => ["/S0/CORE_1"], :COMPUTE => ["/S0/CORE_2"]
+        ]
+        @test_throws "the Activities `:COMPUTE` are listed more than once" power(
+            chip, catalog; activities, models
+        )
+    end
+
     @testset "a power model the chip names and the library lacks is refused" begin
         @test_throws "no value for the PowerModelType `:dram`" power(
             chip, catalog; activities=_ACTIVITIES, models=Dict(:cmos => models[:cmos])
