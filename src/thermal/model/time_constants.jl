@@ -57,11 +57,8 @@ function time_constants(A::AbstractMatrix, capacity::AbstractVector)
     )
     # A = -Θ⁻¹Γ with Γ symmetric, so Θ^½ (-A) Θ^-½ = Θ^-½ Γ Θ^-½ is symmetric and has the
     # rates of A, negated: real, and found by the symmetric solver.
-    root = sqrt.(Float64.(capacity))
-    scaled = Matrix{Float64}(undef, n, n)
-    for j in 1:n, i in 1:n
-        scaled[i, j] = -A[i, j] * root[i] / root[j]
-    end
+    root = sqrt.(capacity)
+    scaled = -Matrix{Float64}(A) .* root ./ transpose(root)
     rates = eigvals(Symmetric(scaled))
     return sort!(inv.(rates); rev=true)
 end
