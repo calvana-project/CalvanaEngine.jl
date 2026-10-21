@@ -5,6 +5,11 @@
 # no row joins to one of them has nowhere to send its heat, so its temperatures have no
 # steady state: under constant power they rise for ever. The rows of both graphs are the
 # only paths heat takes, so the groups are the connected parts of the two graphs together.
+#
+# `Thermal` checks the same thing again on its conductance matrix, and the two are kept on
+# purpose. This one runs first and names the Leaves and Layers of a stranded group, which
+# `Thermal` cannot, since it never learns a name. That one sees what a graph cannot: a row
+# whose conductance is 0, as a vertical coupling of 0 makes it, still joins two Tiles here.
 """
     _check_reach(chip::CompiledChip, indices::TileIndices, max_gap::Real) -> Nothing
 

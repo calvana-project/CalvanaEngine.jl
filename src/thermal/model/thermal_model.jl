@@ -151,9 +151,13 @@ conductances of `Γ` above zero, directly or through other *Tiles*; nothing wher
 Throws `ArgumentError` naming the states that reach none.
 """
 function _check_reach(Γ::SparseMatrixCSC{Float64,Int}, n::Int)
-    # Compile has already refused a chip whose edges leave a Tile unreachable; this catches
-    # what those edges cannot show, an edge whose conductance is 0. A chip with no Boundary
-    # Tile at all was warned about by compile, and has no steady state to protect.
+    # Compile checks the same thing on its graphs, and the two are kept on purpose. Compile's
+    # runs first and names the Leaves and Layers of a stranded group, which this one cannot,
+    # since `Thermal` never learns a name; on a chip without a conductance of 0 the two find
+    # the same groups, and compile's throws first. This one sees what a graph cannot: an edge
+    # whose conductance is 0, as a vertical coupling of 0 makes it, joins two Tiles there and
+    # carries no heat here. A chip with no Boundary Tile at all was warned about by compile,
+    # and has no steady state to protect.
     N = size(Γ, 1)
     N == n && return nothing
     reached = falses(N)
