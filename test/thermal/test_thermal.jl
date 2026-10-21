@@ -10,6 +10,7 @@ using CalvanaEngine.Thermal.Conductance:
     AbstractConductanceModel, OneDimensional, PathToBoundary
 using LinearAlgebra: Diagonal, issymmetric
 using SparseArrays: nonzeros
+using Random: Xoshiro
 using Test
 
 import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conductance
@@ -85,6 +86,33 @@ end
 function vertical_conductance(model::_Recorder, edge, a, b, interface)
     push!(model.calls, (; edge, a, b, interface))
     return vertical_conductance(OneDimensional(), edge, a, b, interface)
+end
+
+"""A conductance model answering each call with the next of `values`, in turn."""
+struct _Scripted <: AbstractConductanceModel
+    values::Vector{Float64}
+    next::Base.RefValue{Int}
+end
+
+_Scripted(values) = _Scripted(values, Ref(0))
+
+"""Return the next of `model`'s values, from the first again after the last."""
+function _answer(model::_Scripted)
+    model.next[] = mod1(model.next[] + 1, length(model.values))
+    return model.values[model.next[]]
+end
+
+lateral_conductance(model::_Scripted, edge, a, b) = _answer(model)
+vertical_conductance(model::_Scripted, edge, a, b, interface) = _answer(model)
+
+"""Every number `thermal` returned, in one vector."""
+function _numbers(model)
+    return [
+        nonzeros(model.A);
+        nonzeros(model.B_power);
+        nonzeros(model.B_boundary);
+        model.capacity
+    ]
 end
 
 """A conductance model whose lateral conductance is negative."""
@@ -231,6 +259,37 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         @test round(last(τ); sigdigits=3) == 0.00898
         @test time_constants(A, capacity) == τ
         @test_throws DimensionMismatch time_constants(A, capacity[1:9])
+    end
+
+    @testset "whatever a conductance model returns, the model holds no NaN" begin
+        # A model is anyone's code, so this tries many: each answers from a seeded draw over
+        # every magnitude a Float64 holds, zero and the extremes included. Either `thermal`
+        # refuses, only because a zero stranded a Tile, or every number it returns is a
+        # number; and finite, as long as no conductance reaches 1e300.
+        rng = Xoshiro(20261021)
+        special = [0.0, -0.0, nextfloat(0.0), 1e-300, 1.0, 1e300, floatmax(Float64)]
+        for _ in 1:200
+            values = [
+                rand(rng) < 0.5 ? rand(rng, special) : 10.0^rand(rng, -300:300) for _ in 1:7
+            ]
+            result = try
+                thermal(chip; conductance=_Scripted(values))
+            catch problem
+                problem
+            end
+            if result isa Exception
+                @test result isa ArgumentError &&
+                    occursin("reach no Tile held at a fixed temperature", result.msg)
+            else
+                @test !any(isnan, _numbers(result))
+                maximum(values) <= 1e300 && @test all(isfinite, _numbers(result))
+            end
+        end
+        for bad in (NaN, Inf, -Inf, -1.0, -nextfloat(0.0))
+            @test_throws "a conductance must be finite and not negative" thermal(
+                chip; conductance=_Scripted([1.0, bad])
+            )
+        end
     end
 
     @testset "a negative conductance is refused, naming the Tiles" begin
