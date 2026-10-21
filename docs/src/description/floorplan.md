@@ -45,8 +45,8 @@ fields, every one optional:
 | `from:` | the name of a *Template* this *Site* is a *Placement* of | none |
 | `contains:` | the *Sites* it holds | none |
 
-`x` increases to the east and `y` to the north, everywhere. *Coordinates*, thicknesses and
-*Areas* are in no unit the package fixes.
+`x` increases to the east and `y` to the north, everywhere. *Coordinates* and thicknesses are
+in millimetres, and *Areas* in square millimetres.
 
 A *Layer*'s root is a *Site* too: an *Unbound* one at the global origin, whose `extent:` is the
 *Layer*'s *Outline*.
@@ -126,7 +126,8 @@ floorplan:
   multiplier is `1`, as it is on a *Layer* with no `vertical_coupling:`.
 - **The *Regions* of one *Layer* do not overlap, and lie inside its *Outline***, so every point
   has one multiplier. Both are checked by `validate_chip`.
-- **A multiplier is finite and not negative.**
+- **A multiplier is finite and not negative.** A multiplier of `0` cancels vertical conduction
+  over its *Region*, for exploring a part that barely couples; `validate_floorplan` warns of it.
 
 In Julia the coupling is `floorplan.vertical_coupling`, which holds each *Layer*'s list by its
 name, as `region => value` pairs:

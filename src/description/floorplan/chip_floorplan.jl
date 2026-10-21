@@ -118,6 +118,9 @@ Throws `ArgumentError`, naming the *Layer* and the *Site*:
 - for a vertical coupling on a *Layer* `floorplan` has no root for, a *Region* in it with
   no area, or a multiplier that is negative, infinite or `NaN`.
 
+A multiplier of `0` is accepted with a warning: it cancels vertical conduction over its
+*Region*.
+
 Whether two *Regions* of one *Layer*'s vertical coupling overlap, and whether each lies
 inside the *Layer*'s *Outline*, needs a *Tolerance*, and is checked by `validate_chip`.
 
@@ -158,7 +161,8 @@ end
     _check_coupling(floorplan::ChipFloorplan, layer::Symbol)
 
 Validate the vertical coupling `floorplan` writes on `layer`: the *Layer* has a root, and
-each *Region* has area and a multiplier that is finite and not negative.
+each *Region* has area and a multiplier that is finite and not negative, warning of a
+multiplier of `0`.
 """
 function _check_coupling(floorplan::ChipFloorplan, layer::Symbol)
     haskey(floorplan.layers, layer) || throw(
@@ -177,6 +181,8 @@ function _check_coupling(floorplan::ChipFloorplan, layer::Symbol)
                 "must be finite and not negative",
             ),
         )
+        iszero(value) && @warn "$(here) has a multiplier of 0, which cancels vertical " *
+            "conduction over it"
     end
     return nothing
 end

@@ -26,8 +26,8 @@ A [*Material*](@ref glossary-stack) is three thermal properties, each a positive
 | `density` | its mass per unit of volume |
 | `specific_heat` | the heat that warms a unit of its mass by one degree |
 
-**The package fixes no unit** for them, nor for a thickness: a *Description* is consistent in
-whatever units it is written in.
+**They are in SI**: `conductivity` in W/(m·K), `density` in kg/m³ and `specific_heat` in
+J/(kg·K). A thickness, like every length in the documents, is in millimetres.
 
 `density` and `specific_heat` may be infinite, written `.inf`. Such a *Material* stores any heat
 without warming, which is how an ambient that takes the heat away is written: a *Layer* of it

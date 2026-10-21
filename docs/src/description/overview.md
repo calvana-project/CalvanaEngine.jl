@@ -204,7 +204,7 @@ ruling out.
 | *Region* | a set of points in a *Layer*'s plane, held as a finite union of axis-aligned rectangles; possibly disconnected, possibly with holes | a *Shape*, which is connected |
 | *Shape* | one connected drawing primitive; every *Shape* is a *Region* | a *Region* of several |
 | *Rect* | an axis-aligned rectangle, `AARect`, named by its four edges: a *Shape*, and the only one an `AARegion` is made of | a rectangle at an angle |
-| *Coordinate* | the number a position, a distance or an area is held in: `Float64`, in no unit the package fixes | a count |
+| *Coordinate* | the number a position, a distance or an area is held in: `Float64`. The documents write millimetres | a count |
 | *Area* | the measure of a *Region* | the *Region* itself |
 | *Bounding box* | the smallest *Rect* containing a *Region* | an *Extent* |
 | *Frame* | the coordinate system a *Site*'s own fields are read in, placed in its parent's by an origin and an *Orientation* | a *Node* |
@@ -243,6 +243,7 @@ Words these pages use for what compile makes of a *Description*.
 | Term | Means | Not |
 |---|---|---|
 | *Tile* | one temperature in the compiled model: a state, or fixed where its *Material*'s capacity is infinite | a *Node*, and never a "thermal node" |
+| *Boundary Tile* | a *Tile* held at a fixed temperature, since its *Material*'s capacity is infinite: numbered after every state, and an input of the thermal model | a *Tile* at the edge of the chip |
 | *Subdivision* | the named scheme cutting a *Footprint*, or a *Remainder*, into *Tiles*: only that of the *Site* or *Layer* it is written on | a count; inherited |
 | *Tier* | one of description, compile and runtime | a *Layer* |
 

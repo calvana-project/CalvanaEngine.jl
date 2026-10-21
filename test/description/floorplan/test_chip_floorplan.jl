@@ -202,7 +202,11 @@ end
         floorplan.vertical_coupling[:DIE] = collect(Pair{AARegion,Float64}, regions)
         return floorplan
     end
-    @test validate_floorplan(coupled(AARegion(AARect(0, 0, 5, 5)) => 0)) isa ChipFloorplan
+    @test validate_floorplan(coupled(AARegion(AARect(0, 0, 5, 5)) => 0.5)) isa ChipFloorplan
+    # A multiplier of 0 explores a part that barely couples: accepted, with a warning.
+    @test (@test_logs (:warn, r"multiplier of 0, which cancels vertical conduction") validate_floorplan(
+        coupled(AARegion(AARect(0, 0, 5, 5)) => 0)
+    )) isa ChipFloorplan
     @test_throws "region 2 of the vertical coupling of layer `DIE` has no area" validate_floorplan(
         coupled(AARegion(AARect(0, 0, 5, 5)) => 2, AARegion() => 2)
     )

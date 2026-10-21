@@ -10,7 +10,7 @@ The thermal properties of one *Material* of a chip's *Stack*.
 - **`density`** and **`specific_heat`**: their product is the heat the *Material* stores per
   unit of volume for each degree it warms.
 
-Each is a positive number, in no unit this package fixes. `density` and `specific_heat` may
+Each is a positive number in SI: W/(m·K), kg/m³ and J/(kg·K). `density` and `specific_heat` may
 be `Inf`: such a *Material* stores any heat without warming, which is how an ambient that
 takes the heat away is written.
 

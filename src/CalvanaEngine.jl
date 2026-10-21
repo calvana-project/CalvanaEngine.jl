@@ -12,6 +12,7 @@ Core computational engine of the Calvana family.
 | [`Description`](@ref) | `description/` | what a chip is described with: a *Vocabulary* of *Typed symbols*, the logical tree, the *Stack*, the *Floorplan*, and the YAML format over them, one submodule each |
 | [`Compile`](@ref CalvanaEngine.Compile) | `compile/` | the two documents turned into numbered *Tiles*: [`compile`](@ref CalvanaEngine.Compile.compile) and what it returns |
 | [`Catalog`](@ref CalvanaEngine.Compile.Catalog) | `compile/catalog/` | the names of a compiled chip: which *Tiles* a *Node*, a *Layer* or a *Domain* has, and back |
+| [`Thermal`](@ref CalvanaEngine.Thermal) | `thermal/` | a compiled chip's continuous thermal model, and the conductance models it is built through |
 
 The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEngine.Tree` and
 `CalvanaEngine.Description.Tree` name the same module.
@@ -38,6 +39,7 @@ module CalvanaEngine
 include("geometry/Geometry.jl")
 include("description/Description.jl")
 include("compile/Compile.jl")
+include("thermal/Thermal.jl")
 
 using .Description: Description, ChipDescription
 
@@ -72,6 +74,7 @@ public Catalog,
     Grammar,
     Paths,
     Stack,
+    Thermal,
     Tree,
     Vocabulary
 

@@ -17,7 +17,7 @@ A [`ChipStack`](@ref) holds the *Materials* by name and the [`Layer`](@ref)s by 
 | `layer.jl` | [`Material`](@ref), [`Interface`](@ref) and [`Layer`](@ref), each checking its own values |
 | `chip_stack.jl` | [`ChipStack`](@ref), `push!`, [`elevation`](@ref), [`contacts`](@ref) and [`validate_stack`](@ref) |
 
-This package fixes no unit for a thickness or a *Material*'s properties.
+A thickness is in millimetres, and a *Material*'s properties are in SI.
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Stack.Layer`, or import it by
 name.
