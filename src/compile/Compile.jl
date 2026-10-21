@@ -108,6 +108,9 @@ rows of [`lateral`](@ref) and [`vertical`](@ref): heat has no way out of them, s
 no steady state. A chip with no *Tile* at a fixed temperature at all is not refused, but
 logs a warning.
 
+Logs a warning, too, naming the *Leaves* that have a power model and no voltage domain: their
+power will be computed at 0 V.
+
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
@@ -156,6 +159,7 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
     _link(description, flat)
     # number
     indices = _index_tiles(_split(flat), description.tree, description.stack)
+    _warn_no_voltage(indices)
     # build
     chip = _compiled_chip(indices, description.stack, flat)
     _check_reach(chip, indices, flat.adjacency_distance)

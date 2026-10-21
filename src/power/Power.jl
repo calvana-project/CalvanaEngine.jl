@@ -27,10 +27,8 @@ module Power
 
 using SparseArrays: SparseMatrixCSC, sparse
 using ..Geometry: area
-using ..Description.Paths: NodePath
 using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using ..Compile: CompiledChip, codes, metres_per_unit, ntiles, power_weights, region
-using ..Compile.Catalog: CompiledCatalog, align, leafpath, tiles
 
 include("interface.jl")
 include("models/cmos_dynamic.jl")
