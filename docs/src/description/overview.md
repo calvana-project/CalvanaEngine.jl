@@ -247,6 +247,12 @@ Words these pages use for what compile makes of a *Description*.
 | *Subdivision* | the named scheme cutting a *Footprint*, or a *Remainder*, into *Tiles*: only that of the *Site* or *Layer* it is written on | a count; inherited |
 | *Tier* | one of description, compile and runtime | a *Layer* |
 
+### [Power](@id glossary-power)
+
+| Term | Means | Not |
+|---|---|---|
+| *Channel* | one value a power model computes: the power of every *Tile* alike in what the model reads, such as its voltage and clock *Domains* | a *Tile*, which may take power from several *Channels* |
+
 ```@meta
 DocTestSetup = nothing
 ```
