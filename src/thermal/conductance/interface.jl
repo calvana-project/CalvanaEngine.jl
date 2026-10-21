@@ -7,7 +7,7 @@
 The supertype of a conductance model, which turns each place two *Tiles* meet into a
 conductance in W/K. A model is a subtype with one method of [`lateral_conductance`](@ref),
 for two *Tiles* of one *Layer* facing each other, and one of
-[`vertical_conductance`](@ref), for two *Tiles* of *Layers* in *Contact*. [`thermal`](@ref)
+[`vertical_conductance`](@ref), for two *Tiles* of *Layers* in *Contact*. [`thermal`](@ref CalvanaEngine.Thermal.thermal)
 calls them once for each such place, and [`OneDimensional`](@ref) is the model it uses
 unless told otherwise.
 
@@ -17,9 +17,9 @@ calls it. [`validate_conductance_model`](@ref) checks a new model on a small cas
 
 # Examples
 ```jldoctest
-julia> import CalvanaEngine.Thermal: lateral_conductance, vertical_conductance
+julia> import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conductance
 
-julia> using CalvanaEngine.Thermal:
+julia> using CalvanaEngine.Thermal.Conductance:
            AbstractConductanceModel, OneDimensional, validate_conductance_model
 
 julia> struct Scaled <: AbstractConductanceModel
@@ -46,7 +46,7 @@ abstract type AbstractConductanceModel end
     lateral_conductance(model::AbstractConductanceModel, edge, a, b) -> Float64
 
 Return the conductance, in W/K, across `edge`, where two *Tiles* of one *Layer*, `a` and
-`b`, face each other. A conductance model adds a method; [`thermal`](@ref) calls it once
+`b`, face each other. A conductance model adds a method; [`thermal`](@ref CalvanaEngine.Thermal.thermal) calls it once
 for each edge of [`lateral`](@ref CalvanaEngine.Compile.lateral)`(chip)`, and refuses a
 result that is not finite and positive.
 
@@ -72,7 +72,7 @@ function lateral_conductance end
 
 Return the conductance, in W/K, across `edge`, where a *Tile* `a` of a lower *Layer* and a
 *Tile* `b` of the *Layer* resting on it share an *Area*. A conductance model adds a method;
-[`thermal`](@ref) calls it once for each edge of
+[`thermal`](@ref CalvanaEngine.Thermal.thermal) calls it once for each edge of
 [`vertical`](@ref CalvanaEngine.Compile.vertical)`(chip)`, and refuses a result that is not
 finite and positive.
 
@@ -88,7 +88,7 @@ function vertical_conductance end
 """
     validate_conductance_model(model::AbstractConductanceModel) -> model
 
-Check that `model` is a conductance model [`thermal`](@ref) can use: call its
+Check that `model` is a conductance model [`thermal`](@ref CalvanaEngine.Thermal.thermal) can use: call its
 [`lateral_conductance`](@ref) on two silicon *Tiles* of 1 mm side side by side, 1 mm apart,
 and its [`vertical_conductance`](@ref) on a copper *Tile* resting on one of them through a
 paste, and check that each returns a `Float64` that is finite and positive. Return `model`.
@@ -139,7 +139,7 @@ function validate_conductance_model(model::AbstractConductanceModel)
         hasmethod(f, Tuple{typeof(model),map(typeof, args)...}) || throw(
             ArgumentError(
                 "`$(typeof(model))` has no method of `$(name)`; add one as " *
-                "`CalvanaEngine.Thermal.$(name)(model::$(typeof(model)), …)`",
+                "`CalvanaEngine.Thermal.Conductance.$(name)(model::$(typeof(model)), …)`",
             ),
         )
         g = f(model, args...)

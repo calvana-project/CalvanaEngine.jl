@@ -5,12 +5,12 @@ using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile, nstates, ntiles
 using CalvanaEngine.Geometry: Super, X_AXIS
-using CalvanaEngine.Thermal:
-    AbstractConductanceModel, OneDimensional, thermal, time_constants
+using CalvanaEngine.Thermal: thermal, time_constants
+using CalvanaEngine.Thermal.Conductance: AbstractConductanceModel, OneDimensional
 using LinearAlgebra: Diagonal, issymmetric
 using Test
 
-import CalvanaEngine.Thermal: lateral_conductance, vertical_conductance
+import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conductance
 
 # A die with two cores, one cut in four, and a memory stack; a copper heatsink on it through
 # a paste, cut in four; an ambient above that holds it at a fixed temperature. Lengths in

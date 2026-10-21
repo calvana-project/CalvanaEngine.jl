@@ -4,7 +4,7 @@
 """
     OneDimensional()
 
-The conductance model [`thermal`](@ref) uses unless told otherwise: heat flows in one
+The conductance model [`thermal`](@ref CalvanaEngine.Thermal.thermal) uses unless told otherwise: heat flows in one
 dimension between the centres of two *Tiles*, each a lumped temperature.
 
 - **Lateral:** from `a`'s centroid to its *Face*, across the gap, and on to `b`'s centroid,
@@ -25,7 +25,7 @@ dimension between the centres of two *Tiles*, each a lumped temperature.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Thermal: OneDimensional, vertical_conductance
+julia> using CalvanaEngine.Thermal.Conductance: OneDimensional, vertical_conductance
 
 julia> tile(thickness, conductivity) = (; centroid=(0.0, 0.0), area=1e-6, thickness,
            conductivity, density=1.0, specific_heat=1.0, coupling=1.0, boundary=false);

@@ -10,5 +10,5 @@ conductance matrix is assembled.
 ```@autodocs
 Modules = [Main.CalvanaEngine.Thermal]
 Public = false
-Pages = ["thermal/Thermal.jl", "thermal/model_arguments.jl", "thermal/conductance.jl", "thermal/one_dimensional.jl", "thermal/thermal_model.jl"]
+Pages = ["thermal/Thermal.jl", "thermal/model/model_arguments.jl", "thermal/model/thermal_model.jl", "thermal/model/time_constants.jl"]
 ```

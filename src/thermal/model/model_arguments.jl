@@ -25,7 +25,7 @@ end
     _tiles(chip::CompiledChip) -> Vector{<:NamedTuple}
 
 Return what a conductance model is passed for each *Tile* of `chip`, by *Tile* number, in
-SI, as [`lateral_conductance`](@ref) lists it.
+SI, as [`lateral_conductance`](@ref CalvanaEngine.Thermal.Conductance.lateral_conductance) lists it.
 """
 function _tiles(chip::CompiledChip)
     # Reads `CompiledChip`'s fields, which it documents as readable. `Thermal` ships with

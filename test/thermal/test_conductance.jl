@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine.Geometry: Coincident, Y_AXIS
-using CalvanaEngine.Thermal:
+using CalvanaEngine.Thermal.Conductance:
     AbstractConductanceModel, OneDimensional, validate_conductance_model
 using Test
 
-import CalvanaEngine.Thermal: lateral_conductance, vertical_conductance
+import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conductance
 
 """A conductance model with no methods."""
 struct _Unfinished <: AbstractConductanceModel end
