@@ -51,10 +51,43 @@ what each document means; this one says what you hold in Julia: which value each
   a subtype of `AbstractConductanceModel` with a method of `lateral_conductance` and one of
   `vertical_conductance`.
 - **The model is continuous.** `x` holds the states, `1:nstates(chip)`; `P` the power on every
-  *Tile*; `T_b` the temperature of every *Boundary Tile*. Discretizing it for a time step, and
-  computing the power, belong to the simulation.
+  *Tile*; `T_b` the temperature of every *Boundary Tile*. Discretizing it for a time step
+  belongs to the simulation; the power comes from [`Power`](@ref CalvanaEngine.Power), below.
 
 The walk through at the end of this page builds one.
+
+## From the *Tiles* to power
+
+```text
+ CompiledCatalog ─ align(catalog, PowerModelType, library) ─► models, one per power-model code
+                 ─ tiles(catalog, path) ───────────────────► each Activity's Tiles, by number
+                                   │
+ CompiledChip ─────────────────────┴─► power ─► ChipPower     the Channels, the maps, the buffers
+
+ each step:  static_power!(chip_power, T)        ─► s, W per static Channel
+ on a voltage change:  static_voltage!(chip_power, V)
+ on a phase, V or F change:  dynamic_power!(chip_power, V, F, X)  ─► p, W per dynamic Channel
+ once, for the thermal model:  dynamic_map(chip_power), static_map(chip_power)   Tiles × Channels
+```
+
+- **`power` takes numbers only**, as `thermal` does: the models already in code order, and each
+  *Activity*'s *Tiles* by number. Names are turned into numbers before the call, through the
+  catalog, and `power` refuses models aligned for another compile of the chip.
+- **A model computes the power of a whole *Leaf*; the maps share it out.** Each *Tile* takes
+  its [`power_weight`](@ref CalvanaEngine.Compile.power_weight), its *Area* over its *Leaf*'s,
+  so `dynamic_map(chip_power) * p` and `static_map(chip_power) * s` are each *Tile*'s power.
+  The simulation folds the maps into the thermal model's input once: `B_power * dynamic_map`
+  and `B_power * static_map`.
+- **A dynamic *Channel*** is every powered *Tile* driven by one *Activity* at one voltage
+  domain, one clock domain and one power model: few, whatever the size of the chip. **A static
+  *Channel*** is one powered *Tile*, since static power reads its temperature.
+- **The steps allocate nothing.** `T` holds every *Tile*'s temperature by *Tile* number, the
+  states and the *Boundary Tiles* together; `V` and `F` hold each domain's value by code, as
+  `align(catalog, VoltageDomain, …)` orders them; `X` holds the trace, a row per *Activity*.
+- **A power model is a pair**, [`PowerModel`](@ref CalvanaEngine.Power.PowerModel): a dynamic
+  model and a static one, each written once and built for one chip by `instantiate`. The engine
+  ships one, [`power_models`](@ref CalvanaEngine.Power.power_models)`()`, with illustrative
+  constants; a caller adds their own.
 
 ## Words and the values that hold them
 
@@ -78,6 +111,8 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Domain* | a typed symbol, `VoltageDomain(:VC_CORE)` or `ClockDomain(…)` | `voltage_domain(tree, node)`, `clock_domain(tree, node)` | the tree and its memberships |
 | *Tolerance* | a `Float64` | [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance)`(flat)` | declared by the *Floorplan*, or a default |
 | *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
+| *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`, a row of the trace each | the caller |
+| *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from
 [`CalvanaEngine`](@ref), whose table lists the modules.
