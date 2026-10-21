@@ -24,6 +24,7 @@ jobs:
       matrix:
         version:
           - '1.12'   # the compat floor
+          - '1'      # latest stable
         os:
           - ubuntu-latest
           - windows-latest
