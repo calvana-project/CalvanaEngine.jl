@@ -2,23 +2,30 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine.Power:
-    CMOSDynamic, ExponentialLeakage, PowerModel, dynamic_power!, static_power!, trace_fields
+    BoundExponentialLeakage,
+    CMOSDynamic,
+    ExponentialLeakage,
+    PowerModel,
+    dynamic_power!,
+    instantiate,
+    static_power!,
+    trace_fields
 using Logging: NullLogger, with_logger
 using Random: Xoshiro
 using Test
 
 """
-The leakage of `model` over a *Channel* of *Area* `area` at `V` and `T`, as its formula is
+The leakage of `bound` over a *Channel* of *Area* `area` at `V` and `T`, as its formula is
 written: three powers.
 """
-function _leakage_as_written(model::ExponentialLeakage, area, V, T)
-    (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = model
+function _leakage_as_written(bound::BoundExponentialLeakage, area, V, T)
+    (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = bound.model
     return icc * area * V^vexp * vbase^((V - vnom) / vstep) * tbase^((T - tnom) / tstep)
 end
 
 """
-A leakage model over *Channels* of *Areas* `area`, three of 1 mm² unless given, with every
-constant given, for the tests that vary one or two.
+A leakage model built for *Channels* of *Areas* `area`, three of 1 mm² unless given, with
+every constant given, for the tests that vary one or two.
 """
 function _leakage(
     area=fill(1e-6, 3);
@@ -31,7 +38,8 @@ function _leakage(
     tnom=318.0,
     tstep=20.0,
 )
-    return ExponentialLeakage(area; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    model = ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    return instantiate(model, (; area))
 end
 
 """The bytes `f(args...)` allocates, measured after a first call has compiled it."""
@@ -48,11 +56,21 @@ end
 
 @testset "power models" begin
     @testset "a power model pairs a dynamic and a static model" begin
-        leakage = _leakage()
+        leakage = _leakage().model
         model = PowerModel(CMOSDynamic(), leakage)
         @test model isa PowerModel{CMOSDynamic,ExponentialLeakage}
         @test model.dynamic === CMOSDynamic()
         @test model.static === leakage
+    end
+
+    @testset "instantiate builds a model for one chip, and leaves the model unchanged" begin
+        @test instantiate(CMOSDynamic(), (; area=[1e-6])) === CMOSDynamic()
+        leakage = _leakage().model
+        small = instantiate(leakage, (; area=[1e-6, 2e-6]))
+        large = instantiate(leakage, (; area=[4e-6]))
+        @test small.model === leakage && large.model === leakage
+        @test small.scale == [0.02, 0.04] && large.scale == [0.08]
+        @test leakage == _leakage().model
     end
 
     @testset "CMOSDynamic: V² (F C_eq + C_off) + P_act, one Channel per row" begin
@@ -86,8 +104,7 @@ end
         n = 50
         for _ in 1:20
             area = 1e-6 .* (0.5 .+ rand(rng, n))
-            model = ExponentialLeakage(
-                area;
+            model = ExponentialLeakage(;
                 icc=1e4 * rand(rng),
                 vexp=3 * rand(rng),
                 vbase=4 * rand(rng),
@@ -97,17 +114,18 @@ end
                 tnom=300 + 50 * rand(rng),
                 tstep=rand(rng, (-1, 1)) * (5 + 50 * rand(rng)),
             )
+            bound = instantiate(model, (; area))
             V, T = 0.3 .+ 1.2 .* rand(rng, n), 250 .+ 200 .* rand(rng, n)
             s = zeros(n)
-            @test static_power!(s, model, V, T) === s
-            @test s ≈ _leakage_as_written.(Ref(model), area, V, T) rtol = 1e-12
+            @test static_power!(s, bound, V, T) === s
+            @test s ≈ _leakage_as_written.(Ref(bound), area, V, T) rtol = 1e-12
         end
     end
 
     @testset "ExponentialLeakage: each Channel's power is its Area's" begin
-        model = _leakage([1e-6, 2e-6, 0.0])
-        s = static_power!(zeros(3), model, fill(0.8, 3), fill(318.0, 3))
-        @test model.scale == [0.02, 0.04, 0.0]
+        bound = _leakage([1e-6, 2e-6, 0.0])
+        s = static_power!(zeros(3), bound, fill(0.8, 3), fill(318.0, 3))
+        @test bound.scale == [0.02, 0.04, 0.0]
         @test s ≈ [0.016, 0.032, 0.0] rtol = 1e-14
     end
 
@@ -129,10 +147,10 @@ end
     end
 
     @testset "ExponentialLeakage: a step of 0 is read as 1, with a warning" begin
-        model = @test_logs (:warn, r"`vstep` is 0") _leakage(; vstep=0)
-        @test model.vstep == 1.0
-        model = @test_logs (:warn, r"`tstep` is 0") _leakage(; tstep=0.0)
-        @test model.tstep == 1.0
+        bound = @test_logs (:warn, r"`vstep` is 0") _leakage(; vstep=0)
+        @test bound.model.vstep == 1.0
+        bound = @test_logs (:warn, r"`tstep` is 0") _leakage(; tstep=0.0)
+        @test bound.model.tstep == 1.0
     end
 
     @testset "ExponentialLeakage: a negative or NaN base is refused" begin
@@ -150,8 +168,7 @@ end
         for _ in 1:2000
             # A step drawn as 0 is read as 1, and warned about each time.
             model = with_logger(NullLogger()) do
-                ExponentialLeakage(
-                    [_magnitude(rng)];
+                ExponentialLeakage(;
                     icc=either_sign(rng),
                     vexp=either_sign(rng),
                     vbase=_magnitude(rng),
@@ -162,12 +179,13 @@ end
                     tstep=either_sign(rng),
                 )
             end
+            bound = instantiate(model, (; area=[_magnitude(rng)]))
             V, T = _magnitude(rng), either_sign(rng)
-            static_power!(s, model, [V], [T])
-            voltage = model.voltage_rate * (V - model.vnom)
-            temperature = model.temperature_rate * (T - model.tnom)
+            static_power!(s, bound, [V], [T])
+            voltage = bound.voltage_rate * (V - model.vnom)
+            temperature = bound.temperature_rate * (T - model.tnom)
             power = iszero(model.vexp) ? 0.0 : model.vexp * log(V)
-            finite = isfinite(only(model.scale)) && isfinite(voltage + temperature)
+            finite = isfinite(only(bound.scale)) && isfinite(voltage + temperature)
             finite && isfinite(exp(power + voltage + temperature)) && @test !isnan(only(s))
         end
     end

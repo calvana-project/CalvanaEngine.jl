@@ -40,9 +40,10 @@ abstract type AbstractDynamicModel end
     AbstractStaticModel
 
 The supertype of a static power model, which turns each *Channel*'s voltage and temperature
-into its power. A model is a subtype with one method of [`static_power!`](@ref); an instance
-is built for one chip, and holds the model's constants and what it needs of each *Channel*,
-such as its *Area*. [`PowerModel`](@ref) pairs one with a dynamic model.
+into its power. A model is a subtype with one method of [`static_power!`](@ref). A model that
+needs something of each *Channel* from the chip, such as its *Area*, is written without it,
+and adds a method of [`instantiate`](@ref) returning its form built for one chip, which is the
+one `static_power!` is called with. [`PowerModel`](@ref) pairs one with a dynamic model.
 
 Add the method to the function of this module, by `import` or by qualifying it, as for
 [`AbstractDynamicModel`](@ref).
@@ -84,11 +85,30 @@ a method.
 - **`T`** holds each *Channel*'s temperature, in the unit the model's constants are written
   in.
 
-`s`, `V` and `T` are as long as each other, and as the *Channels* `model` was built for, and
-may be views. A method allocates nothing:
-the simulation calls it at every step.
+`s`, `V` and `T` are as long as each other, and as the *Channels* `model` was built for by
+[`instantiate`](@ref), and may be views. A method allocates nothing: the simulation calls it
+at every step.
 """
 function static_power! end
+
+"""
+    instantiate(model, channels) -> model, or its form for one chip
+
+Return `model` built for the *Channels* `channels` describes, the form the simulation calls:
+everything the model needs of each *Channel* from the chip, and everything it can compute
+before the first step, computed once. Called once for each model, when the *Channels* are
+numbered; `model` is not changed, and may be instantiated again for another chip.
+
+`channels` holds one entry per *Channel*, in the order of the *Channels*:
+
+- **`area`**, each *Channel*'s *Area*, in m².
+
+A model that needs nothing of the chip adds no method: it is returned as it is.
+"""
+function instantiate end
+
+instantiate(model::AbstractDynamicModel, channels) = model
+instantiate(model::AbstractStaticModel, channels) = model
 
 """
     PowerModel(dynamic::AbstractDynamicModel, static::AbstractStaticModel)
@@ -100,8 +120,8 @@ A power model: a dynamic model and a static model, evaluated together for the *T
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialLeakage, PowerModel
 
-julia> leakage = ExponentialLeakage([1e-6, 2e-6]; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8,
-                                    vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0);
+julia> leakage = ExponentialLeakage(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                      tbase=2.0, tnom=318.0, tstep=20.0);
 
 julia> cmos = PowerModel(CMOSDynamic(), leakage);
 

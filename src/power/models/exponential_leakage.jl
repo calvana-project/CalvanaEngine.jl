@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    ExponentialLeakage(area; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
 
-Leakage power growing exponentially with voltage and with temperature, for *Channels* whose
-*Areas*, in m², `area` holds in order. For *Channel* `k`, in W,
+Leakage power growing exponentially with voltage and with temperature, in proportion to each
+*Channel*'s *Area*. For a *Channel* of *Area* `a`, in W,
 
-    s_k = icc · area_k · V^vexp · vbase^((V − vnom) / vstep) · tbase^((T − tnom) / tstep),
+    s = icc · a · V^vexp · vbase^((V − vnom) / vstep) · tbase^((T − tnom) / tstep),
 
-with `V` in V and `T` in the unit `tnom` and `tstep` are written in, usually kelvin.
+with `V` in V, `a` in m², and `T` in the unit `tnom` and `tstep` are written in, usually
+kelvin.
 
 - **`icc`** is the leakage current per unit of *Area* at the nominal point, in A/m², when
   `vexp` is `1`.
@@ -19,13 +20,10 @@ with `V` in V and `T` in the unit `tnom` and `tstep` are written in, usually kel
 - **`tbase`**, **`tnom`** and **`tstep`**: the leakage is multiplied by `tbase` for every
   `tstep` the temperature rises above `tnom`.
 
-An instance is built for one chip: [`static_power!`](@ref) must be passed as many *Channels*
-as `area` holds, in the same order. Each *Channel*'s current at the nominal point,
-`icc · area_k`, is read from the field `scale`, and the constants from the fields named as
-above. An `icc`, `vbase` or `tbase` of `0` makes the leakage `0` at every voltage and
-temperature.
-
-Note that a voltage below `0` throws a `DomainError` when the power is computed.
+The constants are read from the fields of the same names, and hold for any chip:
+[`instantiate`](@ref) builds the model for one chip's *Channels*, as a
+[`BoundExponentialLeakage`](@ref), which is what [`static_power!`](@ref) is called with. An
+`icc`, `vbase` or `tbase` of `0` makes the leakage `0` at every voltage and temperature.
 
 # Errors
 
@@ -34,12 +32,14 @@ reads the step as `1`, where `vstep` or `tstep` is `0`.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: ExponentialLeakage, static_power!
+julia> using CalvanaEngine.Power: ExponentialLeakage, instantiate, static_power!
 
-julia> leakage = ExponentialLeakage([1e-6, 1e-6, 2e-6]; icc=2e4, vexp=1.0, vbase=2.0,
-                                    vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0);
+julia> leakage = ExponentialLeakage(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                      tbase=2.0, tnom=318.0, tstep=20.0);
 
-julia> s = static_power!(zeros(3), leakage, [0.8, 0.9, 0.8], [318.0, 318.0, 338.0]);
+julia> bound = instantiate(leakage, (; area=[1e-6, 1e-6, 2e-6]));    # three Channels
+
+julia> s = static_power!(zeros(3), bound, [0.8, 0.9, 0.8], [318.0, 318.0, 338.0]);
 
 julia> round.(s; digits=6)    # ×2: a voltage step; ×4: twice the Area, a temperature step
 3-element Vector{Float64}:
@@ -49,8 +49,6 @@ julia> round.(s; digits=6)    # ×2: a voltage step; ×4: twice the Area, a temp
 ```
 """
 struct ExponentialLeakage <: AbstractStaticModel
-    "Each *Channel*'s current at the nominal point, `icc` times its *Area*, in A."
-    scale::Vector{Float64}
     "The leakage current per unit of *Area* at the nominal point, in A/m²."
     icc::Float64
     "The power the voltage is raised to."
@@ -67,14 +65,9 @@ struct ExponentialLeakage <: AbstractStaticModel
     tnom::Float64
     "The temperature step."
     tstep::Float64
-    "`log(vbase) / vstep`, so that `vbase^((V - vnom) / vstep)` is one `exp`."
-    voltage_rate::Float64
-    "`log(tbase) / tstep`, so that `tbase^((T - tnom) / tstep)` is one `exp`."
-    temperature_rate::Float64
 end
 
-function ExponentialLeakage(
-    area::AbstractVector{<:Real};
+function ExponentialLeakage(;
     icc::Real,
     vexp::Real,
     vbase::Real,
@@ -96,30 +89,43 @@ function ExponentialLeakage(
         @warn "`$(name)` is 0, which would divide by zero; it is read as 1"
         return 1.0
     end
+    return ExponentialLeakage(icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+end
+
+"""
+    BoundExponentialLeakage
+
+An [`ExponentialLeakage`](@ref) built for one chip's *Channels* by [`instantiate`](@ref): the
+form [`static_power!`](@ref) is called with. Read the model it was built from from the field
+`model`, and each *Channel*'s current at the nominal point, `icc` times its *Area*, in A,
+from the field `scale`.
+"""
+struct BoundExponentialLeakage <: AbstractStaticModel
+    "The model this was built from."
+    model::ExponentialLeakage
+    "Each *Channel*'s current at the nominal point, `icc` times its *Area*, in A."
+    scale::Vector{Float64}
+    "`log(vbase) / vstep`, so that `vbase^((V - vnom) / vstep)` is one `exp`."
+    voltage_rate::Float64
+    "`log(tbase) / tstep`, so that `tbase^((T - tnom) / tstep)` is one `exp`."
+    temperature_rate::Float64
+end
+
+function instantiate(model::ExponentialLeakage, channels)
+    (; icc, vbase, vstep, tbase, tstep) = model
     # Everything the hot loop would otherwise recompute at every call is computed here, once
     # for the chip. A leakage of 0 is held as a scale of 0 and rates of 0, so that no base
     # of 0 meets `log`, and no exponent can overflow and meet the 0 as `0 * Inf`, NaN.
     silent = iszero(icc) || iszero(vbase) || iszero(tbase)
-    scale = silent ? zeros(length(area)) : icc .* area
+    scale = silent ? zeros(length(channels.area)) : icc .* channels.area
     voltage_rate = silent ? 0.0 : log(vbase) / vstep
     temperature_rate = silent ? 0.0 : log(tbase) / tstep
-    return ExponentialLeakage(
-        scale,
-        icc,
-        vexp,
-        vbase,
-        vnom,
-        vstep,
-        tbase,
-        tnom,
-        tstep,
-        voltage_rate,
-        temperature_rate,
-    )
+    return BoundExponentialLeakage(model, scale, voltage_rate, temperature_rate)
 end
 
-function static_power!(s, model::ExponentialLeakage, V, T)
-    (; scale, vexp, vnom, tnom, voltage_rate, temperature_rate) = model
+function static_power!(s, bound::BoundExponentialLeakage, V, T)
+    (; scale, voltage_rate, temperature_rate) = bound
+    (; vexp, vnom, tnom) = bound.model
     # The three powers are folded into one `exp`: b^((x - n) / step) is exp(r (x - n)) with
     # the rate r = log(b) / step, and V^vexp is exp(vexp log V). Measured over 4,096
     # Channels, this is about seven times faster than the three powers, and agrees with them
