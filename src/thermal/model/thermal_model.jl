@@ -105,6 +105,7 @@ Throws `ArgumentError` where `model` returns a conductance that is negative, inf
 """
 function _conductance_matrix(model::AbstractConductanceModel, chip::CompiledChip, tiles)
     rows, columns, values = Int[], Int[], Float64[]
+    m = metres_per_unit(chip)
     function couple!(edge, g, method)
         (isfinite(g) && g >= 0) || throw(
             ArgumentError(
@@ -125,14 +126,16 @@ function _conductance_matrix(model::AbstractConductanceModel, chip::CompiledChip
         a.boundary && b.boundary && continue
         couple!(
             edge,
-            lateral_conductance(model, _lateral_edge(edge), a, b),
+            lateral_conductance(model, _lateral_edge(edge, m), a, b),
             :lateral_conductance,
         )
     end
     for edge in edges(vertical(chip))
         a, b = tiles[edge.a], tiles[edge.b]
         a.boundary && b.boundary && continue
-        g = vertical_conductance(model, _vertical_edge(edge), a, b, _interface(chip, edge))
+        g = vertical_conductance(
+            model, _vertical_edge(edge, m), a, b, _interface(chip, edge)
+        )
         couple!(edge, g, :vertical_conductance)
     end
     # `sparse` adds entries at the same place, which is what two edges between one pair of

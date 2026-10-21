@@ -24,7 +24,19 @@ module Thermal
 using LinearAlgebra: Diagonal, Symmetric, eigvals
 using SparseArrays: SparseMatrixCSC, nonzeros, nzrange, rowvals, sparse
 using ..Geometry: AARegion, area, shapes
-using ..Compile: CompiledChip, edges, lateral, nstates, ntiles, region, vertical
+using ..Compile:
+    CompiledChip,
+    edges,
+    interface,
+    lateral,
+    layer,
+    layer_properties,
+    metres_per_unit,
+    nstates,
+    ntiles,
+    region,
+    vertical,
+    vertical_coupling
 
 include("conductance/Conductance.jl")
 

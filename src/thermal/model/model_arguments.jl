@@ -2,13 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    _METRES_PER_UNIT
-
-Metres in one unit of the documents' lengths, which are millimetres.
-"""
-const _METRES_PER_UNIT = 1e-3
-
-"""
     _centroid(region::AARegion) -> NTuple{2,Float64}
 
 Return the centre of mass of `region`, a *Region* with area: its rectangles' centres, each
@@ -28,22 +21,18 @@ Return what a conductance model is passed for each *Tile* of `chip`, by *Tile* n
 SI, as [`lateral_conductance`](@ref CalvanaEngine.Thermal.Conductance.lateral_conductance) lists it.
 """
 function _tiles(chip::CompiledChip)
-    # Reads `CompiledChip`'s fields, which it documents as readable. `Thermal` ships with
-    # `Compile`, so a change to those fields reaches both in one release; this function is
-    # the one place here that reads them, beside `_interface`.
-    (; tiles, layers) = chip
-    m = _METRES_PER_UNIT
+    m = metres_per_unit(chip)
     return map(1:ntiles(chip)) do tile
         shape = region(chip, tile)
-        layer = tiles.layers[tile]
+        properties = layer_properties(chip, layer(chip, tile))
         return (;
             centroid=_centroid(shape) .* m,
             area=area(shape) * m^2,
-            thickness=layers.thickness[layer] * m,
-            conductivity=layers.conductivity[layer],
-            density=layers.density[layer],
-            specific_heat=layers.specific_heat[layer],
-            coupling=tiles.vertical_coupling[tile],
+            thickness=properties.thickness * m,
+            properties.conductivity,
+            properties.density,
+            properties.specific_heat,
+            coupling=vertical_coupling(chip, tile),
             boundary=tile > nstates(chip),
         )
     end
@@ -56,22 +45,18 @@ Return the *Interface* on the *Contact* a vertical `edge` of `chip` crosses, as 
 `thickness`, in metres, and its `conductivity`; `nothing` where the *Contact* has none.
 """
 function _interface(chip::CompiledChip, edge)
-    (; tiles, interfaces) = chip
-    code = interfaces.between[tiles.layers[edge.a], tiles.layers[edge.b]]
-    iszero(code) && return nothing
-    return (;
-        thickness=interfaces.thickness[code] * _METRES_PER_UNIT,
-        conductivity=interfaces.conductivity[code],
-    )
+    film = interface(chip, layer(chip, edge.a), layer(chip, edge.b))
+    film === nothing && return nothing
+    return (; thickness=film.thickness * metres_per_unit(chip), film.conductivity)
 end
 
 """
-    _lateral_edge(edge) -> NamedTuple
+    _lateral_edge(edge, m::Float64) -> NamedTuple
 
-Return an edge of `lateral(chip)` with its lengths in metres.
+Return an edge of `lateral(chip)` with its lengths in metres, `m` the metres in one unit of
+the chip's lengths.
 """
-function _lateral_edge(edge)
-    m = _METRES_PER_UNIT
+function _lateral_edge(edge, m::Float64)
     return (;
         edge.a,
         edge.b,
@@ -84,8 +69,9 @@ function _lateral_edge(edge)
 end
 
 """
-    _vertical_edge(edge) -> NamedTuple
+    _vertical_edge(edge, m::Float64) -> NamedTuple
 
-Return an edge of `vertical(chip)` with its *Area* in square metres.
+Return an edge of `vertical(chip)` with its *Area* in square metres, `m` the metres in one
+unit of the chip's lengths.
 """
-_vertical_edge(edge) = (; edge.a, edge.b, shared=edge.shared * _METRES_PER_UNIT^2)
+_vertical_edge(edge, m::Float64) = (; edge.a, edge.b, shared=edge.shared * m^2)

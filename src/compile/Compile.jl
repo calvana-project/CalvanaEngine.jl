@@ -167,6 +167,7 @@ public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
 public CompiledChip, nstates, ntiles, region, regions, power_weight, power_weights
+public codes, layer, layer_properties, vertical_coupling, interface, metres_per_unit
 public lateral, vertical
 
 # --- the graphs over the tiles ----------------------------------------------------------

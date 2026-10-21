@@ -5,16 +5,23 @@ using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile:
     CompiledChip,
+    codes,
     compile,
     edges,
+    interface,
     lateral,
+    layer,
+    layer_properties,
+    metres_per_unit,
     nstates,
     ntiles,
     power_weight,
     power_weights,
     region,
     regions,
-    vertical
+    vertical,
+    vertical_coupling
+using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using CalvanaEngine.Geometry: Coincident, Distant, Partial, Sub, Super, X_AXIS, Y_AXIS
 using CalvanaEngine.Catalog: CompiledCatalog, tiles
 using CalvanaEngine.Floorplan: translate!
@@ -184,6 +191,22 @@ const _FLOORPLAN = """
         @test count(!iszero, between) == 1
         @test chip.interfaces.thickness == [0.1]
         @test chip.interfaces.conductivity == [5]
+    end
+
+    @testset "the accessors read what the chip holds, by Tile and by Layer code" begin
+        # HBM_0 is on VC_IO, the cores on VC_CORE; no clock domain or power model is written.
+        @test codes(chip, VoltageDomain) == Int32[1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0]
+        @test codes(chip, ClockDomain) == zeros(Int32, 11)
+        @test codes(chip, PowerModelType) == zeros(Int32, 11)
+        @test layer.(Ref(chip), 1:11) == Int32[fill(1, 6); fill(2, 4); 3]
+        @test layer_properties(chip, 2) ==
+            (; thickness=5.0, conductivity=400.0, density=8960.0, specific_heat=385.0)
+        @test isinf(layer_properties(chip, 3).density)
+        @test interface(chip, 1, 2) == (; thickness=0.1, conductivity=5.0)
+        @test interface(chip, 2, 3) === nothing    # in contact, with no interface
+        @test interface(chip, 1, 3) === nothing    # not in contact
+        @test vertical_coupling(chip, 7) == 1.0
+        @test metres_per_unit(chip) == 1e-3
     end
 
     @testset "every tile's coupling is 1 where none is written" begin
