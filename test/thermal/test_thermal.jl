@@ -1,0 +1,184 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+using CalvanaEngine
+using CalvanaEngine: parse_config, parse_floorplan
+using CalvanaEngine.Compile: compile, nstates, ntiles
+using CalvanaEngine.Geometry: Super, X_AXIS
+using CalvanaEngine.Thermal:
+    AbstractConductanceModel, OneDimensional, thermal, time_constants
+using LinearAlgebra: Diagonal, issymmetric
+using Test
+
+import CalvanaEngine.Thermal: lateral_conductance, vertical_conductance
+
+# A die with two cores, one cut in four, and a memory stack; a copper heatsink on it through
+# a paste, cut in four; an ambient above that holds it at a fixed temperature. Lengths in
+# millimetres.
+const _THERMAL_CHIP = """
+    materials:
+      silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+      copper: {conductivity: 400, density: 8960, specific_heat: 385}
+      paste: {conductivity: 5, density: 2600, specific_heat: 800}
+      air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+    stack:
+      - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
+      - layer: SINK
+        material: copper
+        thickness: 5
+        on: DIE
+        interface: [{face: bottom, material: paste, thickness: 0.1}]
+      - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+    tree:
+      - socket: S0
+        contains:
+          - chiplet: C0
+            contains: [{block: CORE_0}, {block: CORE_1}]
+          - block: HBM_0
+    """
+
+function _thermal_floorplan(coupling="")
+    return parse_floorplan("""
+    floorplan:
+      - {layer: AMBIENT, extent: [0, 0, 20, 10]}
+      - {layer: SINK, extent: [0, 0, 20, 10], subdivision: grid_2x2}
+      - layer: DIE
+        extent: [0, 0, 20, 10]
+        $(coupling)
+        contains:
+          - {path: /S0/C0/CORE_0, footprint: [1, 1, 5, 7]}
+          - {path: /S0/C0/CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2}
+          - {path: /S0/HBM_0, footprint: [12, 1, 19, 9]}
+    """)
+end
+
+function _thermal_example(coupling="")
+    return compile(parse_config(_THERMAL_CHIP), _thermal_floorplan(coupling))
+end
+
+"""The conductance between `i`, a state, and `j`, read back from the model."""
+function _conductance(model, i, j)
+    n = size(model.A, 1)
+    j <= n && return model.capacity[i] * model.A[i, j]
+    return model.capacity[i] * model.B_boundary[i, j - n]
+end
+
+"""A conductance model that records what it is passed and answers as the default does."""
+struct _Recorder <: AbstractConductanceModel
+    calls::Vector{Any}
+end
+
+function lateral_conductance(model::_Recorder, edge, a, b)
+    push!(model.calls, (; edge, a, b))
+    return lateral_conductance(OneDimensional(), edge, a, b)
+end
+
+function vertical_conductance(model::_Recorder, edge, a, b, interface)
+    push!(model.calls, (; edge, a, b, interface))
+    return vertical_conductance(OneDimensional(), edge, a, b, interface)
+end
+
+"""A conductance model whose lateral conductance is never positive."""
+struct _Insulating <: AbstractConductanceModel end
+lateral_conductance(::_Insulating, edge, a, b) = 0.0
+vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
+
+@testset "thermal" begin
+    (; chip) = _thermal_example()
+    model = thermal(chip)
+    (; A, B_power, B_boundary, capacity) = model
+    n, N = nstates(chip), ntiles(chip)
+
+    @testset "one row per state, a column of power per Tile, one per Boundary Tile" begin
+        @test (n, N) == (10, 11)
+        @test size(A) == (10, 10)
+        @test size(B_power) == (10, 11)
+        @test size(B_boundary) == (10, 1)
+        @test length(capacity) == 10
+    end
+
+    @testset "what a conductance model is passed, in SI" begin
+        recorder = _Recorder([])
+        thermal(chip; conductance=recorder)
+        facing = only(
+            c for c in recorder.calls if haskey(c, :b) &&
+                c.edge ==
+                (; a=1, b=2, axis=X_AXIS, at=0.005, span=0.003, gap=0.001, label=Super)
+        )
+        @test facing.a.centroid == (0.003, 0.004)
+        @test facing.a.area ≈ 2.4e-5
+        @test facing.a.thickness ≈ 7e-4
+        @test facing.a.conductivity == 150
+        @test facing.a.density == 2330
+        @test facing.a.specific_heat == 700
+        @test facing.a.coupling == 1
+        @test facing.a.boundary === false
+        @test facing.b.centroid == (0.007, 0.0025)
+        stacked = only(
+            c for
+            c in recorder.calls if haskey(c, :interface) && c.edge.a == 1 && c.edge.b == 7
+        )
+        @test stacked.edge.shared ≈ 1.6e-5
+        @test stacked.interface.thickness ≈ 1e-4
+        @test stacked.interface.conductivity == 5
+        @test stacked.b.thickness ≈ 5e-3
+        to_ambient = only(
+            c for
+            c in recorder.calls if haskey(c, :interface) && (c.edge.a, c.edge.b) == (7, 11)
+        )
+        @test to_ambient.interface === nothing
+        @test to_ambient.b.boundary === true
+    end
+
+    @testset "the default model on the running example" begin
+        @test round(_conductance(model, 1, 2); digits=4) == 0.0788
+        @test round(_conductance(model, 1, 7); digits=3) == 0.560
+        @test round(_conductance(model, 1, 9); digits=3) == 0.280
+        @test _conductance(model, 7, 11) ≈ 8.0
+        @test capacity[1] ≈ 2330 * 700 * 24e-6 * 0.7e-3
+    end
+
+    @testset "a coupling divides only its own Tile's half" begin
+        coupled = thermal(
+            _thermal_example("vertical_coupling: [{region: [1, 1, 5, 7], value: 2}]").chip
+        )
+        @test round(_conductance(coupled, 1, 7); digits=3) == 0.584
+        @test _conductance(coupled, 2, 7) ≈ _conductance(model, 2, 7)
+    end
+
+    @testset "the conductances are symmetric and each row of Γ sums to zero" begin
+        Γ_ss = -(Diagonal(capacity) * A)
+        @test issymmetric(round.(Γ_ss; digits=12))
+        @test all(abs.(A * ones(n) + B_boundary * ones(N - n)) .< 1e-9)
+    end
+
+    @testset "a hotter Boundary Tile warms the chip" begin
+        @test all(>=(0), B_boundary)
+        x = -(Matrix(A) \ (B_boundary * [1.0]))
+        @test all(≈(1), x)
+    end
+
+    @testset "power on a Tile warms it, and power on a Boundary Tile warms nothing" begin
+        P = zeros(N)
+        P[1] = 1
+        x = -(Matrix(A) \ (B_power * P))
+        @test round(x[1]; digits=3) == 1.095
+        @test iszero(B_power[:, N])
+    end
+
+    @testset "every rate is a decay" begin
+        τ = time_constants(model)
+        @test length(τ) == n
+        @test issorted(τ; rev=true)
+        @test round(first(τ); sigdigits=3) == 0.113
+        @test round(last(τ); sigdigits=3) == 0.00939
+        @test time_constants(A, capacity) == τ
+        @test_throws DimensionMismatch time_constants(A, capacity[1:9])
+    end
+
+    @testset "a conductance that is not positive is refused, naming the Tiles" begin
+        @test_throws "`lateral_conductance` returned 0.0 W/K between Tiles 1 and 2" thermal(
+            chip; conductance=_Insulating()
+        )
+    end
+end

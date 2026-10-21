@@ -41,7 +41,8 @@ temperature.
 
 ## The stack and the thermal model
 
-- **Units**: a declared unit for *Coordinates*, thicknesses and *Material* properties.
+- **Units**: a unit other than the millimetre for *Coordinates* and thicknesses, declared in the
+  document, and units carried by the numbers themselves.
 - **Boundaries**: convection from a heatsink, and where heat leaves the chip, written as such
   rather than as a *Layer* of an ambient *Material*.
 - **Anisotropic conductivity**: a *Material* conducting differently across and along a *Layer*.

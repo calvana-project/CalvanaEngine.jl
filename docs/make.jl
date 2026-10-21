@@ -87,6 +87,10 @@ makedocs(;
                 "Overview" => "api/catalog/module.md",
                 "Internals" => "api/catalog/internals.md",
             ],
+            "Thermal" => [
+                "Overview" => "api/thermal/module.md",
+                "Internals" => "api/thermal/internals.md",
+            ],
         ],
     ],
 )

@@ -35,6 +35,27 @@ what each document means; this one says what you hold in Julia: which value each
 - **`FlatFloorplan`** is what to use whenever you need positions: it is the *Floorplan* with
   every *Site* carried into one coordinate system. `compile` builds one too.
 
+## From the *Tiles* to the thermal model
+
+```text
+ CompiledChip ── thermal ─► (; A, B_power, B_boundary, capacity)     ẋ = A x + B_power P + B_boundary T_b
+                    ▲
+                    └── a conductance model: OneDimensional() unless one is passed
+```
+
+- **`thermal` reads only the `CompiledChip`**: each *Tile*'s *Region*, *Layer* and vertical
+  coupling, each *Layer*'s and *Interface*'s thickness and *Material*, and the edges of
+  `lateral(chip)` and `vertical(chip)`. It never sees a name.
+- **A conductance model turns each edge into a conductance.** It is passed the edge and its two
+  *Tiles* in SI, the documents' millimetres already converted, and a caller may pass their own:
+  a subtype of `AbstractConductanceModel` with a method of `lateral_conductance` and one of
+  `vertical_conductance`.
+- **The model is continuous.** `x` holds the states, `1:nstates(chip)`; `P` the power on every
+  *Tile*; `T_b` the temperature of every *Boundary Tile*. Discretizing it for a time step, and
+  computing the power, belong to the simulation.
+
+The walk through at the end of this page builds one.
+
 ## Words and the values that hold them
 
 Many of the glossary's words are **roles**, not types: *Footprint*, *Extent*, *Claim* and
@@ -157,6 +178,13 @@ julia> tiles(catalog, "/S0/CORE_1")
 
 julia> region(chip, 3)
 AARegion(AARect(8.0, 1.0, 10.0, 4.0))
+
+julia> using CalvanaEngine.Thermal: thermal
+
+julia> (; A, B_power, B_boundary) = thermal(chip);
+
+julia> size(A), size(B_power), size(B_boundary)
+((5, 5), (5, 6), (5, 1))
 ```
 
 ```@meta

@@ -45,8 +45,8 @@ fields, every one optional:
 | `from:` | the name of a *Template* this *Site* is a *Placement* of | none |
 | `contains:` | the *Sites* it holds | none |
 
-`x` increases to the east and `y` to the north, everywhere. *Coordinates*, thicknesses and
-*Areas* are in no unit the package fixes.
+`x` increases to the east and `y` to the north, everywhere. *Coordinates* and thicknesses are
+in millimetres, and *Areas* in square millimetres.
 
 A *Layer*'s root is a *Site* too: an *Unbound* one at the global origin, whose `extent:` is the
 *Layer*'s *Outline*.
