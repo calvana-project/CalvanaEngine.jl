@@ -1,0 +1,14 @@
+```@meta
+CurrentModule = CalvanaEngine
+```
+
+# Power — internals
+
+The internal helpers of the power setup: how the *Channels* are numbered and gathered, and
+what `power` warns about or refuses.
+
+```@autodocs
+Modules = [Main.CalvanaEngine.Power]
+Public = false
+Pages = ["power/chip_power.jl", "power/power_setup.jl"]
+```

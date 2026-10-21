@@ -1,0 +1,77 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    power_models() -> Dict{Symbol,PowerModel}
+
+Return the power models the engine ships, by the name a chip document gives them in
+`power_model:`, as a new dictionary: add to it, directly or with
+[`add_power_model!`](@ref), and pass it to [`power`](@ref), which uses this one where it is
+given none.
+
+- **`:default`**: [`CMOSDynamic`](@ref) with [`ExponentialLeakage`](@ref) of `icc = 1e4`
+  A/m², `vexp = 1`, doubling every `0.1` V above `0.8` V and every `25` K above `318` K.
+
+!!! warning "The default's constants are illustrative"
+    They are orders of magnitude, about 0.8 W/cm² of leakage at 0.8 V and 45 °C, chosen so
+    that examples and first tests run. They are not calibrated to any technology.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Power: power_models
+
+julia> keys(power_models())
+KeySet for a Dict{Symbol, CalvanaEngine.Power.PowerModel} with 1 entry. Keys:
+  :default
+```
+"""
+function power_models()
+    return Dict{Symbol,PowerModel}(
+        :default => PowerModel(
+            CMOSDynamic(),
+            ExponentialLeakage(;
+                icc=1e4,
+                vexp=1.0,
+                vbase=2.0,
+                vnom=0.8,
+                vstep=0.1,
+                tbase=2.0,
+                tnom=318.0,
+                tstep=25.0,
+            ),
+        ),
+    )
+end
+
+"""
+    add_power_model!(library::AbstractDict{Symbol,PowerModel}, name::Symbol, model::PowerModel)
+        -> library
+
+Add `model` to `library` under `name`, the name a chip document gives it in `power_model:`,
+and return `library`. Logs a warning where `library` already holds a model of that name,
+which `model` then replaces.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Power:
+           CMOSDynamic, ExponentialLeakage, PowerModel, add_power_model!, power_models
+
+julia> sram = PowerModel(CMOSDynamic(), ExponentialLeakage(; icc=4e3, vexp=1.0, vbase=2.0,
+                         vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0));
+
+julia> library = add_power_model!(power_models(), :sram, sram);
+
+julia> sort!(collect(keys(library)))
+2-element Vector{Symbol}:
+ :default
+ :sram
+```
+"""
+function add_power_model!(
+    library::AbstractDict{Symbol,PowerModel}, name::Symbol, model::PowerModel
+)
+    haskey(library, name) &&
+        @warn "the power model `:$(name)` replaces the one the library held under that name"
+    library[name] = model
+    return library
+end
