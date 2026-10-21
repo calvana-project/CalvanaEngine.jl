@@ -4,13 +4,15 @@
 """
     ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
 
-Leakage power growing exponentially with voltage and with temperature. For each *Channel*,
+Leakage power per unit of *Area*, growing exponentially with voltage and with temperature.
+For each *Channel*, in W/m²,
 
     s = icc · V^vexp · vbase^((V − vnom) / vstep) · tbase^((T − tnom) / tstep),
 
 with `V` in V and `T` in the unit `tnom` and `tstep` are written in, usually kelvin.
 
-- **`icc`** is the leakage current at the nominal point, in A, when `vexp` is `1`.
+- **`icc`** is the leakage current per unit of *Area* at the nominal point, in A/m², when
+  `vexp` is `1`.
 - **`vexp`** is the power `V` is raised to.
 - **`vbase`**, **`vnom`** and **`vstep`**: the leakage is multiplied by `vbase` for every
   `vstep` the voltage rises above `vnom`.
@@ -44,7 +46,7 @@ julia> round.(s; digits=6)    # doubled by a step of voltage, and by one of temp
 ```
 """
 struct ExponentialLeakage <: AbstractStaticModel
-    "The leakage current at the nominal point, in A when `vexp` is `1`."
+    "The leakage current per unit of *Area* at the nominal point, in A/m²."
     icc::Float64
     "The power the voltage is raised to."
     vexp::Float64
@@ -90,11 +92,11 @@ end
 function static_power!(s, model::ExponentialLeakage, V, T)
     (; vexp, vnom, tnom) = model
     # The three powers are folded into one `exp`: b^((x - n) / step) is exp(r (x - n)) with
-    # the rate r = log(b) / step taken once per call, and V^vexp is exp(vexp log V). Measured
-    # over 4,096 Channels, this is about seven times faster than the three powers, and
-    # agrees with them to 1e-15. A sum of exponents also overflows only where one exponent
-    # does, where a product of powers gives `Inf * 0`, NaN, wherever one factor overflows
-    # and another underflows.
+    # the rate r = log(b) / step taken once per call, and V^vexp is exp(vexp log V).
+    # Measured over 4,096 Channels, this is about seven times faster than the three powers,
+    # and agrees with them to 1e-15. A sum of exponents also overflows only where one
+    # exponent does, where a product of powers gives `Inf * 0`, NaN, wherever one factor
+    # overflows and another underflows.
     scale = iszero(model.vbase) || iszero(model.tbase) ? 0.0 : model.icc
     # Without this, an exponent that overflows would give `0 * Inf`, NaN.
     iszero(scale) && return fill!(s, 0.0)

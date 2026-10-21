@@ -40,8 +40,9 @@ abstract type AbstractDynamicModel end
     AbstractStaticModel
 
 The supertype of a static power model, which turns each *Channel*'s voltage and temperature
-into its power. A model is a subtype with one method of [`static_power!`](@ref); an instance
-holds the model's constants. [`PowerModel`](@ref) pairs one with a dynamic model.
+into its power per unit of *Area*. A model is a subtype with one method of
+[`static_power!`](@ref); an instance holds the model's constants. [`PowerModel`](@ref) pairs
+one with a dynamic model.
 
 Add the method to the function of this module, by `import` or by qualifying it, as for
 [`AbstractDynamicModel`](@ref).
@@ -76,8 +77,8 @@ function trace_fields end
 """
     static_power!(s, model::AbstractStaticModel, V, T) -> s
 
-Write into `s` the static power of each *Channel*, in W, and return `s`. A static model adds
-a method.
+Write into `s` the static power of each *Channel* per unit of *Area*, in W/m², and return
+`s`. A static model adds a method.
 
 - **`V`** holds each *Channel*'s voltage, in V.
 - **`T`** holds each *Channel*'s temperature, in the unit the model's constants are written
