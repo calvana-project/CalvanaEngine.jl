@@ -87,6 +87,8 @@ and `catalog`, a [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.Compiled
   together, lowest *Layer* first; then the *Layers* without *Footprints*, lowest first.
 - **Each *Tile* carries its *Leaf*'s voltage domain, clock domain, power model and class**,
   as the tree resolves them.
+- **Each *Tile* takes a share of its *Leaf*'s power in proportion to its *Area***, the
+  shares of a *Leaf*'s *Tiles* summing to `1`; a *Tile* with no *Leaf* takes none.
 - **Each *Tile*'s multiplier on vertical conduction is the mean of its *Layer*'s vertical
   coupling over the *Tile*, weighted by area**, `1` where no *Region* covers it.
 
@@ -164,7 +166,8 @@ end
 public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
-public CompiledChip, nstates, ntiles, region, regions, lateral, vertical
+public CompiledChip, nstates, ntiles, region, regions, power_weight, power_weights
+public lateral, vertical
 
 # --- the graphs over the tiles ----------------------------------------------------------
 public TileGraph, edges, neighbors

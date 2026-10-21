@@ -103,6 +103,8 @@ DocMeta.setdocmeta!(
             neighbors,
             nstates,
             ntiles,
+            power_weight,
+            power_weights,
             region,
             regions,
             validate_chip,

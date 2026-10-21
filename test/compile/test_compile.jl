@@ -4,7 +4,17 @@
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile:
-    CompiledChip, compile, edges, lateral, nstates, ntiles, region, regions, vertical
+    CompiledChip,
+    compile,
+    edges,
+    lateral,
+    nstates,
+    ntiles,
+    power_weight,
+    power_weights,
+    region,
+    regions,
+    vertical
 using CalvanaEngine.Geometry: Coincident, Distant, Partial, Sub, Super, X_AXIS, Y_AXIS
 using CalvanaEngine.Catalog: CompiledCatalog, tiles
 using CalvanaEngine.Floorplan: translate!
@@ -86,6 +96,17 @@ const _FLOORPLAN = """
         @test chip.layers.conductivity == [150, 400, 1000]
         @test isinf(chip.layers.density[3])
         @test chip.tiles.voltage_domains == Int32[1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0]
+    end
+
+    @testset "each Tile takes its Leaf's power by Area; a Tile with no Leaf takes none" begin
+        # CORE_0 whole, CORE_1 cut in four, HBM_0 whole; then the heatsink and the ambient.
+        @test power_weights(chip) == [1.0; fill(0.25, 4); 1.0; zeros(5)]
+        @test power_weight(chip, 3) == 0.25
+        @test power_weight(chip, 11) == 0.0
+        @test_throws BoundsError power_weight(chip, 12)
+        for leaf in ("/S0/C0/CORE_0", "/S0/C0/CORE_1", "/S0/HBM_0")
+            @test sum(power_weights(chip)[tiles(catalog, leaf)]) ≈ 1 rtol = 1e-14
+        end
     end
 
     @testset "prints one line" begin

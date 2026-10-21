@@ -5,8 +5,8 @@
     _ChipTiles
 
 Each *Tile*'s numbers, by *Tile* number: its *Region*, the code of its *Layer*, the codes
-of its voltage domain, clock domain and power model, `0` where it has none, and its
-multiplier on vertical conduction. The first `nstates` *Tiles* have a temperature that
+of its voltage domain, clock domain and power model, `0` where it has none, its share of its
+*Leaf*'s power, and its multiplier on vertical conduction. The first `nstates` *Tiles* have a temperature that
 evolves.
 """
 struct _ChipTiles
@@ -22,6 +22,8 @@ struct _ChipTiles
     clock_domains::Vector{Int32}
     "Each *Tile*'s power model, as a code."
     power_models::Vector{Int32}
+    "Each *Tile*'s share of its *Leaf*'s power, `0` for a *Tile* with no *Leaf*."
+    power_weights::Vector{Float64}
     "Each *Tile*'s multiplier on vertical conduction: the area-weighted mean over the *Tile*."
     vertical_coupling::Vector{Float64}
 end
@@ -68,12 +70,12 @@ end
     CompiledChip
 
 A compiled chip, in numbers only: each *Tile*'s *Region*, the codes of its *Layer* and
-names, and its multiplier on vertical conduction; each *Layer*'s thickness and *Material*;
+names, its share of its *Leaf*'s power, and its multiplier on vertical conduction; each *Layer*'s thickness and *Material*;
 each *Interface*'s, and the *Contact* it covers; and where the *Tiles* meet, as two graphs.
 [`compile`](@ref) returns one.
 
 Read it through [`ntiles`](@ref), [`nstates`](@ref), [`region`](@ref), [`regions`](@ref),
-[`lateral`](@ref) and [`vertical`](@ref). Its fields can be read too, but may change between
+[`power_weight`](@ref), [`power_weights`](@ref), [`lateral`](@ref) and [`vertical`](@ref). Its fields can be read too, but may change between
 releases where those functions do not.
 
 *Tiles* `1:nstates(chip)` have a temperature that evolves; the rest, up to
@@ -167,6 +169,58 @@ Return the *Region* of every *Tile*, by *Tile* number. Read the result; do not m
 regions(chip::CompiledChip) = chip.tiles.regions
 
 """
+    power_weight(chip::CompiledChip, tile::Integer) -> Float64
+
+Return the share of its *Leaf*'s power `tile` takes: its *Area* over the *Area* of all its
+*Leaf*'s *Tiles*, on every *Layer*, so that the weights of each *Leaf*'s *Tiles* sum to `1`;
+`0.0` for a *Tile* with no *Leaf*, which draws no power. Throws `BoundsError` for a number
+that is no *Tile*.
+
+# Examples
+```jldoctest
+julia> description = parse_config(\"\"\"
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       tree: [{block: CORE_0}, {block: CORE_1}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
+         - layer: DIE
+           extent: [0, 0, 20, 10]
+           contains:
+             - {path: /CORE_0, footprint: [0, 0, 10, 10], subdivision: grid_2x2}
+             - {path: /CORE_1, footprint: [10, 0, 20, 10]}
+       \"\"\");
+
+julia> (; chip) = compile(description, floorplan);
+
+julia> power_weights(chip)    # CORE_0 cut in four, CORE_1 whole, the ambient no Leaf's
+6-element Vector{Float64}:
+ 0.25
+ 0.25
+ 0.25
+ 0.25
+ 1.0
+ 0.0
+```
+"""
+power_weight(chip::CompiledChip, tile::Integer) = chip.tiles.power_weights[tile]
+
+"""
+    power_weights(chip::CompiledChip) -> AbstractVector{Float64}
+
+Return every *Tile*'s [`power_weight`](@ref), by *Tile* number. Read the result; do not
+modify it.
+"""
+power_weights(chip::CompiledChip) = chip.tiles.power_weights
+
+"""
     lateral(chip::CompiledChip) -> TileGraph
 
 Return the graph of every two *Tiles* of one *Layer* that face each other in clear sight,
@@ -248,6 +302,7 @@ function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorp
         indices.voltage_domains.codes,
         indices.clock_domains.codes,
         indices.power_models.codes,
+        indices.power_weights,
         _couplings(indices.regions, tiles_of, flat.vertical_coupling, tol),
     )
     layers = _ChipLayers(
