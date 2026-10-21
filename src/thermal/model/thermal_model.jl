@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    thermal(chip::CompiledChip; conductance::AbstractConductanceModel=OneDimensional())
+    thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary())
         -> @NamedTuple{A, B_power, B_boundary, capacity}
 
 Return the continuous thermal model of `chip`,
@@ -70,7 +70,7 @@ julia> round.(x; digits=6)
  25.0
 ```
 """
-function thermal(chip::CompiledChip; conductance::AbstractConductanceModel=OneDimensional())
+function thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary())
     tiles = _tiles(chip)
     Γ = _conductance_matrix(conductance, chip, tiles)
     n, N = nstates(chip), ntiles(chip)

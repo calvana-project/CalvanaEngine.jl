@@ -4,8 +4,10 @@
 """
     OneDimensional()
 
-The conductance model [`thermal`](@ref CalvanaEngine.Thermal.thermal) uses unless told otherwise: heat flows in one
-dimension between the centres of two *Tiles*, each a lumped temperature.
+A conductance model in which heat flows in one dimension between the centres of two
+*Tiles*, each a lumped temperature, half of each *Tile*'s thickness on a vertical edge. Pass
+it to [`thermal`](@ref CalvanaEngine.Thermal.thermal) as `conductance=OneDimensional()`;
+[`PathToBoundary`](@ref) is the default.
 
 - **Lateral:** from `a`'s centroid to its *Face*, across the gap, and on to `b`'s centroid,
   through the *Layer*'s *Material*: `g = k t span / (d_a + gap + d_b)`, with `k` and `t` the

@@ -8,7 +8,7 @@ The supertype of a conductance model, which turns each place two *Tiles* meet in
 conductance in W/K. A model is a subtype with one method of [`lateral_conductance`](@ref),
 for two *Tiles* of one *Layer* facing each other, and one of
 [`vertical_conductance`](@ref), for two *Tiles* of *Layers* in *Contact*. [`thermal`](@ref CalvanaEngine.Thermal.thermal)
-calls them once for each such place, and [`OneDimensional`](@ref) is the model it uses
+calls them once for each such place, and [`PathToBoundary`](@ref) is the model it uses
 unless told otherwise.
 
 Add the methods to the functions of this module, by `import` or by qualifying them: a

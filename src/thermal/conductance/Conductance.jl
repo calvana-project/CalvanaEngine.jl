@@ -12,7 +12,8 @@ place two *Tiles* meet into a conductance, and
 | File | Holds |
 |---|---|
 | `interface.jl` | [`AbstractConductanceModel`](@ref), the two methods every model adds, [`lateral_conductance`](@ref) and [`vertical_conductance`](@ref), and [`validate_conductance_model`](@ref) |
-| `models/one_dimensional.jl` | [`OneDimensional`](@ref), the model `thermal` uses unless told otherwise |
+| `models/one_dimensional.jl` | [`OneDimensional`](@ref), heat between *Tile* centres, half of each *Tile*'s thickness vertically |
+| `models/path_to_boundary.jl` | [`PathToBoundary`](@ref), the model `thermal` uses unless told otherwise: vertically, each *Tile*'s whole thickness on the way to a fixed temperature |
 
 Nothing here reads a chip: a model is passed numbers only. Nothing is exported: qualify a name
 as `CalvanaEngine.Thermal.Conductance.OneDimensional`, or import it by name.
@@ -23,12 +24,13 @@ using ...Geometry: Coincident, X_AXIS
 
 include("interface.jl")
 include("models/one_dimensional.jl")
+include("models/path_to_boundary.jl")
 
 # --- what a model is ------------------------------------------------------------------------
 public AbstractConductanceModel, lateral_conductance, vertical_conductance
 public validate_conductance_model
 
 # --- the models -----------------------------------------------------------------------------
-public OneDimensional
+public OneDimensional, PathToBoundary
 
 end # module Conductance

@@ -40,7 +40,7 @@ what each document means; this one says what you hold in Julia: which value each
 ```text
  CompiledChip ── thermal ─► (; A, B_power, B_boundary, capacity)     ẋ = A x + B_power P + B_boundary T_b
                     ▲
-                    └── a conductance model: OneDimensional() unless one is passed
+                    └── a conductance model: PathToBoundary() unless one is passed
 ```
 
 - **`thermal` reads only the `CompiledChip`**: each *Tile*'s *Region*, *Layer* and vertical

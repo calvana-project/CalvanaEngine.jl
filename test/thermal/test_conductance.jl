@@ -3,7 +3,7 @@
 
 using CalvanaEngine.Geometry: Coincident, Y_AXIS
 using CalvanaEngine.Thermal.Conductance:
-    AbstractConductanceModel, OneDimensional, validate_conductance_model
+    AbstractConductanceModel, OneDimensional, PathToBoundary, validate_conductance_model
 using Test
 
 import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conductance
@@ -35,6 +35,25 @@ end
 @testset "conductance models" begin
     @testset "the default model passes its own check" begin
         @test validate_conductance_model(OneDimensional()) === OneDimensional()
+    end
+
+    @testset "PathToBoundary passes the check, and refuses weights it cannot use" begin
+        @test validate_conductance_model(PathToBoundary()) === PathToBoundary()
+        @test PathToBoundary() === PathToBoundary(1.0, 0.0)
+        @test_throws "`origin` is -1" PathToBoundary(; origin=-1)
+        @test_throws "`destination` is Inf" PathToBoundary(; destination=Inf)
+        @test_throws "both zero" PathToBoundary(; origin=0)
+    end
+
+    @testset "PathToBoundary: the lower Tile is the origin, unless it is fixed" begin
+        lower = _model_tile(; thickness=2e-3)
+        upper = _model_tile(; thickness=4e-3)
+        fixed_below = _model_tile(; thickness=1.0, boundary=true)
+        edge = (; a=1, b=2, shared=1e-6)
+        @test vertical_conductance(PathToBoundary(), edge, lower, upper, nothing) ≈
+            1e-6 / (2e-3 / 100)
+        @test vertical_conductance(PathToBoundary(), edge, fixed_below, upper, nothing) ≈
+            1e-6 / (4e-3 / 100)
     end
 
     @testset "a model with no methods is refused, naming the method to add" begin

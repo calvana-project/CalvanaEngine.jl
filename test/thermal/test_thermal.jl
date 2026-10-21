@@ -6,7 +6,8 @@ using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile, nstates, ntiles
 using CalvanaEngine.Geometry: Super, X_AXIS
 using CalvanaEngine.Thermal: thermal, time_constants
-using CalvanaEngine.Thermal.Conductance: AbstractConductanceModel, OneDimensional
+using CalvanaEngine.Thermal.Conductance:
+    AbstractConductanceModel, OneDimensional, PathToBoundary
 using LinearAlgebra: Diagonal, issymmetric
 using Test
 
@@ -130,19 +131,35 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         @test to_ambient.b.boundary === true
     end
 
-    @testset "the default model on the running example" begin
+    @testset "the default model on the running example: each Tile's whole thickness" begin
         @test round(_conductance(model, 1, 2); digits=4) == 0.0788
-        @test round(_conductance(model, 1, 7); digits=3) == 0.560
-        @test round(_conductance(model, 1, 9); digits=3) == 0.280
-        @test _conductance(model, 7, 11) ≈ 8.0
+        @test round(_conductance(model, 1, 7); digits=3) == 0.649
+        @test round(_conductance(model, 1, 9); digits=3) == 0.324
+        @test _conductance(model, 7, 11) ≈ 4.0
         @test capacity[1] ≈ 2330 * 700 * 24e-6 * 0.7e-3
     end
 
-    @testset "a coupling divides only its own Tile's half" begin
+    @testset "OneDimensional, when asked: half of each Tile's thickness" begin
+        halves = thermal(chip; conductance=OneDimensional())
+        @test round(_conductance(halves, 1, 2); digits=4) == 0.0788
+        @test round(_conductance(halves, 1, 7); digits=3) == 0.560
+        @test round(_conductance(halves, 1, 9); digits=3) == 0.280
+        @test _conductance(halves, 7, 11) ≈ 8.0
+        @test halves.capacity == capacity
+    end
+
+    @testset "PathToBoundary's weights share the two Tiles' resistances out" begin
+        mixed = thermal(chip; conductance=PathToBoundary(; origin=0.8, destination=0.2))
+        r_die, r_sink, r_paste = 0.7e-3 / 150, 5e-3 / 400, 0.1e-3 / 5
+        @test _conductance(mixed, 1, 7) ≈ 1.6e-5 / (0.8r_die + r_paste + 0.2r_sink)
+        @test _conductance(mixed, 7, 11) ≈ 5e-5 / (0.8r_sink)
+    end
+
+    @testset "a coupling divides only its own Tile's resistance" begin
         coupled = thermal(
             _thermal_example("vertical_coupling: [{region: [1, 1, 5, 7], value: 2}]").chip
         )
-        @test round(_conductance(coupled, 1, 7); digits=3) == 0.584
+        @test round(_conductance(coupled, 1, 7); digits=3) == 0.716
         @test _conductance(coupled, 2, 7) ≈ _conductance(model, 2, 7)
     end
 
@@ -162,7 +179,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         P = zeros(N)
         P[1] = 1
         x = -(Matrix(A) \ (B_power * P))
-        @test round(x[1]; digits=3) == 1.095
+        @test round(x[1]; digits=3) == 1.015
         @test iszero(B_power[:, N])
     end
 
@@ -170,8 +187,8 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         τ = time_constants(model)
         @test length(τ) == n
         @test issorted(τ; rev=true)
-        @test round(first(τ); sigdigits=3) == 0.113
-        @test round(last(τ); sigdigits=3) == 0.00939
+        @test round(first(τ); sigdigits=3) == 0.224
+        @test round(last(τ); sigdigits=3) == 0.00898
         @test time_constants(A, capacity) == τ
         @test_throws DimensionMismatch time_constants(A, capacity[1:9])
     end

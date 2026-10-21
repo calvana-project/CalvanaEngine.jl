@@ -29,7 +29,7 @@ using ..Compile: CompiledChip, edges, lateral, nstates, ntiles, region, vertical
 include("conductance/Conductance.jl")
 
 using .Conductance:
-    AbstractConductanceModel, OneDimensional, lateral_conductance, vertical_conductance
+    AbstractConductanceModel, PathToBoundary, lateral_conductance, vertical_conductance
 
 include("model/model_arguments.jl")
 include("model/thermal_model.jl")

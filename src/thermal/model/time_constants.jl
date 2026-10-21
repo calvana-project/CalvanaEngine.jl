@@ -45,7 +45,7 @@ julia> (; chip) = compile(description, floorplan);
 
 julia> round.(time_constants(thermal(chip)); sigdigits=4)
 1-element Vector{Float64}:
- 0.002664
+ 0.005328
 ```
 """
 function time_constants(A::AbstractMatrix, capacity::AbstractVector)
