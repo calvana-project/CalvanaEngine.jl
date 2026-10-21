@@ -4,8 +4,9 @@
 """
     ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
 
-Leakage power growing exponentially with voltage and with temperature, in proportion to each
-*Channel*'s *Area*. For a *Channel* of *Area* `a`, in W,
+Leakage power growing exponentially with voltage and with temperature, in proportion to
+*Area*. For a *Channel* whose *Leaf* has *Area* `a`, the leakage of the whole *Leaf*, in W,
+is
 
     s = icc · a · V^vexp · vbase^((V − vnom) / vstep) · tbase^((T − tnom) / tstep),
 
@@ -37,11 +38,11 @@ julia> using CalvanaEngine.Power: ExponentialLeakage, instantiate, static_power!
 julia> leakage = ExponentialLeakage(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
                                       tbase=2.0, tnom=318.0, tstep=20.0);
 
-julia> bound = instantiate(leakage, (; area=[1e-6, 1e-6, 2e-6]));    # three Channels
+julia> bound = instantiate(leakage, (; area=[1e-6, 1e-6, 2e-6]));    # their Leaves' Areas
 
 julia> s = static_power!(zeros(3), bound, [0.8, 0.9, 0.8], [318.0, 318.0, 338.0]);
 
-julia> round.(s; digits=6)    # ×2: a voltage step; ×4: twice the Area, a temperature step
+julia> round.(s; digits=6)    # ×2: a voltage step; ×4: a Leaf twice as large, warmer
 3-element Vector{Float64}:
  0.016
  0.036
@@ -97,13 +98,13 @@ end
 
 An [`ExponentialLeakage`](@ref) built for one chip's *Channels* by [`instantiate`](@ref): the
 form [`static_power!`](@ref) is called with. Read the model it was built from from the field
-`model`, and each *Channel*'s current at the nominal point, `icc` times its *Area*, in A,
-from the field `scale`.
+`model`, and each *Channel*'s current at the nominal point, `icc` times its *Leaf*'s *Area*,
+in A, from the field `scale`.
 """
 struct BoundExponentialLeakage <: AbstractStaticModel
     "The model this was built from."
     model::ExponentialLeakage
-    "Each *Channel*'s current at the nominal point, `icc` times its *Area*, in A."
+    "Each *Channel*'s current at the nominal point, `icc` times its *Leaf*'s *Area*, in A."
     scale::Vector{Float64}
     "`log(vbase) / vstep`, so that `vbase^((V - vnom) / vstep)` is one `exp`."
     voltage_rate::Float64

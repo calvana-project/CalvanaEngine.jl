@@ -40,10 +40,11 @@ abstract type AbstractDynamicModel end
     AbstractStaticModel
 
 The supertype of a static power model, which turns each *Channel*'s voltage and temperature
-into its power. A model is a subtype with one method of [`static_power!`](@ref). A model that
-needs something of each *Channel* from the chip, such as its *Area*, is written without it,
-and adds a method of [`instantiate`](@ref) returning its form built for one chip, which is the
-one `static_power!` is called with. [`PowerModel`](@ref) pairs one with a dynamic model.
+into power. A model is a subtype with one method of [`static_power!`](@ref). A model that
+needs something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is written
+without it, and adds a method of [`instantiate`](@ref) returning its form built for one chip,
+which is the one `static_power!` is called with. [`PowerModel`](@ref) pairs one with a
+dynamic model.
 
 Add the method to the function of this module, by `import` or by qualifying it, as for
 [`AbstractDynamicModel`](@ref).
@@ -53,8 +54,12 @@ abstract type AbstractStaticModel end
 """
     dynamic_power!(p, model::AbstractDynamicModel, V, F, X) -> p
 
-Write into `p` the dynamic power of each *Channel*, in W, and return `p`. A dynamic model
-adds a method.
+Write into `p`, for each *Channel*, the dynamic power of one whole *Leaf* it covers, in W,
+and return `p`. A dynamic model adds a method.
+
+Every *Leaf* a *Channel* covers draws that power. The model computes it for the *Leaf*
+whole, never for a part of it: how much of it each *Tile* of the *Leaf* takes is applied
+afterwards, by the simulation, and the model is not told.
 
 - **`V`** holds each *Channel*'s voltage, in V, and **`F`** its frequency, in Hz.
 - **`X`** holds each *Channel*'s trace values, one row per *Channel* and one column per
@@ -78,12 +83,15 @@ function trace_fields end
 """
     static_power!(s, model::AbstractStaticModel, V, T) -> s
 
-Write into `s` the static power of each *Channel*, in W, and return `s`. A static model adds
-a method.
+Write into `s`, for each *Channel*, the static power its whole *Leaf* would draw at the
+*Channel*'s voltage and temperature, in W, and return `s`. A static model adds a method.
 
 - **`V`** holds each *Channel*'s voltage, in V.
-- **`T`** holds each *Channel*'s temperature, in the unit the model's constants are written
-  in.
+- **`T`** holds each *Channel*'s temperature, that of the one *Tile* the *Channel* stands
+  for, in the unit the model's constants are written in.
+
+As for [`dynamic_power!`](@ref), the model computes the power of the *Leaf* whole: how much
+of it the *Tile* takes is applied afterwards, by the simulation, and the model is not told.
 
 `s`, `V` and `T` are as long as each other, and as the *Channels* `model` was built for by
 [`instantiate`](@ref), and may be views. A method allocates nothing: the simulation calls it
@@ -101,7 +109,7 @@ numbered; `model` is not changed, and may be instantiated again for another chip
 
 `channels` holds one entry per *Channel*, in the order of the *Channels*:
 
-- **`area`**, each *Channel*'s *Area*, in m².
+- **`area`**, for a static model, the *Area* of each *Channel*'s *Leaf*, in m².
 
 A model that needs nothing of the chip adds no method: it is returned as it is.
 """

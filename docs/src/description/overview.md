@@ -251,7 +251,7 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Channel* | one value a power model computes: the power of every *Tile* alike in what the model reads, such as its voltage and clock *Domains* | a *Tile*, which may take power from several *Channels* |
+| *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it | a *Tile*, which may take power from several *Channels* |
 
 ```@meta
 DocTestSetup = nothing

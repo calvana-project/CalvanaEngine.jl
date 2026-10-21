@@ -15,8 +15,8 @@ using Random: Xoshiro
 using Test
 
 """
-The leakage of `bound` over a *Channel* of *Area* `area` at `V` and `T`, as its formula is
-written: three powers.
+The leakage of `bound` for a *Channel* whose *Leaf* has *Area* `area`, at `V` and `T`, as
+its formula is written: three powers.
 """
 function _leakage_as_written(bound::BoundExponentialLeakage, area, V, T)
     (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = bound.model
@@ -24,8 +24,8 @@ function _leakage_as_written(bound::BoundExponentialLeakage, area, V, T)
 end
 
 """
-A leakage model built for *Channels* of *Areas* `area`, three of 1 mm² unless given, with
-every constant given, for the tests that vary one or two.
+A leakage model built for *Channels* whose *Leaves* have *Areas* `area`, three of 1 mm²
+unless given, with every constant given, for the tests that vary one or two.
 """
 function _leakage(
     area=fill(1e-6, 3);
@@ -122,7 +122,7 @@ end
         end
     end
 
-    @testset "ExponentialLeakage: each Channel's power is its Area's" begin
+    @testset "ExponentialLeakage: a Channel's power follows its Leaf's Area" begin
         bound = _leakage([1e-6, 2e-6, 0.0])
         s = static_power!(zeros(3), bound, fill(0.8, 3), fill(318.0, 3))
         @test bound.scale == [0.02, 0.04, 0.0]
