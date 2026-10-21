@@ -95,10 +95,7 @@ makedocs(;
                 "Overview" => "api/conductance/module.md",
                 "Internals" => "api/conductance/internals.md",
             ],
-            "Power" => [
-                "Overview" => "api/power/module.md",
-                "Internals" => "api/power/internals.md",
-            ],
+            "Power" => "api/power/module.md",
             "Utilities" => "api/utilities.md",
         ],
     ],

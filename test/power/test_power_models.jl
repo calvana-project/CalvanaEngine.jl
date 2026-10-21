@@ -7,17 +7,31 @@ using Logging: NullLogger, with_logger
 using Random: Xoshiro
 using Test
 
-"""The leakage of `model` at `V` and `T`, as its formula is written: three powers."""
-function _leakage_as_written(model::ExponentialLeakage, V, T)
+"""
+The leakage of `model` over a *Channel* of *Area* `area` at `V` and `T`, as its formula is
+written: three powers.
+"""
+function _leakage_as_written(model::ExponentialLeakage, area, V, T)
     (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = model
-    return icc * V^vexp * vbase^((V - vnom) / vstep) * tbase^((T - tnom) / tstep)
+    return icc * area * V^vexp * vbase^((V - vnom) / vstep) * tbase^((T - tnom) / tstep)
 end
 
-"""A leakage model with every constant given, for the tests that vary one or two."""
-function _leakage(;
-    icc=0.02, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0
+"""
+A leakage model over *Channels* of *Areas* `area`, three of 1 mm² unless given, with every
+constant given, for the tests that vary one or two.
+"""
+function _leakage(
+    area=fill(1e-6, 3);
+    icc=2e4,
+    vexp=1.0,
+    vbase=2.0,
+    vnom=0.8,
+    vstep=0.1,
+    tbase=2.0,
+    tnom=318.0,
+    tstep=20.0,
 )
-    return ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    return ExponentialLeakage(area; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
 end
 
 """The bytes `f(args...)` allocates, measured after a first call has compiled it."""
@@ -71,8 +85,10 @@ end
         rng = Xoshiro(20261021)
         n = 50
         for _ in 1:20
-            model = ExponentialLeakage(;
-                icc=rand(rng),
+            area = 1e-6 .* (0.5 .+ rand(rng, n))
+            model = ExponentialLeakage(
+                area;
+                icc=1e4 * rand(rng),
                 vexp=3 * rand(rng),
                 vbase=4 * rand(rng),
                 vnom=0.5 + rand(rng),
@@ -84,8 +100,15 @@ end
             V, T = 0.3 .+ 1.2 .* rand(rng, n), 250 .+ 200 .* rand(rng, n)
             s = zeros(n)
             @test static_power!(s, model, V, T) === s
-            @test s ≈ _leakage_as_written.(Ref(model), V, T) rtol = 1e-12
+            @test s ≈ _leakage_as_written.(Ref(model), area, V, T) rtol = 1e-12
         end
+    end
+
+    @testset "ExponentialLeakage: each Channel's power is its Area's" begin
+        model = _leakage([1e-6, 2e-6, 0.0])
+        s = static_power!(zeros(3), model, fill(0.8, 3), fill(318.0, 3))
+        @test model.scale == [0.02, 0.04, 0.0]
+        @test s ≈ [0.016, 0.032, 0.0] rtol = 1e-14
     end
 
     @testset "ExponentialLeakage: a base of 0 gives 0 at every voltage and temperature" begin
@@ -98,9 +121,11 @@ end
     end
 
     @testset "ExponentialLeakage: V^vexp at a voltage of 0" begin
-        s = static_power!(zeros(1), _leakage(; vexp=0.0), [0.0], [318.0])
-        @test only(s) ≈ _leakage_as_written(_leakage(; vexp=0.0), 0.0, 318.0) rtol = 1e-12
-        @test static_power!(zeros(1), _leakage(; vexp=1.0), [0.0], [318.0]) == [0.0]
+        one = [1e-6]
+        s = static_power!(zeros(1), _leakage(one; vexp=0.0), [0.0], [318.0])
+        expected = _leakage_as_written(_leakage(one; vexp=0.0), 1e-6, 0.0, 318.0)
+        @test only(s) ≈ expected rtol = 1e-12
+        @test static_power!(zeros(1), _leakage(one; vexp=1.0), [0.0], [318.0]) == [0.0]
     end
 
     @testset "ExponentialLeakage: a step of 0 is read as 1, with a warning" begin
@@ -115,16 +140,18 @@ end
         @test_throws "`tbase` is NaN" _leakage(; tbase=NaN)
     end
 
-    @testset "ExponentialLeakage: no NaN over every magnitude, where no exponent overflows" begin
-        # The exponent is vexp log V plus a voltage and a temperature term; NaN needs two of the
-        # three to overflow with opposite signs, and vexp log V alone is infinite at V = 0.
+    @testset "ExponentialLeakage: no NaN over every magnitude, where nothing overflows" begin
+        # NaN needs an intermediate to overflow: two terms of the exponent to opposite
+        # infinities, or `icc` times the Area, or the `exp`, to Inf where the other factor is
+        # 0. vexp log V alone is infinite at V = 0, which gives 0 or Inf, not NaN.
         rng = Xoshiro(20261021)
         either_sign(rng) = rand(rng, (-1, 1)) * _magnitude(rng)
         s = zeros(1)
         for _ in 1:2000
             # A step drawn as 0 is read as 1, and warned about each time.
             model = with_logger(NullLogger()) do
-                ExponentialLeakage(;
+                ExponentialLeakage(
+                    [_magnitude(rng)];
                     icc=either_sign(rng),
                     vexp=either_sign(rng),
                     vbase=_magnitude(rng),
@@ -137,9 +164,11 @@ end
             end
             V, T = _magnitude(rng), either_sign(rng)
             static_power!(s, model, [V], [T])
-            voltage = log(model.vbase) / model.vstep * (V - model.vnom)
-            temperature = log(model.tbase) / model.tstep * (T - model.tnom)
-            isfinite(voltage + temperature) && @test !isnan(only(s))
+            voltage = model.voltage_rate * (V - model.vnom)
+            temperature = model.temperature_rate * (T - model.tnom)
+            power = iszero(model.vexp) ? 0.0 : model.vexp * log(V)
+            finite = isfinite(only(model.scale)) && isfinite(voltage + temperature)
+            finite && isfinite(exp(power + voltage + temperature)) && @test !isnan(only(s))
         end
     end
 
@@ -151,7 +180,8 @@ end
         p, v, f, t = view(buffer, second), view(V, second), view(F, second), view(T, second)
         x = view(X, second, :)
         @test _allocations(dynamic_power!, p, CMOSDynamic(), v, f, x) == 0
-        @test _allocations(static_power!, p, _leakage(), v, t) == 0
-        @test _allocations(static_power!, p, _leakage(; vexp=0.0), v, t) == 0
+        area = fill(1e-6, n)
+        @test _allocations(static_power!, p, _leakage(area), v, t) == 0
+        @test _allocations(static_power!, p, _leakage(area; vexp=0.0), v, t) == 0
     end
 end
