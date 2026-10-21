@@ -299,7 +299,7 @@ Return the codes `catalog` holds for names of type `T`.
 """
 _codes(catalog::CompiledCatalog, ::Type{VoltageDomain}) = catalog.indices.voltage_domains
 _codes(catalog::CompiledCatalog, ::Type{ClockDomain}) = catalog.indices.clock_domains
-_codes(catalog::CompiledCatalog, ::Type{PowerModel}) = catalog.indices.power_models
+_codes(catalog::CompiledCatalog, ::Type{PowerModelType}) = catalog.indices.power_models
 _codes(catalog::CompiledCatalog, ::Type{Class}) = catalog.indices.classes
 
 """

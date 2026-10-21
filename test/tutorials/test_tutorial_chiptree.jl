@@ -5,7 +5,7 @@ using CalvanaEngine
 using Test
 using CalvanaEngine: ChipStack, ChipVocabulary, emit_config, parse_config
 using CalvanaEngine.Vocabulary:
-    Class, ClockDomain, PowerModel, VoltageDomain, declare!, declared_symbols
+    Class, ClockDomain, PowerModelType, VoltageDomain, declare!, declared_symbols
 using CalvanaEngine.Tree:
     Selection,
     add_node!,
@@ -46,13 +46,17 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
     declare!(vocabulary, Class, :core)
     declare!(vocabulary, Class, :cache)
     declare!(vocabulary, Class, :phy)
-    declare!(vocabulary, PowerModel, :cmos_7nm)
-    declare!(vocabulary, PowerModel, :sram_7nm)
+    declare!(vocabulary, PowerModelType, :cmos_7nm)
+    declare!(vocabulary, PowerModelType, :sram_7nm)
 
     # The tree: two sockets, the second with a chiplet of the same name as the first's.
     tree = ChipTree(vocabulary)
     socket_0 = add_node!(
-        tree, "", :SOCKET_0, :socket; attributes=Dict(:power_model => PowerModel(:cmos_7nm))
+        tree,
+        "",
+        :SOCKET_0,
+        :socket;
+        attributes=Dict(:power_model => PowerModelType(:cmos_7nm)),
     )
     ccd_0 = add_node!(
         tree,
@@ -72,7 +76,7 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
         ccd_0,
         :L3_0,
         :block;
-        attributes=Dict(:class => Class(:cache), :power_model => PowerModel(:sram_7nm)),
+        attributes=Dict(:class => Class(:cache), :power_model => PowerModelType(:sram_7nm)),
     )
     iod = add_node!(
         tree,
@@ -83,7 +87,11 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
     )
     phy_0 = add_node!(tree, iod, :PHY_0, :block; attributes=Dict(:class => Class(:phy)))
     socket_1 = add_node!(
-        tree, "", :SOCKET_1, :socket; attributes=Dict(:power_model => PowerModel(:cmos_7nm))
+        tree,
+        "",
+        :SOCKET_1,
+        :socket;
+        attributes=Dict(:power_model => PowerModelType(:cmos_7nm)),
     )
     ccd_0_of_socket_1 = add_node!(
         tree,
@@ -186,14 +194,15 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
     end
 
     @testset "attributes inherit from the nearest ancestor that sets them" begin
-        @test resolved_attribute(core_0, :power_model) == PowerModel(:cmos_7nm)
-        @test resolved_attribute(core_0_of_socket_1, :power_model) == PowerModel(:cmos_7nm)
+        @test resolved_attribute(core_0, :power_model) == PowerModelType(:cmos_7nm)
+        @test resolved_attribute(core_0_of_socket_1, :power_model) ==
+            PowerModelType(:cmos_7nm)
         @test resolved_attribute(core_1, :clock_domain) == ClockDomain(:CLK_CORE)
     end
 
     @testset "a value set on the node beats the one it would inherit" begin
-        @test resolved_attribute(l3_0, :power_model) == PowerModel(:sram_7nm)
-        @test resolved_attribute(ccd_0, :power_model) == PowerModel(:cmos_7nm)
+        @test resolved_attribute(l3_0, :power_model) == PowerModelType(:sram_7nm)
+        @test resolved_attribute(ccd_0, :power_model) == PowerModelType(:cmos_7nm)
     end
 
     @testset "own attributes are only those set on the node itself" begin
@@ -359,7 +368,7 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
                 VoltageDomain(:VC_SOC)
             @test resolved_attribute(
                 resolve_node(loaded.tree, "SOCKET_1/CCD_0/CORE_0"), :power_model
-            ) == PowerModel(:cmos_7nm)
+            ) == PowerModelType(:cmos_7nm)
             @test elevation(loaded.stack, :SUBSTRATE) ≈ -1
         end
     end
@@ -426,7 +435,7 @@ using CalvanaEngine.Stack: Interface, Layer, Material, elevation, validate_stack
         @test resolve_node(yaml_tree, "SOCKET_1/CORE_0") isa CalvanaEngine.Tree.Node
         @test length(descendants(yaml_tree)) == 8
         block = resolve_node(yaml_tree, "/SOCKET_1/CORE_0")
-        @test resolved_attribute(block, :power_model) == PowerModel(:cmos_5nm)
+        @test resolved_attribute(block, :power_model) == PowerModelType(:cmos_5nm)
         @test elevation(from_yaml.stack, :LID) ≈ 0.5
     end
 

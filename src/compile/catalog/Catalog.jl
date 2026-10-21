@@ -22,7 +22,7 @@ using ..Compile: CompiledChip, TileCodes, TileIndices
 using ...Description.Paths: NodePath
 using ...Description.Tree: Node
 using ...Description.Vocabulary:
-    AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain
+    AbstractTypedSymbol, Class, ClockDomain, PowerModelType, VoltageDomain
 import ...Description.Tree: clock_domain, domain_of, voltage_domain
 using ...Utilities: _as_written
 

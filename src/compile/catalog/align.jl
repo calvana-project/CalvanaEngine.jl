@@ -24,7 +24,7 @@ Base.IndexStyle(::Type{<:Aligned}) = IndexLinear()
 
 Put `values`, keyed by name, in the order of the codes of names of type `T` in the chip of
 `catalog`, so that entry `k` is the value of the name with code `k`. `T` is the kind of
-name: `PowerModel`, `VoltageDomain`, `ClockDomain` or `Class`, since one name may be
+name: `PowerModelType`, `VoltageDomain`, `ClockDomain` or `Class`, since one name may be
 declared as two kinds.
 
 The result reads as a vector and holds, in the field `chip`, the chip of `catalog`. Names in
@@ -61,13 +61,13 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; catalog) = compile(description, floorplan);
 
-julia> models = align(catalog, PowerModel, Dict(:dram => 2.5, :cmos => 1.0, :unused => 0.0));
+julia> models = align(catalog, PowerModelType, Dict(:dram => 2.5, :cmos => 1.0, :unused => 0.0));
 
 julia> models[1], models[2]    # cmos has code 1, dram code 2: the names sorted
 (1.0, 2.5)
 
-julia> align(catalog, PowerModel, Dict(:cmos => 1.0))
-ERROR: ArgumentError: no value for the PowerModel `:dram`, which tiles of this chip have; the values given name `:cmos`
+julia> align(catalog, PowerModelType, Dict(:cmos => 1.0))
+ERROR: ArgumentError: no value for the PowerModelType `:dram`, which tiles of this chip have; the values given name `:cmos`
 [...]
 ```
 """

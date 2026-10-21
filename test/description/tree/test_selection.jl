@@ -255,22 +255,24 @@ end
 
 @testset "a plain name under `attributes=` matched nothing, where the document converts it" begin
     vocabulary = ChipVocabulary()
-    declare!(vocabulary, PowerModel, :cmos)
+    declare!(vocabulary, PowerModelType, :cmos)
     tree = ChipTree(vocabulary)
     socket = add_node!(tree, "", :S0, :socket)
-    add_node!(tree, socket, :B0, :block; attributes=Dict(:power_model => PowerModel(:cmos)))
+    add_node!(
+        tree, socket, :B0, :block; attributes=Dict(:power_model => PowerModelType(:cmos))
+    )
 
-    typed = Selection("**"; attributes=Dict(:power_model => PowerModel(:cmos)))
+    typed = Selection("**"; attributes=Dict(:power_model => PowerModelType(:cmos)))
     @test Selection("**"; attributes=Dict(:power_model => :cmos)) == typed
     @test Selection("**"; attributes=Dict("power_model" => "cmos")) == typed
     @test _names(select(tree, Selection("**"; attributes=Dict(:power_model => :cmos)))) ==
         ["B0"]
 
     # Any other value names the key and the type it takes, rather than matching nothing.
-    @test_throws "attribute `power_model` takes a `PowerModel` or a name" Selection(
+    @test_throws "attribute `power_model` takes a `PowerModelType` or a name" Selection(
         "**"; attributes=Dict(:power_model => 3)
     )
-    @test_throws "attribute `power_model` takes a `PowerModel`" Selection(
+    @test_throws "attribute `power_model` takes a `PowerModelType`" Selection(
         "**"; attributes=Dict(:power_model => Class(:core))
     )
     @test_throws "got `:core` of type `Class`" Selection(

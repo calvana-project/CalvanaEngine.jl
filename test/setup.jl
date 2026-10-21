@@ -14,7 +14,7 @@ using CalvanaEngine.Vocabulary:
     ChipVocabulary,
     Class,
     ClockDomain,
-    PowerModel,
+    PowerModelType,
     VoltageDomain,
     declare!
 using CalvanaEngine.Paths: NodePath

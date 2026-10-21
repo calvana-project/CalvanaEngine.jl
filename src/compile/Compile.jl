@@ -55,7 +55,7 @@ using ..Description.Tree:
     tryresolve_node,
     validate_tree
 using ..Description.Vocabulary:
-    AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain, declared_symbols
+    AbstractTypedSymbol, Class, ClockDomain, PowerModelType, VoltageDomain, declared_symbols
 
 include("link/link.jl")
 include("link/invariants.jl")

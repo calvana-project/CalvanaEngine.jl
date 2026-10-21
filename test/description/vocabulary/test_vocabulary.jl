@@ -132,7 +132,7 @@ end
         @test attribute_type(:class) === Class
         @test attribute_type(:voltage_domain) === VoltageDomain
         @test attribute_type(:clock_domain) === ClockDomain
-        @test attribute_type(:power_model) === PowerModel
+        @test attribute_type(:power_model) === PowerModelType
         @test attribute_keys() == sort!(collect(keys(ATTRIBUTE_TYPES)))
     end
 

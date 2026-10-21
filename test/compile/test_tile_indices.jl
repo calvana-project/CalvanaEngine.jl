@@ -229,7 +229,7 @@ using Test
     @testset "each tile's names are codes into the declared names, sorted" begin
         @test coded.voltage_domains.names == VoltageDomain.([:VC_CORE, :VC_IO, :VC_SPARE])
         @test coded.clock_domains.names == [ClockDomain(:CLK)]
-        @test coded.power_models.names == PowerModel.([:cmos, :dram])
+        @test coded.power_models.names == PowerModelType.([:cmos, :dram])
         @test coded.classes.names == Class.([:core, :memory])
         @test eltype(coded.voltage_domains.codes) == Int32
     end

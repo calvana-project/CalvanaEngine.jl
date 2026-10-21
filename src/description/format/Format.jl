@@ -99,7 +99,7 @@ using ..Vocabulary:
     Class,
     ClockDomain,
     ChipVocabulary,
-    PowerModel,
+    PowerModelType,
     VoltageDomain,
     attribute_type,
     declare!,
@@ -145,7 +145,7 @@ const _DECLARED = (
     voltage_domains=VoltageDomain,
     clock_domains=ClockDomain,
     classes=Class,
-    power_models=PowerModel,
+    power_models=PowerModelType,
 )
 
 """

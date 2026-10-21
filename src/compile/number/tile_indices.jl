@@ -49,7 +49,7 @@ struct TileIndices
     "Each *Tile*'s clock domain, as a code."
     clock_domains::TileCodes{ClockDomain}
     "Each *Tile*'s power model, as a code."
-    power_models::TileCodes{PowerModel}
+    power_models::TileCodes{PowerModelType}
     "Each *Tile*'s class, as a code."
     classes::TileCodes{Class}
 end
@@ -136,7 +136,7 @@ function _index_tiles(
         layer_tiles,
         _code_tiles(VoltageDomain, leaves, nodes, tree),
         _code_tiles(ClockDomain, leaves, nodes, tree),
-        _code_tiles(PowerModel, leaves, nodes, tree),
+        _code_tiles(PowerModelType, leaves, nodes, tree),
         _code_tiles(Class, leaves, nodes, tree),
     )
 end
@@ -183,7 +183,7 @@ function _resolved(
     return domain_of(tree, T, node)
 end
 
-function _resolved(::ChipTree, ::Type{PowerModel}, node::Node)
+function _resolved(::ChipTree, ::Type{PowerModelType}, node::Node)
     return resolved_attribute(node, :power_model, nothing)
 end
 _resolved(::ChipTree, ::Type{Class}, node::Node) = resolved_attribute(node, :class, nothing)

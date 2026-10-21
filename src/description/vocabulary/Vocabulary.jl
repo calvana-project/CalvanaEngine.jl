@@ -22,7 +22,7 @@ import ...Utilities: _as_written
 # kind; do not treat them as part of the user surface when changing them.
 
 # --- typed symbols ----------------------------------------------------------------------
-public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModel
+public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModelType
 
 # --- attributes -------------------------------------------------------------------------
 public ATTRIBUTE_TYPES, attribute_keys, attribute_type, isattribute, validate_attribute!
@@ -92,13 +92,13 @@ struct Class <: AbstractTypedSymbol
 end
 
 """
-    PowerModel(name::Symbol)
+    PowerModelType(name::Symbol)
 
 The power model a *Node* is evaluated with. The type of `power_model` *Attribute* values.
 
 Names a model the engine holds. A model's coefficients are not written here.
 """
-struct PowerModel <: AbstractTypedSymbol
+struct PowerModelType <: AbstractTypedSymbol
     "The power model's name."
     name::Symbol
 end
@@ -115,7 +115,7 @@ Keys are not declarable. An unrecognised key is an error, not a new *Attribute*.
 | `voltage_domain` | [`VoltageDomain`](@ref) | the rail this *Node* is on; beats *Domain* membership |
 | `clock_domain` | [`ClockDomain`](@ref) | the clock this *Node* is on; beats *Domain* membership |
 | `class` | [`Class`](@ref) | what the *Node* is: core, cache, phy |
-| `power_model` | [`PowerModel`](@ref) | the power model to evaluate the *Node* with |
+| `power_model` | [`PowerModelType`](@ref) | the power model to evaluate the *Node* with |
 
 # Examples
 ```jldoctest
@@ -127,7 +127,7 @@ const ATTRIBUTE_TYPES = Dict{Symbol,Type}(
     :voltage_domain => VoltageDomain,
     :clock_domain => ClockDomain,
     :class => Class,
-    :power_model => PowerModel,
+    :power_model => PowerModelType,
 )
 
 # Every symbol type a vocabulary declares is the value type of an attribute, so the types are
@@ -331,7 +331,7 @@ says where the key was met and opens the message.
 # Examples
 ```jldoctest
 julia> CalvanaEngine.Vocabulary.attribute_type(:power_model)
-PowerModel
+PowerModelType
 ```
 """
 function attribute_type(key::Symbol; context::AbstractString="")

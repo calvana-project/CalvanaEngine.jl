@@ -397,7 +397,7 @@ ancestor and nothing lower down overrode it. A *Node* for which `key` is set now
 the predicate rather than raising.
 
 `value` is compared with `==` against what the tree stores, and a tree stores a *Vocabulary*
-*Attribute* as a *Typed symbol*: `HasAttribute(:power_model, PowerModel(:cmos))` can hold,
+*Attribute* as a *Typed symbol*: `HasAttribute(:power_model, PowerModelType(:cmos))` can hold,
 while `HasAttribute(:power_model, :cmos)` matches nothing. The keyword form of
 [`Selection`](@ref) converts a plain name to the *Typed symbol* for its key.
 """
