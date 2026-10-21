@@ -554,6 +554,15 @@ end
     """)
 end
 
+@testset "a vertical coupling of 0 is read, with a warning" begin
+    @test_logs (:warn, r"cancels vertical conduction") parse_floorplan("""
+    floorplan:
+      - layer: D
+        extent: [0, 0, 3, 5]
+        vertical_coupling: [{region: [0, 0, 3, 5], value: 0}]
+    """)
+end
+
 @testset "a vertical coupling on an unbound site was read and then dropped" begin
     # A coupling belongs to an area of a layer, so a site may not write one, bound or not.
     for site in ("- {extent: [0, 0, 5, 5]", "- {path: /S0/C0, extent: [0, 0, 5, 5]")
