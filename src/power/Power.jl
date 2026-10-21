@@ -12,7 +12,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 
 | File | Holds |
 |---|---|
-| `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`trace_fields`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
+| `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`trace_fields`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
 | `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic |
 | `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power |
 | `models/exponential_leakage.jl` | [`ExponentialLeakage`](@ref), leakage exponential in voltage and temperature, and [`BoundExponentialLeakage`](@ref), its form for one chip |
@@ -40,7 +40,7 @@ include("power_setup.jl")
 
 # --- what a model is ------------------------------------------------------------------------
 public AbstractDynamicModel, AbstractStaticModel, PowerModel
-public dynamic_power!, static_power!, trace_fields, instantiate
+public dynamic_power!, static_voltage!, static_power!, trace_fields, instantiate
 
 # --- the models -----------------------------------------------------------------------------
 public CMOSDynamic, NoDynamic, ExponentialLeakage, BoundExponentialLeakage

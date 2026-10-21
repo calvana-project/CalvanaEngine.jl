@@ -40,13 +40,15 @@ abstract type AbstractDynamicModel end
     AbstractStaticModel
 
 The supertype of a static power model, which turns each *Channel*'s voltage and temperature
-into power. A model is a subtype with one method of [`static_power!`](@ref). A model that
-needs something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is written
-without it, and adds a method of [`instantiate`](@ref) returning its form built for one chip,
-which is the one `static_power!` is called with. [`PowerModel`](@ref) pairs one with a
-dynamic model.
+into power. A model is a subtype with a method of [`static_voltage!`](@ref), which takes the
+voltages when they change and computes once what depends on them alone, and one of
+[`static_power!`](@ref), which takes the temperatures at every step. A model that needs
+something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is written without it,
+and adds a method of [`instantiate`](@ref) returning its form built for one chip, which holds
+what `static_voltage!` computes and is the form both are called with. [`PowerModel`](@ref)
+pairs one with a dynamic model.
 
-Add the method to the function of this module, by `import` or by qualifying it, as for
+Add the methods to the functions of this module, by `import` or by qualifying them, as for
 [`AbstractDynamicModel`](@ref).
 """
 abstract type AbstractStaticModel end
@@ -81,19 +83,32 @@ that reads no trace returns `()`.
 function trace_fields end
 
 """
-    static_power!(s, model::AbstractStaticModel, V, T) -> s
+    static_voltage!(model::AbstractStaticModel, V) -> model
+
+Take each *Channel*'s voltage, in V, and compute what the static power depends on through the
+voltage alone, keeping it in `model` for [`static_power!`](@ref); return `model`. A static
+model adds a method.
+
+The simulation calls it whenever a voltage changes, and before the first `static_power!`.
+`V` is as long as the *Channels* `model` was built for by [`instantiate`](@ref), and may be a
+view. A method allocates nothing.
+"""
+function static_voltage! end
+
+"""
+    static_power!(s, model::AbstractStaticModel, T) -> s
 
 Write into `s`, for each *Channel*, the static power its whole *Leaf* would draw at the
-*Channel*'s voltage and temperature, in W, and return `s`. A static model adds a method.
+*Channel*'s temperature and at the voltage [`static_voltage!`](@ref) last gave it, in W, and
+return `s`. A static model adds a method.
 
-- **`V`** holds each *Channel*'s voltage, in V.
 - **`T`** holds each *Channel*'s temperature, that of the one *Tile* the *Channel* stands
   for, in the unit the model's constants are written in.
 
 As for [`dynamic_power!`](@ref), the model computes the power of the *Leaf* whole: how much
 of it the *Tile* takes is applied afterwards, by the simulation, and the model is not told.
 
-`s`, `V` and `T` are as long as each other, and as the *Channels* `model` was built for by
+`s` and `T` are as long as each other, and as the *Channels* `model` was built for by
 [`instantiate`](@ref), and may be views. A method allocates nothing: the simulation calls it
 at every step.
 """

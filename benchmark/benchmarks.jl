@@ -18,7 +18,8 @@ using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Catalog: align, tiles
 using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Geometry: AARect, AARegion, find_adjacency, find_overlap
-using CalvanaEngine.Power: dynamic_power!, power, power_models, static_power!
+using CalvanaEngine.Power:
+    dynamic_power!, power, power_models, static_power!, static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
 
 """An `n` × `n` grid of unit squares, each its own region, its corner at `offset`."""
@@ -142,7 +143,15 @@ const CASES = [
         group="power",
         name="static_power!, 4,096 tiles",
         call=let (chip_power, V, F, X, T) = POWER_SMALL
-            () -> static_power!(chip_power, V, T)
+            static_voltage!(chip_power, V)
+            () -> static_power!(chip_power, T)
+        end,
+    ),
+    (
+        group="power",
+        name="static_voltage!, 4,096 tiles",
+        call=let (chip_power, V, F, X, T) = POWER_SMALL
+            () -> static_voltage!(chip_power, V)
         end,
     ),
     (
@@ -156,7 +165,15 @@ const CASES = [
         group="power",
         name="static_power!, 262,144 tiles",
         call=let (chip_power, V, F, X, T) = POWER_LARGE
-            () -> static_power!(chip_power, V, T)
+            static_voltage!(chip_power, V)
+            () -> static_power!(chip_power, T)
+        end,
+    ),
+    (
+        group="power",
+        name="static_voltage!, 262,144 tiles",
+        call=let (chip_power, V, F, X, T) = POWER_LARGE
+            () -> static_voltage!(chip_power, V)
         end,
     ),
     (

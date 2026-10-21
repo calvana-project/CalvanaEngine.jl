@@ -23,7 +23,8 @@ kelvin.
 
 The constants are read from the fields of the same names, and hold for any chip:
 [`instantiate`](@ref) builds the model for one chip's *Channels*, as a
-[`BoundExponentialLeakage`](@ref), which is what [`static_power!`](@ref) is called with. An
+[`BoundExponentialLeakage`](@ref), which is what [`static_voltage!`](@ref) and
+[`static_power!`](@ref) are called with. An
 `icc`, `vbase` or `tbase` of `0` makes the leakage `0` at every voltage and temperature.
 
 # Errors
@@ -33,14 +34,16 @@ reads the step as `1`, where `vstep` or `tstep` is `0`.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: ExponentialLeakage, instantiate, static_power!
+julia> using CalvanaEngine.Power: ExponentialLeakage, instantiate, static_power!, static_voltage!
 
 julia> leakage = ExponentialLeakage(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
                                       tbase=2.0, tnom=318.0, tstep=20.0);
 
 julia> bound = instantiate(leakage, (; area=[1e-6, 1e-6, 2e-6]));    # their Leaves' Areas
 
-julia> s = static_power!(zeros(3), bound, [0.8, 0.9, 0.8], [318.0, 318.0, 338.0]);
+julia> static_voltage!(bound, [0.8, 0.9, 0.8]);
+
+julia> s = static_power!(zeros(3), bound, [318.0, 318.0, 338.0]);
 
 julia> round.(s; digits=6)    # ×2: a voltage step; ×4: a Leaf twice as large, warmer
 3-element Vector{Float64}:
@@ -97,9 +100,12 @@ end
     BoundExponentialLeakage
 
 An [`ExponentialLeakage`](@ref) built for one chip's *Channels* by [`instantiate`](@ref): the
-form [`static_power!`](@ref) is called with. Read the model it was built from from the field
-`model`, and each *Channel*'s current at the nominal point, `icc` times its *Leaf*'s *Area*,
-in A, from the field `scale`.
+form [`static_voltage!`](@ref) and [`static_power!`](@ref) are called with. Read the model it
+was built from from the field `model`, and each *Channel*'s current at the nominal point,
+`icc` times its *Leaf*'s *Area*, in A, from the field `scale`.
+
+Note that it is not shared between two simulations, or two threads: `static_voltage!` writes
+into it. Until `static_voltage!` is first called, `static_power!` returns `NaN`.
 """
 struct BoundExponentialLeakage <: AbstractStaticModel
     "The model this was built from."
@@ -110,6 +116,8 @@ struct BoundExponentialLeakage <: AbstractStaticModel
     voltage_rate::Float64
     "`log(tbase) / tstep`, so that `tbase^((T - tnom) / tstep)` is one `exp`."
     temperature_rate::Float64
+    "Each *Channel*'s leakage at the nominal temperature and its last voltage, in W."
+    factor::Vector{Float64}
 end
 
 function instantiate(model::ExponentialLeakage, channels)
@@ -121,25 +129,33 @@ function instantiate(model::ExponentialLeakage, channels)
     scale = silent ? zeros(length(channels.area)) : icc .* channels.area
     voltage_rate = silent ? 0.0 : log(vbase) / vstep
     temperature_rate = silent ? 0.0 : log(tbase) / tstep
-    return BoundExponentialLeakage(model, scale, voltage_rate, temperature_rate)
+    # NaN until the first voltage is given: forgetting it shows, where 0 W would not.
+    factor = fill(NaN, length(scale))
+    return BoundExponentialLeakage(model, scale, voltage_rate, temperature_rate, factor)
 end
 
-function static_power!(s, bound::BoundExponentialLeakage, V, T)
-    (; scale, voltage_rate, temperature_rate) = bound
-    (; vexp, vnom, tnom) = bound.model
-    # The three powers are folded into one `exp`: b^((x - n) / step) is exp(r (x - n)) with
-    # the rate r = log(b) / step, and V^vexp is exp(vexp log V). Measured over 4,096
-    # Channels, this is about seven times faster than the three powers, and agrees with them
-    # to 1e-15. A sum of exponents also overflows only where one exponent does, where a
-    # product of powers gives `Inf * 0`, NaN, wherever one factor overflows and another
-    # underflows. The branch is taken once per call, on a constant, not per Channel:
-    # `vexp log V` is NaN at V = 0 when `vexp` is 0, where V^0 is 1.
+function static_voltage!(bound::BoundExponentialLeakage, V)
+    (; scale, voltage_rate, factor) = bound
+    (; vexp, vnom) = bound.model
+    # The voltage's part, V^vexp · vbase^((V - vnom) / vstep), is fixed between voltage
+    # changes, so it is computed here and not at every step: the step is then one `exp` per
+    # Channel, with no `log`, and vectorizes. Measured over 4,096 and 262,144 Channels, the
+    # step is five times faster than with both parts at every step. Each power is folded into
+    # an `exp`: b^((x - n) / step) is exp(r (x - n)), r = log(b) / step, and V^vexp is
+    # exp(vexp log V); a sum of exponents overflows only where one does, where a product of
+    # powers gives `Inf * 0`, NaN, wherever one overflows and another underflows. The branch
+    # is taken once per call: `vexp log V` is NaN at V = 0 when `vexp` is 0, where V^0 is 1.
     if iszero(vexp)
-        @. s = scale * exp(voltage_rate * (V - vnom) + temperature_rate * (T - tnom))
+        @. factor = scale * exp(voltage_rate * (V - vnom))
     else
-        @. s =
-            scale *
-            exp(vexp * log(V) + voltage_rate * (V - vnom) + temperature_rate * (T - tnom))
+        @. factor = scale * exp(vexp * log(V) + voltage_rate * (V - vnom))
     end
+    return bound
+end
+
+function static_power!(s, bound::BoundExponentialLeakage, T)
+    (; factor, temperature_rate) = bound
+    tnom = bound.model.tnom
+    @. s = factor * exp(temperature_rate * (T - tnom))
     return s
 end

@@ -9,6 +9,7 @@ using CalvanaEngine.Power:
     dynamic_power!,
     instantiate,
     static_power!,
+    static_voltage!,
     trace_fields
 using Logging: NullLogger, with_logger
 using Random: Xoshiro
@@ -41,6 +42,9 @@ function _leakage(
     model = ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
     return instantiate(model, (; area))
 end
+
+"""The leakage of `bound` at the voltages `V` and the temperatures `T`, written into `s`."""
+_leak!(s, bound, V, T) = static_power!(s, static_voltage!(bound, V), T)
 
 """The bytes `f(args...)` allocates, measured after a first call has compiled it."""
 function _allocations(f, args...)
@@ -117,33 +121,41 @@ end
             bound = instantiate(model, (; area))
             V, T = 0.3 .+ 1.2 .* rand(rng, n), 250 .+ 200 .* rand(rng, n)
             s = zeros(n)
-            @test static_power!(s, bound, V, T) === s
+            @test _leak!(s, bound, V, T) === s
             @test s ≈ _leakage_as_written.(Ref(bound), area, V, T) rtol = 1e-12
         end
     end
 
     @testset "ExponentialLeakage: a Channel's power follows its Leaf's Area" begin
         bound = _leakage([1e-6, 2e-6, 0.0])
-        s = static_power!(zeros(3), bound, fill(0.8, 3), fill(318.0, 3))
+        s = _leak!(zeros(3), bound, fill(0.8, 3), fill(318.0, 3))
         @test bound.scale == [0.02, 0.04, 0.0]
         @test s ≈ [0.016, 0.032, 0.0] rtol = 1e-14
+    end
+
+    @testset "ExponentialLeakage: NaN until a voltage is given; each new voltage is kept" begin
+        bound = _leakage([1e-6])
+        @test isnan(only(static_power!(zeros(1), bound, [318.0])))
+        @test _leak!(zeros(1), bound, [0.8], [318.0]) ≈ [0.016] rtol = 1e-14
+        static_voltage!(bound, [0.9])
+        @test static_power!(zeros(1), bound, [318.0]) ≈ [0.036] rtol = 1e-14
     end
 
     @testset "ExponentialLeakage: a base of 0 gives 0 at every voltage and temperature" begin
         # Written as powers, 0^0 is 1 and 0 to a negative power is Inf, at a voltage or
         # temperature at or below the nominal one.
         V, T = [0.7, 0.8, 0.9], [318.0, 300.0, 340.0]
-        @test static_power!(zeros(3), _leakage(; vbase=0.0), V, T) == zeros(3)
-        @test static_power!(zeros(3), _leakage(; tbase=0.0), V, T) == zeros(3)
-        @test static_power!(zeros(3), _leakage(; icc=0.0, tstep=1e-300), V, T) == zeros(3)
+        @test _leak!(zeros(3), _leakage(; vbase=0.0), V, T) == zeros(3)
+        @test _leak!(zeros(3), _leakage(; tbase=0.0), V, T) == zeros(3)
+        @test _leak!(zeros(3), _leakage(; icc=0.0, tstep=1e-300), V, T) == zeros(3)
     end
 
     @testset "ExponentialLeakage: V^vexp at a voltage of 0" begin
         one = [1e-6]
-        s = static_power!(zeros(1), _leakage(one; vexp=0.0), [0.0], [318.0])
+        s = _leak!(zeros(1), _leakage(one; vexp=0.0), [0.0], [318.0])
         expected = _leakage_as_written(_leakage(one; vexp=0.0), 1e-6, 0.0, 318.0)
         @test only(s) ≈ expected rtol = 1e-12
-        @test static_power!(zeros(1), _leakage(one; vexp=1.0), [0.0], [318.0]) == [0.0]
+        @test _leak!(zeros(1), _leakage(one; vexp=1.0), [0.0], [318.0]) == [0.0]
     end
 
     @testset "ExponentialLeakage: a step of 0 is read as 1, with a warning" begin
@@ -159,9 +171,10 @@ end
     end
 
     @testset "ExponentialLeakage: no NaN over every magnitude, where nothing overflows" begin
-        # NaN needs an intermediate to overflow: two terms of the exponent to opposite
-        # infinities, or `icc` times the Area, or the `exp`, to Inf where the other factor is
-        # 0. vexp log V alone is infinite at V = 0, which gives 0 or Inf, not NaN.
+        # NaN needs an intermediate to overflow: two terms of the voltage's exponent to
+        # opposite infinities, `icc` times the Area, or the voltage's factor or the
+        # temperature's `exp` to Inf where the other is 0. vexp log V alone is infinite at
+        # V = 0, which gives 0 or Inf, not NaN.
         rng = Xoshiro(20261021)
         either_sign(rng) = rand(rng, (-1, 1)) * _magnitude(rng)
         s = zeros(1)
@@ -181,12 +194,11 @@ end
             end
             bound = instantiate(model, (; area=[_magnitude(rng)]))
             V, T = _magnitude(rng), either_sign(rng)
-            static_power!(s, bound, [V], [T])
-            voltage = bound.voltage_rate * (V - model.vnom)
-            temperature = bound.temperature_rate * (T - model.tnom)
+            _leak!(s, bound, [V], [T])
             power = iszero(model.vexp) ? 0.0 : model.vexp * log(V)
-            finite = isfinite(only(bound.scale)) && isfinite(voltage + temperature)
-            finite && isfinite(exp(power + voltage + temperature)) && @test !isnan(only(s))
+            factor = only(bound.scale) * exp(power + bound.voltage_rate * (V - model.vnom))
+            heat = exp(bound.temperature_rate * (T - model.tnom))
+            isfinite(factor) && isfinite(heat) && @test !isnan(only(s))
         end
     end
 
@@ -199,7 +211,9 @@ end
         x = view(X, second, :)
         @test _allocations(dynamic_power!, p, CMOSDynamic(), v, f, x) == 0
         area = fill(1e-6, n)
-        @test _allocations(static_power!, p, _leakage(area), v, t) == 0
-        @test _allocations(static_power!, p, _leakage(area; vexp=0.0), v, t) == 0
+        for bound in (_leakage(area), _leakage(area; vexp=0.0))
+            @test _allocations(static_voltage!, bound, v) == 0
+            @test _allocations(static_power!, p, bound, t) == 0
+        end
     end
 end

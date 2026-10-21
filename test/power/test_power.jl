@@ -19,6 +19,7 @@ using CalvanaEngine.Power:
     power_models,
     static_map,
     static_power!,
+    static_voltage!,
     trace_fields
 using Random: Xoshiro
 using Test
@@ -153,7 +154,7 @@ end
     end
 
     @testset "static power per Tile through the map, against each Tile by hand" begin
-        s = static_power!(chip_power, V, T)
+        s = static_power!(static_voltage!(chip_power, V), T)
         by_tile = static_map(chip_power) * s
         voltage, weights = codes(chip, VoltageDomain), power_weights(chip)
         expected = zeros(N)
@@ -172,7 +173,8 @@ end
 
     @testset "neither step allocates" begin
         @test allocations(dynamic_power!, chip_power, V, F, X) == 0
-        @test allocations(static_power!, chip_power, V, T) == 0
+        @test allocations(static_voltage!, chip_power, V) == 0
+        @test allocations(static_power!, chip_power, T) == 0
     end
 
     @testset "models aligned for another compile of the chip are refused" begin
@@ -196,7 +198,7 @@ end
             align(variant.catalog, PowerModelType, library);
             activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
         )
-        s = static_power!(quiet, V, T)
+        s = static_power!(static_voltage!(quiet, V), T)
         core_2 = findfirst(==(only(tiles(variant.catalog, "/S0/CORE_2"))), quiet.tile)
         @test s[core_2] == 0.0
     end

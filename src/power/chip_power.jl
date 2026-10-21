@@ -35,7 +35,8 @@ end
 A chip's power, set up by [`power`](@ref) for one compiled chip: its dynamic and static
 *Channels*, the maps from *Channels* to *Tiles*, its power models built for its *Channels*,
 and every buffer the step functions write into. Evaluate it with
-[`dynamic_power!`](@ref) and [`static_power!`](@ref), which allocate nothing, and read its
+[`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), which allocate
+nothing, and read its
 maps with [`dynamic_map`](@ref) and [`static_map`](@ref), and the trace it reads with
 [`trace_fields`](@ref).
 
@@ -178,29 +179,43 @@ function dynamic_power!(chip_power::ChipPower, V, F, X)
 end
 
 """
-    static_power!(chip_power::ChipPower, V, T) -> Vector{Float64}
+    static_voltage!(chip_power::ChipPower, V) -> chip_power
 
-Compute every static *Channel*'s power, in W, and return it, in a buffer of `chip_power`
-that the next call overwrites. Allocates nothing.
-
-- **`V`** holds each voltage domain's voltage, in V, by code, as for
-  [`dynamic_power!`](@ref).
-- **`T`** holds every *Tile*'s temperature, by *Tile* number, those held at a fixed
-  temperature included: each static *Channel* reads its *Tile*'s.
+Give every static *Channel* its voltage, in V, from `V`, each voltage domain's by code, as
+for [`dynamic_power!`](@ref), and let each static model compute once what depends on it.
+Call it before the first [`static_power!`](@ref), and again whenever a voltage changes; until
+it is first called, `static_power!` returns `NaN`. Allocates nothing.
 
 A *Channel* whose *Tile* has no voltage domain reads `0` V.
 """
-function static_power!(chip_power::ChipPower, V, T)
-    (; s, V_static, T_static, tile, static_ranges) = chip_power
+function static_voltage!(chip_power::ChipPower, V)
+    (; V_static, static_ranges) = chip_power
     _gather!(V_static, chip_power.static_voltage, V)
+    _each_model(chip_power.models) do model, j
+        static_voltage!(model.static, view(V_static, static_ranges[j]))
+        return nothing
+    end
+    return chip_power
+end
+
+"""
+    static_power!(chip_power::ChipPower, T) -> Vector{Float64}
+
+Compute every static *Channel*'s power, in W, at the voltages [`static_voltage!`](@ref) last
+gave, and return it, in a buffer of `chip_power` that the next call overwrites. Allocates
+nothing.
+
+`T` holds every *Tile*'s temperature, by *Tile* number, those held at a fixed temperature
+included: each static *Channel* reads its *Tile*'s.
+"""
+function static_power!(chip_power::ChipPower, T)
+    (; s, T_static, tile, static_ranges) = chip_power
     for k in eachindex(tile)
         T_static[k] = T[tile[k]]
     end
     _each_model(chip_power.models) do model, j
         range = static_ranges[j]
-        static_power!(
-            view(s, range), model.static, view(V_static, range), view(T_static, range)
-        )
+        static_power!(view(s, range), model.static, view(T_static, range))
         return nothing
     end
     return s
