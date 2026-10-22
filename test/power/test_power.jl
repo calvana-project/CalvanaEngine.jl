@@ -7,20 +7,26 @@ using CalvanaEngine.Catalog: align, tiles
 using CalvanaEngine.Geometry: area
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using CalvanaEngine.Power:
+    AbstractActivity,
+    AbstractDynamicModel,
     ChipPower,
+    CMOSActivity,
     CMOSDynamic,
     ExponentialLeakage,
+    NoActivity,
     NoDynamic,
     PowerModel,
+    activity_names,
+    activity_type,
     add_power_model!,
+    dynamic_channels,
     dynamic_map,
     dynamic_power!,
     power,
     power_models,
     static_map,
     static_power!,
-    static_voltage!,
-    trace_fields
+    static_voltage!
 using Random: Xoshiro
 using Test
 
@@ -84,6 +90,43 @@ function _power_compile(document=_POWER_CHIP, plan=_POWER_FLOORPLAN)
     return compile(parse_config(document), parse_floorplan(plan))
 end
 
+"""The *Activity* values of a dynamic model reading one capacitance, named as `CMOSActivity`'s."""
+struct _CeqActivity <: AbstractActivity
+    "The capacitance switched per clock cycle, in F."
+    ceq::Float64
+end
+
+"""A dynamic model of switching alone, `V² F C_eq`, reading `_CeqActivity`."""
+struct _CeqOnly <: AbstractDynamicModel end
+
+CalvanaEngine.Power.activity_type(::_CeqOnly) = _CeqActivity
+
+function CalvanaEngine.Power.dynamic_power!(
+    p, ::_CeqOnly, V, F, a::AbstractVector{_CeqActivity}
+)
+    for k in eachindex(p, V, F, a)
+        p[k] = V[k]^2 * F[k] * a[k].ceq
+    end
+    return p
+end
+
+"""
+Each model's dynamic *Channel* values for `chip_power`, from `X`, one row per *Activity*
+holding `C_eq`, `C_off` and `P_act`: each *Channel* takes its *Activity*'s row, in the type its
+model reads.
+"""
+function _values(chip_power, X)
+    (; activity, model) = dynamic_channels(chip_power)
+    function of(j, power_model)
+        T = activity_type(power_model.dynamic)
+        rows = [X[activity[k], :] for k in eachindex(model) if model[k] == j]
+        T === CMOSActivity && return [CMOSActivity(row...) for row in rows]
+        T === _CeqActivity && return [_CeqActivity(first(row)) for row in rows]
+        return fill(NoActivity(), length(rows))
+    end
+    return Tuple(of(j, m) for (j, m) in enumerate(chip_power.models))
+end
+
 """`activities` by *Path* turned into *Tile* numbers through `catalog`."""
 function _by_tile(catalog, activities)
     return [
@@ -106,6 +149,7 @@ end
     F = [something(f) for f in align(catalog, ClockDomain, Dict(:CLK => 2e9))]
     rng = Xoshiro(20261021)
     X = hcat(1e-9 .* rand(rng, 3), 0.1 .* rand(rng, 3), rand(rng, 3))
+    values = _values(chip_power, X)
     T = 300 .+ 40 .* rand(rng, N)
     allocations(f, args...) = (f(args...); @allocated f(args...))
 
@@ -114,7 +158,14 @@ end
         @test size(dynamic_map(chip_power)) == (N, 4)
         @test sprint(show, chip_power) ==
             "ChipPower: 4 dynamic and 7 static Channels, 2 power models"
-        @test trace_fields(chip_power) == [:ceq, :coff, :pact]
+        # Sorted by model, Activity, voltage domain and clock domain: VA is code 1, VB 2.
+        @test dynamic_channels(chip_power) == (
+            activity=[1, 1, 2, 3],
+            voltage=[1, 2, 1, 1],
+            clock=[1, 1, 1, 1],
+            model=[1, 1, 1, 1],
+        )
+        @test activity_names(chip_power) == [:COMPUTE, :MEMORY, :IO]
     end
 
     @testset "a static Channel per powered Tile, the board held fixed included" begin
@@ -136,7 +187,7 @@ end
     end
 
     @testset "dynamic power per Tile through the map, against each Tile by hand" begin
-        p = dynamic_power!(chip_power, V, F, X)
+        p = dynamic_power!(chip_power, V, F, values)
         by_tile = dynamic_map(chip_power) * p
         voltage, weights = codes(chip, VoltageDomain), power_weights(chip)
         expected = zeros(N)
@@ -172,9 +223,40 @@ end
     end
 
     @testset "neither step allocates" begin
-        @test allocations(dynamic_power!, chip_power, V, F, X) == 0
+        @test allocations(dynamic_power!, chip_power, V, F, values) == 0
         @test allocations(static_voltage!, chip_power, V) == 0
         @test allocations(static_power!, chip_power, T) == 0
+    end
+
+    @testset "two models whose fields share a name each read their own values" begin
+        # CORE_2 switches under a model reading only `ceq`, as CMOSActivity's first field is
+        # named; COMPUTE's two Channels then belong to two models and take two values.
+        document = replace(_POWER_CHIP, "[cmos, dram]" => "[cmos, dram, lite]")
+        document = replace(
+            document,
+            "VB, clock_domain: CLK, power_model: cmos" => "VB, clock_domain: CLK, power_model: lite",
+        )
+        variant = _power_compile(document)
+        both = merge(library, Dict(:lite => PowerModel(_CeqOnly(), _test_leakage(2e4))))
+        mixed = power(
+            variant.chip,
+            align(variant.catalog, PowerModelType, both);
+            activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
+        )
+        @test dynamic_channels(mixed).model == [1, 1, 1, 3]
+        cmos = [
+            CMOSActivity(1e-9, 0.0, 0.0),
+            CMOSActivity(0.0, 0.0, 0.5),
+            CMOSActivity(0.0, 0.0, 0.25),
+        ]
+        p = dynamic_power!(mixed, V, F, (cmos, NoActivity[], [_CeqActivity(3e-9)]))
+        @test p ≈ [V[1]^2 * F[1] * 1e-9, 0.5, 0.25, V[2]^2 * F[1] * 3e-9] rtol = 1e-14
+    end
+
+    @testset "values for another number of models, or of another type, are refused" begin
+        @test_throws DimensionMismatch dynamic_power!(chip_power, V, F, values[1:1])
+        wrong = (fill(NoActivity(), 4), NoActivity[])
+        @test_throws MethodError dynamic_power!(chip_power, V, F, wrong)
     end
 
     @testset "models aligned for another compile of the chip are refused" begin
@@ -212,7 +294,7 @@ end
             align(variant.catalog, PowerModelType, library);
             activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
         )
-        p = dynamic_power!(quiet, V, F, zeros(3, 3) .+ [1e-9 0.0 0.0])
+        p = dynamic_power!(quiet, V, F, _values(quiet, zeros(3, 3) .+ [1e-9 0.0 0.0]))
         @test count(iszero, p) == 1
     end
 

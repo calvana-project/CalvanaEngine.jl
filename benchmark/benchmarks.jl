@@ -19,7 +19,13 @@ using CalvanaEngine.Catalog: align, tiles
 using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Geometry: AARect, AARegion, find_adjacency, find_overlap
 using CalvanaEngine.Power:
-    dynamic_power!, power, power_models, static_power!, static_voltage!
+    CMOSActivity,
+    dynamic_channels,
+    dynamic_power!,
+    power,
+    power_models,
+    static_power!,
+    static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
 
 """An `n` × `n` grid of unit squares, each its own region, its corner at `offset`."""
@@ -37,11 +43,12 @@ sparse(n) = [AARegion(AARect(2i, 2j, 2i + 1, 2j + 1)) for i in 0:(n - 1) for j i
 diagonal(n) = [AARegion(AARect(2i, 2i, 2i + 1, 2i + 1)) for i in 0:(n - 1)]
 
 """
-    power_chip(n) -> ChipPower, V, F, X, T
+    power_chip(n) -> ChipPower, V, F, values, T
 
 An `n` × `n` grid of cores, each cut in four, on two voltage domains by column and one clock,
 with the shipped default power model, set up for power; and inputs for one step: a voltage per
-domain, a frequency, a trace of three *Activities* and a temperature per *Tile*. `COMPUTE`
+domain, a frequency, the values of three *Activities* on each dynamic *Channel* and a
+temperature per *Tile*. `COMPUTE`
 drives every core, `MEMORY` every other row, `IO` the first row.
 """
 function power_chip(n)
@@ -89,9 +96,14 @@ function power_chip(n)
         reduce(vcat, [tiles(catalog, "/S0/$(core(i, j))") for i in rows for j in 1:n])
     activities = [:COMPUTE => driven(1:n), :MEMORY => driven(1:2:n), :IO => driven(1:1)]
     chip_power = power(chip, align(catalog, PowerModelType, power_models()); activities)
-    X = [1e-9 0.01 0.1; 5e-10 0.02 0.05; 2e-10 0.0 0.01]
+    by_activity = [
+        CMOSActivity(1e-9, 0.01, 0.1),
+        CMOSActivity(5e-10, 0.02, 0.05),
+        CMOSActivity(2e-10, 0.0, 0.01),
+    ]
+    values = (by_activity[dynamic_channels(chip_power).activity],)
     T = 300 .+ 60 .* ((1:ntiles(chip)) .% 7) ./ 7
-    return chip_power, [0.8, 0.9], [2e9], X, T
+    return chip_power, [0.8, 0.9], [2e9], values, T
 end
 
 # The power steps are timed on a chip whose step fits the caches, 4,096 Tiles, and on one
@@ -142,7 +154,7 @@ const CASES = [
     (
         group="power",
         name="static_power!, 4,096 tiles",
-        call=let (chip_power, V, F, X, T) = POWER_SMALL
+        call=let (chip_power, V, F, values, T) = POWER_SMALL
             static_voltage!(chip_power, V)
             () -> static_power!(chip_power, T)
         end,
@@ -150,21 +162,21 @@ const CASES = [
     (
         group="power",
         name="static_voltage!, 4,096 tiles",
-        call=let (chip_power, V, F, X, T) = POWER_SMALL
+        call=let (chip_power, V, F, values, T) = POWER_SMALL
             () -> static_voltage!(chip_power, V)
         end,
     ),
     (
         group="power",
         name="dynamic_power!, 4,096 tiles",
-        call=let (chip_power, V, F, X, T) = POWER_SMALL
-            () -> dynamic_power!(chip_power, V, F, X)
+        call=let (chip_power, V, F, values, T) = POWER_SMALL
+            () -> dynamic_power!(chip_power, V, F, values)
         end,
     ),
     (
         group="power",
         name="static_power!, 262,144 tiles",
-        call=let (chip_power, V, F, X, T) = POWER_LARGE
+        call=let (chip_power, V, F, values, T) = POWER_LARGE
             static_voltage!(chip_power, V)
             () -> static_power!(chip_power, T)
         end,
@@ -172,15 +184,15 @@ const CASES = [
     (
         group="power",
         name="static_voltage!, 262,144 tiles",
-        call=let (chip_power, V, F, X, T) = POWER_LARGE
+        call=let (chip_power, V, F, values, T) = POWER_LARGE
             () -> static_voltage!(chip_power, V)
         end,
     ),
     (
         group="power",
         name="dynamic_power!, 262,144 tiles",
-        call=let (chip_power, V, F, X, T) = POWER_LARGE
-            () -> dynamic_power!(chip_power, V, F, X)
+        call=let (chip_power, V, F, values, T) = POWER_LARGE
+            () -> dynamic_power!(chip_power, V, F, values)
         end,
     ),
 ]

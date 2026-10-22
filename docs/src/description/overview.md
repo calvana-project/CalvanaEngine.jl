@@ -251,7 +251,7 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Activity* | a named stream of values a workload supplies, such as `COMPUTE`, driving the *Leaves* of the *Nodes* it names: one row of the trace | a *Node*; a phase of a workload, which is what values the stream holds at a time |
+| *Activity* | a named stream of values a workload supplies, such as `COMPUTE`, driving the *Leaves* of the *Nodes* it names; each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a phase of a workload, which is what values the stream holds at a time |
 | *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it | a *Tile*, which may take power from several *Channels* |
 
 ```@meta

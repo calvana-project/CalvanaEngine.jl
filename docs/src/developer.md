@@ -66,7 +66,7 @@ The walk through at the end of this page builds one.
 
  each step:  static_power!(chip_power, T)        ─► s, W per static Channel
  on a voltage change:  static_voltage!(chip_power, V)
- on a phase, V or F change:  dynamic_power!(chip_power, V, F, X)  ─► p, W per dynamic Channel
+ on a phase, V or F change:  dynamic_power!(chip_power, V, F, values)  ─► p, W per dynamic Channel
  once, for the thermal model:  dynamic_map(chip_power), static_map(chip_power)   Tiles × Channels
 ```
 
@@ -83,7 +83,14 @@ The walk through at the end of this page builds one.
   *Channel*** is one powered *Tile*, since static power reads its temperature.
 - **The steps allocate nothing.** `T` holds every *Tile*'s temperature by *Tile* number, the
   states and the *Boundary Tiles* together; `V` and `F` hold each domain's value by code, as
-  `align(catalog, VoltageDomain, …)` orders them; `X` holds the trace, a row per *Activity*.
+  `align(catalog, VoltageDomain, …)` orders them; `values` holds, for each model, its dynamic
+  *Channels*' *Activity* values, in the type the model reads.
+- **A dynamic model names what it reads**, with
+  [`activity_type`](@ref CalvanaEngine.Power.activity_type): `CMOSDynamic` reads
+  [`CMOSActivity`](@ref CalvanaEngine.Power.CMOSActivity) values, `C_eq`, `C_off` and `P_act`.
+  Each model is given values of its own type only, so two models whose fields share a name
+  never read each other's. [`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)
+  says which *Activity*, domains and model each dynamic *Channel* stands for.
 - **A power model is a pair**, [`PowerModel`](@ref CalvanaEngine.Power.PowerModel): a dynamic
   model and a static one, each written once and built for one chip by `instantiate`. The engine
   ships one, [`power_models`](@ref CalvanaEngine.Power.power_models)`()`, with illustrative
@@ -111,7 +118,7 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Domain* | a typed symbol, `VoltageDomain(:VC_CORE)` or `ClockDomain(…)` | `voltage_domain(tree, node)`, `clock_domain(tree, node)` | the tree and its memberships |
 | *Tolerance* | a `Float64` | [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance)`(flat)` | declared by the *Floorplan*, or a default |
 | *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
-| *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`, a row of the trace each | the caller |
+| *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from

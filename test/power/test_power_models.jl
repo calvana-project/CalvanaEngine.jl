@@ -3,14 +3,17 @@
 
 using CalvanaEngine.Power:
     BoundExponentialLeakage,
+    CMOSActivity,
     CMOSDynamic,
     ExponentialLeakage,
+    NoActivity,
+    NoDynamic,
     PowerModel,
+    activity_type,
     dynamic_power!,
     instantiate,
     static_power!,
-    static_voltage!,
-    trace_fields
+    static_voltage!
 using Logging: NullLogger, with_logger
 using Random: Xoshiro
 using Test
@@ -77,20 +80,31 @@ end
         @test leakage == _leakage().model
     end
 
-    @testset "CMOSDynamic: V² (F C_eq + C_off) + P_act, one Channel per row" begin
-        @test trace_fields(CMOSDynamic()) == (:ceq, :coff, :pact)
+    @testset "each dynamic model names the Activity values it reads" begin
+        @test activity_type(CMOSDynamic()) === CMOSActivity
+        @test activity_type(NoDynamic()) === NoActivity
+        @test isbitstype(CMOSActivity) && isbitstype(NoActivity)
+    end
+
+    @testset "CMOSDynamic: V² (F C_eq + C_off) + P_act, one value per Channel" begin
         rng = Xoshiro(20261021)
         n = 50
         V, F = 0.5 .+ rand(rng, n), 1e9 .* (1 .+ rand(rng, n))
-        X = hcat(1e-9 .* rand(rng, n), 0.1 .* rand(rng, n), rand(rng, n))
+        ceq, coff, pact = 1e-9 .* rand(rng, n), 0.1 .* rand(rng, n), rand(rng, n)
         p = zeros(n)
-        @test dynamic_power!(p, CMOSDynamic(), V, F, X) === p
-        @test p ≈ (@. V^2 * (F * X[:, 1] + X[:, 2]) + X[:, 3]) rtol = 1e-14
+        @test dynamic_power!(p, CMOSDynamic(), V, F, CMOSActivity.(ceq, coff, pact)) === p
+        @test p ≈ (@. V^2 * (F * ceq + coff) + pact) rtol = 1e-14
+    end
+
+    @testset "CMOSDynamic: values of another Activity type are refused" begin
+        @test_throws MethodError dynamic_power!(
+            zeros(1), CMOSDynamic(), [0.8], [1e9], [NoActivity()]
+        )
     end
 
     @testset "CMOSDynamic: a voltage too large to square gives P_act, not NaN" begin
-        p = dynamic_power!(zeros(1), CMOSDynamic(), [1e200], [0.0], [1e-9 0.0 0.25])
-        @test p == [0.25]
+        a = [CMOSActivity(1e-9, 0.0, 0.25)]
+        @test dynamic_power!(zeros(1), CMOSDynamic(), [1e200], [0.0], a) == [0.25]
     end
 
     @testset "CMOSDynamic: no NaN over every magnitude, where F C_eq + C_off is finite" begin
@@ -98,7 +112,7 @@ end
         p = zeros(1)
         for _ in 1:2000
             V, F, ceq, coff, pact = (_magnitude(rng) for _ in 1:5)
-            dynamic_power!(p, CMOSDynamic(), [V], [F], [ceq coff pact])
+            dynamic_power!(p, CMOSDynamic(), [V], [F], [CMOSActivity(ceq, coff, pact)])
             isfinite(F * ceq + coff) && @test !isnan(only(p))
         end
     end
@@ -205,11 +219,11 @@ end
     @testset "neither model allocates, on views into larger buffers" begin
         n = 64
         buffer, V, F, T = zeros(2n), fill(0.8, 2n), fill(1e9, 2n), fill(330.0, 2n)
-        X = fill(1e-9, 2n, 3)
+        A = fill(CMOSActivity(1e-9, 1e-10, 0.1), 2n)
         second = (n + 1):(2n)
         p, v, f, t = view(buffer, second), view(V, second), view(F, second), view(T, second)
-        x = view(X, second, :)
-        @test _allocations(dynamic_power!, p, CMOSDynamic(), v, f, x) == 0
+        a = view(A, second)
+        @test _allocations(dynamic_power!, p, CMOSDynamic(), v, f, a) == 0
         area = fill(1e-6, n)
         for bound in (_leakage(area), _leakage(area; vexp=0.0))
             @test _allocations(static_voltage!, bound, v) == 0

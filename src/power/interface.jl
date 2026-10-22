@@ -2,12 +2,25 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
+    AbstractActivity
+
+The supertype of the values an *Activity* gives a dynamic model for one *Channel* at a time:
+a struct of the fields the model reads, such as [`CMOSActivity`](@ref). Each dynamic model
+names the one it reads with [`activity_type`](@ref), and is given values of that type only.
+
+Give a subtype concretely typed fields, so that a vector of its values is stored inline and
+reading one allocates nothing.
+"""
+abstract type AbstractActivity end
+
+"""
     AbstractDynamicModel
 
 The supertype of a dynamic power model, which turns each *Channel*'s voltage, frequency and
-trace values into its power. A model is a subtype with one method of
-[`dynamic_power!`](@ref) and one of [`trace_fields`](@ref); an instance holds the model's
-constants, if it has any. [`PowerModel`](@ref) pairs one with a static model.
+*Activity* values into its power. A model is a subtype with one method of
+[`dynamic_power!`](@ref) and one of [`activity_type`](@ref), naming the
+[`AbstractActivity`](@ref) it reads; an instance holds the model's constants, if it has any.
+[`PowerModel`](@ref) pairs one with a static model.
 
 Add the methods to the functions of this module, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
@@ -15,20 +28,28 @@ calls it.
 
 # Examples
 ```jldoctest
-julia> import CalvanaEngine.Power: dynamic_power!, trace_fields
+julia> import CalvanaEngine.Power: activity_type, dynamic_power!
 
-julia> using CalvanaEngine.Power: AbstractDynamicModel
+julia> using CalvanaEngine.Power: AbstractActivity, AbstractDynamicModel
 
 julia> struct Switching <: AbstractDynamicModel end    # p = V² F C
 
-julia> trace_fields(::Switching) = (:capacitance,);
+julia> struct SwitchingActivity <: AbstractActivity
+           capacitance::Float64
+       end
 
-julia> function dynamic_power!(p, ::Switching, V, F, X)
-           @views @. p = V^2 * F * X[:, 1]
+julia> activity_type(::Switching) = SwitchingActivity;
+
+julia> function dynamic_power!(p, ::Switching, V, F, a::AbstractVector{SwitchingActivity})
+           for k in eachindex(p, V, F, a)
+               p[k] = V[k]^2 * F[k] * a[k].capacitance
+           end
            return p
        end;
 
-julia> dynamic_power!(zeros(2), Switching(), [0.8, 1.0], [2e9, 1e9], [1e-9; 2e-9;;])
+julia> a = [SwitchingActivity(1e-9), SwitchingActivity(2e-9)];
+
+julia> dynamic_power!(zeros(2), Switching(), [0.8, 1.0], [2e9, 1e9], a)
 2-element Vector{Float64}:
  1.2800000000000002
  2.0
@@ -54,7 +75,7 @@ Add the methods to the functions of this module, by `import` or by qualifying th
 abstract type AbstractStaticModel end
 
 """
-    dynamic_power!(p, model::AbstractDynamicModel, V, F, X) -> p
+    dynamic_power!(p, model::AbstractDynamicModel, V, F, a) -> p
 
 Write into `p`, for each *Channel*, the dynamic power of one whole *Leaf* it covers, in W,
 and return `p`. A dynamic model adds a method.
@@ -64,23 +85,23 @@ whole, never for a part of it: how much of it each *Tile* of the *Leaf* takes is
 afterwards, by the simulation, and the model is not told.
 
 - **`V`** holds each *Channel*'s voltage, in V, and **`F`** its frequency, in Hz.
-- **`X`** holds each *Channel*'s trace values, one row per *Channel* and one column per
-  field, in the order [`trace_fields`](@ref)`(model)` names them.
+- **`a`** holds each *Channel*'s *Activity* values, of the type
+  [`activity_type`](@ref)`(model)` returns.
 
-`p`, `V`, `F` and the rows of `X` are as long as each other, and may be views. A method
-allocates nothing: the simulation calls it whenever a voltage, a frequency or the trace
-changes.
+`p`, `V`, `F` and `a` are as long as each other, and may be views. A method allocates
+nothing: the simulation calls it whenever a voltage, a frequency or an *Activity*'s values
+change.
 """
 function dynamic_power! end
 
 """
-    trace_fields(model::AbstractDynamicModel) -> Tuple{Vararg{Symbol}}
+    activity_type(model::AbstractDynamicModel) -> Type{<:AbstractActivity}
 
-Return the names of the trace values `model` reads for each *Channel*, in the order of the
-columns of the `X` [`dynamic_power!`](@ref) is passed. A dynamic model adds a method; one
-that reads no trace returns `()`.
+Return the type of the *Activity* values `model` reads for each *Channel*: what
+[`dynamic_power!`](@ref) is given, and what a workload must write for the *Channels* of
+`model`. A dynamic model adds a method.
 """
-function trace_fields end
+function activity_type end
 
 """
     static_voltage!(model::AbstractStaticModel, V) -> model
