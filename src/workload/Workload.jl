@@ -1,0 +1,62 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    Workload
+
+What writes the *Activity* values a chip's power reads: workload models, and
+[`workload`](@ref), which sets up the workloads of a chip's power for a simulation to advance.
+A workload runs *Lanes*, one per *Activity*; it is given one *Entry* per *Lane* and clock
+domain, writes the values of each, and says for how many steps they hold, given the
+frequencies and voltages the simulation runs at.
+
+| File | Holds |
+|---|---|
+| `interface.jl` | [`AbstractWorkload`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`reset!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
+| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
+| `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Lane* is run, once, by a workload that writes what its power models read |
+| `models/trace_replay.jl` | [`TraceReplay`](@ref), an open-loop workload replaying a trace of phases, and [`BoundTraceReplay`](@ref), its form for one chip |
+
+Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
+name.
+"""
+module Workload
+
+using Random: Xoshiro
+using ..Power:
+    AbstractActivity,
+    ChipPower,
+    NoActivity,
+    PowerModel,
+    activity_names,
+    activity_type,
+    dynamic_channels
+import ..Power: activity_type, instantiate
+
+include("interface.jl")
+include("chip_workload.jl")
+include("workload_setup.jl")
+include("models/trace_replay.jl")
+
+"""
+    instantiate(w::AbstractWorkload, setup) -> w, or its form for one chip
+
+Return `w` built for the *Entries* `setup` describes, `(; lanes, lane, clock, rng)`: its
+number of *Lanes*, each *Entry*'s *Lane* number and clock domain code, in the order of the
+*Entries*, and a generator of its own. A workload that needs nothing of them adds no method:
+it is returned as it is.
+"""
+instantiate(w::AbstractWorkload, setup) = w
+
+# --- what a workload is ---------------------------------------------------------------------
+public AbstractWorkload, AbstractWorkloadReport
+public next_input!, default_report, reset!, progress_unit, progress, nominal_progress
+public idle_activity
+
+# --- the stage and its manager --------------------------------------------------------------
+public workload, ChipWorkload, activity_values, report, history
+
+# --- the models ------------------------------------------------------------------------------
+public TraceReplay, BoundTraceReplay, TraceReplayReport
+
+end # module Workload

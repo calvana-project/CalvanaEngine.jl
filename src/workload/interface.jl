@@ -1,0 +1,115 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    AbstractWorkload
+
+The supertype of a workload model: a model with its own state that writes the *Activity*
+values of the *Lanes* it runs, and says for how many steps they hold. A workload is written
+without a chip and built for one by [`workload`](@ref), which gives it its *Entries*, one per
+*Lane* and clock domain.
+
+A workload model is a subtype with methods of:
+
+- [`activity_type`](@ref CalvanaEngine.Power.activity_type)`(w)`, the
+  [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) it writes;
+- [`next_input!`](@ref), which writes the next values of the *Entries* whose values have run
+  out;
+- [`default_report`](@ref), its report, and [`progress_unit`](@ref), the unit of its
+  progress;
+- [`reset!`](@ref), which restarts it.
+
+It may add a method of [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`,
+returning its form built for one chip's *Entries*, and one of [`idle_activity`](@ref).
+
+Add the methods to the functions of their modules, by `import` or by qualifying them: a
+function of the same name defined elsewhere is a different function, and the engine never
+calls it.
+"""
+abstract type AbstractWorkload end
+
+"""
+    AbstractWorkloadReport
+
+The supertype of a workload's report: what the model records of each *Entry*'s current
+event, its result, which a run keeps and may read while it runs. A report is a mutable struct
+the model defines, updated in place by [`next_input!`](@ref); it holds anything the model
+wants, and answers [`progress`](@ref) and [`nominal_progress`](@ref).
+"""
+abstract type AbstractWorkloadReport end
+
+"""
+    next_input!(w::AbstractWorkload, out, held, report, F, V, steps_left, dt) -> Nothing
+
+Write, for each *Entry* whose values have run out, its next *Activity* values and the number
+of steps they hold. A workload adds a method.
+
+- **`out`** holds each *Entry*'s values, of the type [`activity_type`](@ref
+  CalvanaEngine.Power.activity_type)`(w)` returns.
+- **`held`** holds, for each *Entry*, the steps its current values still hold. Write only the
+  *Entries* at `0`: set `out[e]` and `held[e]`, the steps the new values hold, at least `1`
+  while the *Entry*'s *Lane* runs and `0` where it has ended. Leave the other *Entries* as
+  they are.
+- **`report`**, the workload's [`AbstractWorkloadReport`](@ref), is updated for the *Entries*
+  written.
+- **`F`** holds each *Entry*'s frequency, in Hz, `0` for an *Entry* with no clock domain, and
+  **`V`** each voltage domain's voltage, in V, by code.
+- **`steps_left`**, at least `1`, is the number of steps to the next instant at which `F` or
+  `V` may change: no *Entry* is written to hold longer. An event cut short is continued at the
+  next call.
+- **`dt`** is the length of a step, in s.
+
+Values whose events end within a step are written as the step's mix, held `1` step. A method
+allocates nothing: the simulation calls it whenever an *Entry*'s values run out.
+"""
+function next_input! end
+
+"""
+    default_report(w::AbstractWorkload) -> AbstractWorkloadReport
+
+Return a new report for `w`, in its state before the first event. Called on the form of `w`
+built for one chip, once its *Entries* are known. A workload adds a method.
+"""
+function default_report end
+
+"""
+    reset!(w::AbstractWorkload) -> w
+
+Restart `w` from its beginning, as it was built for its chip, and return it. A workload adds a
+method.
+"""
+function reset! end
+
+"""
+    progress_unit(w::AbstractWorkload) -> Symbol
+
+Return the unit `w` counts its progress in, such as `:cycles`, `:instructions` or `:seconds`.
+A workload adds a method.
+"""
+function progress_unit end
+
+"""
+    progress(report::AbstractWorkloadReport) -> AbstractVector{Float64}
+
+Return the work each *Entry*'s current event does, one value per *Entry*, in the unit
+[`progress_unit`](@ref) names. A report adds a method.
+"""
+function progress end
+
+"""
+    nominal_progress(report::AbstractWorkloadReport) -> AbstractVector{Float64}
+
+Return the work each *Entry*'s current event would do in the same steps at the *Entry*'s
+nominal frequency, one value per *Entry*, in the unit [`progress_unit`](@ref) names: the
+measure [`progress`](@ref) is compared against. A report adds a method.
+"""
+function nominal_progress end
+
+"""
+    idle_activity(w::AbstractWorkload) -> AbstractActivity, or nothing
+
+Return the *Activity* value an *Entry* of `w` holds while it waits for the other *Entries* of
+its *Lane*, or `nothing` where `w` gives none. A workload may add a method; without one, it
+gives none.
+"""
+idle_activity(::AbstractWorkload) = nothing

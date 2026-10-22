@@ -99,6 +99,10 @@ makedocs(;
                 "Overview" => "api/power/module.md",
                 "Internals" => "api/power/internals.md",
             ],
+            "Workload" => [
+                "Overview" => "api/workload/module.md",
+                "Internals" => "api/workload/internals.md",
+            ],
             "Utilities" => "api/utilities.md",
         ],
     ],

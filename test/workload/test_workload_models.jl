@@ -1,0 +1,140 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+# Uses the chip, `_workload_power` and `_Switch` of `test_workload.jl`, which runs first.
+
+using CalvanaEngine.Power: CMOSActivity, instantiate
+using CalvanaEngine.Workload:
+    TraceReplay,
+    TraceReplayReport,
+    default_report,
+    history,
+    next_input!,
+    progress_unit,
+    reset!,
+    workload
+using Test
+
+"""`trace` built for `entries` *Entries* of its first *Lane*, with an empty report and holds."""
+function _replay(trace; entries=1)
+    w = instantiate(
+        trace,
+        (;
+            lanes=length(trace.durations),
+            lane=ones(Int, entries),
+            clock=collect(1:entries),
+            rng=nothing,
+        ),
+    )
+    first_value = first(first(trace.values))
+    return w, fill(first_value, entries), zeros(Int, entries), default_report(w)
+end
+
+"""Each event of `w`'s first *Entry*, `(steps held, value)`, until its *Lane* ends."""
+function _events(w, out, held, report; steps_left=10^6, dt=1e-3)
+    events = Tuple{Int,eltype(out)}[]
+    while true
+        held[1] = 0
+        next_input!(w, out, held, report, [2e9], [0.8], steps_left, dt)
+        iszero(held[1]) && return events
+        push!(events, (held[1], out[1]))
+    end
+end
+
+@testset "workload models" begin
+    busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
+    cmos(v, f, a) = v^2 * (f * a.ceq + a.coff) + a.pact
+
+    @testset "TraceReplay: phases in order, then the end" begin
+        trace = TraceReplay([[0.003 => busy, 0.002 => quiet]])
+        @test _events(_replay(trace)...) == [(3, busy), (2, quiet)]
+        @test progress_unit(first(_replay(trace))) == :seconds
+    end
+
+    @testset "TraceReplay: ten phases of 2.5 ms at steps of 1 ms take 25 steps" begin
+        trace = TraceReplay([[0.0025 => (isodd(k) ? busy : quiet) for k in 1:10]])
+        @test sum(first, _events(_replay(trace)...)) == 25
+    end
+
+    @testset "TraceReplay: phases shorter than a step are mixed, keeping their energy" begin
+        trace = TraceReplay([[0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]])
+        ((n, mixed),) = _events(_replay(trace)...)
+        @test n == 1
+        @test mixed.ceq ≈ 0.8e-9 + 0.2e-10 rtol = 1e-12
+        energy = (0.0008 * cmos(0.8, 2e9, busy) + 0.0002 * cmos(0.8, 2e9, quiet))
+        @test 1e-3 * cmos(0.8, 2e9, mixed) ≈ energy rtol = 1e-12
+    end
+
+    @testset "TraceReplay: an event cut by steps_left is continued" begin
+        trace = TraceReplay([[0.010 => busy, 0.001 => quiet]])
+        events = _events(_replay(trace)...; steps_left=3)
+        @test first.(events) == [3, 3, 3, 1, 1]
+        @test last.(events) == [busy, busy, busy, busy, quiet]
+    end
+
+    @testset "TraceReplay: Inf holds for ever, 0 is skipped, and a Lane may end within a step" begin
+        forever = TraceReplay([[0.0 => quiet, Inf => busy]])
+        w, out, held, report = _replay(forever)
+        next_input!(w, out, held, report, [2e9], [0.8], 7, 1e-3)
+        @test held == [7] && out == [busy]
+        # The last phase ends half way through the third step, which holds it alone.
+        trailing = TraceReplay([[0.0025 => busy, 0.0 => quiet]])
+        @test _events(_replay(trailing)...) == [(2, busy), (1, busy)]
+    end
+
+    @testset "TraceReplay: every Entry of a Lane replays it in the same time" begin
+        trace = TraceReplay([[0.002 => busy, 0.0015 => quiet]])
+        w, out, held, report = _replay(trace; entries=2)
+        next_input!(w, out, held, report, [2e9, 1e9], [0.8], 100, 1e-3)
+        @test held == [2, 2] && out == [busy, busy]
+        @test report isa TraceReplayReport && report.seconds == [0.002, 0.002]
+    end
+
+    @testset "TraceReplay: reset! replays from the start" begin
+        w, out, held, report = _replay(TraceReplay([[0.002 => busy, 0.001 => quiet]]))
+        before = _events(w, out, held, report)
+        @test reset!(w) === w
+        @test _events(w, out, held, report) == before
+    end
+
+    @testset "TraceReplay: no allocation, whole steps and mixed ones alike" begin
+        trace = TraceReplay([repeat([0.0015 => busy, 0.0004 => quiet], 1000)])
+        w, out, held, report = _replay(trace)
+        F, V = [2e9], [0.8]
+        step!() = (held[1]=0; next_input!(w, out, held, report, F, V, 100, 1e-3))
+        step!()
+        @test (@allocated step!()) == 0     # a mixed step
+        @test (@allocated step!()) == 0     # a whole one
+    end
+
+    @testset "TraceReplay: through the stage, every Lane run to its end" begin
+        chip_power, catalog = _workload_power()
+        trace = TraceReplay([[0.004 => busy, 0.0025 => quiet], [0.003 => quiet]])
+        wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
+        steps = 0
+        while (n = next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)) > 0
+            steps += n
+        end
+        @test steps == 3                    # MEMORY's 3 ms end the run
+        h = only(history(wl))
+        @test sum(h.steps_held[h.lane .== :MEMORY]) == 3
+    end
+
+    @testset "TraceReplay: an empty Lane, a negative or NaN duration, are refused" begin
+        @test_throws "Lane 2 of the trace has no phase" TraceReplay([
+            [0.001 => busy], Pair{Float64,CMOSActivity}[]
+        ])
+        @test_throws "phase 2 of Lane 1 of the trace lasts -0.001 s" TraceReplay([[
+            0.001 => busy, -0.001 => quiet
+        ]])
+        @test_throws "lasts NaN s" TraceReplay([[NaN => busy]])
+    end
+
+    @testset "TraceReplay: given another number of Lanes than its own, it is refused" begin
+        chip_power, _ = _workload_power()
+        trace = TraceReplay([[0.004 => busy]])
+        @test_throws "the trace has 1 Lane and is given 2 to run" workload(
+            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
+    end
+end

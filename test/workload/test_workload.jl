@@ -1,0 +1,312 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+using CalvanaEngine: parse_config, parse_floorplan
+using CalvanaEngine.Compile: compile
+using CalvanaEngine.Catalog: align, tiles
+using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
+using CalvanaEngine.Power:
+    AbstractActivity,
+    AbstractDynamicModel,
+    CMOSActivity,
+    CMOSDynamic,
+    ExponentialLeakage,
+    PowerModel,
+    dynamic_channels,
+    dynamic_power!,
+    power
+using CalvanaEngine.Workload:
+    AbstractWorkload,
+    AbstractWorkloadReport,
+    ChipWorkload,
+    activity_values,
+    history,
+    next_input!,
+    report,
+    reset!,
+    workload
+using Test
+
+# CORE_0 and CORE_1 share a voltage domain and run on two clocks; CORE_2 is on a voltage domain
+# of its own, under a second power model. COMPUTE drives the first two, so it runs on two
+# clocks; MEMORY drives CORE_0 and CORE_2, so its one clock feeds two power models.
+const _WORKLOAD_CHIP = """
+    vocabulary:
+      voltage_domains: [VA, VB]
+      clock_domains: [CA, CB]
+      power_models: [cmos, lite]
+    materials:
+      silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+      air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+    stack:
+      - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+      - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+    tree:
+      - socket: S0
+        contains:
+          - {block: CORE_0, voltage_domain: VA, clock_domain: CA, power_model: cmos}
+          - {block: CORE_1, voltage_domain: VA, clock_domain: CB, power_model: cmos}
+          - {block: CORE_2, voltage_domain: VB, clock_domain: CA, power_model: lite}
+    """
+
+const _WORKLOAD_FLOORPLAN = """
+    floorplan:
+      - {layer: AMBIENT, extent: [0, 0, 12, 4]}
+      - layer: DIE
+        extent: [0, 0, 12, 4]
+        contains:
+          - {path: /S0/CORE_0, footprint: [0, 0, 4, 4]}
+          - {path: /S0/CORE_1, footprint: [4, 0, 8, 4]}
+          - {path: /S0/CORE_2, footprint: [8, 0, 12, 4]}
+    """
+
+"""The *Activity* values of `_Switch`: one capacitance."""
+struct _SwitchActivity <: AbstractActivity
+    "The capacitance switched per clock cycle, in F."
+    ceq::Float64
+end
+
+"""A dynamic model of switching alone, `V² F C_eq`, reading `_SwitchActivity`."""
+struct _Switch <: AbstractDynamicModel end
+
+CalvanaEngine.Power.activity_type(::_Switch) = _SwitchActivity
+
+function CalvanaEngine.Power.dynamic_power!(
+    p, ::_Switch, V, F, a::AbstractVector{_SwitchActivity}
+)
+    for k in eachindex(p, V, F, a)
+        p[k] = V[k]^2 * F[k] * a[k].ceq
+    end
+    return p
+end
+
+"""
+A workload writing one value for every *Entry*, held `hold[l]` steps on *Lane* `l`, for
+`events` events per *Entry*, after which the *Entry*'s *Lane* ends.
+"""
+struct _Steady <: AbstractWorkload
+    value::CMOSActivity
+    hold::Vector{Int}
+    events::Int
+end
+
+"""`_Steady` built for its *Entries*: each one's *Lane* and the events it has had."""
+struct _SteadyBuilt <: AbstractWorkload
+    model::_Steady
+    lane::Vector{Int}
+    done::Vector{Int}
+end
+
+"""The report of `_SteadyBuilt`: each *Entry*'s seconds in its current event."""
+mutable struct _SteadyReport <: AbstractWorkloadReport
+    seconds::Vector{Float64}
+end
+
+CalvanaEngine.Power.activity_type(::Union{_Steady,_SteadyBuilt}) = CMOSActivity
+function CalvanaEngine.Power.instantiate(w::_Steady, setup)
+    return _SteadyBuilt(w, setup.lane, zeros(Int, length(setup.lane)))
+end
+function CalvanaEngine.Workload.default_report(w::_SteadyBuilt)
+    return _SteadyReport(zeros(length(w.done)))
+end
+CalvanaEngine.Workload.progress(r::_SteadyReport) = r.seconds
+CalvanaEngine.Workload.nominal_progress(r::_SteadyReport) = r.seconds
+CalvanaEngine.Workload.progress_unit(::_SteadyBuilt) = :seconds
+CalvanaEngine.Workload.reset!(w::_SteadyBuilt) = (fill!(w.done, 0); w)
+
+function CalvanaEngine.Workload.next_input!(
+    w::_SteadyBuilt, out, held, report, F, V, steps_left, dt
+)
+    for e in eachindex(held)
+        (iszero(held[e]) && w.done[e] < w.model.events) || continue
+        w.done[e] += 1
+        out[e] = w.model.value
+        held[e] = min(w.model.hold[w.lane[e]], steps_left)
+        report.seconds[e] = held[e] * dt
+    end
+    return nothing
+end
+
+"""The chip of the workload tests, its power set up with `lite` as given."""
+function _workload_power(lite=CMOSDynamic())
+    (; chip, catalog) = compile(
+        parse_config(_WORKLOAD_CHIP), parse_floorplan(_WORKLOAD_FLOORPLAN)
+    )
+    leakage = ExponentialLeakage(;
+        icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0
+    )
+    library = Dict(
+        :cmos => PowerModel(CMOSDynamic(), leakage), :lite => PowerModel(lite, leakage)
+    )
+    activities = [
+        :COMPUTE => vcat(tiles(catalog, "/S0/CORE_0"), tiles(catalog, "/S0/CORE_1")),
+        :MEMORY => vcat(tiles(catalog, "/S0/CORE_0"), tiles(catalog, "/S0/CORE_2")),
+    ]
+    models = align(catalog, PowerModelType, library)
+    return power(chip, models; activities), catalog
+end
+
+@testset "workload" begin
+    chip_power, catalog = _workload_power()
+    V = [something(v) for v in align(catalog, VoltageDomain, Dict(:VA => 0.8, :VB => 0.9))]
+    F = [something(f) for f in align(catalog, ClockDomain, Dict(:CA => 2e9, :CB => 1e9))]
+    dt = 1e-3
+    busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(2e-10, 0.0, 0.5)
+
+    @testset "the Channels the tests rely on" begin
+        @test dynamic_channels(chip_power) == (
+            activity=[1, 1, 2, 2],
+            voltage=[1, 1, 1, 2],
+            clock=[1, 2, 1, 1],
+            model=[1, 1, 1, 2],
+        )
+    end
+
+    @testset "an Entry per Lane and clock; each Entry feeds its Lane's Channels" begin
+        steady = _Steady(busy, [5, 5], 10)
+        wl = workload(chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
+        @test wl isa ChipWorkload
+        @test sprint(show, wl) == "ChipWorkload: 1 workload, 2 Lanes, 3 Entries"
+        b = only(wl.bound)
+        @test b.lane == [1, 1, 2] && b.clock == [1, 2, 1]
+        @test next_input!(wl, F, V, 100, dt) == 5
+        cmos, lite = activity_values(wl)
+        @test cmos == [busy, busy, busy] && lite == [busy]
+    end
+
+    @testset "values reach power, through each Channel's own model" begin
+        two = workload(
+            chip_power,
+            [_Steady(busy, [5], 10) => [:COMPUTE], _Steady(quiet, [3], 10) => [:MEMORY]];
+            multiclock=(COMPUTE=:duplicate,),
+        )
+        next_input!(two, F, V, 100, dt)
+        @test activity_values(two) == ([busy, busy, quiet], [quiet])
+        p = dynamic_power!(chip_power, V, F, activity_values(two))
+        cmos(v, f, a) = v^2 * (f * a.ceq + a.coff) + a.pact
+        @test p ≈ [
+            cmos(V[1], F[1], busy),
+            cmos(V[1], F[2], busy),
+            cmos(V[1], F[1], quiet),
+            cmos(V[2], F[1], quiet),
+        ] rtol = 1e-14
+    end
+
+    @testset "the steps returned are the fewest any Entry holds, and at most steps_left" begin
+        two = workload(
+            chip_power,
+            [_Steady(busy, [5], 10) => [:COMPUTE], _Steady(quiet, [3], 10) => [:MEMORY]];
+            multiclock=:duplicate,
+        )
+        @test next_input!(two, F, V, 100, dt) == 3    # MEMORY's 3, COMPUTE's 5
+        @test next_input!(two, F, V, 100, dt) == 2    # COMPUTE's last 2; MEMORY rewritten
+        @test [b.held for b in two.bound] == [[0, 0], [1]]
+        @test next_input!(two, F, V, 2, dt) == 1      # MEMORY's last 1, COMPUTE capped at 2
+        @test [b.held for b in two.bound] == [[1, 1], [0]]
+    end
+
+    @testset "the history: one row per Entry written, with its event's account and values" begin
+        wl = workload(
+            chip_power,
+            [_Steady(busy, [4, 2], 10) => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+        )
+        next_input!(wl, F, V, 100, dt)
+        next_input!(wl, F, V, 100, dt)
+        h = only(history(wl))
+        @test h.event == [1, 1, 1, 2]
+        @test h.entry == [1, 2, 3, 3] && h.lane == [:COMPUTE, :COMPUTE, :MEMORY, :MEMORY]
+        @test h.clock == [1, 2, 1, 1]
+        @test h.start == [0, 0, 0, 2] && h.steps_held == [4, 4, 2, 2]
+        @test h.progress ≈ [4, 4, 2, 2] .* dt && h.nominal_progress == h.progress
+        @test h.ceq == fill(1e-9, 4) && h.pact == zeros(4)
+    end
+
+    @testset "the reports are live" begin
+        wl = workload(
+            chip_power,
+            [_Steady(busy, [4, 2], 10) => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+        )
+        live = only(report(wl))
+        next_input!(wl, F, V, 100, dt)
+        @test live.seconds ≈ [4, 4, 2] .* dt
+    end
+
+    @testset "a Lane's end ends the run: 0 is returned" begin
+        wl = workload(
+            chip_power,
+            [_Steady(busy, [1, 3], 2) => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+        )
+        @test next_input!(wl, F, V, 100, dt) == 1
+        @test next_input!(wl, F, V, 100, dt) == 1
+        @test next_input!(wl, F, V, 100, dt) == 0     # COMPUTE has had its 2 events
+    end
+
+    @testset "reset! restarts every workload and clears the history" begin
+        wl = workload(
+            chip_power,
+            [_Steady(busy, [1, 3], 2) => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+        )
+        while next_input!(wl, F, V, 100, dt) > 0
+        end
+        @test reset!(wl) === wl
+        @test all(isempty, only(history(wl)))
+        @test next_input!(wl, F, V, 100, dt) == 1
+        @test only(history(wl)).entry == [1, 2, 3]
+    end
+
+    @testset "no allocation where no history is recorded" begin
+        wl = workload(
+            chip_power,
+            [_Steady(busy, [4, 2], 10^9) => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            record=false,
+        )
+        next_input!(wl, F, V, 100, dt)
+        @test (@allocated next_input!(wl, F, V, 100, dt)) == 0
+        @test all(isempty, only(history(wl)))
+    end
+
+    @testset "a Lane that is no Activity, run twice, or run by none, is refused" begin
+        steady = _Steady(busy, [5, 5, 5], 10)
+        @test_throws "the Lanes `:CACHE` are no Activity" workload(
+            chip_power, [steady => [:COMPUTE, :MEMORY, :CACHE]]; multiclock=:duplicate
+        )
+        @test_throws "the Lanes `:MEMORY` are run by two workloads" workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY], steady => [:MEMORY]];
+            multiclock=:duplicate,
+        )
+        @test_throws "the Lanes `:MEMORY` are run by no workload" workload(
+            chip_power, [steady => [:COMPUTE]]; multiclock=:duplicate
+        )
+    end
+
+    @testset "a Lane on two clocks needs multiclock" begin
+        steady = _Steady(busy, [5, 5], 10)
+        @test_throws "the Lanes `:COMPUTE` (clock domains 1, 2) run on more than one clock" workload(
+            chip_power, [steady => [:COMPUTE, :MEMORY]]
+        )
+        @test_throws "`multiclock` is :spread" workload(
+            chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:spread
+        )
+        @test_throws "`multiclock` names `:CACHE`, which are no Lane" workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=(COMPUTE=:duplicate, CACHE=:duplicate),
+        )
+    end
+
+    @testset "a power model reading another Activity type is refused, naming both" begin
+        switched, _ = _workload_power(_Switch())
+        @test_throws "the Lane `:MEMORY` drives _Switch, which reads _SwitchActivity; its " *
+            "workload writes CMOSActivity" workload(
+            switched,
+            [_Steady(busy, [5, 5], 10) => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+        )
+    end
+end
