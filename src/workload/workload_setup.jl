@@ -210,8 +210,21 @@ _multiclock(multiclock::NamedTuple, name::Symbol) = get(multiclock, name, nothin
 Return how the values `w` writes become values of the type `reads` a power model reads,
 `(x, V, F) -> y`, or `nothing` where they cannot.
 """
-_delivery(w::AbstractWorkload, reads::Type) = reads === activity_type(w) ? _Same() : nothing
-_delivery(::AbstractWorkload, ::Type{NoActivity}) = _Nothing()
+function _delivery(w::AbstractWorkload, reads::Type)
+    # A model reading NoActivity needs nothing of any workload's values.
+    reads === NoActivity && return _Nothing()
+    return _own_delivery(w, reads)
+end
+
+"""
+    _own_delivery(w::AbstractWorkload, reads::Type) -> callable, or nothing
+
+Return how `w`'s own values become values of the type `reads`, or `nothing` where they cannot:
+as they are, where `w` writes that type.
+"""
+function _own_delivery(w::AbstractWorkload, reads::Type)
+    return reads === activity_type(w) ? _Same() : nothing
+end
 
 """
     _route_delivery(w::AbstractWorkload, model::PowerModel) -> callable

@@ -15,6 +15,7 @@ frequencies and voltages the simulation runs at.
 | `interface.jl` | [`AbstractWorkload`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`reset!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Lane* is run, once, by a workload that writes what its power models read |
+| `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
 | `models/trace_replay.jl` | [`TraceReplay`](@ref), an open-loop workload replaying a trace of phases, and [`BoundTraceReplay`](@ref), its form for one chip |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
@@ -36,6 +37,7 @@ import ..Power: activity_type, instantiate
 include("interface.jl")
 include("chip_workload.jl")
 include("workload_setup.jl")
+include("reroute.jl")
 include("models/trace_replay.jl")
 
 """
@@ -54,7 +56,7 @@ public next_input!, default_report, reset!, progress_unit, progress, nominal_pro
 public idle_activity
 
 # --- the stage and its manager --------------------------------------------------------------
-public workload, ChipWorkload, activity_values, report, history
+public workload, ChipWorkload, activity_values, report, history, Reroute
 
 # --- the models ------------------------------------------------------------------------------
 public TraceReplay, BoundTraceReplay, TraceReplayReport

@@ -14,6 +14,7 @@ Public = false
 Pages = [
     "workload/chip_workload.jl",
     "workload/workload_setup.jl",
+    "workload/reroute.jl",
     "workload/models/trace_replay.jl",
 ]
 ```
