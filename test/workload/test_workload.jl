@@ -183,8 +183,10 @@ end
     @testset "values reach power, through each Channel's own model" begin
         two = workload(
             chip_power,
-            [_Steady(busy, [5], 10) => [:COMPUTE], _Steady(quiet, [3], 10) => [:MEMORY]];
-            multiclock=(COMPUTE=:duplicate,),
+            [
+                _Steady(busy, [5], 10) => [:COMPUTE => (multiclock=:duplicate,)],
+                _Steady(quiet, [3], 10) => [:MEMORY],
+            ],
         )
         next_input!(two, F, V, 100, dt)
         @test activity_values(two) == ([busy, busy, quiet], [quiet])
@@ -296,13 +298,11 @@ end
         @test_throws "the Streams `:COMPUTE` (clock domains 1, 2) run on more than one clock" workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]
         )
-        @test_throws "`multiclock` is :spread" workload(
+        @test_throws "the default `multiclock` is :spread; give one of :duplicate, :link" workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:spread
         )
-        @test_throws "`multiclock` names `:CACHE`, which are no Stream" workload(
-            chip_power,
-            [steady => [:COMPUTE, :MEMORY]];
-            multiclock=(COMPUTE=:duplicate, CACHE=:duplicate),
+        @test_throws "`:COMPUTE`'s `multiclock` is :spread" workload(
+            chip_power, [steady => [:COMPUTE => (multiclock=:spread,), :MEMORY]]
         )
     end
 
@@ -319,10 +319,7 @@ end
     @testset "a model is given each Stream's flag and idle value with its Entries" begin
         steady = _Steady(busy, [5, 5], 10)
         wl = workload(
-            chip_power,
-            [steady => [:COMPUTE, :MEMORY]];
-            multiclock=(COMPUTE=:link,),
-            idle=(COMPUTE=quiet,),
+            chip_power, [steady => [:COMPUTE => (multiclock=:link, idle=quiet), :MEMORY]]
         )
         setup = only(wl.bound).workload.setup
         @test (setup.nstreams, setup.stream, setup.clock) == (2, [1, 1, 2], [1, 2, 1])
@@ -343,18 +340,19 @@ end
 
     @testset "an idle value of the wrong type, or for no Stream, is refused" begin
         steady = _Steady(busy, [5, 5], 10)
-        @test_throws "the idle value of `:COMPUTE` is given a _SwitchActivity, its " *
-            "workload writes CMOSActivity" workload(
+        @test_throws "the idle value of `:COMPUTE` is a _SwitchActivity, its workload writes " *
+            "CMOSActivity" workload(
             chip_power,
-            [steady => [:COMPUTE, :MEMORY]];
+            [steady => [:COMPUTE => (idle=_SwitchActivity(1e-9),), :MEMORY]];
             multiclock=:link,
-            idle=(COMPUTE=_SwitchActivity(1e-9),),
         )
-        @test_throws "`idle` names `:CACHE`, which are no Stream" workload(
+        @test_throws "the Stream `:COMPUTE` is given `idel`; a Stream's settings are" workload(
             chip_power,
-            [steady => [:COMPUTE, :MEMORY]];
+            [steady => [:COMPUTE => (idel=quiet,), :MEMORY]];
             multiclock=:duplicate,
-            idle=(CACHE=quiet,),
+        )
+        @test_throws "a Stream is given as \"COMPUTE\"" workload(
+            chip_power, [steady => ["COMPUTE", :MEMORY]]; multiclock=:duplicate
         )
     end
 
@@ -425,10 +423,8 @@ end
         steady = _Steady(busy, [1, 3], 2)
         wl = workload(
             chip_power,
-            [steady => [:COMPUTE, :MEMORY]];
+            [steady => [:COMPUTE => (at_end=:idle, idle=quiet), :MEMORY]];
             multiclock=:duplicate,
-            at_end=(COMPUTE=:idle,),
-            idle=(COMPUTE=quiet,),
             until=:last,
         )
         foreach(_ -> next_input!(wl, F, V, 100, dt), 1:3)
@@ -439,10 +435,9 @@ end
         steady = _Steady(busy, [1, 3], 2)
         wl = workload(
             chip_power,
-            [steady => [:COMPUTE, :MEMORY]];
+            [steady => [:COMPUTE => (idle=quiet,), :MEMORY => (idle=quiet,)]];
             multiclock=:duplicate,
             at_end=:restart_together,
-            idle=(COMPUTE=quiet, MEMORY=quiet),
             until=:limit,
         )
         foreach(_ -> next_input!(wl, F, V, 100, dt), 1:3)
@@ -459,10 +454,7 @@ end
         run(; kw...) = workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, kw...
         )
-        @test_throws "`at_end` is :spin" run(; at_end=:spin)
-        @test_throws "`at_end` names `:CACHE`, which are no Stream" run(;
-            at_end=(CACHE=:idle,)
-        )
+        @test_throws "the default `at_end` is :spin" run(; at_end=:spin)
         @test_throws "the Streams `:COMPUTE`, `:MEMORY` hold their idle value at their end" run(;
             at_end=:idle
         )

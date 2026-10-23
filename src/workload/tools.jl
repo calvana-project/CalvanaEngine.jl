@@ -81,15 +81,15 @@ function validate_workload(w::AbstractWorkload, nstreams::Integer=1)
 end
 
 """
-    dry_run(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector{Symbol};
-            F, V, dt, steps, multiclock=nothing, idle=(;), at_end=:hold, until=:first,
+    dry_run(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector;
+            F, V, dt, steps, multiclock=nothing, at_end=:hold, until=:first,
             seed=nothing) -> ChipWorkload
 
 Run `w` alone on `chip_power`'s *Streams* `streams`, with no power computed, for `steps` steps
 of `dt` s or until a *Stream* ends, and return it as a [`ChipWorkload`](@ref) holding its
 [`history`](@ref). `F` and `V` hold each clock and voltage domain's value by code, held for the
-whole run; `multiclock`, `idle`, `at_end`, `until` and `seed` are as [`workload`](@ref)
-takes them, the run also ending after `steps`.
+whole run; `streams`, each a name or a name and its settings, `multiclock`, `at_end`, `until`
+and `seed` are as [`workload`](@ref) takes them, the run also ending after `steps`.
 
 For writing and checking a workload, and for making a trace with [`as_trace`](@ref).
 
@@ -150,26 +150,21 @@ julia> only(only(as_trace(run, 1e-3)).durations)
 function dry_run(
     w::AbstractWorkload,
     chip_power::ChipPower,
-    streams::AbstractVector{Symbol};
+    streams::AbstractVector;
     F,
     V,
     dt::Real,
     steps::Integer,
     multiclock=nothing,
-    idle::NamedTuple=(;),
     at_end=:hold,
     until=:first,
     seed::Union{Nothing,Integer}=nothing,
 )
-    names, given = _streams_setup(w, chip_power, streams, multiclock, idle, at_end)
+    alone = _alone(w, chip_power, streams, multiclock, at_end, seed)
     _check_until(until)
-    setup = _setup(
-        w, given, names, _clocks(chip_power), multiclock, idle, only(_generators(seed, 1))
-    )
     # A manager of this one workload, feeding no power model.
-    bound = _bind(
-        w, given, setup, (), true, Symbol[_at_end(at_end, name) for name in given]
-    )
+    ends = Symbol[set.at_end for set in alone.settings]
+    bound = _bind(w, alone.streams, alone.setup, (), true, ends)
     until = until isa Symbol ? until : Int(until)
     wl = ChipWorkload((bound,), (), Vector{Int}[], Vector{Int}[], true, until, 0, 0)
     run = 0
@@ -216,21 +211,4 @@ function _as_trace(b::_Bound{W,T}, dt::Float64) where {W,T}
         push!(phases[h.entry[r]], h.steps_held[r] * dt => value)
     end
     return TraceReplay(phases)
-end
-
-"""
-    _streams_setup(w::AbstractWorkload, chip_power::ChipPower, streams, multiclock, idle,
-                   at_end=:hold) -> Tuple{Vector{Symbol},Vector{Symbol}}
-
-Check `streams` and the flags for `w` alone, as [`workload`](@ref) checks them, except that
-not every *Activity* need be run; return the *Activities*' names and `streams` as names.
-"""
-function _streams_setup(w, chip_power, streams, multiclock, idle, at_end=:hold)
-    names = activity_names(chip_power)
-    _feeders([w => streams], names; every=false)
-    given = collect(Symbol, streams)
-    _check_flags(
-        multiclock, idle, at_end, names, _clocks(chip_power), [w => streams], [given]
-    )
-    return names, given
 end
