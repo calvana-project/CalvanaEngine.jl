@@ -34,8 +34,9 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 - **`nominal_frequency`** holds each clock domain's nominal frequency, in Hz, by code, as `F`
   is passed to [`next_input!`](@ref): what a workload's nominal progress is measured at. Left
   out, every *Entry*'s is `NaN`, unknown.
-- **`seed`**, an integer, makes every workload's random numbers reproducible: each is given
-  its own generator, derived from it. Left out, the generators are seeded at random.
+- **`seed`**, an integer, makes every workload's random numbers reproducible: each is given a
+  seed of its own, derived from it, from which a workload that draws builds its generators.
+  Left out, the seeds are drawn at random.
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
   [`next_input!`](@ref) allocates nothing.
 - **`ticks`**, the ticks a step is cut into, `2^20` unless given: each *Quantum*'s end is
@@ -135,10 +136,10 @@ function workload(
     streams, settings = _resolve(workloads, names, clocks, multiclock, at_end)
     _feeders(streams, names)
     _check_until(until)
-    generators = _generators(seed, length(workloads))
+    seeds = _seeds(seed, length(workloads))
     setups = [
-        _setup(w, streams[i], names, clocks, settings[i], nominal_frequency, generators[i])
-        for (i, (w, _)) in enumerate(workloads)
+        _setup(w, streams[i], names, clocks, settings[i], nominal_frequency, seeds[i]) for
+        (i, (w, _)) in enumerate(workloads)
     ]
 
     # Each dynamic Channel is fed by the Entry of its Stream and clock, through a delivery its
@@ -236,16 +237,16 @@ end
 
 """
     _setup(w, streams::Vector{Symbol}, names::Vector{Symbol},
-           clocks::Vector{Vector{Int}}, settings::Vector{<:NamedTuple}, nominal, rng)
+           clocks::Vector{Vector{Int}}, settings::Vector{<:NamedTuple}, nominal, seed)
         -> NamedTuple
 
 Return what `w` is built with for the *Streams* `streams`, whose resolved `settings` are given:
-`(; nstreams, stream, clock, nominal_frequency, rng, multiclock, idle)`, its *Entries* each
+`(; nstreams, stream, clock, nominal_frequency, seed, multiclock, idle)`, its *Entries* each
 *Stream* on its `clocks` in code order, each *Entry*'s nominal frequency from `nominal`, by
 clock code, `NaN` where there is none, and for each *Stream* its flag, `:duplicate` where it
 gives none, and its idle value.
 """
-function _setup(w, streams, names, clocks, settings, nominal, rng)
+function _setup(w, streams, names, clocks, settings, nominal, seed)
     index = Dict(name => a for (a, name) in enumerate(names))
     entries = [(s, c) for (s, name) in enumerate(streams) for c in clocks[index[name]]]
     T = _written_type(w)
@@ -257,7 +258,7 @@ function _setup(w, streams, names, clocks, settings, nominal, rng)
             isnothing(nominal) || iszero(c) ? NaN : Float64(nominal[c]) for
             (_, c) in entries
         ],
-        rng,
+        seed,
         multiclock=Symbol[something(set.multiclock, :duplicate) for set in settings],
         idle=T[set.idle for set in settings],
     )
@@ -276,13 +277,7 @@ function _alone(w, chip_power, streams, multiclock, at_end, nominal, seed)
     resolved, settings = _resolve([w => streams], names, clocks, multiclock, at_end)
     _feeders(resolved, names; every=false)
     setup = _setup(
-        w,
-        only(resolved),
-        names,
-        clocks,
-        only(settings),
-        nominal,
-        only(_generators(seed, 1)),
+        w, only(resolved), names, clocks, only(settings), nominal, only(_seeds(seed, 1))
     )
     return (; streams=only(resolved), settings=only(settings), setup)
 end
@@ -306,14 +301,14 @@ function _clocks(chip_power::ChipPower)
 end
 
 """
-    _generators(seed, n::Int) -> Vector{Xoshiro}
+    _seeds(seed, n::Int) -> Vector{UInt64}
 
-Return `n` generators derived from `seed`, the `i`-th for the `i`-th workload; seeded at random
-where `seed` is `nothing`.
+Return `n` seeds derived from `seed`, the `i`-th for the `i`-th workload; drawn at random where
+`seed` is `nothing`.
 """
-function _generators(seed, n::Int)
+function _seeds(seed, n::Int)
     master = isnothing(seed) ? Xoshiro() : Xoshiro(seed)
-    return [Xoshiro(rand(master, UInt64)) for _ in 1:n]
+    return [rand(master, UInt64) for _ in 1:n]
 end
 
 """

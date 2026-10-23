@@ -46,7 +46,7 @@ function validate_workload_model(w, nstreams::Integer=1)
         stream=repeat(1:nstreams; inner=2),
         clock=repeat([1, 2], nstreams),
         nominal_frequency=fill(2e9, n),
-        rng=Xoshiro(1),
+        seed=UInt64(1),
         multiclock=fill(:duplicate, nstreams),
         idle=Union{Nothing,T}[idle for _ in 1:nstreams],
     )

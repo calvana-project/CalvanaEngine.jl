@@ -18,6 +18,10 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
   cycles, and its requirement their cycles' sum.
 - **`length`**, the number of *Quanta* in a sequence, after which the *Stream* ends; left out,
   it never ends.
+- **`seed`**, an integer, the seed its generators are built from; left out, the one
+  [`workload`](@ref) derives from its own `seed`. **`generator`**, the type of its generators,
+  `Xoshiro` unless given: any `AbstractRNG` built from an integer seed and copied by
+  `copy!`.
 - **`idle`**, a value of the samples' type, is what an *Entry* holds while it waits; left out,
   the library gives none.
 
@@ -44,7 +48,7 @@ julia> validate_workload_model(w) === w
 true
 ```
 """
-struct SampleLibrary{S<:AbstractActivity}
+struct SampleLibrary{S<:AbstractActivity,R<:AbstractRNG}
     "Each sample's *Activity* value."
     values::Vector{S}
     "Each sample's cycles, as `shaped_gaussian`'s `(m, shape, D)`."
@@ -57,8 +61,10 @@ struct SampleLibrary{S<:AbstractActivity}
     cumulative::Vector{Float64}
     "The *Quanta* in a sequence; `typemax(Int)` where it never ends."
     length::Int
-    "The value a linked *Entry* holds while it waits, or `nothing`."
+    "The value an *Entry* holds while it waits, or `nothing`."
     idle::Union{Nothing,S}
+    "The seed its generators are built from, overriding the one the stage gives; or `nothing`."
+    seed::Union{Nothing,UInt64}
 end
 
 function SampleLibrary(
@@ -66,6 +72,8 @@ function SampleLibrary(
     mix::AbstractVector{<:Pair{<:Integer,<:Real}}=[1 => 1.0],
     length::Union{Nothing,Integer}=nothing,
     idle=nothing,
+    seed::Union{Nothing,Integer}=nothing,
+    generator::Type{<:AbstractRNG}=Xoshiro,
 )
     isempty(samples) &&
         throw(ArgumentError("a stochastic workload needs at least one sample"))
@@ -81,7 +89,7 @@ function SampleLibrary(
         throw(ArgumentError("`length` is $(length); a sequence has 1 event or more"))
     S = typeof(first(samples).value)
     triple(x) = (Float64(x[1]), Float64(x[2]), Float64(x[3]))
-    return SampleLibrary{S}(
+    return SampleLibrary{S,generator}(
         S[sample.value for sample in samples],
         [triple(sample.cycles) for sample in samples],
         [triple(sample.weight) for sample in samples],
@@ -89,11 +97,12 @@ function SampleLibrary(
         cumsum(Float64[p / total for (_, p) in mix]),
         isnothing(length) ? typemax(Int) : Int(length),
         idle,
+        isnothing(seed) ? nothing : UInt64(seed),
     )
 end
 
 """
-    StochasticWorkload{S}
+    StochasticWorkload{S,R}
 
 The closed-loop workload model drawing each *Stream*'s sequence at random from a
 [`SampleLibrary`](@ref), built for one chip's *Entries* by
@@ -112,32 +121,35 @@ progress.
 
 Its progress is in cycles.
 """
-struct StochasticWorkload{S<:AbstractActivity} <: AbstractWorkloadModel
+struct StochasticWorkload{S<:AbstractActivity,R<:AbstractRNG} <: AbstractWorkloadModel
     "The library its sequences are drawn from."
-    library::SampleLibrary{S}
+    library::SampleLibrary{S,R}
     "Each *Entry*'s *Stream*."
     stream::Vector{Int}
     "Each *Entry*'s generator."
-    rng::Vector{Xoshiro}
+    rng::Vector{R}
     "Each *Entry*'s generator as built, which a rewind restores."
-    start::Vector{Xoshiro}
+    start::Vector{R}
     "The *Quanta* each *Entry* has drawn since its sequence's start."
     drawn::Vector{Int}
     "Each sample's weight at the latest draw, a buffer."
     scores::Vector{Float64}
 end
 
-activity_type(::Union{SampleLibrary{S},StochasticWorkload{S}}) where {S} = S
+function activity_type(::Union{SampleLibrary{S},StochasticWorkload{S}}) where {S}
+    return S
+end
 requirement_type(::StochasticWorkload) = Cycles
 idle_activity(w::SampleLibrary) = w.idle
 idle_activity(w::StochasticWorkload) = w.library.idle
 
-function instantiate(w::SampleLibrary{S}, setup) where {S}
+function instantiate(w::SampleLibrary{S,R}, setup) where {S,R}
     n = Base.length(setup.stream)
     # Every Entry of a Stream starts from its Stream's seed, so duplicates draw alike.
-    seeds = [Xoshiro(rand(setup.rng, UInt64)) for _ in 1:(setup.nstreams)]
+    master = R(something(w.seed, setup.seed))
+    seeds = [R(rand(master, UInt64)) for _ in 1:(setup.nstreams)]
     start = [copy(seeds[setup.stream[e]]) for e in 1:n]
-    return StochasticWorkload{S}(
+    return StochasticWorkload{S,R}(
         w,
         collect(Int, setup.stream),
         [copy(x) for x in start],

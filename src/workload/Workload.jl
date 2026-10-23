@@ -64,7 +64,7 @@ it is returned as it is.
   none, in the order of the *Entries*;
 - **`nominal_frequency`**, each *Entry*'s nominal frequency, in Hz, that of its clock domain:
   what its nominal progress is measured at; `NaN` where none is known;
-- **`rng`**, a generator of `w`'s own;
+- **`seed`**, a `UInt64` of `w`'s own, from which a workload that draws builds its generators;
 - **`multiclock`**, for each *Stream*, `:duplicate` or `:link`: whether its *Entries*, one per
   clock domain, run its sequence each at its own pace, or wait for each other at each
   *Quantum*'s end, which the manager does;

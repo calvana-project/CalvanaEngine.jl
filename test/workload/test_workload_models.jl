@@ -25,7 +25,7 @@ using CalvanaEngine.Workload:
     rewind!,
     validate_workload_model,
     workload
-using Random: Xoshiro
+using Random: MersenneTwister, Xoshiro
 using Test
 
 """A workload model whose *Quanta* are of another *Activity* type than it names."""
@@ -432,13 +432,41 @@ end
         )
         @test rows(run(9), 1) == rows(run(9), 1)
         @test rows(run(9), 1) != rows(run(10), 1)
-        built = instantiate(w, (; nstreams=1, stream=[1, 1], rng=Xoshiro(9)))
+        built = instantiate(w, (; nstreams=1, stream=[1, 1], seed=UInt64(9)))
         draw() = [next_quantum!(built, 1, 2e9, V) for _ in 1:6]
         first_pass = draw()
         @test isnothing(last(first_pass)) && all(!isnothing, first_pass[1:5])
         @test rewind!(built, 1) === built
         @test draw() == first_pass
         @test [next_quantum!(built, 2, 1e9, V) for _ in 1:6] == first_pass   # a duplicate
+    end
+
+    @testset "a library's own seed and generator are kept, the stage's seed set aside" begin
+        rows_of(w; seed) = rows(
+            only(
+                history(
+                    dry_run(
+                        w,
+                        chip_power,
+                        [:MEMORY];
+                        F=[2e9, 1e9],
+                        V,
+                        dt=1e-3,
+                        steps=30,
+                        seed,
+                    ),
+                ),
+            ),
+            1,
+        )
+        own = SampleLibrary(library; idle=quiet, seed=4)
+        @test rows_of(own; seed=1) == rows_of(own; seed=2)        # its own seed wins
+        free = SampleLibrary(library; idle=quiet)
+        @test rows_of(free; seed=1) != rows_of(free; seed=2)
+        twister = SampleLibrary(library; idle=quiet, seed=4, generator=MersenneTwister)
+        built = instantiate(twister, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        @test built.rng isa Vector{MersenneTwister}
+        @test rows_of(twister; seed=1) == rows_of(twister; seed=2)
     end
 
     @testset "a sequence of `length` Quanta ends its Stream" begin
