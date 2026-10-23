@@ -53,6 +53,6 @@ public ExponentialLeakageLaw, ExponentialLeakage
 public power_models, add_power_model!
 
 # --- the stage and its steps ------------------------------------------------------------------
-public power, ChipPower, dynamic_map, static_map, dynamic_channels, activity_names
+public power, ChipPower, dynamic_map, static_map, dynamic_channels, activity_names, models
 
 end # module Power

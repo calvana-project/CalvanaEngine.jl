@@ -22,6 +22,7 @@ using CalvanaEngine.Power:
     dynamic_channels,
     dynamic_map,
     dynamic_power!,
+    models,
     power,
     power_models,
     static_map,
@@ -124,7 +125,7 @@ function _values(chip_power, X)
         T === _CeqActivity && return [_CeqActivity(first(row)) for row in rows]
         return fill(NoActivity(), length(rows))
     end
-    return Tuple(of(j, m) for (j, m) in enumerate(chip_power.models))
+    return Tuple(of(j, m) for (j, m) in enumerate(models(chip_power)))
 end
 
 """`activities` by *Path* turned into *Tile* numbers through `catalog`."""
@@ -141,9 +142,9 @@ end
         :cmos => PowerModel(CMOSDynamic(), _test_leakage(2e4)),
         :dram => PowerModel(NoDynamic(), _test_leakage(5e3)),
     )
-    models = align(catalog, PowerModelType, library)
+    power_models_by_code = align(catalog, PowerModelType, library)
     activities = _by_tile(catalog, _ACTIVITY_PATHS)
-    chip_power = power(chip, models; activities)
+    chip_power = power(chip, power_models_by_code; activities)
     N = ntiles(chip)
     V = [something(v) for v in align(catalog, VoltageDomain, Dict(:VA => 0.8, :VB => 0.9))]
     F = [something(f) for f in align(catalog, ClockDomain, Dict(:CLK => 2e9))]
@@ -179,11 +180,19 @@ end
         end
     end
 
+    @testset "a Tile drawing no dynamic power gets no dynamic Channel, though driven" begin
+        board = tiles(catalog, "/S0/BOARD")
+        stored = power(chip, power_models_by_code; activities=[activities; :STORE => board])
+        @test size(dynamic_map(stored)) == size(dynamic_map(chip_power))
+        @test iszero(sum(dynamic_map(stored)[board, :]))
+        @test stored.dynamic_ranges == chip_power.dynamic_ranges
+    end
+
     @testset "each model's Channels are consecutive, the models in code order" begin
         @test chip_power.dynamic_ranges == [1:4, 5:4]
         @test chip_power.static_ranges == [1:6, 7:7]
-        @test chip_power.models[1] isa PowerModel{CMOSDynamic}
-        @test chip_power.models[2] isa PowerModel{NoDynamic}
+        @test models(chip_power)[1] isa PowerModel{CMOSDynamic}
+        @test models(chip_power)[2] isa PowerModel{NoDynamic}
     end
 
     @testset "dynamic power per Tile through the map, against each Tile by hand" begin
@@ -262,7 +271,7 @@ end
     @testset "models aligned for another compile of the chip are refused" begin
         other = _power_compile()
         @test_throws "the models were not aligned for this chip" power(
-            other.chip, models; activities
+            other.chip, power_models_by_code; activities
         )
         @test_throws "the models were not aligned for this chip" power(
             chip, [library[:cmos], library[:dram]]; activities
@@ -302,17 +311,17 @@ end
         core_2 = only(tiles(catalog, "/S0/CORE_2"))
         some = _by_tile(catalog, [:COMPUTE => ["/S0/CORE_0", "/S0/CORE_1"]])
         @test_logs (:warn, Regex("Tiles $(core_2) have a dynamic power model, but no")) power(
-            chip, models; activities=some
+            chip, power_models_by_code; activities=some
         )
         # The board's memory model draws no dynamic power, and is not warned about.
-        @test_logs power(chip, models; activities)
+        @test_logs power(chip, power_models_by_code; activities)
     end
 
     @testset "an Activity driving Tiles with no power model is refused, naming both" begin
         pad = only(tiles(catalog, "/S0/PAD"))
         leak = [:COMPUTE => tiles(catalog, "/S0/CORE_0"), :LEAK => [pad]]
         @test_throws "the Activity `:LEAK` drives Tiles $(pad), which have no power" power(
-            chip, models; activities=leak
+            chip, power_models_by_code; activities=leak
         )
     end
 
@@ -322,7 +331,7 @@ end
             [:COMPUTE => ["/S0/CORE_0"], :IO => ["/S0/CORE_1"], :COMPUTE => ["/S0/CORE_2"]],
         )
         @test_throws "the Activities `:COMPUTE` are listed more than once" power(
-            chip, models; activities=twice
+            chip, power_models_by_code; activities=twice
         )
     end
 

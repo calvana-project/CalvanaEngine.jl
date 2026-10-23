@@ -32,12 +32,12 @@ using Random: AbstractRNG, Xoshiro, default_rng, randn
 using ..Power:
     AbstractActivity,
     ChipPower,
-    NoActivity,
     PowerModel,
     activity_names,
     activity_type,
     combine_activities,
-    dynamic_channels
+    dynamic_channels,
+    models
 import ..Power: activity_type, instantiate
 
 include("interface.jl")

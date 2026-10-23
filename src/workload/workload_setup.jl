@@ -131,7 +131,7 @@ function workload(
 )
     names = activity_names(chip_power)
     channels = dynamic_channels(chip_power)
-    power_models = chip_power.models
+    power_models = models(chip_power)
     clocks = _clocks(chip_power)
     streams, settings = _resolve(workloads, names, clocks, multiclock, at_end)
     _feeders(streams, names)
@@ -508,23 +508,9 @@ end
     _delivery(w, reads::Type) -> callable, or nothing
 
 Return how the values `w` writes become values of the type `reads` a power model reads,
-`(x, V, F) -> y`, or `nothing` where they cannot.
+`(x, V, F) -> y`, or `nothing` where they cannot: as they are, where `w` writes that type.
 """
-function _delivery(w, reads::Type)
-    # A model reading NoActivity needs nothing of any workload's values.
-    reads === NoActivity && return _Nothing()
-    return _own_delivery(w, reads)
-end
-
-"""
-    _own_delivery(w, reads::Type) -> callable, or nothing
-
-Return how `w`'s own values become values of the type `reads`, or `nothing` where they cannot:
-as they are, where `w` writes that type.
-"""
-function _own_delivery(w, reads::Type)
-    return reads === activity_type(w) ? _Same() : nothing
-end
+_delivery(w, reads::Type) = reads === activity_type(w) ? _Same() : nothing
 
 """
     _route_delivery(w, model::PowerModel) -> callable

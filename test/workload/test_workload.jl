@@ -168,8 +168,8 @@ function _workload_power(lite=CMOSDynamic())
         :COMPUTE => vcat(tiles(catalog, "/S0/CORE_0"), tiles(catalog, "/S0/CORE_1")),
         :MEMORY => vcat(tiles(catalog, "/S0/CORE_0"), tiles(catalog, "/S0/CORE_2")),
     ]
-    models = align(catalog, PowerModelType, library)
-    return power(chip, models; activities), catalog
+    power_models_by_code = align(catalog, PowerModelType, library)
+    return power(chip, power_models_by_code; activities), catalog
 end
 
 @testset "workload" begin

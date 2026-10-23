@@ -10,15 +10,6 @@ struct _Same end
 (::_Same)(x, V, F) = x
 
 """
-    _Nothing()
-
-The delivery of any workload's values to a power model reading [`NoActivity`](@ref
-CalvanaEngine.Power.NoActivity), which needs nothing of them.
-"""
-struct _Nothing end
-(::_Nothing)(x, V, F) = NoActivity()
-
-"""
     _Route{D}
 
 Where one workload's *Entries* go among one power model's dynamic *Channels*: entry `j` sends

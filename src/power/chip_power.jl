@@ -37,10 +37,8 @@ A chip's power, set up by [`power`](@ref) for one compiled chip: its dynamic and
 and every buffer the step functions write into. Evaluate it with
 [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), which allocate
 nothing; read its maps with [`dynamic_map`](@ref) and [`static_map`](@ref), and what its
-dynamic *Channels* are with [`dynamic_channels`](@ref) and [`activity_names`](@ref). Its
-power models, built for its *Channels*, are in the field `models`, one per power-model code
-with *Channels*, in code order: the order [`dynamic_power!`](@ref) takes their *Activity*
-values in.
+dynamic *Channels* are with [`dynamic_channels`](@ref) and [`activity_names`](@ref), and its
+power models, built for its *Channels*, with [`models`](@ref).
 
 Note that the step functions write into buffers it holds, and return them: a result is
 overwritten by the next call, and one `ChipPower` is not used from two threads at once.
@@ -128,6 +126,15 @@ modify it.
 activity_names(chip_power::ChipPower) = chip_power.activity_names
 
 """
+    models(chip_power::ChipPower) -> Tuple
+
+Return `chip_power`'s power models, each a [`PowerModel`](@ref) built for its *Channels*: one
+per power-model code with *Channels*, in code order, the order [`dynamic_power!`](@ref) takes
+their *Activity* values in. Read them; do not modify them.
+"""
+models(chip_power::ChipPower) = chip_power.models
+
+"""
     dynamic_channels(chip_power::ChipPower)
         -> @NamedTuple{activity::Vector{Int},voltage::Vector{Int},clock::Vector{Int},model::Vector{Int}}
 
@@ -135,7 +142,7 @@ Return what each dynamic *Channel* stands for, one entry per *Channel*, in their
 
 - **`activity`**, the number of its *Activity*, in the order of [`activity_names`](@ref);
 - **`voltage`** and **`clock`**, its voltage and clock domain codes, `0` for none;
-- **`model`**, the position of its power model in `chip_power.models`, which is the position
+- **`model`**, the position of its power model in [`models`](@ref)`(chip_power)`, which is the position
   of its values in what [`dynamic_power!`](@ref) is given.
 
 Each model's *Channels* are consecutive. Read the vectors; do not modify them.
@@ -178,7 +185,7 @@ that the next call overwrites. Allocates nothing.
   [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, VoltageDomain, …)` orders
   them, and **`F`** each clock domain's frequency, in Hz, likewise.
 - **`values`** holds the *Activity* values of each model's dynamic *Channels*: one vector per
-  model, in the order of `chip_power.models`, each of the type
+  model, in the order of [`models`](@ref)`(chip_power)`, each of the type
   [`activity_type`](@ref)`(model.dynamic)` returns and as long as the model's dynamic
   *Channels*, in their order (see [`dynamic_channels`](@ref)).
 

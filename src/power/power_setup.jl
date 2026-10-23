@@ -22,7 +22,8 @@ The *Channels*:
 - **A powered *Tile*** is one whose *Leaf* has a power model; a *Tile* with no *Leaf*, such as
   a heatsink's, has no *Channel*.
 - **A dynamic *Channel*** stands for every powered *Tile* driven by one *Activity* with one
-  voltage domain, one clock domain and one power model. **A static *Channel*** stands for one
+  voltage domain, one clock domain and one power model. A *Tile* whose model's dynamic part is
+  [`NoDynamic`](@ref) has none, driven or not. **A static *Channel*** stands for one
   powered *Tile*, those held at a fixed temperature included, since their power is reported.
 - **Each model's *Channels* are consecutive**, the models in the order of their codes.
 
@@ -80,9 +81,11 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_models());
+julia> power_models_by_code = align(catalog, PowerModelType, power_models());
 
-julia> chip_power = power(chip, models; activities=[:COMPUTE => tiles(catalog, "/CORE")])
+julia> activities = [:COMPUTE => tiles(catalog, "/CORE")];
+
+julia> chip_power = power(chip, power_models_by_code; activities)
 ChipPower: 1 dynamic and 4 static Channels, 1 power model
 
 julia> dynamic_channels(chip_power)
@@ -115,8 +118,12 @@ function power(
     _refuse_unpowered(activities, driven, powered)
 
     # The dynamic Channels: one per (model, Activity, voltage domain, clock domain), sorted in
-    # that order, so that each model's Channels are consecutive.
-    pairs = [(tile, i) for (i, tiles) in enumerate(driven) for tile in tiles]
+    # that order, so that each model's Channels are consecutive. A Tile whose model draws no
+    # dynamic power has none, driven or not: there is nothing for an Activity to give it.
+    pairs = [
+        (tile, i) for (i, tiles) in enumerate(driven) for
+        tile in tiles if !(models[model_code[tile]].dynamic isa NoDynamic)
+    ]
     key(tile, i) = (Int(model_code[tile]), i, Int(voltage[tile]), Int(clock[tile]))
     channel_keys = sort!(unique(key(tile, i) for (tile, i) in pairs))
     channel = Dict(k => j for (j, k) in enumerate(channel_keys))

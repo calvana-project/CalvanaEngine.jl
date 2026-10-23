@@ -93,8 +93,8 @@ function instantiate(r::Reroute{W,T}, setup) where {W,T}
     return Reroute(r.f, instantiate(r.inner, setup), T)
 end
 
-function _own_delivery(r::Reroute{W,T}, reads::Type) where {W,T}
-    return reads === T ? r.f : _own_delivery(r.inner, reads)
+function _delivery(r::Reroute{W,T}, reads::Type) where {W,T}
+    return reads === T ? r.f : _delivery(r.inner, reads)
 end
 _written_type(r::Reroute) = _written_type(r.inner)
 _waits_for_quanta(r::Reroute) = _waits_for_quanta(r.inner)
