@@ -82,7 +82,7 @@ activity_type(r::Reroute) = activity_type(r.inner)
 idle_activity(r::Reroute) = idle_activity(r.inner)
 progress_unit(r::Reroute) = progress_unit(r.inner)
 default_report(r::Reroute) = default_report(r.inner)
-reset!(r::Reroute) = (reset!(r.inner); r)
+rewind!(r::Reroute, e::Int) = (rewind!(r.inner, e); r)
 next_input!(r::Reroute, args...) = next_input!(r.inner, args...)
 
 function instantiate(r::Reroute{W,T}, setup) where {W,T}

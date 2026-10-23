@@ -17,6 +17,7 @@ using CalvanaEngine.Workload:
     next_input!,
     progress_unit,
     reset!,
+    rewind!,
     validate_workload,
     workload
 using Test
@@ -27,7 +28,7 @@ struct _Careless <: AbstractWorkload end
 CalvanaEngine.Power.activity_type(::_Careless) = CMOSActivity
 CalvanaEngine.Workload.default_report(::_Careless) = TraceReplayReport([0.0, 0.0])
 CalvanaEngine.Workload.progress_unit(::_Careless) = :seconds
-CalvanaEngine.Workload.reset!(w::_Careless) = w
+CalvanaEngine.Workload.rewind!(w::_Careless, e::Int) = w
 function CalvanaEngine.Workload.next_input!(
     ::_Careless, out, held, report, F, V, steps_left, dt
 )
@@ -114,10 +115,10 @@ end
         @test report isa TraceReplayReport && report.seconds == [0.002, 0.002]
     end
 
-    @testset "TraceReplay: reset! replays from the start" begin
+    @testset "TraceReplay: an Entry rewound replays from the start" begin
         w, out, held, report = _replay(TraceReplay([[0.002 => busy, 0.001 => quiet]]))
         before = _events(w, out, held, report)
-        @test reset!(w) === w
+        @test rewind!(w, 1) === w
         @test _events(w, out, held, report) == before
     end
 
@@ -199,7 +200,7 @@ end
         b = only(wl.bound)
         @test b.workload isa Reroute && b.report isa TraceReplayReport
         @test progress_unit(b.workload) == :seconds
-        @test reset!(b.workload) === b.workload
+        @test rewind!(b.workload, 1) === b.workload
     end
 end
 

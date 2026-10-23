@@ -3,7 +3,7 @@
 
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
-             idle=(;), seed=nothing, record=true) -> ChipWorkload
+             idle=(;), at_end=:hold, until=:first, seed=nothing, record=true) -> ChipWorkload
 
 Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
@@ -19,6 +19,15 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 - **`idle`** gives a *Stream*'s idle value, of the type its workload writes, as a `NamedTuple`,
   `(COMPUTE = CMOSActivity(1e-10, 0.0, 0.0),)`; a *Stream* given none takes its workload's
   [`idle_activity`](@ref).
+- **`at_end`** says what a *Stream* does when its sequence ends: `:restart`, it starts again on
+  its own; `:restart_together`, it holds its idle value until every `:restart_together` *Stream*
+  of its workload has ended, and they start again at once; `:hold`, it holds its last values,
+  the default; `:idle`, it holds its idle value. Give it for every *Stream*, or as a
+  `NamedTuple`, `(COMPUTE = :restart,)`, the others holding.
+- **`until`** says when the run ends, [`next_input!`](@ref) then returning `0`: `:first`, at
+  the first *Stream*'s end, the default; `:last`, once every *Stream* has reached its end; a
+  number `n`, once every *Stream* has reached it `n` times; `:limit`, never, the simulation's
+  own limit ending the run.
 - **`seed`**, an integer, makes every workload's random numbers reproducible: each is given
   its own generator, derived from it. Left out, the generators are seeded at random.
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
@@ -44,9 +53,12 @@ Throws `ArgumentError`, naming the *Streams*:
   not write, naming both types;
 - where a *Stream* runs on more than one clock domain and `multiclock` says nothing of it, or
   `multiclock` holds a value other than `:duplicate` and `:link`;
-- where a linked *Stream* has no idle value, or `idle` gives one of a type its workload does
-  not write;
-- where `multiclock` or `idle` names a *Stream* that is no *Activity* of `chip_power`.
+- where a linked *Stream*, or one whose `at_end` is `:idle` or `:restart_together`, has no idle
+  value, or `idle` gives one of a type its workload does not write;
+- where `at_end` holds a value other than the four, or `until` other than `:first`, `:last`,
+  `:limit` or a positive integer;
+- where `multiclock`, `idle` or `at_end` names a *Stream* that is no *Activity* of
+  `chip_power`.
 
 # Examples
 A core whose one *Activity* replays a trace, set up and stepped:
@@ -101,6 +113,8 @@ function workload(
     workloads::AbstractVector{<:Pair};
     multiclock=nothing,
     idle::NamedTuple=(;),
+    at_end=:hold,
+    until=:first,
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
 )
@@ -110,7 +124,8 @@ function workload(
     _feeders(workloads, names)
     clocks = _clocks(chip_power)
     streams = [Symbol[name for name in s] for (_, s) in workloads]
-    _check_flags(multiclock, idle, names, clocks, workloads, streams)
+    _check_flags(multiclock, idle, at_end, names, clocks, workloads, streams)
+    _check_until(until)
     generators = _generators(seed, length(workloads))
     setups = [
         _setup(w, streams[i], names, clocks, multiclock, idle, generators[i]) for
@@ -159,6 +174,7 @@ function workload(
                 for (j, model) in enumerate(power_models)
             ],
             record,
+            Symbol[_at_end(at_end, name) for name in streams[i]],
         ) for (i, (w, _)) in enumerate(workloads)
     )
     values = Tuple(
@@ -167,7 +183,14 @@ function workload(
     )
     per_model(codes) = [codes[channels.model .== j] for j in eachindex(power_models)]
     return ChipWorkload(
-        bound, values, per_model(channels.voltage), per_model(channels.clock), record, 0, 0
+        bound,
+        values,
+        per_model(channels.voltage),
+        per_model(channels.clock),
+        record,
+        until isa Symbol ? until : Int(until),
+        0,
+        0,
     )
 end
 
@@ -289,7 +312,7 @@ function _feeders(workloads, names::Vector{Symbol}; every::Bool=true)
 end
 
 """
-    _check_flags(multiclock, idle::NamedTuple, names::Vector{Symbol},
+    _check_flags(multiclock, idle::NamedTuple, at_end, names::Vector{Symbol},
                  clocks::Vector{Vector{Int}}, workloads, streams::Vector{Vector{Symbol}})
         -> Nothing
 
@@ -302,6 +325,7 @@ idle value; or where `idle` gives a value of a type its *Stream*'s workload does
 function _check_flags(
     multiclock,
     idle::NamedTuple,
+    at_end,
     names::Vector{Symbol},
     clocks::Vector{Vector{Int}},
     workloads,
@@ -319,7 +343,24 @@ function _check_flags(
             ),
         )
     end
-    for (keyword, named) in (("multiclock", first.(given)), ("idle", collect(keys(idle))))
+    ends = (:restart, :restart_together, :hold, :idle)
+    ending = at_end isa NamedTuple ? collect(pairs(at_end)) : Pair{Symbol,Any}[]
+    if !(at_end isa Symbol || at_end isa NamedTuple) ||
+        (at_end isa Symbol && !(at_end in ends)) ||
+        any(((_, v),) -> !(v in ends), ending)
+        throw(
+            ArgumentError(
+                "`at_end` is $(repr(at_end)); give `:restart`, `:restart_together`, `:hold` " *
+                "or `:idle`, for every Stream, or a NamedTuple of them for each, such as " *
+                "`(COMPUTE = :restart,)`",
+            ),
+        )
+    end
+    for (keyword, named) in (
+        ("multiclock", first.(given)),
+        ("idle", collect(keys(idle))),
+        ("at_end", first.(ending)),
+    )
         unknown = [name for name in named if !(name in names)]
         isempty(unknown) || throw(
             ArgumentError(
@@ -330,7 +371,7 @@ function _check_flags(
         )
     end
     index = Dict(name => a for (a, name) in enumerate(names))
-    silent, unidle, mistyped = String[], String[], String[]
+    silent, unidle, idle_at_end, mistyped = String[], String[], String[], String[]
     for (i, (w, _)) in enumerate(workloads), name in streams[i]
         T = _written_type(w)
         if haskey(idle, name) && !(idle[name] isa T)
@@ -338,6 +379,10 @@ function _check_flags(
                 mistyped,
                 "`:$(name)` is given a $(nameof(typeof(idle[name]))), its workload writes $(nameof(T))",
             )
+        end
+        if _at_end(at_end, name) in (:idle, :restart_together) &&
+            isnothing(_idle(idle, name, w))
+            push!(idle_at_end, "`:$(name)`")
         end
         cs = clocks[index[name]]
         length(cs) > 1 || continue
@@ -361,11 +406,46 @@ function _check_flags(
             "`idle = (COMPUTE = …,)`",
         ),
     )
+    isempty(idle_at_end) || throw(
+        ArgumentError(
+            "the Streams " *
+            join(idle_at_end, ", ") *
+            " hold their idle value at their end, as `at_end` says, and have none; give one " *
+            "with `idle`, such as `idle = (COMPUTE = …,)`",
+        ),
+    )
     isempty(mistyped) || throw(
         ArgumentError("the idle value of " * join(mistyped, "; ") * "; give it that type"),
     )
     return nothing
 end
+
+"""
+    _check_until(until) -> Nothing
+
+Throw `ArgumentError` where `until` is none of `:first`, `:last`, `:limit` and a positive
+integer.
+"""
+function _check_until(until)
+    (
+        (until isa Symbol && until in (:first, :last, :limit)) ||
+        (until isa Integer && until > 0)
+    ) || throw(
+        ArgumentError(
+            "`until` is $(repr(until)); give `:first`, `:last`, `:limit`, or a number of " *
+            "repetitions",
+        ),
+    )
+    return nothing
+end
+
+"""
+    _at_end(at_end, name::Symbol) -> Symbol
+
+Return what `at_end` says the *Stream* `name` does at its end: `:hold` where it says nothing.
+"""
+_at_end(at_end::Symbol, ::Symbol) = at_end
+_at_end(at_end::NamedTuple, name::Symbol) = get(at_end, name, :hold)
 
 """
     _multiclock(multiclock, name::Symbol) -> Symbol, or nothing
@@ -417,18 +497,19 @@ _written_type(w::AbstractWorkload) = activity_type(w)
 
 """
     _bind(w::AbstractWorkload, streams::Vector{Symbol}, setup::NamedTuple, routes,
-          record::Bool) -> _Bound
+          record::Bool, at_end::Vector{Symbol}) -> _Bound
 
-Build `w` with `setup`, and return it with the buffers, report, routes and history the manager
-keeps for it.
+Build `w` with `setup`, and return it with what each of its *Streams* does at its end, and the
+buffers, report, routes and history the manager keeps for it.
 """
-function _bind(w::AbstractWorkload, streams, setup, routes, record::Bool)
+function _bind(w::AbstractWorkload, streams, setup, routes, record::Bool, at_end)
     built = instantiate(w, setup)
     T = _written_type(built)
     n = length(setup.stream)
     history = (;
         event=Int[],
         entry=Int[],
+        repetition=Int[],
         stream=Symbol[],
         clock=Int[],
         start=Int[],
@@ -442,9 +523,15 @@ function _bind(w::AbstractWorkload, streams, setup, routes, record::Bool)
         streams,
         setup.stream,
         setup.clock,
+        at_end,
+        Union{Nothing,T}[x for x in setup.idle],
         Vector{T}(undef, n),
         zeros(Int, n),
         zeros(Bool, n),
+        zeros(Bool, n),
+        zeros(Bool, n),
+        zeros(Int, n),
+        ones(Int, n),
         zeros(n),
         default_report(built),
         Tuple(routes),

@@ -125,6 +125,14 @@ The walk through at the end of this page builds one.
   time is in seconds or cycles; values whose events end within a step are mixed into it.
 - **An *Entry*'s values reach every dynamic *Channel* of its *Stream* and clock**, whatever the
   *Channel*'s voltage domain and power model.
+- **What a *Stream* does at its end, and when the run ends, are two settings.** `at_end`, per
+  *Stream*: start again (`:restart`), hold the last values (`:hold`), hold the idle value
+  (`:idle`), or idle until the workload's other such *Streams* end and start again with them
+  (`:restart_together`). `until`, for the run: at the first end (`:first`), once every
+  *Stream* has ended (`:last`) or ended a number of times, or never (`:limit`), the
+  simulation's own limit ending it. A workload only says how to go back to its start,
+  [`rewind!`](@ref CalvanaEngine.Workload.rewind!); the rest is written once, for every
+  workload.
 - **The run's result is its history,** [`history`](@ref CalvanaEngine.Workload.history): one
   row per event and *Entry*, with the event's progress and its progress at nominal frequency,
   in the workload's [`progress_unit`](@ref CalvanaEngine.Workload.progress_unit). With

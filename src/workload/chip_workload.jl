@@ -33,11 +33,17 @@ struct _Route{D}
     deliver::D
 end
 
+# The hold of an Entry whose Stream has ended and which now holds a value until something else
+# happens: long enough never to be the fewest steps any Entry holds, short enough that taking
+# steps off it never overflows.
+const _FOREVER = typemax(Int) ÷ 4
+
 """
     _Bound{W,T,R,P,H}
 
 One workload built for a chip, with everything the manager keeps for it: its *Streams* and
-*Entries*, its buffers, its report, its routes to the power models, and its history.
+*Entries*, what each *Stream* does at its end, its buffers, its report, its routes to the power
+models, and its history.
 """
 struct _Bound{W<:AbstractWorkload,T,R<:AbstractWorkloadReport,P<:Tuple,H<:NamedTuple}
     "The workload, built for its *Entries*."
@@ -48,12 +54,24 @@ struct _Bound{W<:AbstractWorkload,T,R<:AbstractWorkloadReport,P<:Tuple,H<:NamedT
     stream::Vector{Int}
     "Each *Entry*'s clock domain code, `0` for none."
     clock::Vector{Int}
+    "What each *Stream* does at its end: `:restart`, `:restart_together`, `:hold` or `:idle`."
+    at_end::Vector{Symbol}
+    "Each *Stream*'s idle value, or `nothing`."
+    idle::Vector{Union{Nothing,T}}
     "Each *Entry*'s current values."
     out::Vector{T}
     "Each *Entry*'s steps still held."
     held::Vector{Int}
-    "Whether each *Entry* was written at the latest call."
+    "Whether each *Entry*'s values changed at the latest call, for delivery."
     fresh::Vector{Bool}
+    "Whether each *Entry* is written by the model's call under way."
+    writing::Vector{Bool}
+    "Whether each *Entry* has ended and holds a value until its *Stream* restarts."
+    waiting::Vector{Bool}
+    "How many times each *Entry* has reached its end."
+    ended::Vector{Int}
+    "Each *Entry*'s repetition of its *Stream*'s sequence, from 1."
+    repetition::Vector{Int}
     "Each *Entry*'s frequency, in Hz, gathered at each call."
     frequency::Vector{Float64}
     "The workload's report."
@@ -89,6 +107,8 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     const channel_clock::Vector{Vector{Int}}
     "Whether a history is recorded."
     const record::Bool
+    "When the run ends: `:first`, `:last`, `:limit`, or a number of repetitions."
+    const until::Union{Symbol,Int}
     "The steps run since the start."
     now::Int
     "The calls that wrote values since the start."
@@ -133,12 +153,14 @@ Return each workload's history, in the order [`workload`](@ref) was given them: 
 - **`event`**, the number of the call that wrote the row, from 1;
 - **`entry`**, the *Entry*'s number in its workload, and **`stream`** and **`clock`**, its *Stream*
   and clock domain code;
+- **`repetition`**, the repetition of the *Stream*'s sequence the row belongs to, from 1;
 - **`start`**, the step its values start at, from 0, and **`steps_held`**, the steps they hold;
 - **`progress`** and **`nominal_progress`**, the event's work in the workload's
   [`progress_unit`](@ref);
 - one column per field of the values the workload writes.
 
-Empty where `wl` was built with `record=false`. A `NamedTuple` of `Vector`s is a table to any
+Only what the workload writes is a row: an *Entry* holding its last values or its idle value
+after its *Stream*'s end has none. Empty where `wl` was built with `record=false`. A `NamedTuple` of `Vector`s is a table to any
 package reading Tables.jl tables, such as `DataFrame(history(wl)[1])`. Read it; do not modify
 it.
 """
@@ -178,15 +200,16 @@ end
 """
     _record!(b::_Bound, wl::ChipWorkload) -> Nothing
 
-Add a row to `b`'s history for each of its *Entries* written at the latest call; an *Entry*
-whose *Stream* has ended was given nothing, and has none.
+Add a row to `b`'s history for each of its *Entries* the model's call under way wrote; an
+*Entry* whose *Stream* has ended was given nothing, and has none.
 """
 function _record!(b::_Bound, wl::ChipWorkload)
     h, done, nominal = b.history, progress(b.report), nominal_progress(b.report)
     for e in eachindex(b.fresh)
-        (b.fresh[e] && b.held[e] > 0) || continue
+        (b.writing[e] && b.held[e] > 0) || continue
         push!(h.event, wl.events)
         push!(h.entry, e)
+        push!(h.repetition, b.repetition[e])
         push!(h.stream, b.streams[b.stream[e]])
         push!(h.clock, b.clock[e])
         push!(h.start, wl.now)
@@ -225,13 +248,19 @@ run out: the steps the simulation runs before calling again.
   `V` may change, or to the end of the run; the steps returned are never more.
 - **`dt`** is the length of a step, in s.
 
-Returns `0` once a *Stream* of any workload has ended: the workloads run together while every
-*Stream* runs. Records a history row for each *Entry* written, where `wl` records one; allocates
-nothing otherwise.
+An *Entry* whose *Stream* reaches its end does what its `at_end` says: it is written again from
+its start, holds its last values, or holds its idle value until its workload's *Streams* have
+all ended and restart together. Returns `0` when the run ends, as `until` says: at the first
+*Stream*'s end, once every *Stream* has reached its end, once each has a number of times, or
+never, the simulation's own limit ending the run.
+
+Records a history row for each *Entry* written, where `wl` records one; allocates nothing
+otherwise.
 """
 function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
     wl.events += 1
-    _call!(wl.bound, wl, F, V, Int(steps_left), Float64(dt)) && return 0
+    reached = _call!(wl.bound, wl, F, V, Int(steps_left), Float64(dt))
+    _finished(wl, reached) && return 0
     n = _shortest(wl.bound, Int(steps_left))
     _spend!(wl.bound, n)
     wl.now += n
@@ -239,30 +268,126 @@ function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
 end
 
 """
+    _finished(wl::ChipWorkload, reached::Bool) -> Bool
+
+Return whether the run ends, as `wl`'s `until` says, given whether a *Stream* reached its end
+at this call.
+"""
+function _finished(wl::ChipWorkload, reached::Bool)
+    until = wl.until
+    until === :limit && return false
+    until === :first && return reached
+    times = until === :last ? 1 : until
+    return _fewest_ends(wl.bound, typemax(Int)) >= times
+end
+
+"""
+    _fewest_ends(bound::Tuple, n::Int) -> Int
+
+Return the fewest times any *Entry* of `bound` has reached its end, and at most `n`.
+"""
+_fewest_ends(::Tuple{}, n::Int) = n
+function _fewest_ends(bound::Tuple, n::Int)
+    return _fewest_ends(Base.tail(bound), min(n, minimum(first(bound).ended)))
+end
+
+"""
     _call!(bound, wl::ChipWorkload, F, V, steps_left::Int, dt::Float64) -> Bool
 
-Call each workload of `bound` whose *Entries* include one whose values have run out, deliver
-what it writes and record it; return whether a *Stream* has ended. `bound` is a `Tuple` of them,
-walked unrolled, or one.
+Call each workload of `bound` whose *Entries* include one whose values have run out, apply
+what each *Stream* that reaches its end does there, deliver what changed and record it; return
+whether a *Stream* reached its end. `bound` is a `Tuple` of them, walked unrolled, or one.
 """
 _call!(::Tuple{}, wl, F, V, steps_left, dt) = false
 function _call!(bound::Tuple, wl, F, V, steps_left, dt)
-    ended = _call!(first(bound), wl, F, V, steps_left, dt)
-    return _call!(Base.tail(bound), wl, F, V, steps_left, dt) | ended
+    reached = _call!(first(bound), wl, F, V, steps_left, dt)
+    return _call!(Base.tail(bound), wl, F, V, steps_left, dt) | reached
 end
 function _call!(b::_Bound, wl, F, V, steps_left, dt)
-    if !any(iszero, b.held)
-        fill!(b.fresh, false)
-        return false
-    end
+    fill!(b.fresh, false)
+    any(iszero, b.held) || return false
     for e in eachindex(b.held)
-        b.fresh[e] = iszero(b.held[e])
         b.frequency[e] = iszero(b.clock[e]) ? 0.0 : Float64(F[b.clock[e]])
     end
-    next_input!(b.workload, b.out, b.held, b.report, b.frequency, V, steps_left, dt)
+    _write!(b, wl, V, steps_left, dt)
+    reached = _at_end!(b)
+    # Entries rewound at their end are written again in this call. One that ends again at once
+    # has a sequence of no length, and holds its last values rather than loop.
+    if any(iszero, b.held)
+        _write!(b, wl, V, steps_left, dt)
+        for e in eachindex(b.held)
+            if b.writing[e] && iszero(b.held[e])
+                b.held[e], b.waiting[e] = _FOREVER, true
+            end
+        end
+    end
     _fan_out!(wl.values, b.routes, b, wl, V, F, 1)
+    return reached
+end
+
+"""
+    _write!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64) -> Nothing
+
+Have `b`'s workload write its *Entries* whose values have run out, and record them.
+"""
+function _write!(b::_Bound, wl, V, steps_left, dt)
+    for e in eachindex(b.held)
+        b.writing[e] = iszero(b.held[e])
+        b.fresh[e] |= b.writing[e]
+    end
+    next_input!(b.workload, b.out, b.held, b.report, b.frequency, V, steps_left, dt)
     wl.record && _record!(b, wl)
-    return any(iszero, b.held)
+    return nothing
+end
+
+"""
+    _at_end!(b::_Bound) -> Bool
+
+Apply, to each *Entry* of `b` that has just reached its *Stream*'s end, what its *Stream* does
+there; return whether any had.
+"""
+function _at_end!(b::_Bound)
+    reached = false
+    for e in eachindex(b.held)
+        (b.writing[e] && iszero(b.held[e])) || continue
+        reached = true
+        b.ended[e] += 1
+        s = b.stream[e]
+        policy = b.at_end[s]
+        if policy === :restart
+            rewind!(b.workload, e)
+            b.repetition[e] += 1
+        else
+            # :hold keeps the last values; :idle and :restart_together hold the idle value.
+            policy === :hold || (b.out[e] = something(b.idle[s]))
+            b.held[e], b.waiting[e] = _FOREVER, true
+        end
+    end
+    reached && _restart_together!(b)
+    return reached
+end
+
+"""
+    _restart_together!(b::_Bound) -> Nothing
+
+Rewind the *Entries* of `b`'s `:restart_together` *Streams* once every one of them waits at
+its end, so that they start again at once.
+"""
+function _restart_together!(b::_Bound)
+    together = false
+    for e in eachindex(b.held)
+        b.at_end[b.stream[e]] === :restart_together || continue
+        b.waiting[e] || return nothing
+        together = true
+    end
+    together || return nothing
+    for e in eachindex(b.held)
+        b.at_end[b.stream[e]] === :restart_together || continue
+        rewind!(b.workload, e)
+        b.repetition[e] += 1
+        b.held[e], b.waiting[e] = 0, false
+    end
+    return nothing
 end
 
 """
@@ -289,13 +414,19 @@ end
 """
     reset!(wl::ChipWorkload) -> wl
 
-Restart every workload of `wl` from its beginning, clear its history, and return it; the next
-[`next_input!`](@ref) writes every *Entry*.
+Restart every workload of `wl` from its beginning, rewinding each of its *Entries*, clear its
+history and its repetitions, and return it; the next [`next_input!`](@ref) writes every
+*Entry*. Allocates nothing.
 """
 function reset!(wl::ChipWorkload)
     _each_bound(wl.bound) do b
-        reset!(b.workload)
+        for e in eachindex(b.held)
+            rewind!(b.workload, e)
+        end
         fill!(b.held, 0)
+        fill!(b.waiting, false)
+        fill!(b.ended, 0)
+        fill!(b.repetition, 1)
         foreach(empty!, b.history)
         return nothing
     end

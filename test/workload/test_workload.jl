@@ -118,7 +118,7 @@ end
 CalvanaEngine.Workload.progress(r::_SteadyReport) = r.seconds
 CalvanaEngine.Workload.nominal_progress(r::_SteadyReport) = r.seconds
 CalvanaEngine.Workload.progress_unit(::_SteadyBuilt) = :seconds
-CalvanaEngine.Workload.reset!(w::_SteadyBuilt) = (fill!(w.done, 0); w)
+CalvanaEngine.Workload.rewind!(w::_SteadyBuilt, e::Int) = (w.done[e]=0; w)
 
 function CalvanaEngine.Workload.next_input!(
     w::_SteadyBuilt, out, held, report, F, V, steps_left, dt
@@ -369,5 +369,122 @@ end
         @test by_hand.setup == only(staged.bound).workload.setup
         # By hand, a workload need not run every Stream.
         @test instantiate(steady, chip_power, [:MEMORY]).setup.stream == [1]
+    end
+
+    @testset "at_end = :restart: an Entry starts its sequence again, the run going on" begin
+        steady = _Steady(busy, [1, 3], 2)
+        wl = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            at_end=:restart,
+            until=:limit,
+        )
+        @test [next_input!(wl, F, V, 100, dt) for _ in 1:3] == [1, 1, 1]
+        b = only(wl.bound)
+        @test b.repetition == [2, 2, 1] && b.ended == [1, 1, 0]
+        h = only(history(wl))
+        @test h.repetition[h.event .== 3] == [2, 2]
+    end
+
+    @testset "until = n: the run ends once every Stream has reached its end n times" begin
+        steady = _Steady(busy, [1, 3], 2)
+        wl = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            at_end=:restart,
+            until=2,
+        )
+        steps = 0
+        while (n = next_input!(wl, F, V, 100, dt)) > 0
+            steps += n
+        end
+        @test steps == 12                   # MEMORY's two sequences of 6 steps
+        @test only(wl.bound).ended[3] == 2
+    end
+
+    @testset "at_end = :hold, until = :last: the first to end holds until the last ends" begin
+        steady = _Steady(busy, [1, 3], 2)
+        wl = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            at_end=:hold,
+            until=:last,
+        )
+        steps = 0
+        while (n = next_input!(wl, F, V, 100, dt)) > 0
+            steps += n
+        end
+        @test steps == 6
+        @test first(activity_values(wl)) == [busy, busy, busy]
+    end
+
+    @testset "at_end = :idle: an ended Stream's Channels take its idle value" begin
+        steady = _Steady(busy, [1, 3], 2)
+        wl = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            at_end=(COMPUTE=:idle,),
+            idle=(COMPUTE=quiet,),
+            until=:last,
+        )
+        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:3)
+        @test activity_values(wl) == ([quiet, quiet, busy], [busy])
+    end
+
+    @testset "at_end = :restart_together: ended Streams idle, then all start again at once" begin
+        steady = _Steady(busy, [1, 3], 2)
+        wl = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            at_end=:restart_together,
+            idle=(COMPUTE=quiet, MEMORY=quiet),
+            until=:limit,
+        )
+        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:3)
+        @test first(activity_values(wl)) == [quiet, quiet, busy]      # COMPUTE waits
+        @test next_input!(wl, F, V, 100, dt) == 3                     # MEMORY's last event
+        @test next_input!(wl, F, V, 100, dt) == 1                     # all start again
+        b = only(wl.bound)
+        @test b.repetition == [2, 2, 2] && !any(b.waiting)
+        @test first(activity_values(wl)) == [busy, busy, busy]
+    end
+
+    @testset "at_end and until: their values, and an idle end with no idle value, refused" begin
+        steady = _Steady(busy, [1, 3], 2)
+        run(; kw...) = workload(
+            chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, kw...
+        )
+        @test_throws "`at_end` is :spin" run(; at_end=:spin)
+        @test_throws "`at_end` names `:CACHE`, which are no Stream" run(;
+            at_end=(CACHE=:idle,)
+        )
+        @test_throws "the Streams `:COMPUTE`, `:MEMORY` hold their idle value at their end" run(;
+            at_end=:idle
+        )
+        @test_throws "`until` is 0" run(; until=0)
+        @test_throws "`until` is :never" run(; until=:never)
+    end
+
+    @testset "reset! rewinds every Entry, restarts the repetitions, and allocates nothing" begin
+        steady = _Steady(busy, [1, 3], 10^9)
+        wl = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            at_end=:restart,
+            until=:limit,
+            record=false,
+        )
+        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:5)
+        reset!(wl)
+        @test only(wl.bound).repetition == [1, 1, 1]
+        @test only(wl.bound).workload.done == zeros(Int, 3)
+        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:5)
+        @test (@allocated reset!(wl)) == 0
     end
 end

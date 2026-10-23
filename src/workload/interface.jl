@@ -17,7 +17,7 @@ A workload model is a subtype with methods of:
   out;
 - [`default_report`](@ref), its report, and [`progress_unit`](@ref), the unit of its
   progress;
-- [`reset!`](@ref), which restarts it.
+- [`rewind!`](@ref), which puts one of its *Entries* back at the start of its sequence.
 
 It may add a method of [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`,
 returning its form built for one chip's *Entries*, and one of [`idle_activity`](@ref).
@@ -32,7 +32,7 @@ A workload holding one value for ever, each event lasting until the next control
 julia> import CalvanaEngine.Power: activity_type, instantiate
 
 julia> import CalvanaEngine.Workload:
-           default_report, next_input!, nominal_progress, progress, progress_unit, reset!
+           default_report, next_input!, nominal_progress, progress, progress_unit, rewind!
 
 julia> using CalvanaEngine.Power: CMOSActivity
 
@@ -55,7 +55,7 @@ julia> default_report(w::Constant) = Seconds(zeros(w.entries));
 
 julia> progress(r::Seconds) = r.seconds; nominal_progress(r::Seconds) = r.seconds;
 
-julia> progress_unit(::Constant) = :seconds; reset!(w::Constant) = w;
+julia> progress_unit(::Constant) = :seconds; rewind!(w::Constant, e) = w;
 
 julia> function next_input!(w::Constant, out, held, report, F, V, steps_left, dt)
            for e in eachindex(held)
@@ -117,12 +117,14 @@ built for one chip, once its *Entries* are known. A workload adds a method.
 function default_report end
 
 """
-    reset!(w::AbstractWorkload) -> w
+    rewind!(w::AbstractWorkload, e::Int) -> w
 
-Restart `w` from its beginning, as it was built for its chip, and return it. A workload adds a
-method.
+Put *Entry* `e` of `w` back at the start of its *Stream*'s sequence, as when `w` was built, and
+return `w`; every other *Entry* is left as it is. The next [`next_input!`](@ref) that writes `e`
+writes its sequence's first values again. A workload adds a method, which allocates nothing:
+the manager calls it at each restart, and every *Entry* at [`reset!`](@ref).
 """
-function reset! end
+function rewind! end
 
 """
     progress_unit(w::AbstractWorkload) -> Symbol

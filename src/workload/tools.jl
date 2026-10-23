@@ -16,7 +16,8 @@ Checked:
   steps left, and leaves an *Entry* still holding as it was;
 - **its report's [`progress`](@ref) and [`nominal_progress`](@ref)** hold one finite value per
   *Entry*, and [`progress_unit`](@ref) is a `Symbol`;
-- **[`reset!`](@ref) returns the workload.**
+- **[`rewind!`](@ref) returns the workload**, and an *Entry* rewound writes its first values
+  again.
 
 Julia enforces no interface, so this is the check a new workload can be run through before
 `workload` meets it on a whole chip.
@@ -49,6 +50,7 @@ function validate_workload(w::AbstractWorkload, nstreams::Integer=1)
     out, held = Vector{T}(undef, n), zeros(Int, n)
     F, V, dt = [2e9, 1e9], [0.8], 1e-3
     next_input!(built, out, held, report, F, V, 100, dt)
+    first_values = out[1]
     all(h -> 0 <= h <= 100, held) ||
         fail("`next_input!` held its Entries $(held) steps, out of 0 to the 100 left")
     for (name, values) in
@@ -69,18 +71,25 @@ function validate_workload(w::AbstractWorkload, nstreams::Integer=1)
         all(h -> 0 <= h <= 1, held[2:end]) ||
             fail("`next_input!` held its Entries $(held[2:end]) steps, with 1 step left")
     end
-    reset!(built) === built || fail("`reset!` did not return the workload")
+    rewind!(built, 1) === built || fail("`rewind!` did not return the workload")
+    held .= max.(held, 1)
+    held[1] = 0
+    next_input!(built, out, held, report, F, V, 100, dt)
+    out[1] == first_values ||
+        fail("an Entry rewound wrote $(out[1]), not its first values, $(first_values)")
     return w
 end
 
 """
     dry_run(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector{Symbol};
-            F, V, dt, steps, multiclock=nothing, idle=(;), seed=nothing) -> ChipWorkload
+            F, V, dt, steps, multiclock=nothing, idle=(;), at_end=:hold, until=:first,
+            seed=nothing) -> ChipWorkload
 
 Run `w` alone on `chip_power`'s *Streams* `streams`, with no power computed, for `steps` steps
 of `dt` s or until a *Stream* ends, and return it as a [`ChipWorkload`](@ref) holding its
 [`history`](@ref). `F` and `V` hold each clock and voltage domain's value by code, held for the
-whole run; `multiclock`, `idle` and `seed` are as [`workload`](@ref) takes them.
+whole run; `multiclock`, `idle`, `at_end`, `until` and `seed` are as [`workload`](@ref)
+takes them, the run also ending after `steps`.
 
 For writing and checking a workload, and for making a trace with [`as_trace`](@ref).
 
@@ -148,16 +157,21 @@ function dry_run(
     steps::Integer,
     multiclock=nothing,
     idle::NamedTuple=(;),
+    at_end=:hold,
+    until=:first,
     seed::Union{Nothing,Integer}=nothing,
 )
-    names, given = _streams_setup(w, chip_power, streams, multiclock, idle)
+    names, given = _streams_setup(w, chip_power, streams, multiclock, idle, at_end)
+    _check_until(until)
     setup = _setup(
         w, given, names, _clocks(chip_power), multiclock, idle, only(_generators(seed, 1))
     )
     # A manager of this one workload, feeding no power model.
-    wl = ChipWorkload(
-        (_bind(w, given, setup, (), true),), (), Vector{Int}[], Vector{Int}[], true, 0, 0
+    bound = _bind(
+        w, given, setup, (), true, Symbol[_at_end(at_end, name) for name in given]
     )
+    until = until isa Symbol ? until : Int(until)
+    wl = ChipWorkload((bound,), (), Vector{Int}[], Vector{Int}[], true, until, 0, 0)
     run = 0
     while run < steps
         n = next_input!(wl, F, V, steps - run, dt)
@@ -205,16 +219,18 @@ function _as_trace(b::_Bound{W,T}, dt::Float64) where {W,T}
 end
 
 """
-    _streams_setup(w::AbstractWorkload, chip_power::ChipPower, streams, multiclock, idle)
-        -> Tuple{Vector{Symbol},Vector{Symbol}}
+    _streams_setup(w::AbstractWorkload, chip_power::ChipPower, streams, multiclock, idle,
+                   at_end=:hold) -> Tuple{Vector{Symbol},Vector{Symbol}}
 
 Check `streams` and the flags for `w` alone, as [`workload`](@ref) checks them, except that
 not every *Activity* need be run; return the *Activities*' names and `streams` as names.
 """
-function _streams_setup(w, chip_power, streams, multiclock, idle)
+function _streams_setup(w, chip_power, streams, multiclock, idle, at_end=:hold)
     names = activity_names(chip_power)
     _feeders([w => streams], names; every=false)
     given = collect(Symbol, streams)
-    _check_flags(multiclock, idle, names, _clocks(chip_power), [w => streams], [given])
+    _check_flags(
+        multiclock, idle, at_end, names, _clocks(chip_power), [w => streams], [given]
+    )
     return names, given
 end

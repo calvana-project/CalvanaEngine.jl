@@ -135,9 +135,9 @@ end
 
 default_report(w::BoundTraceReplay) = TraceReplayReport(zeros(length(w.stream)))
 
-function reset!(w::BoundTraceReplay)
-    fill!(w.phase, 1)
-    fill!(w.into, 0.0)
+function rewind!(w::BoundTraceReplay, e::Int)
+    w.phase[e] = 1
+    w.into[e] = 0.0
     return w
 end
 

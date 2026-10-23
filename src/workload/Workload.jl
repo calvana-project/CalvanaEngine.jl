@@ -12,8 +12,8 @@ frequencies and voltages the simulation runs at.
 
 | File | Holds |
 |---|---|
-| `interface.jl` | [`AbstractWorkload`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`reset!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
-| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
+| `interface.jl` | [`AbstractWorkload`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`rewind!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
+| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call, what a *Stream* does at its end, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
 | `tools.jl` | [`validate_workload`](@ref), which checks a new workload on a small case, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
@@ -61,7 +61,8 @@ instantiate(w::AbstractWorkload, setup) = w
 
 # --- what a workload is ---------------------------------------------------------------------
 public AbstractWorkload, AbstractWorkloadReport
-public next_input!, default_report, reset!, progress_unit, progress, nominal_progress
+public next_input!,
+    default_report, rewind!, reset!, progress_unit, progress, nominal_progress
 public idle_activity
 
 # --- the stage and its manager --------------------------------------------------------------
