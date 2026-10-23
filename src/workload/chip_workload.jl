@@ -36,16 +36,16 @@ end
 """
     _Bound{W,T,R,P,H}
 
-One workload built for a chip, with everything the manager keeps for it: its *Lanes* and
+One workload built for a chip, with everything the manager keeps for it: its *Streams* and
 *Entries*, its buffers, its report, its routes to the power models, and its history.
 """
 struct _Bound{W<:AbstractWorkload,T,R<:AbstractWorkloadReport,P<:Tuple,H<:NamedTuple}
     "The workload, built for its *Entries*."
     workload::W
-    "Its *Lanes*' names, in the order it numbers them."
-    lanes::Vector{Symbol}
-    "Each *Entry*'s *Lane*, by its number in `lanes`."
-    lane::Vector{Int}
+    "Its *Streams*' names, in the order it numbers them."
+    streams::Vector{Symbol}
+    "Each *Entry*'s *Stream*, by its number in `streams`."
+    stream::Vector{Int}
     "Each *Entry*'s clock domain code, `0` for none."
     clock::Vector{Int}
     "Each *Entry*'s current values."
@@ -96,11 +96,11 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
 end
 
 function Base.show(io::IO, wl::ChipWorkload)
-    entries = sum(b -> length(b.lane), wl.bound; init=0)
-    lanes = sum(b -> length(b.lanes), wl.bound; init=0)
+    entries = sum(b -> length(b.stream), wl.bound; init=0)
+    streams = sum(b -> length(b.streams), wl.bound; init=0)
     n = length(wl.bound)
     print(io, "ChipWorkload: ", n, " workload", n == 1 ? "" : "s", ", ")
-    print(io, lanes, " Lane", lanes == 1 ? "" : "s", ", ", entries, " Entr")
+    print(io, streams, " Stream", streams == 1 ? "" : "s", ", ", entries, " Entr")
     print(io, entries == 1 ? "y" : "ies")
     return nothing
 end
@@ -131,7 +131,7 @@ Return each workload's history, in the order [`workload`](@ref) was given them: 
 `NamedTuple` of `Vector`s, one row per (event, *Entry*), with the columns
 
 - **`event`**, the number of the call that wrote the row, from 1;
-- **`entry`**, the *Entry*'s number in its workload, and **`lane`** and **`clock`**, its *Lane*
+- **`entry`**, the *Entry*'s number in its workload, and **`stream`** and **`clock`**, its *Stream*
   and clock domain code;
 - **`start`**, the step its values start at, from 0, and **`steps_held`**, the steps they hold;
 - **`progress`** and **`nominal_progress`**, the event's work in the workload's
@@ -186,7 +186,7 @@ function _record!(b::_Bound, wl::ChipWorkload)
         b.fresh[e] || continue
         push!(h.event, wl.events)
         push!(h.entry, e)
-        push!(h.lane, b.lanes[b.lane[e]])
+        push!(h.stream, b.streams[b.stream[e]])
         push!(h.clock, b.clock[e])
         push!(h.start, wl.now)
         push!(h.steps_held, b.held[e])
@@ -224,8 +224,8 @@ run out: the steps the simulation runs before calling again.
   `V` may change, or to the end of the run; the steps returned are never more.
 - **`dt`** is the length of a step, in s.
 
-Returns `0` once a *Lane* of any workload has ended: the workloads run together while every
-*Lane* runs. Records a history row for each *Entry* written, where `wl` records one; allocates
+Returns `0` once a *Stream* of any workload has ended: the workloads run together while every
+*Stream* runs. Records a history row for each *Entry* written, where `wl` records one; allocates
 nothing otherwise.
 """
 function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
@@ -241,7 +241,7 @@ end
     _call!(bound, wl::ChipWorkload, F, V, steps_left::Int, dt::Float64) -> Bool
 
 Call each workload of `bound` whose *Entries* include one whose values have run out, deliver
-what it writes and record it; return whether a *Lane* has ended. `bound` is a `Tuple` of them,
+what it writes and record it; return whether a *Stream* has ended. `bound` is a `Tuple` of them,
 walked unrolled, or one.
 """
 _call!(::Tuple{}, wl, F, V, steps_left, dt) = false

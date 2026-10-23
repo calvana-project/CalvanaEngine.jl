@@ -3,18 +3,22 @@
 
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
-             seed=nothing, record=true) -> ChipWorkload
+             idle=(;), seed=nothing, record=true) -> ChipWorkload
 
-Set up the workloads that write the *Activity* values of `chip_power`'s *Lanes*, once, and
+Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
 [`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!) to read.
 
-- **`workloads`** pairs each workload with the *Lanes* it runs, by the names of the
+- **`workloads`** pairs each workload with the *Streams* it runs, by the names of the
   *Activities* [`power`](@ref CalvanaEngine.Power.power) was given: `[trace => [:COMPUTE],
-  stochastic => [:MEMORY, :IO]]`. A workload numbers its *Lanes* in that order.
-- **`multiclock`** says how a *Lane* on more than one clock domain runs: `:duplicate`, each
-  *Entry* running the *Lane*'s sequence at its own clock. Give it for every such *Lane*, or as
-  a `NamedTuple` for each, `(COMPUTE = :duplicate,)`.
+  stochastic => [:MEMORY, :IO]]`. A workload numbers its *Streams* in that order.
+- **`multiclock`** says how a *Stream* on more than one clock domain runs: `:duplicate`, each
+  *Entry* running the *Stream*'s sequence at its own clock, or `:link`, its *Entries* waiting
+  for each other at each end of a phase, the faster holding an idle value meanwhile. Give it
+  for every such *Stream*, or as a `NamedTuple`, `(COMPUTE = :link,)`.
+- **`idle`** gives a *Stream*'s idle value, of the type its workload writes, as a `NamedTuple`,
+  `(COMPUTE = CMOSActivity(1e-10, 0.0, 0.0),)`; a *Stream* given none takes its workload's
+  [`idle_activity`](@ref).
 - **`seed`**, an integer, makes every workload's random numbers reproducible: each is given
   its own generator, derived from it. Left out, the generators are seeded at random.
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
@@ -22,71 +26,68 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 
 The *Entries*:
 
-- **An *Entry*** is one *Lane* on one clock domain: a *Lane* whose *Tiles* are in one clock
-  domain has one. A workload is given its *Entries* in the order of its *Lanes*, then of the
-  clock domains' codes, and writes one value for each.
-- **Each *Entry*'s values go to every dynamic *Channel* of its *Lane* and clock**, whatever
+- **An *Entry*** is one *Stream* on one clock domain: a *Stream* whose *Tiles* are in one
+  clock domain has one. A workload is given its *Entries* in the order of its *Streams*, then of
+  the clock domains' codes, and writes one value for each.
+- **Each *Entry*'s values go to every dynamic *Channel* of its *Stream* and clock**, whatever
   their voltage domain and power model.
 
-Each workload is built for its *Entries* by [`instantiate`](@ref
-CalvanaEngine.Power.instantiate), given `(; lanes, lane, clock, rng)`: its number of *Lanes*,
-each *Entry*'s *Lane* number and clock domain code, and its generator.
+Each workload is built by [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`,
+with the `setup` described there; how its *Entries* wait for each other is the workload's.
 
 # Errors
 
-Throws `ArgumentError`, naming the *Lanes*:
+Throws `ArgumentError`, naming the *Streams*:
 
-- where a *Lane* is no *Activity* of `chip_power`, is run by two workloads, or by none;
-- where a power model a *Lane* drives reads *Activity* values of a type its workload does
+- where a *Stream* is no *Activity* of `chip_power`, is run by two workloads, or by none;
+- where a power model a *Stream* drives reads *Activity* values of a type its workload does
   not write, naming both types;
-- where a *Lane* runs on more than one clock domain and `multiclock` says nothing of it, or
-  `multiclock` holds a value other than `:duplicate`.
+- where a *Stream* runs on more than one clock domain and `multiclock` says nothing of it, or
+  `multiclock` holds a value other than `:duplicate` and `:link`;
+- where a linked *Stream* has no idle value, or `idle` gives one of a type its workload does
+  not write;
+- where `multiclock` or `idle` names a *Stream* that is no *Activity* of `chip_power`.
 """
 function workload(
     chip_power::ChipPower,
     workloads::AbstractVector{<:Pair};
     multiclock=nothing,
+    idle::NamedTuple=(;),
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
 )
     names = activity_names(chip_power)
     channels = dynamic_channels(chip_power)
-    models = chip_power.models
-    feeder = _feeders(workloads, names)
-    clocks = [
-        sort!(
-            unique(
-                channels.clock[k] for
-                k in eachindex(channels.clock) if channels.activity[k] == a
-            ),
-        ) for a in eachindex(names)
+    power_models = chip_power.models
+    _feeders(workloads, names)
+    clocks = _clocks(chip_power)
+    streams = [Symbol[name for name in s] for (_, s) in workloads]
+    _check_flags(multiclock, idle, names, clocks, workloads, streams)
+    generators = _generators(seed, length(workloads))
+    setups = [
+        _setup(w, streams[i], names, clocks, multiclock, idle, generators[i]) for
+        (i, (w, _)) in enumerate(workloads)
     ]
-    _check_multiclock(multiclock, names, clocks)
 
-    # Each workload's Entries: its Lanes in order, each on its clock domains in code order.
-    lane_index = Dict(name => a for (a, name) in enumerate(names))
-    entries = [
-        [(l, c) for (l, name) in enumerate(lanes) for c in clocks[lane_index[name]]] for
-        (_, lanes) in workloads
-    ]
+    # Each dynamic Channel is fed by the Entry of its Stream and clock, through a delivery its
+    # model accepts; the Channels are numbered within each model.
     entry_of = Dict(
-        (lane_index[workloads[i].second[l]], c) => (i, e) for i in eachindex(entries) for
-        (e, (l, c)) in enumerate(entries[i])
+        (streams[i][setup.stream[e]], setup.clock[e]) => (i, e) for
+        (i, setup) in enumerate(setups) for e in eachindex(setup.stream)
     )
-
-    # Each dynamic Channel is fed by its Lane and clock's Entry, through a delivery its model
-    # accepts; the Channels are numbered within each model.
-    offset = [something(findfirst(==(j), channels.model), 1) - 1 for j in eachindex(models)]
-    feeds = [[Tuple{Int,Int}[] for _ in models] for _ in workloads]
+    offset = [
+        something(findfirst(==(j), channels.model), 1) - 1 for j in eachindex(power_models)
+    ]
+    feeds = [[Tuple{Int,Int}[] for _ in power_models] for _ in workloads]
     problems = String[]
     for k in eachindex(channels.activity)
-        a, j = channels.activity[k], channels.model[k]
-        i, e = entry_of[(a, channels.clock[k])]
-        reads = activity_type(models[j].dynamic)
+        name, j = names[channels.activity[k]], channels.model[k]
+        i, e = entry_of[(name, channels.clock[k])]
+        reads = activity_type(power_models[j].dynamic)
         if isnothing(_delivery(workloads[i].first, reads))
             message =
-                "the Lane `:$(names[a])` drives $(nameof(typeof(models[j].dynamic))), which " *
-                "reads $(nameof(reads)); its workload writes " *
+                "the Stream `:$(name)` drives $(nameof(typeof(power_models[j].dynamic))), " *
+                "which reads $(nameof(reads)); its workload writes " *
                 "$(nameof(_written_type(workloads[i].first)))"
             message in problems || push!(problems, message)
             continue
@@ -96,101 +97,228 @@ function workload(
     isempty(problems) || throw(
         ArgumentError(
             join(problems, "; ") *
-            "; give the Lane a workload that writes what its model reads, or Reroute it",
+            "; give the Stream a workload that writes what its model reads, or Reroute it",
         ),
     )
 
-    master = isnothing(seed) ? Xoshiro() : Xoshiro(seed)
     bound = Tuple(
         _bind(
             w,
-            Symbol[name for name in lanes],
-            entries[i],
+            streams[i],
+            setups[i],
             [
                 _Route(first.(feeds[i][j]), last.(feeds[i][j]), _route_delivery(w, model))
-                for (j, model) in enumerate(models)
+                for (j, model) in enumerate(power_models)
             ],
-            Xoshiro(rand(master, UInt64)),
             record,
-        ) for (i, (w, lanes)) in enumerate(workloads)
+        ) for (i, (w, _)) in enumerate(workloads)
     )
     values = Tuple(
         Vector{activity_type(model.dynamic)}(undef, count(==(j), channels.model)) for
-        (j, model) in enumerate(models)
+        (j, model) in enumerate(power_models)
     )
-    per_model(codes) = [codes[channels.model .== j] for j in eachindex(models)]
+    per_model(codes) = [codes[channels.model .== j] for j in eachindex(power_models)]
     return ChipWorkload(
         bound, values, per_model(channels.voltage), per_model(channels.clock), record, 0, 0
     )
 end
 
 """
-    _feeders(workloads, names::Vector{Symbol}) -> Dict{Symbol,Int}
+    instantiate(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector{Symbol};
+                multiclock=nothing, idle=(;), seed=nothing)
 
-Return which of `workloads` runs each *Lane*, by name; throw `ArgumentError` where a *Lane* is
-none of `names`, is run by two workloads, or where one of `names` is run by none.
+Return `w` built for the *Entries* of `chip_power`'s *Streams* `streams`, as
+[`workload`](@ref) builds it for them: the `setup` is derived from the chip's power, with
+`multiclock`, `idle` and `seed` as `workload` takes them, then given to `instantiate(w, setup)`.
+For building a workload by hand, such as in a test or an example; given the same `seed`, it is
+the workload `workload(chip_power, [w => streams]; seed)` builds.
+
+Throws `ArgumentError` as `workload` does, except that the *Activities* `streams` leaves out
+are not refused: a workload built by hand need not run them all.
 """
-function _feeders(workloads, names::Vector{Symbol})
-    feeder, unknown, twice = Dict{Symbol,Int}(), Symbol[], Symbol[]
-    for (i, (_, lanes)) in enumerate(workloads), name in lanes
-        name in names || (push!(unknown, name); continue)
-        haskey(feeder, name) ? push!(twice, name) : (feeder[name] = i)
-    end
-    unfed = [name for name in names if !haskey(feeder, name)]
-    problems = String[]
-    listing(lanes) = join(("`:$(name)`" for name in unique(lanes)), ", ")
-    isempty(unknown) || push!(
-        problems,
-        "the Lanes $(listing(unknown)) are no Activity of the chip's power, whose Activities " *
-        "are $(listing(names))",
+function instantiate(
+    w::AbstractWorkload,
+    chip_power::ChipPower,
+    streams::AbstractVector{Symbol};
+    multiclock=nothing,
+    idle::NamedTuple=(;),
+    seed::Union{Nothing,Integer}=nothing,
+)
+    names = activity_names(chip_power)
+    _feeders([w => streams], names; every=false)
+    clocks = _clocks(chip_power)
+    given = [collect(Symbol, streams)]
+    _check_flags(multiclock, idle, names, clocks, [w => streams], given)
+    setup = _setup(
+        w, only(given), names, clocks, multiclock, idle, only(_generators(seed, 1))
     )
-    isempty(twice) ||
-        push!(problems, "the Lanes $(listing(twice)) are run by two workloads")
-    isempty(unfed) || push!(problems, "the Lanes $(listing(unfed)) are run by no workload")
-    isempty(problems) || throw(ArgumentError(join(problems, "; ")))
-    return feeder
+    return instantiate(w, setup)
 end
 
 """
-    _check_multiclock(multiclock, names::Vector{Symbol}, clocks::Vector{Vector{Int}})
+    _setup(w::AbstractWorkload, streams::Vector{Symbol}, names::Vector{Symbol},
+           clocks::Vector{Vector{Int}}, multiclock, idle::NamedTuple, rng) -> NamedTuple
+
+Return what `w` is built with for the *Streams* `streams`: `(; nstreams, stream, clock, rng,
+multiclock, idle)`, its *Entries* each *Stream* on its `clocks` in code order, and for each
+*Stream* its flag, `:duplicate` where it has one clock and `multiclock` says nothing, and its
+idle value, the one `idle` gives, else `w`'s, else `nothing`.
+"""
+function _setup(w, streams, names, clocks, multiclock, idle, rng)
+    index = Dict(name => a for (a, name) in enumerate(names))
+    entries = [(s, c) for (s, name) in enumerate(streams) for c in clocks[index[name]]]
+    T = _written_type(w)
+    return (;
+        nstreams=length(streams),
+        stream=first.(entries),
+        clock=last.(entries),
+        rng,
+        multiclock=Symbol[
+            something(_multiclock(multiclock, name), :duplicate) for name in streams
+        ],
+        idle=Union{Nothing,T}[_idle(idle, name, w) for name in streams],
+    )
+end
+
+"""
+    _idle(idle::NamedTuple, name::Symbol, w::AbstractWorkload) -> idle value, or nothing
+
+Return the idle value of the *Stream* `name`: the one `idle` gives, else `w`'s
+[`idle_activity`](@ref), else `nothing`.
+"""
+_idle(idle::NamedTuple, name::Symbol, w) = get(() -> idle_activity(w), idle, name)
+
+"""
+    _clocks(chip_power::ChipPower) -> Vector{Vector{Int}}
+
+Return the clock domain codes of each *Activity*'s dynamic *Channels*, in code order, the
+*Activities* in the order of `activity_names(chip_power)`.
+"""
+function _clocks(chip_power::ChipPower)
+    channels = dynamic_channels(chip_power)
+    return [
+        sort!(
+            unique(
+                channels.clock[k] for
+                k in eachindex(channels.clock) if channels.activity[k] == a
+            ),
+        ) for a in eachindex(activity_names(chip_power))
+    ]
+end
+
+"""
+    _generators(seed, n::Int) -> Vector{Xoshiro}
+
+Return `n` generators derived from `seed`, the `i`-th for the `i`-th workload; seeded at random
+where `seed` is `nothing`.
+"""
+function _generators(seed, n::Int)
+    master = isnothing(seed) ? Xoshiro() : Xoshiro(seed)
+    return [Xoshiro(rand(master, UInt64)) for _ in 1:n]
+end
+
+"""
+    _feeders(workloads, names::Vector{Symbol}; every=true) -> Nothing
+
+Throw `ArgumentError` where a *Stream* of `workloads` is none of `names`, or is run by two of
+them; and, where `every`, where one of `names` is run by none.
+"""
+function _feeders(workloads, names::Vector{Symbol}; every::Bool=true)
+    fed, unknown, twice = Set{Symbol}(), Symbol[], Symbol[]
+    for (_, streams) in workloads, name in streams
+        name in names || (push!(unknown, name); continue)
+        name in fed ? push!(twice, name) : push!(fed, name)
+    end
+    unfed = every ? [name for name in names if !(name in fed)] : Symbol[]
+    problems = String[]
+    listing(streams) = join(("`:$(name)`" for name in unique(streams)), ", ")
+    isempty(unknown) || push!(
+        problems,
+        "the Streams $(listing(unknown)) are no Activity of the chip's power, whose " *
+        "Activities are $(listing(names))",
+    )
+    isempty(twice) || push!(problems, "the Streams $(listing(twice)) are run twice")
+    isempty(unfed) ||
+        push!(problems, "the Streams $(listing(unfed)) are run by no workload")
+    isempty(problems) || throw(ArgumentError(join(problems, "; ")))
+    return nothing
+end
+
+"""
+    _check_flags(multiclock, idle::NamedTuple, names::Vector{Symbol},
+                 clocks::Vector{Vector{Int}}, workloads, streams::Vector{Vector{Symbol}})
         -> Nothing
 
-Throw `ArgumentError` where `multiclock` holds a value other than `:duplicate`, names a *Lane*
-that is none of `names`, or says nothing of a *Lane* whose `clocks` are more than one.
+Throw `ArgumentError` where `multiclock` holds a value other than `:duplicate` and `:link`;
+where `multiclock` or `idle` names a *Stream* that is none of `names`; where a *Stream* of
+`workloads` on more than one clock is one `multiclock` says nothing of, or is linked with no
+idle value; or where `idle` gives a value of a type its *Stream*'s workload does not write.
+`streams` holds each workload's *Streams*, as names.
 """
-function _check_multiclock(multiclock, names::Vector{Symbol}, clocks::Vector{Vector{Int}})
-    accepted = (:duplicate,)
+function _check_flags(
+    multiclock,
+    idle::NamedTuple,
+    names::Vector{Symbol},
+    clocks::Vector{Vector{Int}},
+    workloads,
+    streams::Vector{Vector{Symbol}},
+)
+    accepted = (:duplicate, :link)
     given = multiclock isa NamedTuple ? collect(pairs(multiclock)) : Pair{Symbol,Any}[]
     if !(isnothing(multiclock) || multiclock isa Symbol || multiclock isa NamedTuple) ||
         (multiclock isa Symbol && !(multiclock in accepted)) ||
         any(((_, v),) -> !(v in accepted), given)
         throw(
             ArgumentError(
-                "`multiclock` is $(repr(multiclock)); give `:duplicate`, for every Lane, or " *
-                "a NamedTuple of it for each, such as `(COMPUTE = :duplicate,)`",
+                "`multiclock` is $(repr(multiclock)); give `:duplicate` or `:link`, for " *
+                "every Stream, or a NamedTuple of them for each, such as `(COMPUTE = :link,)`",
             ),
         )
     end
-    unknown = [name for (name, _) in given if !(name in names)]
-    isempty(unknown) || throw(
-        ArgumentError(
-            "`multiclock` names " *
-            join(("`:$(name)`" for name in unknown), ", ") *
-            ", which are no Lane of the chip's power",
-        ),
-    )
-    silent = [
-        "`:$(names[a])` (clock domains $(join(clocks[a], ", ")))" for
-        a in eachindex(names) if
-        length(clocks[a]) > 1 && isnothing(_multiclock(multiclock, names[a]))
-    ]
+    for (keyword, named) in (("multiclock", first.(given)), ("idle", collect(keys(idle))))
+        unknown = [name for name in named if !(name in names)]
+        isempty(unknown) || throw(
+            ArgumentError(
+                "`$(keyword)` names " *
+                join(("`:$(name)`" for name in unknown), ", ") *
+                ", which are no Stream of the chip's power",
+            ),
+        )
+    end
+    index = Dict(name => a for (a, name) in enumerate(names))
+    silent, unidle, mistyped = String[], String[], String[]
+    for (i, (w, _)) in enumerate(workloads), name in streams[i]
+        T = _written_type(w)
+        if haskey(idle, name) && !(idle[name] isa T)
+            push!(
+                mistyped,
+                "`:$(name)` is given a $(nameof(typeof(idle[name]))), its workload writes $(nameof(T))",
+            )
+        end
+        cs = clocks[index[name]]
+        length(cs) > 1 || continue
+        flag = _multiclock(multiclock, name)
+        isnothing(flag) && push!(silent, "`:$(name)` (clock domains $(join(cs, ", ")))")
+        flag === :link && isnothing(_idle(idle, name, w)) && push!(unidle, "`:$(name)`")
+    end
     isempty(silent) || throw(
         ArgumentError(
-            "the Lanes " *
+            "the Streams " *
             join(silent, ", ") *
             " run on more than one clock domain; say how each runs with `multiclock`, such " *
             "as `multiclock = :duplicate`",
         ),
+    )
+    isempty(unidle) || throw(
+        ArgumentError(
+            "the Streams " *
+            join(unidle, ", ") *
+            " are linked and have no idle value; give one with `idle`, such as " *
+            "`idle = (COMPUTE = …,)`",
+        ),
+    )
+    isempty(mistyped) || throw(
+        ArgumentError("the idle value of " * join(mistyped, "; ") * "; give it that type"),
     )
     return nothing
 end
@@ -198,7 +326,7 @@ end
 """
     _multiclock(multiclock, name::Symbol) -> Symbol, or nothing
 
-Return what `multiclock` says of the *Lane* `name`, or `nothing` where it says nothing.
+Return what `multiclock` says of the *Stream* `name`, or `nothing` where it says nothing.
 """
 _multiclock(::Nothing, ::Symbol) = nothing
 _multiclock(multiclock::Symbol, ::Symbol) = multiclock
@@ -244,20 +372,20 @@ Return the type of the values `w` writes into its *Entries*.
 _written_type(w::AbstractWorkload) = activity_type(w)
 
 """
-    _bind(w::AbstractWorkload, lanes, entries, routes, rng, record::Bool) -> _Bound
+    _bind(w::AbstractWorkload, streams::Vector{Symbol}, setup::NamedTuple, routes,
+          record::Bool) -> _Bound
 
-Build `w` for its `entries`, `(lane, clock)` pairs, and return it with the buffers, report,
-routes and history the manager keeps for it.
+Build `w` with `setup`, and return it with the buffers, report, routes and history the manager
+keeps for it.
 """
-function _bind(w::AbstractWorkload, lanes, entries, routes, rng, record::Bool)
-    lane, clock = first.(entries), last.(entries)
-    built = instantiate(w, (; lanes=length(lanes), lane, clock, rng))
+function _bind(w::AbstractWorkload, streams, setup, routes, record::Bool)
+    built = instantiate(w, setup)
     T = _written_type(built)
-    n = length(entries)
+    n = length(setup.stream)
     history = (;
         event=Int[],
         entry=Int[],
-        lane=Symbol[],
+        stream=Symbol[],
         clock=Int[],
         start=Int[],
         steps_held=Int[],
@@ -267,9 +395,9 @@ function _bind(w::AbstractWorkload, lanes, entries, routes, rng, record::Bool)
     )
     return _Bound(
         built,
-        lanes,
-        lane,
-        clock,
+        streams,
+        setup.stream,
+        setup.clock,
         Vector{T}(undef, n),
         zeros(Int, n),
         zeros(Bool, n),

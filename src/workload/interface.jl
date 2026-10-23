@@ -5,9 +5,9 @@
     AbstractWorkload
 
 The supertype of a workload model: a model with its own state that writes the *Activity*
-values of the *Lanes* it runs, and says for how many steps they hold. A workload is written
+values of the *Streams* it runs, and says for how many steps they hold. A workload is written
 without a chip and built for one by [`workload`](@ref), which gives it its *Entries*, one per
-*Lane* and clock domain.
+*Stream* and clock domain.
 
 A workload model is a subtype with methods of:
 
@@ -48,7 +48,7 @@ of steps they hold. A workload adds a method.
   CalvanaEngine.Power.activity_type)`(w)` returns.
 - **`held`** holds, for each *Entry*, the steps its current values still hold. Write only the
   *Entries* at `0`: set `out[e]` and `held[e]`, the steps the new values hold, at least `1`
-  while the *Entry*'s *Lane* runs and `0` where it has ended. Leave the other *Entries* as
+  while the *Entry*'s *Stream* runs and `0` where it has ended. Leave the other *Entries* as
   they are.
 - **`report`**, the workload's [`AbstractWorkloadReport`](@ref), is updated for the *Entries*
   written.
@@ -109,7 +109,7 @@ function nominal_progress end
     idle_activity(w::AbstractWorkload) -> AbstractActivity, or nothing
 
 Return the *Activity* value an *Entry* of `w` holds while it waits for the other *Entries* of
-its *Lane*, or `nothing` where `w` gives none. A workload may add a method; without one, it
+its *Stream*, or `nothing` where `w` gives none. A workload may add a method; without one, it
 gives none.
 """
 idle_activity(::AbstractWorkload) = nothing

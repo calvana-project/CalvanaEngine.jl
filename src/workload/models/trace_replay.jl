@@ -2,32 +2,32 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    TraceReplay(lanes; idle=nothing)
+    TraceReplay(streams; idle=nothing)
 
-An open-loop workload replaying a trace: for each *Lane*, a sequence of phases, each a
+An open-loop workload replaying a trace: for each *Stream*, a sequence of phases, each a
 duration in s and the *Activity* values it holds, `[0.002 => a, 0.0005 => b, …]`. The
-frequencies and voltages do not change it: every *Entry* of a *Lane* replays the *Lane*'s
+frequencies and voltages do not change it: every *Entry* of a *Stream* replays the *Stream*'s
 sequence in the same time.
 
 - **A phase lasting whole steps** is held as one event; one ending within a step is mixed
   into the step with whatever follows it, each value weighted by its time in the step, so the
   trace's time is kept to the step whatever `dt` is.
 - **A duration of `Inf`** holds its phase for ever; one of `0` is skipped.
-- **The *Lane* ends** with its last phase. A step its last phase ends within is filled with the
+- **The *Stream* ends** with its last phase. A step its last phase ends within is filled with the
   mix of what the step held before the end.
 - **`idle`**, a value of the trace's type, is what an *Entry* holds while it waits for the other
-  *Entries* of its *Lane*; left out, the trace gives none.
+  *Entries* of its *Stream*; left out, the trace gives none.
 
 Its progress is in seconds of the trace replayed, and its nominal progress the same.
 
 # Errors
 
-Throws `ArgumentError` where a *Lane* has no phase, or a duration is negative or `NaN`, naming
-the *Lane* and the phase; and, when built for a chip, where it is given a number of *Lanes*
+Throws `ArgumentError` where a *Stream* has no phase, or a duration is negative or `NaN`, naming
+the *Stream* and the phase; and, when built for a chip, where it is given a number of *Streams*
 other than the trace's.
 
 # Examples
-Built for one *Lane* on one clock, and replayed at steps of 1 ms:
+Built for one *Stream* on one clock, and replayed at steps of 1 ms:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, instantiate
 
@@ -37,7 +37,7 @@ julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
 
 julia> trace = TraceReplay([[0.002 => busy, 0.0005 => quiet, 0.001 => busy]]);
 
-julia> w = instantiate(trace, (; lanes=1, lane=[1], clock=[1], rng=nothing));
+julia> w = instantiate(trace, (; nstreams=1, stream=[1], clock=[1], rng=nothing));
 
 julia> out, held, report = [busy], [0], default_report(w);
 
@@ -52,45 +52,45 @@ CMOSActivity(5.500000000000001e-10, 0.0, 0.05)
 ```
 """
 struct TraceReplay{S<:AbstractActivity} <: AbstractWorkload
-    "Each *Lane*'s phases' durations, in s."
+    "Each *Stream*'s phases' durations, in s."
     durations::Vector{Vector{Float64}}
-    "Each *Lane*'s phases' values."
+    "Each *Stream*'s phases' values."
     values::Vector{Vector{S}}
     "The value an *Entry* holds while it waits, or `nothing`."
     idle::Union{Nothing,S}
 end
 
 function TraceReplay(
-    lanes::AbstractVector{<:AbstractVector{<:Pair{<:Real,S}}}; idle=nothing
+    streams::AbstractVector{<:AbstractVector{<:Pair{<:Real,S}}}; idle=nothing
 ) where {S<:AbstractActivity}
-    for (l, phases) in enumerate(lanes)
-        isempty(phases) && throw(ArgumentError("Lane $(l) of the trace has no phase"))
+    for (l, phases) in enumerate(streams)
+        isempty(phases) && throw(ArgumentError("Stream $(l) of the trace has no phase"))
         for (p, (duration, _)) in enumerate(phases)
             (isnan(duration) || duration < 0) && throw(
                 ArgumentError(
-                    "phase $(p) of Lane $(l) of the trace lasts $(duration) s; a duration " *
+                    "phase $(p) of Stream $(l) of the trace lasts $(duration) s; a duration " *
                     "is 0 or more, or Inf",
                 ),
             )
         end
     end
-    durations = [Float64[first(phase) for phase in phases] for phases in lanes]
-    values = [S[last(phase) for phase in phases] for phases in lanes]
+    durations = [Float64[first(phase) for phase in phases] for phases in streams]
+    values = [S[last(phase) for phase in phases] for phases in streams]
     return TraceReplay{S}(durations, values, idle)
 end
 
 """
     BoundTraceReplay{S}
 
-A [`TraceReplay`](@ref) built for one chip's *Entries*: each *Entry*'s *Lane*, the phase it is
+A [`TraceReplay`](@ref) built for one chip's *Entries*: each *Entry*'s *Stream*, the phase it is
 in, and the seconds it has spent in that phase.
 """
 struct BoundTraceReplay{S<:AbstractActivity} <: AbstractWorkload
     "The trace."
     trace::TraceReplay{S}
-    "Each *Entry*'s *Lane*."
-    lane::Vector{Int}
-    "Each *Entry*'s phase, by its number in its *Lane*; past the last once the *Lane* ends."
+    "Each *Entry*'s *Stream*."
+    stream::Vector{Int}
+    "Each *Entry*'s phase, by its number in its *Stream*; past the last once the *Stream* ends."
     phase::Vector{Int}
     "Each *Entry*'s seconds spent in its phase."
     into::Vector{Float64}
@@ -122,18 +122,18 @@ _trace(w::TraceReplay) = w
 _trace(w::BoundTraceReplay) = w.trace
 
 function instantiate(w::TraceReplay, setup)
-    lanes = length(w.durations)
-    setup.lanes == lanes || throw(
+    streams = length(w.durations)
+    setup.nstreams == streams || throw(
         ArgumentError(
-            "the trace has $(lanes) Lane$(lanes == 1 ? "" : "s") and is given " *
-            "$(setup.lanes) to run; pair it with as many Lanes as it has",
+            "the trace has $(streams) Stream$(streams == 1 ? "" : "s") and is given " *
+            "$(setup.nstreams) to run; pair it with as many Streams as it has",
         ),
     )
-    n = length(setup.lane)
-    return BoundTraceReplay(w, collect(Int, setup.lane), ones(Int, n), zeros(n))
+    n = length(setup.stream)
+    return BoundTraceReplay(w, collect(Int, setup.stream), ones(Int, n), zeros(n))
 end
 
-default_report(w::BoundTraceReplay) = TraceReplayReport(zeros(length(w.lane)))
+default_report(w::BoundTraceReplay) = TraceReplayReport(zeros(length(w.stream)))
 
 function reset!(w::BoundTraceReplay)
     fill!(w.phase, 1)
@@ -149,23 +149,23 @@ function next_input!(w::BoundTraceReplay, out, held, report, F, V, steps_left, d
     (; durations, values) = w.trace
     for e in eachindex(held)
         iszero(held[e]) || continue
-        lane = w.lane[e]
+        stream = w.stream[e]
         _skip_spent!(w, e, dt)
-        if w.phase[e] > length(durations[lane])
+        if w.phase[e] > length(durations[stream])
             report.seconds[e] = 0.0
             continue
         end
-        steps = (durations[lane][w.phase[e]] - w.into[e]) / dt
+        steps = (durations[stream][w.phase[e]] - w.into[e]) / dt
         if steps >= 1 - _STEP_TOLERANCE
             n = steps >= steps_left ? steps_left : floor(Int, steps + _STEP_TOLERANCE)
-            out[e] = values[lane][w.phase[e]]
+            out[e] = values[stream][w.phase[e]]
             held[e] = n
             report.seconds[e] = n * dt
             _advance!(w, e, n * dt, dt)
         else
             value, covered = _mix!(w, e, dt)
             report.seconds[e] = covered
-            # Only phases of no duration were left: the Lane has ended.
+            # Only phases of no duration were left: the Stream has ended.
             iszero(covered) && continue
             out[e] = value
             held[e] = 1
@@ -181,8 +181,8 @@ Move *Entry* `e` `seconds` into its phase, and on to the next phase where that e
 a step's tolerance.
 """
 function _advance!(w::BoundTraceReplay, e::Int, seconds::Float64, dt::Float64)
-    lane, phase = w.lane[e], w.phase[e]
-    duration = w.trace.durations[lane][phase]
+    stream, phase = w.stream[e], w.phase[e]
+    duration = w.trace.durations[stream][phase]
     w.into[e] += seconds
     # Never below the duration's own rounding, or a remainder taken whole could leave the
     # phase a few units in the last place short of its end. At Inf the slack is NaN, and
@@ -201,7 +201,7 @@ end
 Move *Entry* `e` past every phase it has no time left in, such as one of no duration.
 """
 function _skip_spent!(w::BoundTraceReplay, e::Int, dt::Float64)
-    durations = w.trace.durations[w.lane[e]]
+    durations = w.trace.durations[w.stream[e]]
     while w.phase[e] <= length(durations) && durations[w.phase[e]] - w.into[e] <= 0
         w.phase[e] += 1
         w.into[e] = 0.0
@@ -214,10 +214,10 @@ end
 
 Replay one step of *Entry* `e` from where it is, through as many phases as end within it, and
 return the step's value, each phase's weighted by its time in the step, and the seconds
-replayed: `dt`, or less where the *Lane* ends within the step.
+replayed: `dt`, or less where the *Stream* ends within the step.
 """
 function _mix!(w::BoundTraceReplay{S}, e::Int, dt::Float64) where {S}
-    durations, values = w.trace.durations[w.lane[e]], w.trace.values[w.lane[e]]
+    durations, values = w.trace.durations[w.stream[e]], w.trace.values[w.stream[e]]
     total = _fields(first(values)) .* 0.0
     covered = 0.0
     while covered < dt * (1 - _STEP_TOLERANCE) && w.phase[e] <= length(durations)

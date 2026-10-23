@@ -38,8 +38,9 @@ and every buffer the step functions write into. Evaluate it with
 [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), which allocate
 nothing; read its maps with [`dynamic_map`](@ref) and [`static_map`](@ref), and what its
 dynamic *Channels* are with [`dynamic_channels`](@ref) and [`activity_names`](@ref). Its
-models are in the field `models`, in the order [`dynamic_power!`](@ref) takes their
-*Activity* values.
+power models, built for its *Channels*, are in the field `models`, one per power-model code
+with *Channels*, in code order: the order [`dynamic_power!`](@ref) takes their *Activity*
+values in.
 
 Note that the step functions write into buffers it holds, and return them: a result is
 overwritten by the next call, and one `ChipPower` is not used from two threads at once.

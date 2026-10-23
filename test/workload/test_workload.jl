@@ -14,9 +14,11 @@ using CalvanaEngine.Power:
     PowerModel,
     dynamic_channels,
     dynamic_power!,
+    instantiate,
     power
 using CalvanaEngine.Workload:
     AbstractWorkload,
+    TraceReplay,
     AbstractWorkloadReport,
     ChipWorkload,
     activity_values,
@@ -81,8 +83,8 @@ function CalvanaEngine.Power.dynamic_power!(
 end
 
 """
-A workload writing one value for every *Entry*, held `hold[l]` steps on *Lane* `l`, for
-`events` events per *Entry*, after which the *Entry*'s *Lane* ends.
+A workload writing one value for every *Entry*, held `hold[l]` steps on *Stream* `l`, for
+`events` events per *Entry*, after which the *Entry*'s *Stream* ends.
 """
 struct _Steady <: AbstractWorkload
     value::CMOSActivity
@@ -90,11 +92,15 @@ struct _Steady <: AbstractWorkload
     events::Int
 end
 
-"""`_Steady` built for its *Entries*: each one's *Lane* and the events it has had."""
+"""
+`_Steady` built for its *Entries*: each one's *Stream*, the events it has had, and the `setup`
+it was built with.
+"""
 struct _SteadyBuilt <: AbstractWorkload
     model::_Steady
-    lane::Vector{Int}
+    stream::Vector{Int}
     done::Vector{Int}
+    setup::NamedTuple
 end
 
 """The report of `_SteadyBuilt`: each *Entry*'s seconds in its current event."""
@@ -104,7 +110,7 @@ end
 
 CalvanaEngine.Power.activity_type(::Union{_Steady,_SteadyBuilt}) = CMOSActivity
 function CalvanaEngine.Power.instantiate(w::_Steady, setup)
-    return _SteadyBuilt(w, setup.lane, zeros(Int, length(setup.lane)))
+    return _SteadyBuilt(w, setup.stream, zeros(Int, length(setup.stream)), setup)
 end
 function CalvanaEngine.Workload.default_report(w::_SteadyBuilt)
     return _SteadyReport(zeros(length(w.done)))
@@ -121,7 +127,7 @@ function CalvanaEngine.Workload.next_input!(
         (iszero(held[e]) && w.done[e] < w.model.events) || continue
         w.done[e] += 1
         out[e] = w.model.value
-        held[e] = min(w.model.hold[w.lane[e]], steps_left)
+        held[e] = min(w.model.hold[w.stream[e]], steps_left)
         report.seconds[e] = held[e] * dt
     end
     return nothing
@@ -162,13 +168,13 @@ end
         )
     end
 
-    @testset "an Entry per Lane and clock; each Entry feeds its Lane's Channels" begin
+    @testset "an Entry per Stream and clock; each Entry feeds its Stream's Channels" begin
         steady = _Steady(busy, [5, 5], 10)
         wl = workload(chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
         @test wl isa ChipWorkload
-        @test sprint(show, wl) == "ChipWorkload: 1 workload, 2 Lanes, 3 Entries"
+        @test sprint(show, wl) == "ChipWorkload: 1 workload, 2 Streams, 3 Entries"
         b = only(wl.bound)
-        @test b.lane == [1, 1, 2] && b.clock == [1, 2, 1]
+        @test b.stream == [1, 1, 2] && b.clock == [1, 2, 1]
         @test next_input!(wl, F, V, 100, dt) == 5
         cmos, lite = activity_values(wl)
         @test cmos == [busy, busy, busy] && lite == [busy]
@@ -215,7 +221,7 @@ end
         next_input!(wl, F, V, 100, dt)
         h = only(history(wl))
         @test h.event == [1, 1, 1, 2]
-        @test h.entry == [1, 2, 3, 3] && h.lane == [:COMPUTE, :COMPUTE, :MEMORY, :MEMORY]
+        @test h.entry == [1, 2, 3, 3] && h.stream == [:COMPUTE, :COMPUTE, :MEMORY, :MEMORY]
         @test h.clock == [1, 2, 1, 1]
         @test h.start == [0, 0, 0, 2] && h.steps_held == [4, 4, 2, 2]
         @test h.progress ≈ [4, 4, 2, 2] .* dt && h.nominal_progress == h.progress
@@ -233,7 +239,7 @@ end
         @test live.seconds ≈ [4, 4, 2] .* dt
     end
 
-    @testset "a Lane's end ends the run: 0 is returned" begin
+    @testset "a Stream's end ends the run: 0 is returned" begin
         wl = workload(
             chip_power,
             [_Steady(busy, [1, 3], 2) => [:COMPUTE, :MEMORY]];
@@ -270,30 +276,30 @@ end
         @test all(isempty, only(history(wl)))
     end
 
-    @testset "a Lane that is no Activity, run twice, or run by none, is refused" begin
+    @testset "a Stream that is no Activity, run twice, or run by none, is refused" begin
         steady = _Steady(busy, [5, 5, 5], 10)
-        @test_throws "the Lanes `:CACHE` are no Activity" workload(
+        @test_throws "the Streams `:CACHE` are no Activity" workload(
             chip_power, [steady => [:COMPUTE, :MEMORY, :CACHE]]; multiclock=:duplicate
         )
-        @test_throws "the Lanes `:MEMORY` are run by two workloads" workload(
+        @test_throws "the Streams `:MEMORY` are run twice" workload(
             chip_power,
             [steady => [:COMPUTE, :MEMORY], steady => [:MEMORY]];
             multiclock=:duplicate,
         )
-        @test_throws "the Lanes `:MEMORY` are run by no workload" workload(
+        @test_throws "the Streams `:MEMORY` are run by no workload" workload(
             chip_power, [steady => [:COMPUTE]]; multiclock=:duplicate
         )
     end
 
-    @testset "a Lane on two clocks needs multiclock" begin
+    @testset "a Stream on two clocks needs multiclock" begin
         steady = _Steady(busy, [5, 5], 10)
-        @test_throws "the Lanes `:COMPUTE` (clock domains 1, 2) run on more than one clock" workload(
+        @test_throws "the Streams `:COMPUTE` (clock domains 1, 2) run on more than one clock" workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]
         )
         @test_throws "`multiclock` is :spread" workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:spread
         )
-        @test_throws "`multiclock` names `:CACHE`, which are no Lane" workload(
+        @test_throws "`multiclock` names `:CACHE`, which are no Stream" workload(
             chip_power,
             [steady => [:COMPUTE, :MEMORY]];
             multiclock=(COMPUTE=:duplicate, CACHE=:duplicate),
@@ -302,11 +308,66 @@ end
 
     @testset "a power model reading another Activity type is refused, naming both" begin
         switched, _ = _workload_power(_Switch())
-        @test_throws "the Lane `:MEMORY` drives _Switch, which reads _SwitchActivity; its " *
+        @test_throws "the Stream `:MEMORY` drives _Switch, which reads _SwitchActivity; its " *
             "workload writes CMOSActivity" workload(
             switched,
             [_Steady(busy, [5, 5], 10) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
         )
+    end
+
+    @testset "a model is given each Stream's flag and idle value with its Entries" begin
+        steady = _Steady(busy, [5, 5], 10)
+        wl = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=(COMPUTE=:link,),
+            idle=(COMPUTE=quiet,),
+        )
+        setup = only(wl.bound).workload.setup
+        @test (setup.nstreams, setup.stream, setup.clock) == (2, [1, 1, 2], [1, 2, 1])
+        @test setup.multiclock == [:link, :duplicate]
+        @test setup.idle == [quiet, nothing]
+    end
+
+    @testset "a linked Stream needs an idle value, the user's or the model's" begin
+        steady = _Steady(busy, [5, 5], 10)
+        @test_throws "the Streams `:COMPUTE` are linked and have no idle value" workload(
+            chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:link
+        )
+        trace = TraceReplay([[0.002 => busy], [0.002 => busy]]; idle=quiet)
+        wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:link)
+        @test next_input!(wl, F, V, 100, dt) == 2      # open-loop: nothing to wait for
+        @test only(wl.bound).workload.trace.idle == quiet
+    end
+
+    @testset "an idle value of the wrong type, or for no Stream, is refused" begin
+        steady = _Steady(busy, [5, 5], 10)
+        @test_throws "the idle value of `:COMPUTE` is given a _SwitchActivity, its " *
+            "workload writes CMOSActivity" workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:link,
+            idle=(COMPUTE=_SwitchActivity(1e-9),),
+        )
+        @test_throws "`idle` names `:CACHE`, which are no Stream" workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            idle=(CACHE=quiet,),
+        )
+    end
+
+    @testset "a workload built by hand is the one the stage builds, given the same seed" begin
+        steady = _Steady(busy, [5, 5], 10)
+        by_hand = instantiate(
+            steady, chip_power, [:COMPUTE, :MEMORY]; multiclock=:duplicate, seed=7
+        )
+        staged = workload(
+            chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, seed=7
+        )
+        @test by_hand.setup == only(staged.bound).workload.setup
+        # By hand, a workload need not run every Stream.
+        @test instantiate(steady, chip_power, [:MEMORY]).setup.stream == [1]
     end
 end

@@ -17,13 +17,13 @@ using CalvanaEngine.Workload:
     workload
 using Test
 
-"""`trace` built for `entries` *Entries* of its first *Lane*, with an empty report and holds."""
+"""`trace` built for `entries` *Entries* of its first *Stream*, with an empty report and holds."""
 function _replay(trace; entries=1)
     w = instantiate(
         trace,
         (;
-            lanes=length(trace.durations),
-            lane=ones(Int, entries),
+            nstreams=length(trace.durations),
+            stream=ones(Int, entries),
             clock=collect(1:entries),
             rng=nothing,
         ),
@@ -32,7 +32,7 @@ function _replay(trace; entries=1)
     return w, fill(first_value, entries), zeros(Int, entries), default_report(w)
 end
 
-"""Each event of `w`'s first *Entry*, `(steps held, value)`, until its *Lane* ends."""
+"""Each event of `w`'s first *Entry*, `(steps held, value)`, until its *Stream* ends."""
 function _events(w, out, held, report; steps_left=10^6, dt=1e-3)
     events = Tuple{Int,eltype(out)}[]
     while true
@@ -74,7 +74,7 @@ end
         @test last.(events) == [busy, busy, busy, busy, quiet]
     end
 
-    @testset "TraceReplay: Inf holds for ever, 0 is skipped, and a Lane may end within a step" begin
+    @testset "TraceReplay: Inf holds for ever, 0 is skipped, and a Stream may end within a step" begin
         forever = TraceReplay([[0.0 => quiet, Inf => busy]])
         w, out, held, report = _replay(forever)
         next_input!(w, out, held, report, [2e9], [0.8], 7, 1e-3)
@@ -84,7 +84,7 @@ end
         @test _events(_replay(trailing)...) == [(2, busy), (1, busy)]
     end
 
-    @testset "TraceReplay: every Entry of a Lane replays it in the same time" begin
+    @testset "TraceReplay: every Entry of a Stream replays it in the same time" begin
         trace = TraceReplay([[0.002 => busy, 0.0015 => quiet]])
         w, out, held, report = _replay(trace; entries=2)
         next_input!(w, out, held, report, [2e9, 1e9], [0.8], 100, 1e-3)
@@ -109,7 +109,7 @@ end
         @test (@allocated step!()) == 0     # a whole one
     end
 
-    @testset "TraceReplay: through the stage, every Lane run to its end" begin
+    @testset "TraceReplay: through the stage, every Stream run to its end" begin
         chip_power, catalog = _workload_power()
         trace = TraceReplay([[0.004 => busy, 0.0025 => quiet], [0.003 => quiet]])
         wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
@@ -119,23 +119,23 @@ end
         end
         @test steps == 3                    # MEMORY's 3 ms end the run
         h = only(history(wl))
-        @test sum(h.steps_held[h.lane .== :MEMORY]) == 3
+        @test sum(h.steps_held[h.stream .== :MEMORY]) == 3
     end
 
-    @testset "TraceReplay: an empty Lane, a negative or NaN duration, are refused" begin
-        @test_throws "Lane 2 of the trace has no phase" TraceReplay([
+    @testset "TraceReplay: an empty Stream, a negative or NaN duration, are refused" begin
+        @test_throws "Stream 2 of the trace has no phase" TraceReplay([
             [0.001 => busy], Pair{Float64,CMOSActivity}[]
         ])
-        @test_throws "phase 2 of Lane 1 of the trace lasts -0.001 s" TraceReplay([[
+        @test_throws "phase 2 of Stream 1 of the trace lasts -0.001 s" TraceReplay([[
             0.001 => busy, -0.001 => quiet
         ]])
         @test_throws "lasts NaN s" TraceReplay([[NaN => busy]])
     end
 
-    @testset "TraceReplay: given another number of Lanes than its own, it is refused" begin
+    @testset "TraceReplay: given another number of Streams than its own, it is refused" begin
         chip_power, _ = _workload_power()
         trace = TraceReplay([[0.004 => busy]])
-        @test_throws "the trace has 1 Lane and is given 2 to run" workload(
+        @test_throws "the trace has 1 Stream and is given 2 to run" workload(
             chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
     end

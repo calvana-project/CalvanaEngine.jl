@@ -6,7 +6,7 @@
 
 What writes the *Activity* values a chip's power reads: workload models, and
 [`workload`](@ref), which sets up the workloads of a chip's power for a simulation to advance.
-A workload runs *Lanes*, one per *Activity*; it is given one *Entry* per *Lane* and clock
+A workload runs *Streams*, one per *Activity*; it is given one *Entry* per *Stream* and clock
 domain, writes the values of each, and says for how many steps they hold, given the
 frequencies and voltages the simulation runs at.
 
@@ -14,7 +14,7 @@ frequencies and voltages the simulation runs at.
 |---|---|
 | `interface.jl` | [`AbstractWorkload`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`reset!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
-| `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Lane* is run, once, by a workload that writes what its power models read |
+| `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
 | `models/trace_replay.jl` | [`TraceReplay`](@ref), an open-loop workload replaying a trace of phases, and [`BoundTraceReplay`](@ref), its form for one chip |
 
@@ -43,10 +43,17 @@ include("models/trace_replay.jl")
 """
     instantiate(w::AbstractWorkload, setup) -> w, or its form for one chip
 
-Return `w` built for the *Entries* `setup` describes, `(; lanes, lane, clock, rng)`: its
-number of *Lanes*, each *Entry*'s *Lane* number and clock domain code, in the order of the
-*Entries*, and a generator of its own. A workload that needs nothing of them adds no method:
-it is returned as it is.
+Return `w` built for the *Entries* `setup` describes. A workload that needs nothing of them adds
+no method: it is returned as it is.
+
+- **`nstreams`**, the number of *Streams* `w` runs, numbered in the order it was given them;
+- **`stream`** and **`clock`**, each *Entry*'s *Stream* number and clock domain code, `0` for
+  none, in the order of the *Entries*;
+- **`rng`**, a generator of `w`'s own;
+- **`multiclock`**, for each *Stream*, `:duplicate` or `:link`: whether its *Entries*, one per
+  clock domain, run its sequence each at its own pace, or wait for each other at each end of a
+  phase, which `w` implements;
+- **`idle`**, for each *Stream*, the value an *Entry* holds while it waits, or `nothing`.
 """
 instantiate(w::AbstractWorkload, setup) = w
 
