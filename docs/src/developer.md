@@ -112,8 +112,16 @@ The walk through at the end of this page builds one.
 - **An *Entry* is one *Stream* on one clock domain.** A workload's progress may follow the
   frequency, so a *Stream* whose *Tiles* are in two clock domains has two *Entries*, and
   `multiclock` says how they run: `:duplicate`, each at its own pace, or `:link`, waiting for
-  each other at each end of a phase, holding an idle value meanwhile. The waiting is the
-  workload's.
+  each other at each *Quantum*'s end, holding an idle value meanwhile.
+- **A workload model gives *Quanta*; the manager makes the steps.** A *Quantum* is one value
+  and how much it asks for, [`Seconds`](@ref CalvanaEngine.Workload.Seconds) or
+  [`Cycles`](@ref CalvanaEngine.Workload.Cycles); [`next_quantum!`](@ref
+  CalvanaEngine.Workload.next_quantum!) gives an *Entry*'s next one. Rounding to the step,
+  mixing the *Quanta* that fall within one through [`combine_activities`](@ref
+  CalvanaEngine.Power.combine_activities), serving them at the *Entry*'s frequency, cutting
+  them at control instants, waiting at barriers ([`wait_for`](@ref
+  CalvanaEngine.Workload.wait_for)) and counting the progress are the manager's, written once
+  for every model.
 - **A power model and a workload are locked by a type.** A dynamic model names the
   [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) it reads, and the workload of
   each *Stream* it is driven by must write it, or be wrapped in [`Reroute`](@ref
@@ -121,8 +129,7 @@ The walk through at the end of this page builds one.
   frequency of each *Channel* it reaches.
 - **Events, not steps.** [`next_input!`](@ref CalvanaEngine.Workload.next_input!) writes the
   *Entries* whose values have run out, and returns the steps until the first next ones do, at
-  most `steps_left`, the steps to the next instant `F` or `V` may change. Inside a workload,
-  time is in seconds or cycles; values whose events end within a step are mixed into it.
+  most `steps_left`, the steps to the next instant `F` or `V` may change.
 - **An *Entry*'s values reach every dynamic *Channel* of its *Stream* and clock**, whatever the
   *Channel*'s voltage domain and power model.
 - **A *Stream*'s settings sit where it meets its workload:** `[trace => [:COMPUTE =>
@@ -137,8 +144,9 @@ The walk through at the end of this page builds one.
   workload.
 - **The run's result is its history,** [`history`](@ref CalvanaEngine.Workload.history): one
   row per event and *Entry*, with the event's progress and its progress at nominal frequency,
-  in the workload's [`progress_unit`](@ref CalvanaEngine.Workload.progress_unit). With
-  `record=false` none is kept, and the call allocates nothing.
+  in its *Quanta*'s unit; [`report`](@ref CalvanaEngine.Workload.report) gives the same of
+  the current event while the run goes on. With `record=false` none is kept, and the call
+  allocates nothing.
 - **A workload is written without a chip** and its model built for one by
   `instantiate(w, setup)`, given its *Entries* in numbers; `instantiate(w, chip_power,
   streams)` builds one by hand. What is written is not itself a model: a
@@ -178,6 +186,7 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |
 | *Stream* | its *Activity*'s name, a `Symbol` | the *Streams* paired with a workload in `workload(chip_power, [w => [:COMPUTE]])`; a row's `stream` in `history(wl)` | the caller |
 | *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl)`; its *Stream* and clock, `setup.stream[e]` and `setup.clock[e]` | `workload` |
+| *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` | what `next_quantum!(w, e, F, V)` returns | the workload model |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from

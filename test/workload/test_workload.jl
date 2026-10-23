@@ -19,8 +19,8 @@ using CalvanaEngine.Power:
 using CalvanaEngine.Workload:
     AbstractWorkloadModel,
     TraceData,
-    AbstractWorkloadReport,
     ChipWorkload,
+    Seconds,
     activity_values,
     history,
     next_input!,
@@ -83,8 +83,8 @@ function CalvanaEngine.Power.dynamic_power!(
 end
 
 """
-A workload writing one value for every *Entry*, held `hold[l]` steps on *Stream* `l`, for
-`events` events per *Entry*, after which the *Entry*'s *Stream* ends.
+A workload giving every *Entry* one value, in *Quanta* of `hold[l]` ms on *Stream* `l`, for
+`events` *Quanta* per *Entry*, after which the *Entry*'s *Stream* ends.
 """
 struct _Steady <: AbstractWorkloadModel
     value::CMOSActivity
@@ -93,8 +93,8 @@ struct _Steady <: AbstractWorkloadModel
 end
 
 """
-`_Steady` built for its *Entries*: each one's *Stream*, the events it has had, and the `setup`
-it was built with.
+`_Steady` built for its *Entries*: each one's *Stream*, the *Quanta* it has given, and the
+`setup` it was built with.
 """
 struct _SteadyBuilt <: AbstractWorkloadModel
     model::_Steady
@@ -103,34 +103,16 @@ struct _SteadyBuilt <: AbstractWorkloadModel
     setup::NamedTuple
 end
 
-"""The report of `_SteadyBuilt`: each *Entry*'s seconds in its current event."""
-mutable struct _SteadyReport <: AbstractWorkloadReport
-    seconds::Vector{Float64}
-end
-
 CalvanaEngine.Power.activity_type(::Union{_Steady,_SteadyBuilt}) = CMOSActivity
+CalvanaEngine.Workload.requirement_type(::_SteadyBuilt) = Seconds
 function CalvanaEngine.Power.instantiate(w::_Steady, setup)
     return _SteadyBuilt(w, setup.stream, zeros(Int, length(setup.stream)), setup)
 end
-function CalvanaEngine.Workload.default_report(w::_SteadyBuilt)
-    return _SteadyReport(zeros(length(w.done)))
-end
-CalvanaEngine.Workload.progress(r::_SteadyReport) = r.seconds
-CalvanaEngine.Workload.nominal_progress(r::_SteadyReport) = r.seconds
-CalvanaEngine.Workload.progress_unit(::_SteadyBuilt) = :seconds
 CalvanaEngine.Workload.rewind!(w::_SteadyBuilt, e::Int) = (w.done[e]=0; w)
-
-function CalvanaEngine.Workload.next_input!(
-    w::_SteadyBuilt, out, held, report, F, V, steps_left, dt
-)
-    for e in eachindex(held)
-        (iszero(held[e]) && w.done[e] < w.model.events) || continue
-        w.done[e] += 1
-        out[e] = w.model.value
-        held[e] = min(w.model.hold[w.stream[e]], steps_left)
-        report.seconds[e] = held[e] * dt
-    end
-    return nothing
+function CalvanaEngine.Workload.next_quantum!(w::_SteadyBuilt, e::Int, F, V)
+    w.done[e] < w.model.events || return nothing
+    w.done[e] += 1
+    return w.model.value => Seconds(w.model.hold[w.stream[e]] * 1e-3)
 end
 
 """The chip of the workload tests, its power set up with `lite` as given."""
@@ -238,7 +220,8 @@ end
         )
         live = only(report(wl))
         next_input!(wl, F, V, 100, dt)
-        @test live.seconds ≈ [4, 4, 2] .* dt
+        @test live.progress ≈ [4, 4, 2] .* dt && live.nominal_progress == live.progress
+        @test live.scaled_time ≈ live.progress && isnothing(live.model)
     end
 
     @testset "a Stream's end ends the run: 0 is returned" begin

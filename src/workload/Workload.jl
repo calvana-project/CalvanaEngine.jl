@@ -7,16 +7,18 @@
 What writes the *Activity* values a chip's power reads: workload models, and
 [`workload`](@ref), which sets up the workloads of a chip's power for a simulation to advance.
 A workload runs *Streams*, one per *Activity*; it is given one *Entry* per *Stream* and clock
-domain, writes the values of each, and says for how many steps they hold, given the
-frequencies and voltages the simulation runs at.
+domain, and gives each a sequence of *Quanta*, which the manager turns into each step's values
+at the frequencies and voltages the simulation runs at.
 
 | File | Holds |
 |---|---|
-| `interface.jl` | [`AbstractWorkloadModel`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`rewind!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
-| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call, what a *Stream* does at its end, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
+| `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`wait_for`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref) |
+| `requirement.jl` | [`AbstractRequirement`](@ref), how much a *Quantum* asks for, [`Seconds`](@ref) and [`Cycles`](@ref), and [`amount`](@ref), [`service_rate`](@ref) and [`progress_rate`](@ref) |
+| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
+| `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
-| `tools.jl` | [`validate_workload_model`](@ref), which checks a new workload on a small case, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
+| `tools.jl` | [`validate_workload_model`](@ref), which checks a model's interface, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
 | `sampling.jl` | [`shaped_gaussian`](@ref), a random value within a range, gathered around its centre as tightly as asked |
 | `models/stochastic.jl` | [`SampleLibrary`](@ref), a library of samples, and [`StochasticWorkload`](@ref), the closed-loop workload model built from it for one chip, drawing its sequences at random |
 | `models/trace_replay.jl` | [`TraceData`](@ref), a trace of phases, and [`TraceReplay`](@ref), the open-loop workload model built from it for one chip, replaying it |
@@ -34,11 +36,14 @@ using ..Power:
     PowerModel,
     activity_names,
     activity_type,
+    combine_activities,
     dynamic_channels
 import ..Power: activity_type, instantiate
 
 include("interface.jl")
+include("requirement.jl")
 include("chip_workload.jl")
+include("stepping.jl")
 include("workload_setup.jl")
 include("reroute.jl")
 include("tools.jl")
@@ -67,20 +72,22 @@ it is returned as it is.
 """
 instantiate(w::AbstractWorkloadModel, setup) = w
 
-# --- what a workload is ---------------------------------------------------------------------
+# --- what a workload model is ---------------------------------------------------------------
 public AbstractWorkloadModel, AbstractWorkloadReport
-public next_input!,
-    default_report, rewind!, reset!, progress_unit, progress, nominal_progress
-public idle_activity
+public next_quantum!, requirement_type, rewind!, wait_for, default_report, idle_activity
+
+# --- what a Quantum asks for -------------------------------------------------------------------
+public AbstractRequirement, Seconds, Cycles, amount, service_rate, progress_rate
 
 # --- the stage and its manager --------------------------------------------------------------
-public workload, ChipWorkload, activity_values, report, history, Reroute
+public workload, ChipWorkload, next_input!, reset!, activity_values, report, history
+public Reroute
 
 # --- writing and checking a workload ---------------------------------------------------------
 public validate_workload_model, dry_run, as_trace
 
 # --- the models ------------------------------------------------------------------------------
-public TraceData, TraceReplay, TraceReplayReport
-public SampleLibrary, StochasticWorkload, StochasticWorkloadReport, shaped_gaussian
+public TraceData, TraceReplay
+public SampleLibrary, StochasticWorkload, shaped_gaussian
 
 end # module Workload

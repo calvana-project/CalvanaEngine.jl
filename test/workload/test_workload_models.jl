@@ -6,18 +6,20 @@
 using CalvanaEngine.Power: CMOSActivity, dynamic_power!, instantiate
 using CalvanaEngine.Workload:
     AbstractWorkloadModel,
+    Cycles,
     Reroute,
     SampleLibrary,
+    Seconds,
     shaped_gaussian,
     TraceData,
-    TraceReplayReport,
     activity_values,
     as_trace,
-    default_report,
     dry_run,
     history,
     next_input!,
-    progress_unit,
+    next_quantum!,
+    report,
+    requirement_type,
     reset!,
     rewind!,
     validate_workload_model,
@@ -25,114 +27,111 @@ using CalvanaEngine.Workload:
 using Random: Xoshiro
 using Test
 
-"""A workload that writes every *Entry* at each call, whether or not it is still holding."""
-struct _Careless <: AbstractWorkloadModel end
+"""A workload model whose *Quanta* are of another *Activity* type than it names."""
+struct _Mistyped <: AbstractWorkloadModel end
 
-CalvanaEngine.Power.activity_type(::_Careless) = CMOSActivity
-CalvanaEngine.Workload.default_report(::_Careless) = TraceReplayReport([0.0, 0.0])
-CalvanaEngine.Workload.progress_unit(::_Careless) = :seconds
-CalvanaEngine.Workload.rewind!(w::_Careless, e::Int) = w
-function CalvanaEngine.Workload.next_input!(
-    ::_Careless, out, held, report, F, V, steps_left, dt
-)
-    out .= Ref(CMOSActivity(1e-9, 0.0, 0.0))
-    held .= min(3, steps_left)
-    return nothing
+CalvanaEngine.Power.activity_type(::_Mistyped) = CMOSActivity
+CalvanaEngine.Workload.requirement_type(::_Mistyped) = Seconds
+CalvanaEngine.Workload.rewind!(w::_Mistyped, e::Int) = w
+function CalvanaEngine.Workload.next_quantum!(::_Mistyped, e::Int, F, V)
+    return _SwitchActivity(1e-9) => Seconds(1e-3)
 end
 
-"""A workload that names no *Activity* type."""
+"""A workload model that names no *Activity* type."""
 struct _Nameless <: AbstractWorkloadModel end
 
-"""`trace` built for `entries` *Entries* of its first *Stream*, with an empty report and holds."""
-function _replay(trace; entries=1)
-    w = instantiate(
-        trace,
-        (;
-            nstreams=length(trace.durations),
-            stream=ones(Int, entries),
-            clock=collect(1:entries),
-            rng=nothing,
-        ),
-    )
-    first_value = first(first(trace.values))
-    return w, fill(first_value, entries), zeros(Int, entries), default_report(w)
-end
+"""A workload model whose every sequence is of no length."""
+struct _Empty <: AbstractWorkloadModel end
 
-"""Each event of `w`'s first *Entry*, `(steps held, value)`, until its *Stream* ends."""
-function _events(w, out, held, report; steps_left=10^6, dt=1e-3)
-    events = Tuple{Int,eltype(out)}[]
-    while true
-        held[1] = 0
-        next_input!(w, out, held, report, [2e9], [0.8], steps_left, dt)
-        iszero(held[1]) && return events
-        push!(events, (held[1], out[1]))
+CalvanaEngine.Power.activity_type(::_Empty) = CMOSActivity
+CalvanaEngine.Workload.requirement_type(::_Empty) = Seconds
+CalvanaEngine.Workload.rewind!(w::_Empty, e::Int) = w
+CalvanaEngine.Workload.next_quantum!(::_Empty, e::Int, F, V) = nothing
+
+"""
+Run `phases` as *Stream* `:MEMORY`, on one clock, `:COMPUTE` holding `quiet` beside it, until
+the run ends or `calls` calls; return `:MEMORY`'s rows, `(steps held, value)`, and the run.
+"""
+function _events(phases; steps_left=10^6, calls=10^4, at_end=:hold, idle=nothing, quiet)
+    chip_power, _ = _workload_power()
+    trace = TraceData([phases, [Inf => quiet]]; idle)
+    wl = workload(chip_power, [trace => [:MEMORY, :COMPUTE]]; multiclock=:duplicate, at_end)
+    for _ in 1:calls
+        iszero(next_input!(wl, [2e9, 1e9], [0.8, 0.9], steps_left, 1e-3)) && break
     end
+    h = only(history(wl))
+    return [(h.steps_held[r], h.ceq[r]) for r in eachindex(h.entry) if h.entry[r] == 1], wl
 end
 
 @testset "workload models" begin
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
     cmos(v, f, a) = v^2 * (f * a.ceq + a.coff) + a.pact
+    events(phases; kw...) = first(_events(phases; quiet, kw...))
 
     @testset "TraceReplay: phases in order, then the end" begin
-        trace = TraceData([[0.003 => busy, 0.002 => quiet]])
-        @test _events(_replay(trace)...) == [(3, busy), (2, quiet)]
-        @test progress_unit(first(_replay(trace))) == :seconds
+        @test events([0.003 => busy, 0.002 => quiet]) == [(3, busy.ceq), (2, quiet.ceq)]
+        w = instantiate(TraceData([[0.003 => busy]]), (; nstreams=1, stream=[1]))
+        @test requirement_type(w) === Seconds
     end
 
     @testset "TraceReplay: ten phases of 2.5 ms at steps of 1 ms take 25 steps" begin
-        trace = TraceData([[0.0025 => (isodd(k) ? busy : quiet) for k in 1:10]])
-        @test sum(first, _events(_replay(trace)...)) == 25
+        phases = [0.0025 => (isodd(k) ? busy : quiet) for k in 1:10]
+        @test sum(first, events(phases)) == 25
     end
 
     @testset "TraceReplay: phases shorter than a step are mixed, keeping their energy" begin
-        trace = TraceData([[0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]])
-        ((n, mixed),) = _events(_replay(trace)...)
+        rows, wl = _events([0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]; quiet)
+        ((n, ceq),) = rows
         @test n == 1
-        @test mixed.ceq ≈ 0.8e-9 + 0.2e-10 rtol = 1e-12
+        # Each piece's end is rounded to the tick, at most half a tick off: 2^-20 of a step.
+        within = 3 / 2^20
+        @test ceq ≈ 0.8e-9 + 0.2e-10 rtol = within
+        h = only(history(wl))
+        r = findfirst(==(1), h.entry)
+        mixed = CMOSActivity(h.ceq[r], h.coff[r], h.pact[r])
         energy = (0.0008 * cmos(0.8, 2e9, busy) + 0.0002 * cmos(0.8, 2e9, quiet))
-        @test 1e-3 * cmos(0.8, 2e9, mixed) ≈ energy rtol = 1e-12
+        @test 1e-3 * cmos(0.8, 2e9, mixed) ≈ energy rtol = within
     end
 
     @testset "TraceReplay: an event cut by steps_left is continued" begin
-        trace = TraceData([[0.010 => busy, 0.001 => quiet]])
-        events = _events(_replay(trace)...; steps_left=3)
-        @test first.(events) == [3, 3, 3, 1, 1]
-        @test last.(events) == [busy, busy, busy, busy, quiet]
+        rows = events([0.010 => busy, 0.001 => quiet]; steps_left=3)
+        @test first.(rows) == [3, 3, 3, 1, 1]
+        @test last.(rows) == [busy.ceq, busy.ceq, busy.ceq, busy.ceq, quiet.ceq]
     end
 
-    @testset "TraceReplay: Inf holds for ever, 0 is skipped, and a Stream may end within a step" begin
-        forever = TraceData([[0.0 => quiet, Inf => busy]])
-        w, out, held, report = _replay(forever)
-        next_input!(w, out, held, report, [2e9], [0.8], 7, 1e-3)
-        @test held == [7] && out == [busy]
-        # The last phase ends half way through the third step, which holds it alone.
-        trailing = TraceData([[0.0025 => busy, 0.0 => quiet]])
-        @test _events(_replay(trailing)...) == [(2, busy), (1, busy)]
+    @testset "TraceReplay: Inf holds for ever, and 0 is served at once" begin
+        rows = events([0.0 => quiet, Inf => busy]; steps_left=7, calls=3)
+        @test rows == fill((7, busy.ceq), 3)
+    end
+
+    @testset "the step a Stream ends within is not filled with its tail alone" begin
+        # Half a step of busy, then what at_end gives: its last value, or its idle value.
+        @test events([0.0025 => busy]) == [(2, busy.ceq), (1, busy.ceq)]
+        rows = events([0.0025 => busy]; at_end=:idle, idle=quiet)
+        @test first.(rows) == [2, 1] && last(rows)[2] ≈ (busy.ceq + quiet.ceq) / 2
+        rows = events([0.0025 => busy, 0.001 => quiet]; at_end=:restart, calls=4)
+        @test last.(rows)[2] ≈ (busy.ceq + quiet.ceq) / 2     # the tail, then the restart
     end
 
     @testset "TraceReplay: every Entry of a Stream replays it in the same time" begin
-        trace = TraceData([[0.002 => busy, 0.0015 => quiet]])
-        w, out, held, report = _replay(trace; entries=2)
-        next_input!(w, out, held, report, [2e9, 1e9], [0.8], 100, 1e-3)
-        @test held == [2, 2] && out == [busy, busy]
-        @test report isa TraceReplayReport && report.seconds == [0.002, 0.002]
+        chip_power, _ = _workload_power()
+        trace = TraceData([[0.002 => busy, 0.0015 => quiet], [0.004 => quiet]])
+        wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
+        next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
+        h = only(history(wl))
+        @test h.steps_held[1:2] == [2, 2] && h.ceq[1:2] == [busy.ceq, busy.ceq]
+        @test only(report(wl)).progress[1:2] ≈ [0.002, 0.002]
     end
 
-    @testset "TraceReplay: an Entry rewound replays from the start" begin
-        w, out, held, report = _replay(TraceData([[0.002 => busy, 0.001 => quiet]]))
-        before = _events(w, out, held, report)
+    @testset "TraceReplay: an Entry rewound gives its sequence again" begin
+        w = instantiate(
+            TraceData([[0.002 => busy, 0.001 => quiet]]), (; nstreams=1, stream=[1])
+        )
+        draw() = [next_quantum!(w, 1, 2e9, [0.8]) for _ in 1:3]
+        before = draw()
+        @test before == [busy => Seconds(0.002), quiet => Seconds(0.001), nothing]
         @test rewind!(w, 1) === w
-        @test _events(w, out, held, report) == before
-    end
-
-    @testset "TraceReplay: no allocation, whole steps and mixed ones alike" begin
-        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 1000)])
-        w, out, held, report = _replay(trace)
-        F, V = [2e9], [0.8]
-        step!() = (held[1]=0; next_input!(w, out, held, report, F, V, 100, 1e-3))
-        step!()
-        @test (@allocated step!()) == 0     # a mixed step
-        @test (@allocated step!()) == 0     # a whole one
+        @test draw() == before
     end
 
     @testset "TraceReplay: through the stage, every Stream run to its end" begin
@@ -146,6 +145,61 @@ end
         @test steps == 3                    # MEMORY's 3 ms end the run
         h = only(history(wl))
         @test sum(h.steps_held[h.stream .== :MEMORY]) == 3
+    end
+
+    @testset "no row is written for a repetition that never ran" begin
+        chip_power, _ = _workload_power()
+        trace = TraceData([[0.002 => busy, 0.001 => quiet], [0.004 => quiet]])
+        wl = workload(
+            chip_power,
+            [trace => [:MEMORY, :COMPUTE]];
+            multiclock=:duplicate,
+            at_end=:restart,
+            until=3,
+        )
+        while next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3) > 0
+        end
+        h = only(history(wl))
+        @test maximum(h.start .+ h.steps_held) == wl.now
+    end
+
+    @testset "a Stream that gives nothing holds its idle value, or is refused one" begin
+        chip_power, _ = _workload_power()
+        quiet_power = workload(
+            chip_power,
+            [_Empty() => [:COMPUTE => (idle=quiet,), :MEMORY => (idle=quiet,)]];
+            multiclock=:duplicate,
+            until=:limit,
+        )
+        next_input!(quiet_power, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
+        @test all(==(quiet), first(activity_values(quiet_power)))
+        silent = workload(
+            chip_power,
+            [_Empty() => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            until=:limit,
+        )
+        @test_throws "the Stream `:COMPUTE` must hold its idle value and was given none" next_input!(
+            silent, [2e9, 1e9], [0.8, 0.9], 100, 1e-3
+        )
+    end
+
+    @testset "after its end, an Entry's live account is 0, not its last event's" begin
+        rows, wl = _events([0.002 => busy]; at_end=:idle, idle=quiet, quiet)
+        account = only(report(wl))
+        @test account.progress[1] == 0 && account.nominal_progress[1] == 0
+    end
+
+    @testset "TraceReplay: no allocation, whole steps and mixed ones alike" begin
+        chip_power, _ = _workload_power()
+        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2])
+        wl = workload(
+            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
+        )
+        F, V = [2e9, 1e9], [0.8, 0.9]
+        call() = next_input!(wl, F, V, 100, 1e-3)
+        call()
+        @test all(_ -> (@allocated call()) == 0, 1:20)
     end
 
     @testset "TraceData: an empty Stream, a negative or NaN duration, are refused" begin
@@ -201,8 +255,8 @@ end
     @testset "a rerouted workload is built, reset and reported as its inner one" begin
         wl = workload(switched, [folded => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
         b = only(wl.bound)
-        @test b.workload isa Reroute && b.report isa TraceReplayReport
-        @test progress_unit(b.workload) == :seconds
+        @test b.workload isa Reroute && isnothing(b.report)
+        @test requirement_type(b.workload) === Seconds
         @test rewind!(b.workload, 1) === b.workload
     end
 end
@@ -219,9 +273,9 @@ end
         @test validate_workload_model(two, 2) === two
     end
 
-    @testset "validate_workload_model refuses what the stage could not run" begin
-        @test_throws "`_Careless`: `next_input!` wrote an Entry that was still holding" validate_workload_model(
-            _Careless()
+    @testset "validate_workload_model refuses a model outside the interface" begin
+        @test_throws "`_Mistyped`: `next_quantum!` gave" validate_workload_model(
+            _Mistyped()
         )
         @test_throws "`_Nameless`: add a method of `CalvanaEngine.Power.activity_type`" validate_workload_model(
             _Nameless()
@@ -318,7 +372,7 @@ end
         h = only(history(run))
         fast, slow = h.entry .== 1, h.entry .== 2
         @test h.steps_held[fast] == [1, 1, 1, 1] && h.steps_held[slow] == [2, 2]
-        @test all(==(2e6), h.progress)
+        @test all(≈(2e6), h.progress)
         @test h.nominal_progress[fast] == fill(2e6, 4) &&
             h.nominal_progress[slow] == fill(4e6, 2)
     end
@@ -369,28 +423,16 @@ end
         )
         @test rows(run(9), 1) == rows(run(9), 1)
         @test rows(run(9), 1) != rows(run(10), 1)
-        twice = only(
-            history(
-                dry_run(
-                    w,
-                    chip_power,
-                    [:MEMORY];
-                    F=[2e9, 1e9],
-                    V,
-                    dt=1e-3,
-                    steps=10^6,
-                    at_end=:restart,
-                    until=2,
-                    seed=9,
-                ),
-            ),
-        )
-        first_pass = [r[2:4] for (r, k) in zip(rows(twice, 1), twice.repetition) if k == 1]
-        second_pass = [r[2:4] for (r, k) in zip(rows(twice, 1), twice.repetition) if k == 2]
-        @test first_pass == second_pass
+        built = instantiate(w, (; nstreams=1, stream=[1, 1], rng=Xoshiro(9)))
+        draw() = [next_quantum!(built, 1, 2e9, V) for _ in 1:6]
+        first_pass = draw()
+        @test isnothing(last(first_pass)) && all(!isnothing, first_pass[1:5])
+        @test rewind!(built, 1) === built
+        @test draw() == first_pass
+        @test [next_quantum!(built, 2, 1e9, V) for _ in 1:6] == first_pass   # a duplicate
     end
 
-    @testset "a sequence of `length` events ends its Stream" begin
+    @testset "a sequence of `length` Quanta ends its Stream" begin
         run = dry_run(
             fixed(2e6; length=3), chip_power, [:MEMORY]; F=[2e9, 1e9], V, dt=1e-3, steps=100
         )

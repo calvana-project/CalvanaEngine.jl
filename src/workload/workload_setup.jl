@@ -4,7 +4,7 @@
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
              at_end=:hold, until=:first, nominal_frequency=nothing, seed=nothing,
-             record=true) -> ChipWorkload
+             record=true, ticks=2^20) -> ChipWorkload
 
 Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
@@ -37,6 +37,9 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   its own generator, derived from it. Left out, the generators are seeded at random.
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
   [`next_input!`](@ref) allocates nothing.
+- **`ticks`**, the ticks a step is cut into, `2^20` unless given: each *Quantum*'s end is
+  rounded to the tick, at most half a tick off, and the rounding is carried to the next, so it
+  never accumulates.
 
 The *Entries*:
 
@@ -120,6 +123,7 @@ function workload(
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
+    ticks::Integer=2^20,
 )
     names = activity_names(chip_power)
     channels = dynamic_channels(chip_power)
@@ -191,8 +195,10 @@ function workload(
         per_model(channels.clock),
         record,
         until isa Symbol ? until : Int(until),
+        Int(ticks),
         0,
         0,
+        false,
     )
 end
 
@@ -535,16 +541,34 @@ Return the type of the values `w` writes into its *Entries*.
 _written_type(w) = activity_type(w)
 
 """
+    _waits_for_quanta(w::AbstractWorkloadModel) -> Bool
+
+Return whether the model `w` says what its *Quanta* wait for, with a method of
+[`wait_for`](@ref) of its own.
+"""
+function _waits_for_quanta(w::AbstractWorkloadModel)
+    generic = which(wait_for, Tuple{AbstractWorkloadModel,Int,Int})
+    return which(wait_for, Tuple{typeof(w),Int,Int}) !== generic
+end
+
+"""
     _bind(w, streams::Vector{Symbol}, setup::NamedTuple, routes,
           record::Bool, at_end::Vector{Symbol}) -> _Bound
 
-Build `w` with `setup`, and return it with what each of its *Streams* does at its end, and the
-buffers, report, routes and history the manager keeps for it.
+Build the workload model `w` stands for with `setup`, and return it with what each of its
+*Streams* does at its end, and the buffers, state, report, routes and history the manager
+keeps for it.
 """
 function _bind(w, streams, setup, routes, record::Bool, at_end)
     built = instantiate(w, setup)
-    T = _written_type(built)
+    T, R = _written_type(built), requirement_type(built)
     n = length(setup.stream)
+    linked = [
+        (
+            entries=findall(==(s), setup.stream);
+            setup.multiclock[s] === :link && length(entries) > 1 ? entries : Int[]
+        ) for s in 1:(setup.nstreams)
+    ]
     history = (;
         event=Int[],
         entry=Int[],
@@ -562,15 +586,31 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         streams,
         setup.stream,
         setup.clock,
+        collect(Float64, setup.nominal_frequency),
         at_end,
         Union{Nothing,T}[x for x in setup.idle],
+        linked,
+        any(!isempty, linked) || :restart_together in at_end || _waits_for_quanta(built),
         Vector{T}(undef, n),
         zeros(Int, n),
         zeros(Bool, n),
         zeros(Bool, n),
-        zeros(Bool, n),
         zeros(Int, n),
         ones(Int, n),
+        zeros(n),
+        Vector{T}(undef, n),
+        Vector{R}(undef, n),
+        zeros(n),
+        zeros(Bool, n),
+        zeros(Bool, n),
+        zeros(Bool, n),
+        zeros(Bool, n),
+        zeros(Int, n),
+        zeros(n),
+        zeros(Int, n),
+        fill(-1, n),
+        zeros(n),
+        zeros(n),
         zeros(n),
         default_report(built),
         Tuple(routes),

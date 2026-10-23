@@ -4,28 +4,30 @@
 """
     validate_workload_model(w, nstreams::Integer=1) -> w
 
-Check that `w`, a workload model or what one is built from, is a workload
-[`workload`](@ref) can run: build it for `nstreams` *Streams*,
-each on two clock domains, and call its methods at 2 GHz and 1 GHz, 0.8 V and steps of 1 ms.
-Return `w`.
+Check that `w`, a workload model or what one is built from, joins the workload model
+interface [`workload`](@ref) relies on, and return `w`: build it for `nstreams` *Streams*, each
+on two clock domains, and call each of its methods once, on inputs made up for the purpose
+(2 GHz and 1 GHz, 0.8 V). It checks the interface, not the model: that each method exists,
+takes what the manager passes, and returns what the manager reads. Whether the values are
+right is for the model's tests.
 
 Checked:
 
-- **its methods exist**, and [`activity_type`](@ref CalvanaEngine.Power.activity_type) names an
-  [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) of concrete, inline fields;
-- **[`next_input!`](@ref) writes the *Entries* at `0` only**, holding each between `0` and the
-  steps left, and leaves an *Entry* still holding as it was;
-- **its report's [`progress`](@ref) and [`nominal_progress`](@ref)** hold one finite value per
-  *Entry*, and [`progress_unit`](@ref) is a `Symbol`;
-- **[`rewind!`](@ref) returns the workload**, and an *Entry* rewound writes its first values
-  again.
-
-Julia enforces no interface, so this is the check a new workload can be run through before
-`workload` meets it on a whole chip.
+- [`activity_type`](@ref CalvanaEngine.Power.activity_type) names an
+  [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) of concrete, inline fields,
+  the same for `w` and for the model built from it, and [`idle_activity`](@ref) gives one of
+  that type or `nothing`;
+- [`instantiate`](@ref CalvanaEngine.Power.instantiate) returns an
+  [`AbstractWorkloadModel`](@ref), whose [`requirement_type`](@ref) is an
+  [`AbstractRequirement`](@ref) stored inline, or a small `Union` of them;
+- [`next_quantum!`](@ref) returns, for each *Entry*, `nothing` or a value of that type paired
+  with a requirement of that type;
+- [`rewind!`](@ref) returns the model, [`wait_for`](@ref) gives `Int` pairs, and
+  [`default_report`](@ref) gives an [`AbstractWorkloadReport`](@ref) or `nothing`.
 
 # Errors
 
-Throws `ArgumentError` naming what failed. A method that throws on the small case throws
+Throws `ArgumentError` naming what failed. A method that throws on the inputs made up throws
 through this function unchanged.
 """
 function validate_workload_model(w, nstreams::Integer=1)
@@ -35,6 +37,9 @@ function validate_workload_model(w, nstreams::Integer=1)
     T = _written_type(w)
     (T <: AbstractActivity && isbitstype(T)) ||
         fail("its values, $(T), are not an AbstractActivity of concrete, inline fields")
+    idle = idle_activity(w)
+    (isnothing(idle) || idle isa T) ||
+        fail("`idle_activity` gave a $(typeof(idle)), not a $(T) or `nothing`")
     n = 2 * nstreams
     setup = (;
         nstreams=Int(nstreams),
@@ -43,56 +48,47 @@ function validate_workload_model(w, nstreams::Integer=1)
         nominal_frequency=fill(2e9, n),
         rng=Xoshiro(1),
         multiclock=fill(:duplicate, nstreams),
-        idle=Union{Nothing,T}[idle_activity(w) for _ in 1:nstreams],
+        idle=Union{Nothing,T}[idle for _ in 1:nstreams],
     )
     built = instantiate(w, setup)
+    built isa AbstractWorkloadModel ||
+        fail("`instantiate` returned a $(typeof(built)), not an AbstractWorkloadModel")
+    _written_type(built) === T ||
+        fail("the model built writes $(_written_type(built)), where it was given $(T)")
+    hasmethod(requirement_type, Tuple{typeof(built)}) ||
+        fail("add a method of `requirement_type`")
+    R = requirement_type(built)
+    (R isa Type && R <: AbstractRequirement && (isbitstype(R) || Base.isbitsunion(R))) ||
+        fail("its requirements, $(R), are not an AbstractRequirement stored inline")
+    for (e, F) in enumerate(repeat([2e9, 1e9], nstreams))
+        quantum = next_quantum!(built, e, F, [0.8])
+        (
+            isnothing(quantum) ||
+            (quantum isa Pair && quantum.first isa T && quantum.second isa R)
+        ) || fail("`next_quantum!` gave $(repr(quantum)), not a $(T) => $(R) or `nothing`")
+    end
+    rewind!(built, 1) === built || fail("`rewind!` did not return the model")
+    all(p -> p isa Pair{<:Integer,<:Integer}, wait_for(built, 1, 1)) || fail(
+        "`wait_for` gave $(repr(wait_for(built, 1, 1))), not pairs of Entries and counts",
+    )
     report = default_report(built)
-    report isa AbstractWorkloadReport ||
-        fail("`default_report` returned a $(typeof(report)), not an AbstractWorkloadReport")
-    out, held = Vector{T}(undef, n), zeros(Int, n)
-    F, V, dt = repeat([2e9, 1e9], nstreams), [0.8], 1e-3
-    next_input!(built, out, held, report, F, V, 100, dt)
-    first_values = out[1]
-    all(h -> 0 <= h <= 100, held) ||
-        fail("`next_input!` held its Entries $(held) steps, out of 0 to the 100 left")
-    for (name, values) in
-        (("progress", progress(report)), ("nominal_progress", nominal_progress(report)))
-        (length(values) == n && all(isfinite, values)) || fail(
-            "`$(name)` gave $(values), not one finite value for each of its $(n) Entries",
-        )
-    end
-    progress_unit(built) isa Symbol || fail("`progress_unit` is not a Symbol")
-    # An Entry still holding is left as it was; the others are written, at most one step on.
-    still, kept = maximum(held), out[1]
-    if still > 0
-        held .= 0
-        held[1] = still
-        next_input!(built, out, held, report, F, V, 1, dt)
-        (held[1] == still && out[1] === kept) ||
-            fail("`next_input!` wrote an Entry that was still holding")
-        all(h -> 0 <= h <= 1, held[2:end]) ||
-            fail("`next_input!` held its Entries $(held[2:end]) steps, with 1 step left")
-    end
-    rewind!(built, 1) === built || fail("`rewind!` did not return the workload")
-    held .= max.(held, 1)
-    held[1] = 0
-    next_input!(built, out, held, report, F, V, 100, dt)
-    out[1] == first_values ||
-        fail("an Entry rewound wrote $(out[1]), not its first values, $(first_values)")
+    (isnothing(report) || report isa AbstractWorkloadReport) || fail(
+        "`default_report` gave a $(typeof(report)), not an AbstractWorkloadReport or `nothing`",
+    )
     return w
 end
 
 """
     dry_run(w, chip_power::ChipPower, streams::AbstractVector;
             F, V, dt, steps, multiclock=nothing, at_end=:hold, until=:first,
-            nominal_frequency=nothing, seed=nothing) -> ChipWorkload
+            nominal_frequency=nothing, seed=nothing, ticks=2^20) -> ChipWorkload
 
 Run `w` alone on `chip_power`'s *Streams* `streams`, with no power computed, for `steps` steps
-of `dt` s or until a *Stream* ends, and return it as a [`ChipWorkload`](@ref) holding its
+of `dt` s or until the run ends as `until` says, and return it as a [`ChipWorkload`](@ref) holding its
 [`history`](@ref). `F` and `V` hold each clock and voltage domain's value by code, held for the
 whole run; `streams`, each a name or a name and its settings, `multiclock`, `at_end`, `until`,
-`nominal_frequency` and `seed` are as [`workload`](@ref) takes them, the run also ending after
-`steps`.
+`nominal_frequency`, `seed` and `ticks` are as [`workload`](@ref) takes them, the run also
+ending after `steps`.
 
 For writing and checking a workload, and for making a trace with [`as_trace`](@ref).
 
@@ -163,6 +159,7 @@ function dry_run(
     until=:first,
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
+    ticks::Integer=2^20,
 )
     alone = _alone(w, chip_power, streams, multiclock, at_end, nominal_frequency, seed)
     _check_until(until)
@@ -170,7 +167,9 @@ function dry_run(
     ends = Symbol[set.at_end for set in alone.settings]
     bound = _bind(w, alone.streams, alone.setup, (), true, ends)
     until = until isa Symbol ? until : Int(until)
-    wl = ChipWorkload((bound,), (), Vector{Int}[], Vector{Int}[], true, until, 0, 0)
+    wl = ChipWorkload(
+        (bound,), (), Vector{Int}[], Vector{Int}[], true, until, Int(ticks), 0, 0, false
+    )
     run = 0
     while run < steps
         n = next_input!(wl, F, V, steps - run, dt)

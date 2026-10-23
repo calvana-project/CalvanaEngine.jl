@@ -80,11 +80,12 @@ function Reroute(f, w, ::Type{T}) where {T<:AbstractActivity}
 end
 
 activity_type(r::Reroute) = activity_type(r.inner)
+requirement_type(r::Reroute) = requirement_type(r.inner)
 idle_activity(r::Reroute) = idle_activity(r.inner)
-progress_unit(r::Reroute) = progress_unit(r.inner)
 default_report(r::Reroute) = default_report(r.inner)
 rewind!(r::Reroute, e::Int) = (rewind!(r.inner, e); r)
-next_input!(r::Reroute, args...) = next_input!(r.inner, args...)
+next_quantum!(r::Reroute, e::Int, F, V) = next_quantum!(r.inner, e, F, V)
+wait_for(r::Reroute, e::Int, q::Int) = wait_for(r.inner, e, q)
 
 function instantiate(r::Reroute{W,T}, setup) where {W,T}
     return Reroute(r.f, instantiate(r.inner, setup), T)
@@ -94,3 +95,4 @@ function _own_delivery(r::Reroute{W,T}, reads::Type) where {W,T}
     return reads === T ? r.f : _own_delivery(r.inner, reads)
 end
 _written_type(r::Reroute) = _written_type(r.inner)
+_waits_for_quanta(r::Reroute) = _waits_for_quanta(r.inner)
