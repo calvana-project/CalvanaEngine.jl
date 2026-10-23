@@ -96,6 +96,47 @@ The walk through at the end of this page builds one.
   ships one, [`power_models`](@ref CalvanaEngine.Power.power_models)`()`, with illustrative
   constants; a caller adds their own.
 
+## From the *Activities* to their values
+
+```text
+ ChipPower ── activity_names, dynamic_channels ─┐
+ each workload, with the Streams it runs ───────┴─► workload ─► ChipWorkload   the Entries, the routes,
+                                                                               the buffers, the reports
+ each event:  next_input!(wl, F, V, steps_left, dt)   ─► the steps until the next values run out
+              dynamic_power!(chip_power, V, F, activity_values(wl))
+```
+
+- **A *Workload* runs *Streams*,** one per *Activity*: [`workload`](@ref
+  CalvanaEngine.Workload.workload) pairs each workload with the *Activities* whose values it
+  writes, by name, and refuses an *Activity* run twice or by none.
+- **An *Entry* is one *Stream* on one clock domain.** A workload's progress may follow the
+  frequency, so a *Stream* whose *Tiles* are in two clock domains has two *Entries*, and
+  `multiclock` says how they run: `:duplicate`, each at its own pace, or `:link`, waiting for
+  each other at each end of a phase, holding an idle value meanwhile. The waiting is the
+  workload's.
+- **A power model and a workload are locked by a type.** A dynamic model names the
+  [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) it reads, and the workload of
+  each *Stream* it is driven by must write it, or be wrapped in [`Reroute`](@ref
+  CalvanaEngine.Workload.Reroute), whose function converts each value at the voltage and
+  frequency of each *Channel* it reaches.
+- **Events, not steps.** [`next_input!`](@ref CalvanaEngine.Workload.next_input!) writes the
+  *Entries* whose values have run out, and returns the steps until the first next ones do, at
+  most `steps_left`, the steps to the next instant `F` or `V` may change. Inside a workload,
+  time is in seconds or cycles; values whose events end within a step are mixed into it.
+- **An *Entry*'s values reach every dynamic *Channel* of its *Stream* and clock**, whatever the
+  *Channel*'s voltage domain and power model.
+- **The run's result is its history,** [`history`](@ref CalvanaEngine.Workload.history): one
+  row per event and *Entry*, with the event's progress and its progress at nominal frequency,
+  in the workload's [`progress_unit`](@ref CalvanaEngine.Workload.progress_unit). With
+  `record=false` none is kept, and the call allocates nothing.
+- **A workload is written without a chip** and built for one by `instantiate(w, setup)`, given
+  its *Entries* in numbers; `instantiate(w, chip_power, streams)` builds one by hand.
+  [`validate_workload`](@ref CalvanaEngine.Workload.validate_workload) checks a new one,
+  [`dry_run`](@ref CalvanaEngine.Workload.dry_run) runs one alone, and
+  [`as_trace`](@ref CalvanaEngine.Workload.as_trace) turns a run into traces. The engine ships
+  [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay), which replays phases given in
+  seconds.
+
 ## Words and the values that hold them
 
 Many of the glossary's words are **roles**, not types: *Footprint*, *Extent*, *Claim* and
@@ -119,6 +160,8 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Tolerance* | a `Float64` | [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance)`(flat)` | declared by the *Floorplan*, or a default |
 | *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
 | *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |
+| *Stream* | its *Activity*'s name, a `Symbol` | the *Streams* paired with a workload in `workload(chip_power, [w => [:COMPUTE]])`; a row's `stream` in `history(wl)` | the caller |
+| *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl)`; its *Stream* and clock, `setup.stream[e]` and `setup.clock[e]` | `workload` |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from

@@ -251,8 +251,16 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Activity* | a named stream of values a workload supplies, such as `COMPUTE`, driving the *Leaves* of the *Nodes* it names; each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a phase of a workload, which is what values the stream holds at a time |
+| *Activity* | a name, such as `COMPUTE`, for values a workload supplies, driving the *Leaves* of the *Nodes* it names; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Stream*, the sequence of its values a workload runs |
 | *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it | a *Tile*, which may take power from several *Channels* |
+
+### [Workload](@id glossary-workload)
+
+| Term | Means | Not |
+|---|---|---|
+| *Workload* | a model with its own state that writes the values of the *Streams* it runs, and says for how many steps they hold, given the frequencies and voltages the simulation runs at | a trace, which is one kind of workload |
+| *Stream* | the sequence of one *Activity*'s values a workload runs, one per *Activity*: a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Tiles* they drive; a phase, one part of the sequence |
+| *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 
 ```@meta
 DocTestSetup = nothing
