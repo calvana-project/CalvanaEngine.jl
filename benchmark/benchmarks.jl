@@ -28,7 +28,7 @@ using CalvanaEngine.Power:
     static_power!,
     static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
-using CalvanaEngine.Workload: TraceReplay, next_input!, workload
+using CalvanaEngine.Workload: StochasticWorkload, TraceReplay, next_input!, workload
 
 """An `n` × `n` grid of unit squares, each its own region, its corner at `offset`."""
 function grid(n; offset=0)
@@ -125,6 +125,36 @@ function steady_workload(chip_power)
     streams = activity_names(chip_power)
     trace = TraceReplay([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams])
     return workload(chip_power, [trace => streams]; record=false)
+end
+
+"""
+    stochastic_workload(chip_power) -> ChipWorkload
+
+The workloads of `chip_power`'s *Streams*: one stochastic workload drawing every *Stream*'s
+sequence from three samples of about 2e5 to 2e6 cycles, one or two to an event, with no
+history; at 2 GHz and steps of 1 ms most calls draw events and mix them into a step.
+"""
+function stochastic_workload(chip_power)
+    streams = activity_names(chip_power)
+    samples = [
+        (
+            value=CMOSActivity(1e-9, 0.01, 0.1),
+            cycles=(2e6, 0.3, 1.5e6),
+            weight=(2.0, 0.5, 1.0),
+        ),
+        (
+            value=CMOSActivity(5e-10, 0.02, 0.05),
+            cycles=(1e6, 0.3, 8e5),
+            weight=(1.0, 0.5, 1.0),
+        ),
+        (
+            value=CMOSActivity(2e-10, 0.0, 0.01),
+            cycles=(5e5, 0.3, 3e5),
+            weight=(1.0, 0.5, 1.0),
+        ),
+    ]
+    w = StochasticWorkload(samples; mix=[1 => 0.8, 2 => 0.2])
+    return workload(chip_power, [w => streams]; record=false, seed=1)
 end
 
 # Each case is a call with its layout built in, made once when this file is loaded, so that
@@ -224,6 +254,15 @@ const CASES = [
         name="next_input!, an event, 262,144 tiles",
         call=let (chip_power, V, F, values, T) = POWER_LARGE,
             wl = steady_workload(chip_power)
+
+            () -> next_input!(wl, F, V, 1, 1e-3)
+        end,
+    ),
+    (
+        group="workload",
+        name="next_input!, stochastic, 4,096 tiles",
+        call=let (chip_power, V, F, values, T) = POWER_SMALL,
+            wl = stochastic_workload(chip_power)
 
             () -> next_input!(wl, F, V, 1, 1e-3)
         end,

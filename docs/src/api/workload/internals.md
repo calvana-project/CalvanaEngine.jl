@@ -17,5 +17,6 @@ Pages = [
     "workload/reroute.jl",
     "workload/tools.jl",
     "workload/models/trace_replay.jl",
+    "workload/models/stochastic.jl",
 ]
 ```

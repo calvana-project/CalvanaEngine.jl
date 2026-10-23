@@ -3,7 +3,8 @@
 
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
-             at_end=:hold, until=:first, seed=nothing, record=true) -> ChipWorkload
+             at_end=:hold, until=:first, nominal_frequency=nothing, seed=nothing,
+             record=true) -> ChipWorkload
 
 Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
@@ -29,6 +30,9 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   the first *Stream*'s end, the default; `:last`, once every *Stream* has reached its end; a
   number `n`, once every *Stream* has reached it `n` times; `:limit`, never, the simulation's
   own limit ending the run.
+- **`nominal_frequency`** holds each clock domain's nominal frequency, in Hz, by code, as `F`
+  is passed to [`next_input!`](@ref): what a workload's nominal progress is measured at. Left
+  out, every *Entry*'s is `NaN`, unknown.
 - **`seed`**, an integer, makes every workload's random numbers reproducible: each is given
   its own generator, derived from it. Left out, the generators are seeded at random.
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
@@ -113,6 +117,7 @@ function workload(
     multiclock=nothing,
     at_end=:hold,
     until=:first,
+    nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
 )
@@ -125,8 +130,8 @@ function workload(
     _check_until(until)
     generators = _generators(seed, length(workloads))
     setups = [
-        _setup(w, streams[i], names, clocks, settings[i], generators[i]) for
-        (i, (w, _)) in enumerate(workloads)
+        _setup(w, streams[i], names, clocks, settings[i], nominal_frequency, generators[i])
+        for (i, (w, _)) in enumerate(workloads)
     ]
 
     # Each dynamic Channel is fed by the Entry of its Stream and clock, through a delivery its
@@ -193,11 +198,12 @@ end
 
 """
     instantiate(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector;
-                multiclock=nothing, at_end=:hold, seed=nothing)
+                multiclock=nothing, at_end=:hold, nominal_frequency=nothing, seed=nothing)
 
 Return `w` built for the *Entries* of `chip_power`'s *Streams* `streams`, as
 [`workload`](@ref) builds it for them: the `setup` is derived from the chip's power, with
-`streams`, `multiclock`, `at_end` and `seed` as `workload` takes them, then given to
+`streams`, `multiclock`, `at_end`, `nominal_frequency` and `seed` as `workload` takes them,
+then given to
 `instantiate(w, setup)`.
 For building a workload by hand, such as in a test or an example; given the same `seed`, it is
 the workload `workload(chip_power, [w => streams]; seed)` builds.
@@ -211,22 +217,26 @@ function instantiate(
     streams::AbstractVector;
     multiclock=nothing,
     at_end=:hold,
+    nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
 )
-    setup = _alone(w, chip_power, streams, multiclock, at_end, seed).setup
+    setup =
+        _alone(w, chip_power, streams, multiclock, at_end, nominal_frequency, seed).setup
     return instantiate(w, setup)
 end
 
 """
     _setup(w::AbstractWorkload, streams::Vector{Symbol}, names::Vector{Symbol},
-           clocks::Vector{Vector{Int}}, settings::Vector{<:NamedTuple}, rng) -> NamedTuple
+           clocks::Vector{Vector{Int}}, settings::Vector{<:NamedTuple}, nominal, rng)
+        -> NamedTuple
 
 Return what `w` is built with for the *Streams* `streams`, whose resolved `settings` are given:
-`(; nstreams, stream, clock, rng, multiclock, idle)`, its *Entries* each *Stream* on its
-`clocks` in code order, and for each *Stream* its flag, `:duplicate` where it gives none, and
-its idle value.
+`(; nstreams, stream, clock, nominal_frequency, rng, multiclock, idle)`, its *Entries* each
+*Stream* on its `clocks` in code order, each *Entry*'s nominal frequency from `nominal`, by
+clock code, `NaN` where there is none, and for each *Stream* its flag, `:duplicate` where it
+gives none, and its idle value.
 """
-function _setup(w, streams, names, clocks, settings, rng)
+function _setup(w, streams, names, clocks, settings, nominal, rng)
     index = Dict(name => a for (a, name) in enumerate(names))
     entries = [(s, c) for (s, name) in enumerate(streams) for c in clocks[index[name]]]
     T = _written_type(w)
@@ -234,6 +244,10 @@ function _setup(w, streams, names, clocks, settings, rng)
         nstreams=length(streams),
         stream=first.(entries),
         clock=last.(entries),
+        nominal_frequency=Float64[
+            isnothing(nominal) || iszero(c) ? NaN : Float64(nominal[c]) for
+            (_, c) in entries
+        ],
         rng,
         multiclock=Symbol[something(set.multiclock, :duplicate) for set in settings],
         idle=Union{Nothing,T}[set.idle for set in settings],
@@ -241,19 +255,25 @@ function _setup(w, streams, names, clocks, settings, rng)
 end
 
 """
-    _alone(w::AbstractWorkload, chip_power::ChipPower, streams, multiclock, at_end, seed)
-        -> NamedTuple
+    _alone(w::AbstractWorkload, chip_power::ChipPower, streams, multiclock, at_end, nominal,
+           seed) -> NamedTuple
 
 Resolve and check `streams` for `w` alone, as [`workload`](@ref) does, except that not every
 *Activity* need be run, and return `(; streams, settings, setup)`: the *Streams*' names, their
 resolved settings, and what `w` is built with.
 """
-function _alone(w, chip_power, streams, multiclock, at_end, seed)
+function _alone(w, chip_power, streams, multiclock, at_end, nominal, seed)
     names, clocks = activity_names(chip_power), _clocks(chip_power)
     resolved, settings = _resolve([w => streams], names, clocks, multiclock, at_end)
     _feeders(resolved, names; every=false)
     setup = _setup(
-        w, only(resolved), names, clocks, only(settings), only(_generators(seed, 1))
+        w,
+        only(resolved),
+        names,
+        clocks,
+        only(settings),
+        nominal,
+        only(_generators(seed, 1)),
     )
     return (; streams=only(resolved), settings=only(settings), setup)
 end

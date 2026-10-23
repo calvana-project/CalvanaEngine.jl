@@ -145,7 +145,9 @@ The walk through at the end of this page builds one.
   [`dry_run`](@ref CalvanaEngine.Workload.dry_run) runs one alone, and
   [`as_trace`](@ref CalvanaEngine.Workload.as_trace) turns a run into traces. The engine ships
   [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay), which replays phases given in
-  seconds.
+  seconds, and [`StochasticWorkload`](@ref CalvanaEngine.Workload.StochasticWorkload), which
+  draws events of so many cycles from a library of samples, so that it runs faster at a
+  higher frequency.
 
 ## Words and the values that hold them
 

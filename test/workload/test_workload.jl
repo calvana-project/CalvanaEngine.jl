@@ -364,7 +364,7 @@ end
         staged = workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, seed=7
         )
-        @test by_hand.setup == only(staged.bound).workload.setup
+        @test isequal(by_hand.setup, only(staged.bound).workload.setup)    # NaN: no nominal
         # By hand, a workload need not run every Stream.
         @test instantiate(steady, chip_power, [:MEMORY]).setup.stream == [1]
     end

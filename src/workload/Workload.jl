@@ -17,6 +17,8 @@ frequencies and voltages the simulation runs at.
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
 | `tools.jl` | [`validate_workload`](@ref), which checks a new workload on a small case, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
+| `sampling.jl` | [`shaped_gaussian`](@ref), a random value within a range, gathered around its centre as tightly as asked |
+| `models/stochastic.jl` | [`StochasticWorkload`](@ref), a closed-loop workload drawing its sequences at random from a library of samples, and [`BoundStochasticWorkload`](@ref), its form for one chip |
 | `models/trace_replay.jl` | [`TraceReplay`](@ref), an open-loop workload replaying a trace of phases, and [`BoundTraceReplay`](@ref), its form for one chip |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
@@ -24,7 +26,7 @@ name.
 """
 module Workload
 
-using Random: Xoshiro
+using Random: AbstractRNG, Xoshiro, default_rng, randn
 using ..Power:
     AbstractActivity,
     ChipPower,
@@ -40,7 +42,9 @@ include("chip_workload.jl")
 include("workload_setup.jl")
 include("reroute.jl")
 include("tools.jl")
+include("sampling.jl")
 include("models/trace_replay.jl")
+include("models/stochastic.jl")
 
 """
     instantiate(w::AbstractWorkload, setup) -> w, or its form for one chip
@@ -51,6 +55,8 @@ no method: it is returned as it is.
 - **`nstreams`**, the number of *Streams* `w` runs, numbered in the order it was given them;
 - **`stream`** and **`clock`**, each *Entry*'s *Stream* number and clock domain code, `0` for
   none, in the order of the *Entries*;
+- **`nominal_frequency`**, each *Entry*'s nominal frequency, in Hz, that of its clock domain:
+  what its nominal progress is measured at; `NaN` where none is known;
 - **`rng`**, a generator of `w`'s own;
 - **`multiclock`**, for each *Stream*, `:duplicate` or `:link`: whether its *Entries*, one per
   clock domain, run its sequence each at its own pace, or wait for each other at each end of a
@@ -73,5 +79,7 @@ public validate_workload, dry_run, as_trace
 
 # --- the models ------------------------------------------------------------------------------
 public TraceReplay, BoundTraceReplay, TraceReplayReport
+public StochasticWorkload,
+    BoundStochasticWorkload, StochasticWorkloadReport, shaped_gaussian
 
 end # module Workload

@@ -39,6 +39,7 @@ function validate_workload(w::AbstractWorkload, nstreams::Integer=1)
         nstreams=Int(nstreams),
         stream=repeat(1:nstreams; inner=2),
         clock=repeat([1, 2], nstreams),
+        nominal_frequency=fill(2e9, n),
         rng=Xoshiro(1),
         multiclock=fill(:duplicate, nstreams),
         idle=Union{Nothing,T}[idle_activity(w) for _ in 1:nstreams],
@@ -48,7 +49,7 @@ function validate_workload(w::AbstractWorkload, nstreams::Integer=1)
     report isa AbstractWorkloadReport ||
         fail("`default_report` returned a $(typeof(report)), not an AbstractWorkloadReport")
     out, held = Vector{T}(undef, n), zeros(Int, n)
-    F, V, dt = [2e9, 1e9], [0.8], 1e-3
+    F, V, dt = repeat([2e9, 1e9], nstreams), [0.8], 1e-3
     next_input!(built, out, held, report, F, V, 100, dt)
     first_values = out[1]
     all(h -> 0 <= h <= 100, held) ||
@@ -83,13 +84,14 @@ end
 """
     dry_run(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector;
             F, V, dt, steps, multiclock=nothing, at_end=:hold, until=:first,
-            seed=nothing) -> ChipWorkload
+            nominal_frequency=nothing, seed=nothing) -> ChipWorkload
 
 Run `w` alone on `chip_power`'s *Streams* `streams`, with no power computed, for `steps` steps
 of `dt` s or until a *Stream* ends, and return it as a [`ChipWorkload`](@ref) holding its
 [`history`](@ref). `F` and `V` hold each clock and voltage domain's value by code, held for the
-whole run; `streams`, each a name or a name and its settings, `multiclock`, `at_end`, `until`
-and `seed` are as [`workload`](@ref) takes them, the run also ending after `steps`.
+whole run; `streams`, each a name or a name and its settings, `multiclock`, `at_end`, `until`,
+`nominal_frequency` and `seed` are as [`workload`](@ref) takes them, the run also ending after
+`steps`.
 
 For writing and checking a workload, and for making a trace with [`as_trace`](@ref).
 
@@ -158,9 +160,10 @@ function dry_run(
     multiclock=nothing,
     at_end=:hold,
     until=:first,
+    nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
 )
-    alone = _alone(w, chip_power, streams, multiclock, at_end, seed)
+    alone = _alone(w, chip_power, streams, multiclock, at_end, nominal_frequency, seed)
     _check_until(until)
     # A manager of this one workload, feeding no power model.
     ends = Symbol[set.at_end for set in alone.settings]

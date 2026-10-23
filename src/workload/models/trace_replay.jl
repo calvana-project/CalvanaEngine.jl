@@ -145,7 +145,9 @@ end
 # to whole steps in exact arithmetic are not left a sliver short or over by rounding.
 const _STEP_TOLERANCE = 1e-9
 
-function next_input!(w::BoundTraceReplay, out, held, report, F, V, steps_left, dt)
+function next_input!(
+    w::BoundTraceReplay, out, held, report::TraceReplayReport, F, V, steps_left, dt
+)
     (; durations, values) = w.trace
     for e in eachindex(held)
         iszero(held[e]) || continue
