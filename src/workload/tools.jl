@@ -79,14 +79,20 @@ function validate_workload_model(w, nstreams::Integer=1)
 end
 
 """
-    dry_run(w, chip_power::ChipPower, streams::AbstractVector;
+    dry_run(w, streams::AbstractVector, clocks::AbstractVector;
             F, V, dt, steps, multiclock=nothing, at_end=:idle, until=:last,
             nominal_frequency=nothing, seed=nothing, ticks=2^20) -> ChipWorkload
+    dry_run(w, chip_power::ChipPower, streams::AbstractVector; F, V, dt, steps, …)
 
-Run `w` alone on `chip_power`'s *Streams* `streams`, with no power computed, for `steps` steps
-of `dt` s or until the run ends as `until` says, and return it as a [`ChipWorkload`](@ref) holding its
-[`history`](@ref). `F` and `V` hold each clock and voltage domain's value by code, held for the
-whole run; `streams`, each a name or a name and its settings, `multiclock`, `at_end`, `until`,
+Run `w` alone on the *Streams* `streams`, with no power computed, for `steps` steps of `dt` s
+or until the run ends as `until` says, and return it as a [`ChipWorkload`](@ref) holding its
+[`history`](@ref). No chip is needed: `clocks` gives each *Stream* the clock domain codes it
+runs on, in the order of `streams`, so `[[1, 2], [1]]` puts the first on two clocks and the
+second on one. Given a chip's power instead, each *Stream* runs on the clock domains of its
+*Activity*'s *Tiles*.
+
+`F` and `V` hold each clock and voltage domain's value by code, held for the whole run;
+`streams`, each a name or a name and its settings, `multiclock`, `at_end`, `until`,
 `nominal_frequency`, `seed` and `ticks` are as [`workload`](@ref) takes them, the run also
 ending after `steps`.
 
@@ -148,8 +154,8 @@ julia> only(only(as_trace(run, 1e-3)).durations)
 """
 function dry_run(
     w,
-    chip_power::ChipPower,
-    streams::AbstractVector;
+    streams::AbstractVector,
+    clocks::AbstractVector{<:AbstractVector{<:Integer}};
     F,
     V,
     dt::Real,
@@ -161,14 +167,39 @@ function dry_run(
     seed::Union{Nothing,Integer}=nothing,
     ticks::Integer=2^20,
 )
-    alone = _alone(w, chip_power, streams, multiclock, at_end, nominal_frequency, seed)
+    length(clocks) == length(streams) || throw(
+        DimensionMismatch(
+            "`clocks` gives $(length(clocks)) Streams their clock domains, and " *
+            "$(length(streams)) Streams are run; give each its own",
+        ),
+    )
+    names = Symbol[first(_named(stream)) for stream in streams]
+    codes = [sort!(unique(Int.(c))) for c in clocks]
+    alone = _alone(w, names, codes, streams, multiclock, at_end, nominal_frequency, seed)
+    return _dry_run(w, alone, F, V, Float64(dt), Int(steps), until, Int(ticks))
+end
+
+function dry_run(w, chip_power::ChipPower, streams::AbstractVector; kw...)
+    names, clocks = activity_names(chip_power), _clocks(chip_power)
+    _feeders([Symbol[first(_named(stream)) for stream in streams]], names; every=false)
+    index = Dict(name => a for (a, name) in enumerate(names))
+    return dry_run(w, streams, [clocks[index[first(_named(s))]] for s in streams]; kw...)
+end
+
+"""
+    _dry_run(w, alone::NamedTuple, F, V, dt::Float64, steps::Int, until, ticks::Int)
+        -> ChipWorkload
+
+Run `w`, resolved for its *Streams* as `alone` says, in a manager of its own feeding no power
+model, for `steps` steps or until the run ends.
+"""
+function _dry_run(w, alone, F, V, dt::Float64, steps::Int, until, ticks::Int)
     _check_until(until)
-    # A manager of this one workload, feeding no power model.
     ends = Symbol[set.at_end for set in alone.settings]
     bound = _bind(w, alone.streams, alone.setup, (), true, ends)
     until = until isa Symbol ? until : Int(until)
     wl = ChipWorkload(
-        (bound,), (), Vector{Int}[], Vector{Int}[], true, until, Int(ticks), 0, 0, false
+        (bound,), (), Vector{Int}[], Vector{Int}[], true, until, ticks, 0, 0, false
     )
     run = 0
     while run < steps

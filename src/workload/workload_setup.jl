@@ -265,15 +265,29 @@ function _setup(w, streams, names, clocks, settings, nominal, seed)
 end
 
 """
-    _alone(w, chip_power::ChipPower, streams, multiclock, at_end, nominal,
-           seed) -> NamedTuple
+    _alone(w, chip_power::ChipPower, streams, multiclock, at_end, nominal, seed) -> NamedTuple
+    _alone(w, names::Vector{Symbol}, clocks, streams, multiclock, at_end, nominal, seed)
 
 Resolve and check `streams` for `w` alone, as [`workload`](@ref) does, except that not every
 *Activity* need be run, and return `(; streams, settings, setup)`: the *Streams*' names, their
-resolved settings, and what `w` is built with.
+resolved settings, and what `w` is built with. The *Activities* are `chip_power`'s, or `names`,
+each on the clock domains of `clocks` at its place.
 """
-function _alone(w, chip_power, streams, multiclock, at_end, nominal, seed)
-    names, clocks = activity_names(chip_power), _clocks(chip_power)
+function _alone(w, chip_power::ChipPower, streams, multiclock, at_end, nominal, seed)
+    return _alone(
+        w,
+        activity_names(chip_power),
+        _clocks(chip_power),
+        streams,
+        multiclock,
+        at_end,
+        nominal,
+        seed,
+    )
+end
+function _alone(
+    w, names::Vector{Symbol}, clocks, streams, multiclock, at_end, nominal, seed
+)
     resolved, settings = _resolve([w => streams], names, clocks, multiclock, at_end)
     _feeders(resolved, names; every=false)
     setup = _setup(

@@ -295,6 +295,18 @@ end
         @test only(entries(wl)).stream == [:MEMORY]
     end
 
+    @testset "dry_run needs no chip: the Streams' clocks are given, the same run comes out" begin
+        trace = TraceData(
+            [repeat([0.0015 => busy, 0.0004 => quiet], 4), [0.003 => busy]]; idle=quiet
+        )
+        given = (; F, V, dt=1e-3, steps=12, multiclock=:duplicate)
+        on_chip = dry_run(trace, chip_power, [:COMPUTE, :MEMORY]; given...)
+        alone = dry_run(trace, [:COMPUTE, :MEMORY], [[1, 2], [1]]; given...)
+        @test only(history(alone)) == only(history(on_chip))
+        @test only(entries(alone)).clock == [1, 2, 1]
+        @test_throws DimensionMismatch dry_run(trace, [:COMPUTE, :MEMORY], [[1]]; given...)
+    end
+
     @testset "a run as a trace, replayed, writes the same values at the same steps" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
         first_run = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
