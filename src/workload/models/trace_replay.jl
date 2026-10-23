@@ -2,23 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    TraceReplay(streams; idle=nothing)
+    TraceData(streams; idle=nothing)
 
-An open-loop workload replaying a trace: for each *Stream*, a sequence of phases, each a
-duration in s and the *Activity* values it holds, `[0.002 => a, 0.0005 => b, …]`. The
-frequencies and voltages do not change it: every *Entry* of a *Stream* replays the *Stream*'s
-sequence in the same time.
+A trace, for any chip: for each *Stream*, a sequence of phases, each a duration in s and the
+*Activity* values it holds, `[0.002 => a, 0.0005 => b, …]`. It is not itself a workload model:
+[`instantiate`](@ref CalvanaEngine.Power.instantiate) builds a [`TraceReplay`](@ref) from it for
+one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
 
-- **A phase lasting whole steps** is held as one event; one ending within a step is mixed
-  into the step with whatever follows it, each value weighted by its time in the step, so the
-  trace's time is kept to the step whatever `dt` is.
 - **A duration of `Inf`** holds its phase for ever; one of `0` is skipped.
-- **The *Stream* ends** with its last phase. A step its last phase ends within is filled with the
-  mix of what the step held before the end.
 - **`idle`**, a value of the trace's type, is what an *Entry* holds while it waits for the other
   *Entries* of its *Stream*; left out, the trace gives none.
-
-Its progress is in seconds of the trace replayed, and its nominal progress the same.
 
 # Errors
 
@@ -31,11 +24,11 @@ Built for one *Stream* on one clock, and replayed at steps of 1 ms:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, instantiate
 
-julia> using CalvanaEngine.Workload: TraceReplay, default_report, next_input!
+julia> using CalvanaEngine.Workload: TraceData, default_report, next_input!
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 
-julia> trace = TraceReplay([[0.002 => busy, 0.0005 => quiet, 0.001 => busy]]);
+julia> trace = TraceData([[0.002 => busy, 0.0005 => quiet, 0.001 => busy]]);
 
 julia> w = instantiate(trace, (; nstreams=1, stream=[1], clock=[1], rng=nothing));
 
@@ -51,7 +44,7 @@ julia> only(out)    # the third step: half a step quiet, then half busy
 CMOSActivity(5.500000000000001e-10, 0.0, 0.05)
 ```
 """
-struct TraceReplay{S<:AbstractActivity} <: AbstractWorkloadModel
+struct TraceData{S<:AbstractActivity}
     "Each *Stream*'s phases' durations, in s."
     durations::Vector{Vector{Float64}}
     "Each *Stream*'s phases' values."
@@ -60,7 +53,7 @@ struct TraceReplay{S<:AbstractActivity} <: AbstractWorkloadModel
     idle::Union{Nothing,S}
 end
 
-function TraceReplay(
+function TraceData(
     streams::AbstractVector{<:AbstractVector{<:Pair{<:Real,S}}}; idle=nothing
 ) where {S<:AbstractActivity}
     for (l, phases) in enumerate(streams)
@@ -76,18 +69,27 @@ function TraceReplay(
     end
     durations = [Float64[first(phase) for phase in phases] for phases in streams]
     values = [S[last(phase) for phase in phases] for phases in streams]
-    return TraceReplay{S}(durations, values, idle)
+    return TraceData{S}(durations, values, idle)
 end
 
 """
-    BoundTraceReplay{S}
+    TraceReplay{S}
 
-A [`TraceReplay`](@ref) built for one chip's *Entries*: each *Entry*'s *Stream*, the phase it is
-in, and the seconds it has spent in that phase.
+The open-loop workload model replaying a [`TraceData`](@ref), built for one chip's *Entries* by
+[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s *Stream*, the phase it is
+in, and the seconds it has spent in that phase. The frequencies and voltages do not change
+it: every *Entry* of a *Stream* replays the *Stream*'s sequence in the same time.
+
+- **A phase lasting whole steps** is held as one event; one ending within a step is mixed
+  into the step with whatever follows it, each value weighted by its time in the step.
+- **The *Stream* ends** with its last phase. A step its last phase ends within is filled with
+  the mix of what the step held before the end.
+
+Its progress is in seconds of the trace replayed, and its nominal progress the same.
 """
-struct BoundTraceReplay{S<:AbstractActivity} <: AbstractWorkloadModel
+struct TraceReplay{S<:AbstractActivity} <: AbstractWorkloadModel
     "The trace."
-    trace::TraceReplay{S}
+    trace::TraceData{S}
     "Each *Entry*'s *Stream*."
     stream::Vector{Int}
     "Each *Entry*'s phase, by its number in its *Stream*; past the last once the *Stream* ends."
@@ -107,21 +109,21 @@ mutable struct TraceReplayReport <: AbstractWorkloadReport
     seconds::Vector{Float64}
 end
 
-activity_type(::Union{TraceReplay{S},BoundTraceReplay{S}}) where {S} = S
-idle_activity(w::Union{TraceReplay,BoundTraceReplay}) = _trace(w).idle
-progress_unit(::Union{TraceReplay,BoundTraceReplay}) = :seconds
+activity_type(::Union{TraceData{S},TraceReplay{S}}) where {S} = S
+idle_activity(w::Union{TraceData,TraceReplay}) = _trace(w).idle
+progress_unit(::Union{TraceData,TraceReplay}) = :seconds
 progress(r::TraceReplayReport) = r.seconds
 nominal_progress(r::TraceReplayReport) = r.seconds
 
 """
-    _trace(w::Union{TraceReplay,BoundTraceReplay}) -> TraceReplay
+    _trace(w::Union{TraceData,TraceReplay}) -> TraceData
 
 Return the trace `w` replays.
 """
-_trace(w::TraceReplay) = w
-_trace(w::BoundTraceReplay) = w.trace
+_trace(w::TraceData) = w
+_trace(w::TraceReplay) = w.trace
 
-function instantiate(w::TraceReplay, setup)
+function instantiate(w::TraceData, setup)
     streams = length(w.durations)
     setup.nstreams == streams || throw(
         ArgumentError(
@@ -130,12 +132,12 @@ function instantiate(w::TraceReplay, setup)
         ),
     )
     n = length(setup.stream)
-    return BoundTraceReplay(w, collect(Int, setup.stream), ones(Int, n), zeros(n))
+    return TraceReplay(w, collect(Int, setup.stream), ones(Int, n), zeros(n))
 end
 
-default_report(w::BoundTraceReplay) = TraceReplayReport(zeros(length(w.stream)))
+default_report(w::TraceReplay) = TraceReplayReport(zeros(length(w.stream)))
 
-function rewind!(w::BoundTraceReplay, e::Int)
+function rewind!(w::TraceReplay, e::Int)
     w.phase[e] = 1
     w.into[e] = 0.0
     return w
@@ -146,7 +148,7 @@ end
 const _STEP_TOLERANCE = 1e-9
 
 function next_input!(
-    w::BoundTraceReplay, out, held, report::TraceReplayReport, F, V, steps_left, dt
+    w::TraceReplay, out, held, report::TraceReplayReport, F, V, steps_left, dt
 )
     (; durations, values) = w.trace
     for e in eachindex(held)
@@ -177,12 +179,12 @@ function next_input!(
 end
 
 """
-    _advance!(w::BoundTraceReplay, e::Int, seconds::Float64, dt::Float64) -> Nothing
+    _advance!(w::TraceReplay, e::Int, seconds::Float64, dt::Float64) -> Nothing
 
 Move *Entry* `e` `seconds` into its phase, and on to the next phase where that ends it, within
 a step's tolerance.
 """
-function _advance!(w::BoundTraceReplay, e::Int, seconds::Float64, dt::Float64)
+function _advance!(w::TraceReplay, e::Int, seconds::Float64, dt::Float64)
     stream, phase = w.stream[e], w.phase[e]
     duration = w.trace.durations[stream][phase]
     w.into[e] += seconds
@@ -198,11 +200,11 @@ function _advance!(w::BoundTraceReplay, e::Int, seconds::Float64, dt::Float64)
 end
 
 """
-    _skip_spent!(w::BoundTraceReplay, e::Int, dt::Float64) -> Nothing
+    _skip_spent!(w::TraceReplay, e::Int, dt::Float64) -> Nothing
 
 Move *Entry* `e` past every phase it has no time left in, such as one of no duration.
 """
-function _skip_spent!(w::BoundTraceReplay, e::Int, dt::Float64)
+function _skip_spent!(w::TraceReplay, e::Int, dt::Float64)
     durations = w.trace.durations[w.stream[e]]
     while w.phase[e] <= length(durations) && durations[w.phase[e]] - w.into[e] <= 0
         w.phase[e] += 1
@@ -212,13 +214,13 @@ function _skip_spent!(w::BoundTraceReplay, e::Int, dt::Float64)
 end
 
 """
-    _mix!(w::BoundTraceReplay{S}, e::Int, dt::Float64) -> Tuple{S,Float64}
+    _mix!(w::TraceReplay{S}, e::Int, dt::Float64) -> Tuple{S,Float64}
 
 Replay one step of *Entry* `e` from where it is, through as many phases as end within it, and
 return the step's value, each phase's weighted by its time in the step, and the seconds
 replayed: `dt`, or less where the *Stream* ends within the step.
 """
-function _mix!(w::BoundTraceReplay{S}, e::Int, dt::Float64) where {S}
+function _mix!(w::TraceReplay{S}, e::Int, dt::Float64) where {S}
     durations, values = w.trace.durations[w.stream[e]], w.trace.values[w.stream[e]]
     total = _fields(first(values)) .* 0.0
     covered = 0.0

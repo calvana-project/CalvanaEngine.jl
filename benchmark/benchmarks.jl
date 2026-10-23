@@ -28,7 +28,7 @@ using CalvanaEngine.Power:
     static_power!,
     static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
-using CalvanaEngine.Workload: StochasticWorkload, TraceReplay, next_input!, workload
+using CalvanaEngine.Workload: SampleLibrary, TraceData, next_input!, workload
 
 """An `n` × `n` grid of unit squares, each its own region, its corner at `offset`."""
 function grid(n; offset=0)
@@ -123,7 +123,7 @@ dynamic *Channel*: a whole event.
 """
 function steady_workload(chip_power)
     streams = activity_names(chip_power)
-    trace = TraceReplay([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams])
+    trace = TraceData([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams])
     return workload(chip_power, [trace => streams]; record=false)
 end
 
@@ -153,7 +153,7 @@ function stochastic_workload(chip_power)
             weight=(1.0, 0.5, 1.0),
         ),
     ]
-    w = StochasticWorkload(samples; mix=[1 => 0.8, 2 => 0.2])
+    w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2])
     return workload(chip_power, [w => streams]; record=false, seed=1)
 end
 

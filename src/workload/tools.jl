@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    validate_workload_model(w::AbstractWorkloadModel, nstreams::Integer=1) -> w
+    validate_workload_model(w, nstreams::Integer=1) -> w
 
-Check that `w` is a workload [`workload`](@ref) can run: build it for `nstreams` *Streams*,
+Check that `w`, a workload model or what one is built from, is a workload
+[`workload`](@ref) can run: build it for `nstreams` *Streams*,
 each on two clock domains, and call its methods at 2 GHz and 1 GHz, 0.8 V and steps of 1 ms.
 Return `w`.
 
@@ -27,7 +28,7 @@ Julia enforces no interface, so this is the check a new workload can be run thro
 Throws `ArgumentError` naming what failed. A method that throws on the small case throws
 through this function unchanged.
 """
-function validate_workload_model(w::AbstractWorkloadModel, nstreams::Integer=1)
+function validate_workload_model(w, nstreams::Integer=1)
     fail(message) = throw(ArgumentError("`$(typeof(w))`: $(message)"))
     hasmethod(activity_type, Tuple{typeof(w)}) ||
         fail("add a method of `CalvanaEngine.Power.activity_type`")
@@ -82,7 +83,7 @@ function validate_workload_model(w::AbstractWorkloadModel, nstreams::Integer=1)
 end
 
 """
-    dry_run(w::AbstractWorkloadModel, chip_power::ChipPower, streams::AbstractVector;
+    dry_run(w, chip_power::ChipPower, streams::AbstractVector;
             F, V, dt, steps, multiclock=nothing, at_end=:hold, until=:first,
             nominal_frequency=nothing, seed=nothing) -> ChipWorkload
 
@@ -100,7 +101,7 @@ A trace run alone for 10 steps of 1 ms, then turned into a trace of its own:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
 
-julia> using CalvanaEngine.Workload: TraceReplay, as_trace, dry_run, history
+julia> using CalvanaEngine.Workload: TraceData, as_trace, dry_run, history
 
 julia> description = parse_config(\"\"\"
        vocabulary:
@@ -132,7 +133,7 @@ julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 
-julia> trace = TraceReplay([[0.002 => busy, 0.0015 => quiet]]);
+julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]);
 
 julia> run = dry_run(trace, chip_power, [:COMPUTE]; F=[2e9], V=[0.8], dt=1e-3, steps=10);
 
@@ -150,7 +151,7 @@ julia> only(only(as_trace(run, 1e-3)).durations)
 ```
 """
 function dry_run(
-    w::AbstractWorkloadModel,
+    w,
     chip_power::ChipPower,
     streams::AbstractVector;
     F,
@@ -182,7 +183,7 @@ end
 """
     as_trace(wl::ChipWorkload, dt::Real) -> Tuple
 
-Return the run `wl` recorded as traces, one [`TraceReplay`](@ref) per workload, in the order
+Return the run `wl` recorded as traces, one [`TraceData`](@ref) per workload, in the order
 [`workload`](@ref) was given them: one sequence per *Entry*, in *Entry* order, each phase the
 values of one event held its `steps_held` steps of `dt` s. A *Stream* on one clock domain has
 one *Entry*, so its sequence is the *Stream*'s.
@@ -202,7 +203,7 @@ function as_trace(wl::ChipWorkload, dt::Real)
 end
 
 """
-    _as_trace(b::_Bound, dt::Float64) -> TraceReplay
+    _as_trace(b::_Bound, dt::Float64) -> TraceData
 
 Return `b`'s history as a trace, one sequence per *Entry*.
 """
@@ -213,5 +214,5 @@ function _as_trace(b::_Bound{W,T}, dt::Float64) where {W,T}
         value = T((getproperty(h, name)[r] for name in fieldnames(T))...)
         push!(phases[h.entry[r]], h.steps_held[r] * dt => value)
     end
-    return TraceReplay(phases)
+    return TraceData(phases)
 end

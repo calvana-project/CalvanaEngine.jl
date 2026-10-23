@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    Reroute(f, w::AbstractWorkloadModel, T::Type{<:AbstractActivity})
+    Reroute(f, w, T::Type{<:AbstractActivity})
     Reroute(w, T) do x, V, F … end
 
-Wrap the workload `w` so that it also feeds power models reading `T`: each value `w` writes
+Wrap the workload `w`, a workload model or what one is built from, such as a
+[`TraceData`](@ref), so that it also feeds power models reading `T`: each value `w` writes
 reaches such a model's *Channels* as `f(x, V, F)`, a `T`, where `V` and `F` are the voltage, in
 V, and the frequency, in Hz, of the *Channel* it reaches, `0` where it has no domain. Every
 other *Channel* is fed as `w` alone would feed it. The idle value `w` gives, if any, is
@@ -22,7 +23,7 @@ julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
 
 julia> using CalvanaEngine.Vocabulary: PowerModelType
 
-julia> using CalvanaEngine.Workload: Reroute, TraceReplay, activity_values, next_input!, workload
+julia> using CalvanaEngine.Workload: Reroute, TraceData, activity_values, next_input!, workload
 
 julia> description = parse_config(\"\"\"
        vocabulary:
@@ -52,7 +53,7 @@ julia> (; chip, catalog) = compile(description, floorplan);
 julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
                           activities=[:COMPUTE => tiles(catalog, "/CORE")]);
 
-julia> trace = TraceReplay([[0.002 => CMOSActivity(1e-9, 0.0, 0.1)]]);
+julia> trace = TraceData([[0.002 => CMOSActivity(1e-9, 0.0, 0.1)]]);
 
 julia> doubled = Reroute(trace, CMOSActivity) do x, V, F
            CMOSActivity(2x.ceq, x.coff, x.pact)
@@ -67,14 +68,14 @@ julia> activity_values(wl)
 (CMOSActivity[CMOSActivity(2.0e-9, 0.0, 0.1)],)
 ```
 """
-struct Reroute{W<:AbstractWorkloadModel,T<:AbstractActivity,F} <: AbstractWorkloadModel
+struct Reroute{W,T<:AbstractActivity,F} <: AbstractWorkloadModel
     "The workload rerouted."
     inner::W
     "What turns a value it writes into a `T`, `(x, V, F) -> y`."
     f::F
 end
 
-function Reroute(f, w::AbstractWorkloadModel, ::Type{T}) where {T<:AbstractActivity}
+function Reroute(f, w, ::Type{T}) where {T<:AbstractActivity}
     return Reroute{typeof(w),T,typeof(f)}(w, f)
 end
 

@@ -139,15 +139,19 @@ The walk through at the end of this page builds one.
   row per event and *Entry*, with the event's progress and its progress at nominal frequency,
   in the workload's [`progress_unit`](@ref CalvanaEngine.Workload.progress_unit). With
   `record=false` none is kept, and the call allocates nothing.
-- **A workload is written without a chip** and built for one by `instantiate(w, setup)`, given
-  its *Entries* in numbers; `instantiate(w, chip_power, streams)` builds one by hand.
+- **A workload is written without a chip** and its model built for one by
+  `instantiate(w, setup)`, given its *Entries* in numbers; `instantiate(w, chip_power,
+  streams)` builds one by hand. What is written is not itself a model: a
+  [`TraceData`](@ref CalvanaEngine.Workload.TraceData) becomes a
+  [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay), a
+  [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) a
+  [`StochasticWorkload`](@ref CalvanaEngine.Workload.StochasticWorkload).
   [`validate_workload_model`](@ref CalvanaEngine.Workload.validate_workload_model) checks a new one,
   [`dry_run`](@ref CalvanaEngine.Workload.dry_run) runs one alone, and
   [`as_trace`](@ref CalvanaEngine.Workload.as_trace) turns a run into traces. The engine ships
-  [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay), which replays phases given in
-  seconds, and [`StochasticWorkload`](@ref CalvanaEngine.Workload.StochasticWorkload), which
-  draws events of so many cycles from a library of samples, so that it runs faster at a
-  higher frequency.
+  `TraceReplay`, which replays phases given in seconds, and `StochasticWorkload`, which draws
+  events of so many cycles from a library of samples, so that it runs faster at a higher
+  frequency.
 
 ## Words and the values that hold them
 

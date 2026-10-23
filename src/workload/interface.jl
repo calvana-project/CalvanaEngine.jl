@@ -5,9 +5,10 @@
     AbstractWorkloadModel
 
 The supertype of a workload model: a model with its own state that writes the *Activity*
-values of the *Streams* it runs, and says for how many steps they hold. A workload is written
-without a chip and built for one by [`workload`](@ref), which gives it its *Entries*, one per
-*Stream* and clock domain.
+values of the *Streams* it runs, and says for how many steps they hold, built for one chip's
+*Entries*, one per *Stream* and clock domain. What a caller writes, without a chip, is a value
+it is built from, such as a [`TraceData`](@ref) or a [`SampleLibrary`](@ref), which
+[`workload`](@ref) builds the model from.
 
 A workload model is a subtype with methods of:
 
@@ -19,8 +20,10 @@ A workload model is a subtype with methods of:
   progress;
 - [`rewind!`](@ref), which puts one of its *Entries* back at the start of its sequence.
 
-It may add a method of [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`,
-returning its form built for one chip's *Entries*, and one of [`idle_activity`](@ref).
+The value it is built from adds a method of
+[`instantiate`](@ref CalvanaEngine.Power.instantiate)`(x, setup)` returning it, and of
+`activity_type` and, if it gives one, [`idle_activity`](@ref); a model that needs nothing of
+the *Entries* is its own, as the example below.
 
 Add the methods to the functions of their modules, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
@@ -152,10 +155,10 @@ measure [`progress`](@ref) is compared against. A report adds a method.
 function nominal_progress end
 
 """
-    idle_activity(w::AbstractWorkloadModel) -> AbstractActivity, or nothing
+    idle_activity(w) -> AbstractActivity, or nothing
 
 Return the *Activity* value an *Entry* of `w` holds while it waits for the other *Entries* of
-its *Stream*, or `nothing` where `w` gives none. A workload may add a method; without one, it
-gives none.
+its *Stream*, or `nothing` where `w` gives none. `w` is a workload model, or what one is built
+from; either may add a method, and without one gives none.
 """
-idle_activity(::AbstractWorkloadModel) = nothing
+idle_activity(w) = nothing

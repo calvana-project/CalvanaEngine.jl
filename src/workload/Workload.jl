@@ -18,8 +18,8 @@ frequencies and voltages the simulation runs at.
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
 | `tools.jl` | [`validate_workload_model`](@ref), which checks a new workload on a small case, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
 | `sampling.jl` | [`shaped_gaussian`](@ref), a random value within a range, gathered around its centre as tightly as asked |
-| `models/stochastic.jl` | [`StochasticWorkload`](@ref), a closed-loop workload drawing its sequences at random from a library of samples, and [`BoundStochasticWorkload`](@ref), its form for one chip |
-| `models/trace_replay.jl` | [`TraceReplay`](@ref), an open-loop workload replaying a trace of phases, and [`BoundTraceReplay`](@ref), its form for one chip |
+| `models/stochastic.jl` | [`SampleLibrary`](@ref), a library of samples, and [`StochasticWorkload`](@ref), the closed-loop workload model built from it for one chip, drawing its sequences at random |
+| `models/trace_replay.jl` | [`TraceData`](@ref), a trace of phases, and [`TraceReplay`](@ref), the open-loop workload model built from it for one chip, replaying it |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
 name.
@@ -47,10 +47,12 @@ include("models/trace_replay.jl")
 include("models/stochastic.jl")
 
 """
-    instantiate(w::AbstractWorkloadModel, setup) -> w, or its form for one chip
+    instantiate(w, setup) -> AbstractWorkloadModel
 
-Return `w` built for the *Entries* `setup` describes. A workload that needs nothing of them adds
-no method: it is returned as it is.
+Return the workload model `w` stands for, built for the *Entries* `setup` describes. `w` is a
+workload model, or what one is built from, such as a [`TraceData`](@ref) or a
+[`SampleLibrary`](@ref). A workload model that needs nothing of the *Entries* adds no method:
+it is returned as it is.
 
 - **`nstreams`**, the number of *Streams* `w` runs, numbered in the order it was given them;
 - **`stream`** and **`clock`**, each *Entry*'s *Stream* number and clock domain code, `0` for
@@ -78,8 +80,7 @@ public workload, ChipWorkload, activity_values, report, history, Reroute
 public validate_workload_model, dry_run, as_trace
 
 # --- the models ------------------------------------------------------------------------------
-public TraceReplay, BoundTraceReplay, TraceReplayReport
-public StochasticWorkload,
-    BoundStochasticWorkload, StochasticWorkloadReport, shaped_gaussian
+public TraceData, TraceReplay, TraceReplayReport
+public SampleLibrary, StochasticWorkload, StochasticWorkloadReport, shaped_gaussian
 
 end # module Workload

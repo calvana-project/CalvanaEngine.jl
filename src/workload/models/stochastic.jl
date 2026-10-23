@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    StochasticWorkload(samples; mix=[1 => 1.0], length=nothing, idle=nothing)
+    SampleLibrary(samples; mix=[1 => 1.0], length=nothing, idle=nothing)
 
-A closed-loop workload drawing each *Stream*'s sequence at random from a library of samples.
-Each event lasts a number of clock cycles, so a *Stream* runs faster at a higher frequency.
+A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws each
+*Stream*'s sequence at random. It is not itself a workload model:
+[`instantiate`](@ref CalvanaEngine.Power.instantiate) builds the workload from it for one chip's
+*Entries*, which [`workload`](@ref) does for each library it is given.
 
 - **`samples`** holds each sample as `(value = a, cycles = (m, shape, D), weight = (m, shape,
   D))`: its *Activity* value; the cycles it lasts, drawn as [`shaped_gaussian`](@ref)`(m,
@@ -19,21 +21,6 @@ Each event lasts a number of clock cycles, so a *Stream* runs faster at a higher
 - **`idle`**, a value of the samples' type, is what a linked *Entry* holds while it waits;
   left out, the workload gives none.
 
-How it runs:
-
-- **Every *Entry* of a *Stream* draws from a generator seeded alike**, so a duplicated
-  *Stream* runs the same sequence at each clock, each at its own pace, and an *Entry* rewound
-  draws the same sequence again.
-- **An event ending within a step** is mixed into the step with what follows it, each weighted
-  by its cycles in the step.
-- **On a linked *Stream*, an *Entry* that ends an event first holds the idle value** until every
-  other *Entry* of the *Stream* has ended it too, and all start the next together; the step it
-  ends the event within holds the idle value for the rest of the step.
-- **An *Entry* at 0 Hz makes no progress**, and holds its values for every step left.
-
-Its progress is in cycles; its nominal progress is the cycles the same steps would hold at the
-*Entry*'s nominal frequency.
-
 # Errors
 
 Throws `ArgumentError` where `samples` is empty, where `mix` is empty, gives a count below 1 or
@@ -44,20 +31,20 @@ Two kinds of work, one twice as long as the other, each event one of them:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity
 
-julia> using CalvanaEngine.Workload: StochasticWorkload, validate_workload_model
+julia> using CalvanaEngine.Workload: SampleLibrary, validate_workload_model
 
 julia> samples = [
            (value = CMOSActivity(1e-9, 0.0, 0.0), cycles = (2e6, 0.5, 1e6), weight = (2.0, 0.5, 1.0)),
            (value = CMOSActivity(2e-10, 0.0, 0.1), cycles = (1e6, 0.5, 5e5), weight = (1.0, 0.5, 1.0)),
        ];
 
-julia> w = StochasticWorkload(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
+julia> w = SampleLibrary(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
 
 julia> validate_workload_model(w) === w
 true
 ```
 """
-struct StochasticWorkload{S<:AbstractActivity} <: AbstractWorkloadModel
+struct SampleLibrary{S<:AbstractActivity}
     "Each sample's *Activity* value."
     values::Vector{S}
     "Each sample's cycles, as `shaped_gaussian`'s `(m, shape, D)`."
@@ -74,7 +61,7 @@ struct StochasticWorkload{S<:AbstractActivity} <: AbstractWorkloadModel
     idle::Union{Nothing,S}
 end
 
-function StochasticWorkload(
+function SampleLibrary(
     samples::AbstractVector{<:NamedTuple};
     mix::AbstractVector{<:Pair{<:Integer,<:Real}}=[1 => 1.0],
     length::Union{Nothing,Integer}=nothing,
@@ -94,7 +81,7 @@ function StochasticWorkload(
         throw(ArgumentError("`length` is $(length); a sequence has 1 event or more"))
     S = typeof(first(samples).value)
     triple(x) = (Float64(x[1]), Float64(x[2]), Float64(x[3]))
-    return StochasticWorkload{S}(
+    return SampleLibrary{S}(
         S[sample.value for sample in samples],
         [triple(sample.cycles) for sample in samples],
         [triple(sample.weight) for sample in samples],
@@ -106,14 +93,32 @@ function StochasticWorkload(
 end
 
 """
-    BoundStochasticWorkload{S}
+    StochasticWorkload{S}
 
-A [`StochasticWorkload`](@ref) built for one chip's *Entries*: each *Entry*'s *Stream*,
-generator, current event and the cycles left in it, and the events it has ended.
+The closed-loop workload model drawing each *Stream*'s sequence at random from a
+[`SampleLibrary`](@ref), built for one chip's *Entries* by
+[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s *Stream*, generator,
+current event and the cycles left in it, and the events it has ended. Each event lasts a
+number of clock cycles, so a *Stream* runs faster at a higher frequency.
+
+How it runs:
+
+- **Every *Entry* of a *Stream* draws from a generator seeded alike**, so a duplicated
+  *Stream* runs the same sequence at each clock, each at its own pace, and an *Entry* rewound
+  draws the same sequence again.
+- **An event ending within a step** is mixed into the step with what follows it, each weighted
+  by its cycles in the step.
+- **On a linked *Stream*, an *Entry* that ends an event first holds the idle value** until every
+  other *Entry* of the *Stream* has ended it too, and all start the next together; the step it
+  ends the event within holds the idle value for the rest of the step.
+- **An *Entry* at 0 Hz makes no progress**, and holds its values for every step left.
+
+Its progress is in cycles; its nominal progress is the cycles the same steps would hold at the
+*Entry*'s nominal frequency.
 """
-struct BoundStochasticWorkload{S<:AbstractActivity} <: AbstractWorkloadModel
-    "The workload."
-    model::StochasticWorkload{S}
+struct StochasticWorkload{S<:AbstractActivity} <: AbstractWorkloadModel
+    "The library its sequences are drawn from."
+    library::SampleLibrary{S}
     "Each *Entry*'s *Stream*."
     stream::Vector{Int}
     "The *Entries* of each *Stream*."
@@ -154,21 +159,21 @@ mutable struct StochasticWorkloadReport <: AbstractWorkloadReport
     nominal::Vector{Float64}
 end
 
-function activity_type(::Union{StochasticWorkload{S},BoundStochasticWorkload{S}}) where {S}
+function activity_type(::Union{SampleLibrary{S},StochasticWorkload{S}}) where {S}
     return S
 end
-idle_activity(w::StochasticWorkload) = w.idle
-idle_activity(w::BoundStochasticWorkload) = w.model.idle
-progress_unit(::Union{StochasticWorkload,BoundStochasticWorkload}) = :cycles
+idle_activity(w::SampleLibrary) = w.idle
+idle_activity(w::StochasticWorkload) = w.library.idle
+progress_unit(::Union{SampleLibrary,StochasticWorkload}) = :cycles
 progress(r::StochasticWorkloadReport) = r.cycles
 nominal_progress(r::StochasticWorkloadReport) = r.nominal
 
-function instantiate(w::StochasticWorkload{S}, setup) where {S}
+function instantiate(w::SampleLibrary{S}, setup) where {S}
     n = Base.length(setup.stream)
     # Every Entry of a Stream starts from its Stream's seed, so duplicates draw alike.
     seeds = [Xoshiro(rand(setup.rng, UInt64)) for _ in 1:(setup.nstreams)]
     start = [copy(seeds[setup.stream[e]]) for e in 1:n]
-    return BoundStochasticWorkload{S}(
+    return StochasticWorkload{S}(
         w,
         collect(Int, setup.stream),
         [findall(==(s), setup.stream) for s in 1:(setup.nstreams)],
@@ -185,12 +190,12 @@ function instantiate(w::StochasticWorkload{S}, setup) where {S}
     )
 end
 
-function default_report(w::BoundStochasticWorkload)
+function default_report(w::StochasticWorkload)
     n = Base.length(w.stream)
     return StochasticWorkloadReport(zeros(n), zeros(n))
 end
 
-function rewind!(w::BoundStochasticWorkload, e::Int)
+function rewind!(w::StochasticWorkload, e::Int)
     copy!(w.rng[e], w.start[e])
     w.left[e] = 0.0
     w.ended[e] = 0
@@ -199,14 +204,7 @@ function rewind!(w::BoundStochasticWorkload, e::Int)
 end
 
 function next_input!(
-    w::BoundStochasticWorkload,
-    out,
-    held,
-    report::StochasticWorkloadReport,
-    F,
-    V,
-    steps_left,
-    dt,
+    w::StochasticWorkload, out, held, report::StochasticWorkloadReport, F, V, steps_left, dt
 )
     for e in eachindex(held)
         iszero(held[e]) || continue
@@ -238,11 +236,11 @@ function next_input!(
 end
 
 """
-    _behind(w::BoundStochasticWorkload, e::Int, held) -> Bool
+    _behind(w::StochasticWorkload, e::Int, held) -> Bool
 
 Return whether another *Entry* of `e`'s *Stream* is still, in time, in an event `e` has ended.
 """
-function _behind(w::BoundStochasticWorkload, e::Int, held)
+function _behind(w::StochasticWorkload, e::Int, held)
     for p in w.partners[w.stream[e]]
         _still_in(w, p, e, held) && return true
     end
@@ -250,24 +248,24 @@ function _behind(w::BoundStochasticWorkload, e::Int, held)
 end
 
 """
-    _still_in(w::BoundStochasticWorkload, p::Int, e::Int, held) -> Bool
+    _still_in(w::StochasticWorkload, p::Int, e::Int, held) -> Bool
 
 Return whether *Entry* `p` is still, in time, in an event *Entry* `e` has ended: it has ended
 fewer, or as many with the steps that end the last of them not yet run.
 """
-function _still_in(w::BoundStochasticWorkload, p::Int, e::Int, held)
+function _still_in(w::StochasticWorkload, p::Int, e::Int, held)
     # An event counts as ended once its last cycles are given steps, which may still be ahead.
     w.ended[p] < w.ended[e] && return true
     return w.ended[p] == w.ended[e] && iszero(w.left[p]) && held[p] > 0
 end
 
 """
-    _wait(w::BoundStochasticWorkload, e::Int, held) -> Int
+    _wait(w::StochasticWorkload, e::Int, held) -> Int
 
 Return the steps *Entry* `e` waits: as long as the longest the *Entries* of its *Stream* still
 in an event `e` has ended hold, and at least 1, so that it looks again once they move.
 """
-function _wait(w::BoundStochasticWorkload, e::Int, held)
+function _wait(w::StochasticWorkload, e::Int, held)
     longest = 1
     for p in w.partners[w.stream[e]]
         _still_in(w, p, e, held) && (longest = max(longest, held[p]))
@@ -276,14 +274,14 @@ function _wait(w::BoundStochasticWorkload, e::Int, held)
 end
 
 """
-    _ensure!(w::BoundStochasticWorkload, e::Int) -> Bool
+    _ensure!(w::StochasticWorkload, e::Int) -> Bool
 
 Draw *Entry* `e` a new event where it is between events, skipping events of no cycles; return
 whether it has an event, `false` once its sequence has ended.
 """
-function _ensure!(w::BoundStochasticWorkload, e::Int)
+function _ensure!(w::StochasticWorkload, e::Int)
     while iszero(w.left[e])
-        w.drawn[e] >= w.model.length && return false
+        w.drawn[e] >= w.library.length && return false
         value, cycles = _draw!(w, e)
         if cycles > 0
             w.current[e], w.left[e] = value, cycles
@@ -295,12 +293,12 @@ function _ensure!(w::BoundStochasticWorkload, e::Int)
 end
 
 """
-    _work!(w::BoundStochasticWorkload, e::Int, cycles::Float64, per_step::Float64) -> Nothing
+    _work!(w::StochasticWorkload, e::Int, cycles::Float64, per_step::Float64) -> Nothing
 
 Take `cycles` off *Entry* `e`'s current event, ending it where none are left, within a step's
 tolerance.
 """
-function _work!(w::BoundStochasticWorkload, e::Int, cycles::Float64, per_step::Float64)
+function _work!(w::StochasticWorkload, e::Int, cycles::Float64, per_step::Float64)
     w.left[e] -= cycles
     if w.left[e] <= _STEP_TOLERANCE * per_step
         w.left[e] = 0.0
@@ -310,14 +308,14 @@ function _work!(w::BoundStochasticWorkload, e::Int, cycles::Float64, per_step::F
 end
 
 """
-    _mix!(w::BoundStochasticWorkload{S}, e::Int, per_step::Float64) -> Tuple{S,Float64}
+    _mix!(w::StochasticWorkload{S}, e::Int, per_step::Float64) -> Tuple{S,Float64}
 
 Run one step of *Entry* `e`, whose current event ends within it, and return the step's value,
 each part weighted by its cycles in the step, and the cycles worked. What follows the event is
 the next events, or, on a linked *Stream*, the idle value; where the sequence ends within the
 step, the step is what it held before the end.
 """
-function _mix!(w::BoundStochasticWorkload{S}, e::Int, per_step::Float64) where {S}
+function _mix!(w::StochasticWorkload{S}, e::Int, per_step::Float64) where {S}
     total = _fields(w.current[e]) .* w.left[e]
     covered = worked = w.left[e]
     _work!(w, e, w.left[e], per_step)
@@ -337,14 +335,14 @@ function _mix!(w::BoundStochasticWorkload{S}, e::Int, per_step::Float64) where {
 end
 
 """
-    _draw!(w::BoundStochasticWorkload{S}, e::Int) -> Tuple{S,Float64}
+    _draw!(w::StochasticWorkload{S}, e::Int) -> Tuple{S,Float64}
 
 Draw *Entry* `e`'s next event from its generator: how many samples it blends, which, by their
 weights, and each one's cycles; return its value, the samples' values weighted by their cycles,
 and its cycles.
 """
-function _draw!(w::BoundStochasticWorkload{S}, e::Int) where {S}
-    (; values, cycles, weights, counts, cumulative) = w.model
+function _draw!(w::StochasticWorkload{S}, e::Int) where {S}
+    (; values, cycles, weights, counts, cumulative) = w.library
     rng = w.rng[e]
     w.drawn[e] += 1
     u = rand(rng)

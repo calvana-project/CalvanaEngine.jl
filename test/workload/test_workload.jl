@@ -18,7 +18,7 @@ using CalvanaEngine.Power:
     power
 using CalvanaEngine.Workload:
     AbstractWorkloadModel,
-    TraceReplay,
+    TraceData,
     AbstractWorkloadReport,
     ChipWorkload,
     activity_values,
@@ -332,7 +332,7 @@ end
         @test_throws "the Streams `:COMPUTE` are linked and have no idle value" workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:link
         )
-        trace = TraceReplay([[0.002 => busy], [0.002 => busy]]; idle=quiet)
+        trace = TraceData([[0.002 => busy], [0.002 => busy]]; idle=quiet)
         wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:link)
         @test next_input!(wl, F, V, 100, dt) == 2      # open-loop: nothing to wait for
         @test only(wl.bound).workload.trace.idle == quiet
