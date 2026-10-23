@@ -111,6 +111,7 @@ end
 # The power steps are timed on a chip whose step fits the caches, 4,096 Tiles, and on one
 # whose static step does not, 262,144 Tiles: about 17 MB read per step against a 16 MB L3 on
 # the machine they were first measured on.
+const POWER_NOMINAL = power_chip(4)    # 64 Tiles, 64 static Channels: the nominal case
 const POWER_SMALL = power_chip(32)
 const POWER_LARGE = power_chip(256)
 
@@ -195,6 +196,39 @@ const CASES = [
         name="grids 128², offset by half a cell",
         call=let lower = grid(128), upper = grid(128; offset=0.5)
             () -> find_overlap(lower, upper; tolerance=1e-9)
+        end,
+    ),
+    (
+        group="power",
+        name="static_power!, 64 tiles, nominal",
+        call=let (chip_power, V, F, values, T) = POWER_NOMINAL
+            static_voltage!(chip_power, V)
+            () -> static_power!(chip_power, T)
+        end,
+    ),
+    (
+        group="power",
+        name="dynamic_power!, 64 tiles, nominal",
+        call=let (chip_power, V, F, values, T) = POWER_NOMINAL
+            () -> dynamic_power!(chip_power, V, F, values)
+        end,
+    ),
+    (
+        group="workload",
+        name="next_input!, an event, 64 tiles, nominal",
+        call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
+            wl = steady_workload(chip_power)
+
+            () -> next_input!(wl, F, V, 1, 1e-3)
+        end,
+    ),
+    (
+        group="workload",
+        name="next_input!, stochastic, 64 tiles, nominal",
+        call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
+            wl = stochastic_workload(chip_power)
+
+            () -> next_input!(wl, F, V, 1, 1e-3)
         end,
     ),
     (

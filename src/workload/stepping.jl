@@ -17,10 +17,12 @@ function _step!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64)
     m = wl.ticks
     tick, per_tick = dt / m, m / dt
     for e in eachindex(b.held)
-        b.writing[e] = iszero(b.held[e])
-        b.writing[e] || continue
-        b.fresh[e] = true
-        b.filled[e], b.ended_at[e] = 0, -1
+        written = iszero(b.held[e])
+        b.writing[e] = b.fresh[e] = written
+        b.ended_at[e] = -1
+        # The uncoupled path sets the rest itself, at the end of each Entry's step.
+        (written && b.coupled) || continue
+        b.filled[e] = 0
         b.progress[e] = b.nominal_progress[e] = b.scaled_time[e] = 0.0
     end
     if b.coupled

@@ -448,9 +448,10 @@ function _call!(bound::Tuple, wl, F, V, steps_left, dt, ends)
     return _call!(Base.tail(bound), wl, F, V, steps_left, dt, ends)
 end
 function _call!(b::_Bound, wl, F, V, steps_left, dt, ends)
-    fill!(b.fresh, false)
-    fill!(b.writing, false)
-    any(iszero, b.held) || return ends
+    if !any(iszero, b.held)
+        fill!(b.fresh, false)
+        return ends
+    end
     for e in eachindex(b.held)
         b.frequency[e] = iszero(b.clock[e]) ? 0.0 : Float64(F[b.clock[e]])
     end
