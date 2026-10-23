@@ -178,12 +178,13 @@ end
 """
     _record!(b::_Bound, wl::ChipWorkload) -> Nothing
 
-Add a row to `b`'s history for each of its *Entries* written at the latest call.
+Add a row to `b`'s history for each of its *Entries* written at the latest call; an *Entry*
+whose *Stream* has ended was given nothing, and has none.
 """
 function _record!(b::_Bound, wl::ChipWorkload)
     h, done, nominal = b.history, progress(b.report), nominal_progress(b.report)
     for e in eachindex(b.fresh)
-        b.fresh[e] || continue
+        (b.fresh[e] && b.held[e] > 0) || continue
         push!(h.event, wl.events)
         push!(h.entry, e)
         push!(h.stream, b.streams[b.stream[e]])

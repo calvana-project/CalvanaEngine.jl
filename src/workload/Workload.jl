@@ -16,6 +16,7 @@ frequencies and voltages the simulation runs at.
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
+| `tools.jl` | [`validate_workload`](@ref), which checks a new workload on a small case, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
 | `models/trace_replay.jl` | [`TraceReplay`](@ref), an open-loop workload replaying a trace of phases, and [`BoundTraceReplay`](@ref), its form for one chip |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
@@ -38,6 +39,7 @@ include("interface.jl")
 include("chip_workload.jl")
 include("workload_setup.jl")
 include("reroute.jl")
+include("tools.jl")
 include("models/trace_replay.jl")
 
 """
@@ -64,6 +66,9 @@ public idle_activity
 
 # --- the stage and its manager --------------------------------------------------------------
 public workload, ChipWorkload, activity_values, report, history, Reroute
+
+# --- writing and checking a workload ---------------------------------------------------------
+public validate_workload, dry_run, as_trace
 
 # --- the models ------------------------------------------------------------------------------
 public TraceReplay, BoundTraceReplay, TraceReplayReport

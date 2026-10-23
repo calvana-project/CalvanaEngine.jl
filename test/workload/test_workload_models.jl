@@ -5,17 +5,39 @@
 
 using CalvanaEngine.Power: CMOSActivity, dynamic_power!, instantiate
 using CalvanaEngine.Workload:
+    AbstractWorkload,
     Reroute,
     TraceReplay,
     TraceReplayReport,
     activity_values,
+    as_trace,
     default_report,
+    dry_run,
     history,
     next_input!,
     progress_unit,
     reset!,
+    validate_workload,
     workload
 using Test
+
+"""A workload that writes every *Entry* at each call, whether or not it is still holding."""
+struct _Careless <: AbstractWorkload end
+
+CalvanaEngine.Power.activity_type(::_Careless) = CMOSActivity
+CalvanaEngine.Workload.default_report(::_Careless) = TraceReplayReport([0.0, 0.0])
+CalvanaEngine.Workload.progress_unit(::_Careless) = :seconds
+CalvanaEngine.Workload.reset!(w::_Careless) = w
+function CalvanaEngine.Workload.next_input!(
+    ::_Careless, out, held, report, F, V, steps_left, dt
+)
+    out .= Ref(CMOSActivity(1e-9, 0.0, 0.0))
+    held .= min(3, steps_left)
+    return nothing
+end
+
+"""A workload that names no *Activity* type."""
+struct _Nameless <: AbstractWorkload end
 
 """`trace` built for `entries` *Entries* of its first *Stream*, with an empty report and holds."""
 function _replay(trace; entries=1)
@@ -178,5 +200,54 @@ end
         @test b.workload isa Reroute && b.report isa TraceReplayReport
         @test progress_unit(b.workload) == :seconds
         @test reset!(b.workload) === b.workload
+    end
+end
+
+@testset "writing and checking a workload" begin
+    busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
+    chip_power, catalog = _workload_power()
+    F, V = [2e9, 1e9], [0.8, 0.9]
+
+    @testset "validate_workload passes a workload the stage can run" begin
+        trace = TraceReplay([[0.0015 => busy, 0.0004 => quiet]])
+        @test validate_workload(trace) === trace
+        two = TraceReplay([[0.002 => busy], [0.001 => quiet]])
+        @test validate_workload(two, 2) === two
+    end
+
+    @testset "validate_workload refuses what the stage could not run" begin
+        @test_throws "`_Careless`: `next_input!` wrote an Entry that was still holding" validate_workload(
+            _Careless()
+        )
+        @test_throws "`_Nameless`: add a method of `CalvanaEngine.Power.activity_type`" validate_workload(
+            _Nameless()
+        )
+    end
+
+    @testset "dry_run runs a workload alone, and stops at its steps" begin
+        trace = TraceReplay([repeat([0.0015 => busy, 0.0004 => quiet], 10)])
+        wl = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=10)
+        h = only(history(wl))
+        @test sum(h.steps_held) == 10 && wl.now == 10
+        @test all(==(:MEMORY), h.stream)
+    end
+
+    @testset "a run as a trace, replayed, writes the same values at the same steps" begin
+        trace = TraceReplay([repeat([0.0015 => busy, 0.0004 => quiet], 10)])
+        first_run = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
+        (replay,) = as_trace(first_run, 1e-3)
+        second_run = dry_run(replay, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
+        a, b = only(history(first_run)), only(history(second_run))
+        @test b.start == a.start && b.steps_held == a.steps_held
+        @test b.ceq ≈ a.ceq rtol = 1e-12
+        @test b.pact ≈ a.pact rtol = 1e-12
+    end
+
+    @testset "as_trace refuses a run that kept no history" begin
+        trace = TraceReplay([[0.002 => busy], [0.001 => quiet]])
+        wl = workload(
+            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
+        )
+        @test_throws "built with `record=false`" as_trace(wl, 1e-3)
     end
 end

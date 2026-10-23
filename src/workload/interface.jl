@@ -24,7 +24,51 @@ returning its form built for one chip's *Entries*, and one of [`idle_activity`](
 
 Add the methods to the functions of their modules, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
-calls it.
+calls it. [`validate_workload`](@ref) checks a new workload on a small case.
+
+# Examples
+A workload holding one value for ever, each event lasting until the next control instant:
+```jldoctest
+julia> import CalvanaEngine.Power: activity_type, instantiate
+
+julia> import CalvanaEngine.Workload:
+           default_report, next_input!, nominal_progress, progress, progress_unit, reset!
+
+julia> using CalvanaEngine.Power: CMOSActivity
+
+julia> using CalvanaEngine.Workload: AbstractWorkload, AbstractWorkloadReport, validate_workload
+
+julia> struct Constant <: AbstractWorkload
+           value::CMOSActivity
+           entries::Int
+       end
+
+julia> mutable struct Seconds <: AbstractWorkloadReport
+           seconds::Vector{Float64}
+       end
+
+julia> activity_type(::Constant) = CMOSActivity;
+
+julia> instantiate(w::Constant, setup) = Constant(w.value, length(setup.stream));
+
+julia> default_report(w::Constant) = Seconds(zeros(w.entries));
+
+julia> progress(r::Seconds) = r.seconds; nominal_progress(r::Seconds) = r.seconds;
+
+julia> progress_unit(::Constant) = :seconds; reset!(w::Constant) = w;
+
+julia> function next_input!(w::Constant, out, held, report, F, V, steps_left, dt)
+           for e in eachindex(held)
+               iszero(held[e]) || continue
+               out[e], held[e] = w.value, steps_left
+               report.seconds[e] = steps_left * dt
+           end
+           return nothing
+       end;
+
+julia> validate_workload(Constant(CMOSActivity(1e-9, 0.0, 0.1), 0))
+Constant(CMOSActivity(1.0e-9, 0.0, 0.1), 0)
+```
 """
 abstract type AbstractWorkload end
 

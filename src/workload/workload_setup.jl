@@ -47,6 +47,54 @@ Throws `ArgumentError`, naming the *Streams*:
 - where a linked *Stream* has no idle value, or `idle` gives one of a type its workload does
   not write;
 - where `multiclock` or `idle` names a *Stream* that is no *Activity* of `chip_power`.
+
+# Examples
+A core whose one *Activity* replays a trace, set up and stepped:
+```jldoctest
+julia> using CalvanaEngine.Power: CMOSActivity, dynamic_power!, power, power_models
+
+julia> using CalvanaEngine.Workload: TraceReplay, activity_values, next_input!, workload
+
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [default]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       tree:
+         - {block: CORE, voltage_domain: VDD, clock_domain: CLK, power_model: default}
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+         - layer: DIE
+           extent: [0, 0, 10, 10]
+           contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
+       \"\"\");
+
+julia> (; chip, catalog) = compile(description, floorplan);
+
+julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
+                          activities=[:COMPUTE => tiles(catalog, "/CORE")]);
+
+julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
+
+julia> wl = workload(chip_power, [TraceReplay([[0.002 => busy, 0.0015 => quiet]]) => [:COMPUTE]])
+ChipWorkload: 1 workload, 1 Stream, 1 Entry
+
+julia> next_input!(wl, [2e9], [0.8], 100, 1e-3)    # F and V by code; steps of 1 ms
+2
+
+julia> dynamic_power!(chip_power, [0.8], [2e9], activity_values(wl))    # the core, in W
+1-element Vector{Float64}:
+ 1.2800000000000002
+```
 """
 function workload(
     chip_power::ChipPower,
@@ -144,13 +192,9 @@ function instantiate(
     idle::NamedTuple=(;),
     seed::Union{Nothing,Integer}=nothing,
 )
-    names = activity_names(chip_power)
-    _feeders([w => streams], names; every=false)
-    clocks = _clocks(chip_power)
-    given = [collect(Symbol, streams)]
-    _check_flags(multiclock, idle, names, clocks, [w => streams], given)
+    names, given = _streams_setup(w, chip_power, streams, multiclock, idle)
     setup = _setup(
-        w, only(given), names, clocks, multiclock, idle, only(_generators(seed, 1))
+        w, given, names, _clocks(chip_power), multiclock, idle, only(_generators(seed, 1))
     )
     return instantiate(w, setup)
 end
