@@ -3,7 +3,7 @@
 
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
-             at_end=:hold, until=:first, nominal_frequency=nothing, seed=nothing,
+             at_end=:idle, until=:last, nominal_frequency=nothing, seed=nothing,
              record=true, ticks=2^20) -> ChipWorkload
 
 Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
@@ -16,18 +16,19 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   [:IO]]`. A workload numbers its *Streams* in that order. A *Stream*'s settings are:
   - **`multiclock`**, how a *Stream* on more than one clock domain runs: `:duplicate`, each
     *Entry* running its sequence at its own pace, or `:link`, its *Entries* waiting for each
-    other at each end of a phase, the faster holding the idle value meanwhile;
+    other at each *Quantum*'s end, the faster holding the idle value meanwhile;
   - **`at_end`**, what it does when its sequence ends: `:restart`, it starts again on its
     own; `:restart_together`, it holds its idle value until every `:restart_together` *Stream*
     of its workload has ended, and they start again at once; `:hold`, it holds its last
     values; `:idle`, it holds its idle value;
-  - **`idle`**, its idle value, of the type its workload writes; without one, its workload's
-    [`idle_activity`](@ref).
+  - **`idle`**, its idle value, of the type its workload writes, which it holds while it waits
+    and, as `at_end` says, after its end; without one, its workload's
+    [`idle_activity`](@ref). Every *Stream* has one.
 - **`multiclock`** and **`at_end`** give the default of each setting for every *Stream*:
   `multiclock` none, which a *Stream* on more than one clock domain must then give, and
-  `at_end = :hold`.
+  `at_end = :idle`.
 - **`until`** says when the run ends, [`next_input!`](@ref) then returning `0`: `:first`, at
-  the first *Stream*'s end, the default; `:last`, once every *Stream* has reached its end; a
+  the first *Stream*'s end; `:last`, once every *Stream* has reached its end, the default; a
   number `n`, once every *Stream* has reached it `n` times; `:limit`, never, the simulation's
   own limit ending the run.
 - **`nominal_frequency`** holds each clock domain's nominal frequency, in Hz, by code, as `F`
@@ -61,8 +62,8 @@ Throws `ArgumentError`, naming the *Streams*:
   not write, naming both types;
 - where a *Stream* runs on more than one clock domain and `multiclock` says nothing of it, or
   `multiclock` holds a value other than `:duplicate` and `:link`;
-- where a linked *Stream*, or one whose `at_end` is `:idle` or `:restart_together`, has no idle
-  value, or is given one of a type its workload does not write;
+- where a *Stream* has no idle value, its own or its workload's, or is given one of a type its
+  workload does not write;
 - where a setting holds a value other than those above, a *Stream* is given a setting other
   than the three, or `until` is other than `:first`, `:last`, `:limit` or a positive integer.
 
@@ -103,7 +104,9 @@ julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 
-julia> wl = workload(chip_power, [TraceData([[0.002 => busy, 0.0015 => quiet]]) => [:COMPUTE]])
+julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
+
+julia> wl = workload(chip_power, [trace => [:COMPUTE]])
 ChipWorkload: 1 workload, 1 Stream, 1 Entry
 
 julia> next_input!(wl, [2e9], [0.8], 100, 1e-3)    # F and V by code; steps of 1 ms
@@ -118,8 +121,8 @@ function workload(
     chip_power::ChipPower,
     workloads::AbstractVector{<:Pair};
     multiclock=nothing,
-    at_end=:hold,
-    until=:first,
+    at_end=:idle,
+    until=:last,
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
@@ -204,7 +207,7 @@ end
 
 """
     instantiate(w, chip_power::ChipPower, streams::AbstractVector;
-                multiclock=nothing, at_end=:hold, nominal_frequency=nothing, seed=nothing)
+                multiclock=nothing, at_end=:idle, nominal_frequency=nothing, seed=nothing)
 
 Return `w` built for the *Entries* of `chip_power`'s *Streams* `streams`, as
 [`workload`](@ref) builds it for them: the `setup` is derived from the chip's power, with
@@ -222,7 +225,7 @@ function instantiate(
     chip_power::ChipPower,
     streams::AbstractVector;
     multiclock=nothing,
-    at_end=:hold,
+    at_end=:idle,
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
 )
@@ -256,7 +259,7 @@ function _setup(w, streams, names, clocks, settings, nominal, rng)
         ],
         rng,
         multiclock=Symbol[something(set.multiclock, :duplicate) for set in settings],
-        idle=Union{Nothing,T}[set.idle for set in settings],
+        idle=T[set.idle for set in settings],
     )
 end
 
@@ -427,31 +430,29 @@ end
     _check_settings(names::Vector{Symbol}, clocks::Vector{Vector{Int}}, workloads,
                     streams::Vector{Vector{Symbol}}, settings) -> Nothing
 
-Throw `ArgumentError` where a *Stream* on more than one clock domain gives no `multiclock`; where
-a linked *Stream*, or one holding its idle value at its end, has no idle value; or where a
-*Stream*'s idle value is of a type its workload does not write. Each *Stream* of `streams`, by
-workload, has its resolved `settings` at the same place.
+Throw `ArgumentError` where a *Stream* on more than one clock domain gives no `multiclock`;
+where a *Stream* has no idle value, its own or its workload's; or where a *Stream*'s idle value
+is of a type its workload does not write. Each *Stream* of `streams`, by workload, has its
+resolved `settings` at the same place.
 """
 function _check_settings(names, clocks, workloads, streams, settings)
     index = Dict(name => a for (a, name) in enumerate(names))
-    silent, unidle, idle_at_end, mistyped = String[], String[], String[], String[]
+    silent, unidle, mistyped = String[], String[], String[]
     for (i, (w, _)) in enumerate(workloads), (name, set) in zip(streams[i], settings[i])
         T = _written_type(w)
-        if !isnothing(set.idle) && !(set.idle isa T)
+        if isnothing(set.idle)
+            push!(unidle, "`:$(name)`")
+        elseif !(set.idle isa T)
             push!(
                 mistyped,
                 "`:$(name)` is a $(nameof(typeof(set.idle))), its workload writes $(nameof(T))",
             )
-        end
-        if set.at_end in (:idle, :restart_together) && isnothing(set.idle)
-            push!(idle_at_end, "`:$(name)`")
         end
         haskey(index, name) || continue
         cs = clocks[index[name]]
         length(cs) > 1 || continue
         isnothing(set.multiclock) &&
             push!(silent, "`:$(name)` (clock domains $(join(cs, ", ")))")
-        set.multiclock === :link && isnothing(set.idle) && push!(unidle, "`:$(name)`")
     end
     isempty(silent) || throw(
         ArgumentError(
@@ -465,15 +466,8 @@ function _check_settings(names, clocks, workloads, streams, settings)
         ArgumentError(
             "the Streams " *
             join(unidle, ", ") *
-            " are linked and have no idle value; give one, such as `:COMPUTE => (idle = …,)`",
-        ),
-    )
-    isempty(idle_at_end) || throw(
-        ArgumentError(
-            "the Streams " *
-            join(idle_at_end, ", ") *
-            " hold their idle value at their end, as `at_end` says, and have none; give one, " *
-            "such as `:COMPUTE => (idle = …,)`",
+            " have no idle value, which a Stream holds while it waits and after its end; " *
+            "give one, such as `:COMPUTE => (idle = …,)`, or a workload that gives one",
         ),
     )
     isempty(mistyped) || throw(
@@ -588,7 +582,7 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         setup.clock,
         collect(Float64, setup.nominal_frequency),
         at_end,
-        Union{Nothing,T}[x for x in setup.idle],
+        T[x for x in setup.idle],
         linked,
         any(!isempty, linked) || :restart_together in at_end || _waits_for_quanta(built),
         Vector{T}(undef, n),

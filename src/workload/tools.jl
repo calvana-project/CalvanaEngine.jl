@@ -80,7 +80,7 @@ end
 
 """
     dry_run(w, chip_power::ChipPower, streams::AbstractVector;
-            F, V, dt, steps, multiclock=nothing, at_end=:hold, until=:first,
+            F, V, dt, steps, multiclock=nothing, at_end=:idle, until=:last,
             nominal_frequency=nothing, seed=nothing, ticks=2^20) -> ChipWorkload
 
 Run `w` alone on `chip_power`'s *Streams* `streams`, with no power computed, for `steps` steps
@@ -129,11 +129,11 @@ julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 
-julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]);
+julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
 julia> run = dry_run(trace, chip_power, [:COMPUTE]; F=[2e9], V=[0.8], dt=1e-3, steps=10);
 
-julia> only(history(run)).steps_held    # 2 ms; 1 ms; the last 0.5 ms, alone in its step
+julia> only(history(run)).steps_held    # 2 ms; 1 ms; the last 0.5 ms, then idle
 3-element Vector{Int64}:
  2
  1
@@ -155,8 +155,8 @@ function dry_run(
     dt::Real,
     steps::Integer,
     multiclock=nothing,
-    at_end=:hold,
-    until=:first,
+    at_end=:idle,
+    until=:last,
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
     ticks::Integer=2^20,
@@ -188,7 +188,8 @@ values of one event held its `steps_held` steps of `dt` s. A *Stream* on one clo
 one *Entry*, so its sequence is the *Stream*'s.
 
 Replayed with the same `dt`, a trace writes the values the run wrote, at the same steps, at any
-frequency: it is open-loop.
+frequency: it is open-loop. Its idle value is the *Streams*', where they share one, and none
+otherwise.
 
 Throws `ArgumentError` where `wl` was built with `record=false`, and so holds no history.
 
@@ -213,5 +214,7 @@ function _as_trace(b::_Bound{W,T}, dt::Float64) where {W,T}
         value = T((getproperty(h, name)[r] for name in fieldnames(T))...)
         push!(phases[h.entry[r]], h.steps_held[r] * dt => value)
     end
-    return TraceData(phases)
+    # One idle value serves the trace's every sequence: the Streams', where they agree.
+    idle = allequal(b.idle) ? first(b.idle) : nothing
+    return TraceData(phases; idle)
 end

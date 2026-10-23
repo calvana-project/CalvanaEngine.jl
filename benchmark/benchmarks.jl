@@ -123,7 +123,8 @@ dynamic *Channel*: a whole event.
 """
 function steady_workload(chip_power)
     streams = activity_names(chip_power)
-    trace = TraceData([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams])
+    idle = CMOSActivity(0.0, 0.0, 0.0)
+    trace = TraceData([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams]; idle)
     return workload(chip_power, [trace => streams]; record=false)
 end
 
@@ -153,7 +154,7 @@ function stochastic_workload(chip_power)
             weight=(1.0, 0.5, 1.0),
         ),
     ]
-    w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2])
+    w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2], idle=CMOSActivity(0.0, 0.0, 0.0))
     return workload(chip_power, [w => streams]; record=false, seed=1)
 end
 

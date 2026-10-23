@@ -52,7 +52,7 @@ CalvanaEngine.Workload.next_quantum!(::_Empty, e::Int, F, V) = nothing
 Run `phases` as *Stream* `:MEMORY`, on one clock, `:COMPUTE` holding `quiet` beside it, until
 the run ends or `calls` calls; return `:MEMORY`'s rows, `(steps held, value)`, and the run.
 """
-function _events(phases; steps_left=10^6, calls=10^4, at_end=:hold, idle=nothing, quiet)
+function _events(phases; quiet, steps_left=10^6, calls=10^4, at_end=:hold, idle=quiet)
     chip_power, _ = _workload_power()
     trace = TraceData([phases, [Inf => quiet]]; idle)
     wl = workload(chip_power, [trace => [:MEMORY, :COMPUTE]]; multiclock=:duplicate, at_end)
@@ -115,7 +115,7 @@ end
 
     @testset "TraceReplay: every Entry of a Stream replays it in the same time" begin
         chip_power, _ = _workload_power()
-        trace = TraceData([[0.002 => busy, 0.0015 => quiet], [0.004 => quiet]])
+        trace = TraceData([[0.002 => busy, 0.0015 => quiet], [0.004 => quiet]]; idle=quiet)
         wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
         next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
         h = only(history(wl))
@@ -134,22 +134,22 @@ end
         @test draw() == before
     end
 
-    @testset "TraceReplay: through the stage, every Stream run to its end" begin
+    @testset "TraceReplay: through the stage, every Stream run to the last one's end" begin
         chip_power, catalog = _workload_power()
-        trace = TraceData([[0.004 => busy, 0.0025 => quiet], [0.003 => quiet]])
+        trace = TraceData([[0.004 => busy, 0.0025 => quiet], [0.003 => quiet]]; idle=quiet)
         wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
         steps = 0
         while (n = next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)) > 0
             steps += n
         end
-        @test steps == 3                    # MEMORY's 3 ms end the run
+        @test steps == 7                    # COMPUTE's 6.5 ms, the last to end
         h = only(history(wl))
-        @test sum(h.steps_held[h.stream .== :MEMORY]) == 3
+        @test sum(h.steps_held[h.stream .== :MEMORY]) == 3    # its idle after has no row
     end
 
     @testset "no row is written for a repetition that never ran" begin
         chip_power, _ = _workload_power()
-        trace = TraceData([[0.002 => busy, 0.001 => quiet], [0.004 => quiet]])
+        trace = TraceData([[0.002 => busy, 0.001 => quiet], [0.004 => quiet]]; idle=quiet)
         wl = workload(
             chip_power,
             [trace => [:MEMORY, :COMPUTE]];
@@ -163,7 +163,7 @@ end
         @test maximum(h.start .+ h.steps_held) == wl.now
     end
 
-    @testset "a Stream that gives nothing holds its idle value, or is refused one" begin
+    @testset "a Stream that gives nothing holds its idle value" begin
         chip_power, _ = _workload_power()
         quiet_power = workload(
             chip_power,
@@ -173,14 +173,8 @@ end
         )
         next_input!(quiet_power, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
         @test all(==(quiet), first(activity_values(quiet_power)))
-        silent = workload(
-            chip_power,
-            [_Empty() => [:COMPUTE, :MEMORY]];
-            multiclock=:duplicate,
-            until=:limit,
-        )
-        @test_throws "the Stream `:COMPUTE` must hold its idle value and was given none" next_input!(
-            silent, [2e9, 1e9], [0.8, 0.9], 100, 1e-3
+        @test_throws "the Streams `:COMPUTE`, `:MEMORY` have no idle value" workload(
+            chip_power, [_Empty() => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
     end
 
@@ -192,7 +186,9 @@ end
 
     @testset "TraceReplay: no allocation, whole steps and mixed ones alike" begin
         chip_power, _ = _workload_power()
-        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2])
+        trace = TraceData(
+            [repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2]; idle=quiet
+        )
         wl = workload(
             chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
@@ -214,7 +210,7 @@ end
 
     @testset "TraceData: given another number of Streams than its own, it is refused" begin
         chip_power, _ = _workload_power()
-        trace = TraceData([[0.004 => busy]])
+        trace = TraceData([[0.004 => busy]]; idle=quiet)
         @test_throws "the trace has 1 Stream and is given 2 to run" workload(
             chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
@@ -222,11 +218,11 @@ end
 end
 
 @testset "Reroute" begin
-    busy = CMOSActivity(1e-9, 0.2, 0.1)
+    busy, quiet = CMOSActivity(1e-9, 0.2, 0.1), CMOSActivity(1e-10, 0.0, 0.1)
     cmos(v, f, a) = v^2 * (f * a.ceq + a.coff) + a.pact
     switched, catalog = _workload_power(_Switch())
     V, F = [0.8, 0.9], [2e9, 1e9]
-    trace = TraceData([[0.004 => busy], [0.003 => busy]])
+    trace = TraceData([[0.004 => busy], [0.003 => busy]]; idle=quiet)
     folded = Reroute(trace, _SwitchActivity) do a, v, f
         _SwitchActivity(a.ceq + a.coff / f + a.pact / (v^2 * f))
     end
@@ -283,7 +279,7 @@ end
     end
 
     @testset "dry_run runs a workload alone, and stops at its steps" begin
-        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)])
+        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
         wl = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=10)
         h = only(history(wl))
         @test sum(h.steps_held) == 10 && wl.now == 10
@@ -291,7 +287,7 @@ end
     end
 
     @testset "a run as a trace, replayed, writes the same values at the same steps" begin
-        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)])
+        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
         first_run = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
         (replay,) = as_trace(first_run, 1e-3)
         second_run = dry_run(replay, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
@@ -302,7 +298,9 @@ end
     end
 
     @testset "the manager allocates nothing over a mixing trace, with no history" begin
-        trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2])
+        trace = TraceData(
+            [repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2]; idle=quiet
+        )
         wl = workload(
             chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
@@ -312,7 +310,7 @@ end
     end
 
     @testset "as_trace refuses a run that kept no history" begin
-        trace = TraceData([[0.002 => busy], [0.001 => quiet]])
+        trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
         wl = workload(
             chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
@@ -346,7 +344,9 @@ end
     V = [0.8, 0.9]
     # One sample of exactly `cycles` cycles: every event alike.
     fixed(cycles; kw...) = SampleLibrary(
-        [(value=busy, cycles=(cycles, 0.0, 0.0), weight=(1.0, 0.0, 0.0))]; kw...
+        [(value=busy, cycles=(cycles, 0.0, 0.0), weight=(1.0, 0.0, 0.0))];
+        idle=quiet,
+        kw...,
     )
     library = [
         (value=busy, cycles=(2e6, 0.3, 1.5e6), weight=(2.0, 0.5, 1.0)),
@@ -398,7 +398,7 @@ end
 
     @testset "every Entry of a duplicated Stream runs the same sequence" begin
         run = dry_run(
-            SampleLibrary(library; mix=[1 => 0.7, 2 => 0.3]),
+            SampleLibrary(library; mix=[1 => 0.7, 2 => 0.3], idle=quiet),
             chip_power,
             [:COMPUTE];
             F=[2e9, 2e9],
@@ -413,7 +413,7 @@ end
     end
 
     @testset "a seed repeats the run; a rewound Entry draws its sequence again" begin
-        w = SampleLibrary(library; length=5)
+        w = SampleLibrary(library; length=5, idle=quiet)
         run(seed) = only(
             history(
                 dry_run(
@@ -446,7 +446,7 @@ end
     end
 
     @testset "the manager allocates nothing over a stochastic workload, with no history" begin
-        w = SampleLibrary(library; mix=[1 => 0.7, 2 => 0.3])
+        w = SampleLibrary(library; mix=[1 => 0.7, 2 => 0.3], idle=quiet)
         wl = workload(
             chip_power,
             [w => [:COMPUTE, :MEMORY]];

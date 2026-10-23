@@ -58,8 +58,8 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,M,P<:Tuple,H<:NamedTuple}
     nominal::Vector{Float64}
     "What each *Stream* does at its end: `:restart`, `:restart_together`, `:hold` or `:idle`."
     at_end::Vector{Symbol}
-    "Each *Stream*'s idle value, or `nothing`."
-    idle::Vector{Union{Nothing,T}}
+    "Each *Stream*'s idle value."
+    idle::Vector{T}
     "The *Entries* of each *Stream* that wait for each other, `link`ed; empty where they do not."
     linked::Vector{Vector{Int}}
     "Whether any of its *Entries* may wait for another: `link`ed, under `:restart_together`, or
@@ -320,7 +320,7 @@ otherwise.
 # Errors
 
 Throws `ArgumentError` where *Entries* wait for each other with none able to go on, naming
-them, or where an *Entry* must hold an idle value its *Stream* was given none of.
+them.
 """
 function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
     if wl.closing

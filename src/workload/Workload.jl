@@ -66,9 +66,9 @@ it is returned as it is.
   what its nominal progress is measured at; `NaN` where none is known;
 - **`rng`**, a generator of `w`'s own;
 - **`multiclock`**, for each *Stream*, `:duplicate` or `:link`: whether its *Entries*, one per
-  clock domain, run its sequence each at its own pace, or wait for each other at each end of a
-  phase, which `w` implements;
-- **`idle`**, for each *Stream*, the value an *Entry* holds while it waits, or `nothing`.
+  clock domain, run its sequence each at its own pace, or wait for each other at each
+  *Quantum*'s end, which the manager does;
+- **`idle`**, for each *Stream*, the value an *Entry* holds while it waits.
 """
 instantiate(w::AbstractWorkloadModel, setup) = w
 

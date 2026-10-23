@@ -53,7 +53,9 @@ julia> (; chip, catalog) = compile(description, floorplan);
 julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
                           activities=[:COMPUTE => tiles(catalog, "/CORE")]);
 
-julia> trace = TraceData([[0.002 => CMOSActivity(1e-9, 0.0, 0.1)]]);
+julia> measured, quiet = CMOSActivity(1e-9, 0.0, 0.1), CMOSActivity(0.0, 0.0, 0.0);
+
+julia> trace = TraceData([[0.002 => measured]]; idle=quiet);
 
 julia> doubled = Reroute(trace, CMOSActivity) do x, V, F
            CMOSActivity(2x.ceq, x.coff, x.pact)

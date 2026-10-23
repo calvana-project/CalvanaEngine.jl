@@ -343,18 +343,9 @@ end
 """
     _idle(b::_Bound, e::Int) -> value
 
-Return *Entry* `e`'s *Stream*'s idle value; throw `ArgumentError` where it has none.
+Return *Entry* `e`'s *Stream*'s idle value.
 """
-function _idle(b::_Bound, e::Int)
-    idle = b.idle[b.stream[e]]
-    isnothing(idle) && throw(
-        ArgumentError(
-            "the Stream `:$(b.streams[b.stream[e]])` must hold its idle value and was given " *
-            "none; give one, such as `:$(b.streams[b.stream[e]]) => (idle = …,)`",
-        ),
-    )
-    return idle
-end
+_idle(b::_Bound, e::Int) = b.idle[b.stream[e]]
 
 """
     _after(b::_Bound, e::Int) -> value

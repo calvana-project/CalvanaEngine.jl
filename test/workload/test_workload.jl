@@ -104,6 +104,7 @@ struct _SteadyBuilt <: AbstractWorkloadModel
 end
 
 CalvanaEngine.Power.activity_type(::Union{_Steady,_SteadyBuilt}) = CMOSActivity
+CalvanaEngine.Workload.idle_activity(::_Steady) = CMOSActivity(0.0, 0.0, 0.0)
 CalvanaEngine.Workload.requirement_type(::_SteadyBuilt) = Seconds
 function CalvanaEngine.Power.instantiate(w::_Steady, setup)
     return _SteadyBuilt(w, setup.stream, zeros(Int, length(setup.stream)), setup)
@@ -224,11 +225,12 @@ end
         @test live.scaled_time ≈ live.progress && isnothing(live.model)
     end
 
-    @testset "a Stream's end ends the run: 0 is returned" begin
+    @testset "until = :first: a Stream's end ends the run, 0 is returned" begin
         wl = workload(
             chip_power,
             [_Steady(busy, [1, 3], 2) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
+            until=:first,
         )
         @test next_input!(wl, F, V, 100, dt) == 1
         @test next_input!(wl, F, V, 100, dt) == 1
@@ -307,13 +309,16 @@ end
         setup = only(wl.bound).workload.setup
         @test (setup.nstreams, setup.stream, setup.clock) == (2, [1, 1, 2], [1, 2, 1])
         @test setup.multiclock == [:link, :duplicate]
-        @test setup.idle == [quiet, nothing]
+        @test setup.idle == [quiet, CMOSActivity(0.0, 0.0, 0.0)]    # the model's default
     end
 
-    @testset "a linked Stream needs an idle value, the user's or the model's" begin
-        steady = _Steady(busy, [5, 5], 10)
-        @test_throws "the Streams `:COMPUTE` are linked and have no idle value" workload(
-            chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:link
+    @testset "every Stream needs an idle value, its own or its workload's" begin
+        bare = TraceData([[0.002 => busy], [0.002 => busy]])
+        @test_throws "the Streams `:COMPUTE`, `:MEMORY` have no idle value" workload(
+            chip_power, [bare => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
+        @test_throws "the Streams `:MEMORY` have no idle value" workload(
+            chip_power, [bare => [:COMPUTE => (idle=quiet,), :MEMORY]]; multiclock=:link
         )
         trace = TraceData([[0.002 => busy], [0.002 => busy]]; idle=quiet)
         wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:link)
@@ -321,7 +326,7 @@ end
         @test only(wl.bound).workload.trace.idle == quiet
     end
 
-    @testset "an idle value of the wrong type, or for no Stream, is refused" begin
+    @testset "an idle value of the wrong type, or a setting of no name, is refused" begin
         steady = _Steady(busy, [5, 5], 10)
         @test_throws "the idle value of `:COMPUTE` is a _SwitchActivity, its workload writes " *
             "CMOSActivity" workload(
@@ -432,15 +437,12 @@ end
         @test first(activity_values(wl)) == [busy, busy, busy]
     end
 
-    @testset "at_end and until: their values, and an idle end with no idle value, refused" begin
+    @testset "at_end and until: their values refused" begin
         steady = _Steady(busy, [1, 3], 2)
         run(; kw...) = workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, kw...
         )
         @test_throws "the default `at_end` is :spin" run(; at_end=:spin)
-        @test_throws "the Streams `:COMPUTE`, `:MEMORY` hold their idle value at their end" run(;
-            at_end=:idle
-        )
         @test_throws "`until` is 0" run(; until=0)
         @test_throws "`until` is :never" run(; until=:never)
     end
