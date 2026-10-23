@@ -9,7 +9,7 @@ Return the power models the engine ships, by the name a chip document gives them
 [`add_power_model!`](@ref), and pass it to [`power`](@ref), which uses this one where it is
 given none.
 
-- **`:default`**: [`CMOSDynamic`](@ref) with [`ExponentialLeakage`](@ref) of `icc = 1e4`
+- **`:default`**: [`CMOSDynamic`](@ref) with [`ExponentialLeakageLaw`](@ref) of `icc = 1e4`
   A/m², `vexp = 1`, doubling every `0.1` V above `0.8` V and every `25` K above `318` K.
 
 !!! warning "The default's constants are illustrative"
@@ -29,7 +29,7 @@ function power_models()
     return Dict{Symbol,PowerModel}(
         :default => PowerModel(
             CMOSDynamic(),
-            ExponentialLeakage(;
+            ExponentialLeakageLaw(;
                 icc=1e4,
                 vexp=1.0,
                 vbase=2.0,
@@ -54,10 +54,10 @@ which `model` then replaces.
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Power:
-           CMOSDynamic, ExponentialLeakage, PowerModel, add_power_model!, power_models
+           CMOSDynamic, ExponentialLeakageLaw, PowerModel, add_power_model!, power_models
 
-julia> sram = PowerModel(CMOSDynamic(), ExponentialLeakage(; icc=4e3, vexp=1.0, vbase=2.0,
-                         vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0));
+julia> sram = PowerModel(CMOSDynamic(), ExponentialLeakageLaw(; icc=4e3, vexp=1.0,
+                         vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0));
 
 julia> library = add_power_model!(power_models(), :sram, sram);
 

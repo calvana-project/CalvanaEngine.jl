@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine.Power:
-    BoundExponentialLeakage,
     CMOSActivity,
     CMOSDynamic,
     ExponentialLeakage,
+    ExponentialLeakageLaw,
     NoActivity,
     NoDynamic,
     PowerModel,
@@ -22,8 +22,8 @@ using Test
 The leakage of `bound` for a *Channel* whose *Leaf* has *Area* `area`, at `V` and `T`, as
 its formula is written: three powers.
 """
-function _leakage_as_written(bound::BoundExponentialLeakage, area, V, T)
-    (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = bound.model
+function _leakage_as_written(bound::ExponentialLeakage, area, V, T)
+    (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = bound.law
     return icc * area * V^vexp * vbase^((V - vnom) / vstep) * tbase^((T - tnom) / tstep)
 end
 
@@ -42,7 +42,7 @@ function _leakage(
     tnom=318.0,
     tstep=20.0,
 )
-    model = ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    model = ExponentialLeakageLaw(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
     return instantiate(model, (; area))
 end
 
@@ -62,22 +62,22 @@ function _magnitude(rng)
 end
 
 @testset "power models" begin
-    @testset "a power model pairs a dynamic and a static model" begin
-        leakage = _leakage().model
+    @testset "a power model pairs a dynamic model and a static law" begin
+        leakage = _leakage().law
         model = PowerModel(CMOSDynamic(), leakage)
-        @test model isa PowerModel{CMOSDynamic,ExponentialLeakage}
+        @test model isa PowerModel{CMOSDynamic,ExponentialLeakageLaw}
         @test model.dynamic === CMOSDynamic()
         @test model.static === leakage
     end
 
-    @testset "instantiate builds a model for one chip, and leaves the model unchanged" begin
+    @testset "instantiate builds a model for one chip, and leaves its law unchanged" begin
         @test instantiate(CMOSDynamic(), (; area=[1e-6])) === CMOSDynamic()
-        leakage = _leakage().model
+        leakage = _leakage().law
         small = instantiate(leakage, (; area=[1e-6, 2e-6]))
         large = instantiate(leakage, (; area=[4e-6]))
-        @test small.model === leakage && large.model === leakage
+        @test small.law === leakage && large.law === leakage
         @test small.scale == [0.02, 0.04] && large.scale == [0.08]
-        @test leakage == _leakage().model
+        @test leakage == _leakage().law
     end
 
     @testset "each dynamic model names the Activity values it reads" begin
@@ -122,7 +122,7 @@ end
         n = 50
         for _ in 1:20
             area = 1e-6 .* (0.5 .+ rand(rng, n))
-            model = ExponentialLeakage(;
+            model = ExponentialLeakageLaw(;
                 icc=1e4 * rand(rng),
                 vexp=3 * rand(rng),
                 vbase=4 * rand(rng),
@@ -174,9 +174,9 @@ end
 
     @testset "ExponentialLeakage: a step of 0 is read as 1, with a warning" begin
         bound = @test_logs (:warn, r"`vstep` is 0") _leakage(; vstep=0)
-        @test bound.model.vstep == 1.0
+        @test bound.law.vstep == 1.0
         bound = @test_logs (:warn, r"`tstep` is 0") _leakage(; tstep=0.0)
-        @test bound.model.tstep == 1.0
+        @test bound.law.tstep == 1.0
     end
 
     @testset "ExponentialLeakage: a negative or NaN base is refused" begin
@@ -195,7 +195,7 @@ end
         for _ in 1:2000
             # A step drawn as 0 is read as 1, and warned about each time.
             model = with_logger(NullLogger()) do
-                ExponentialLeakage(;
+                ExponentialLeakageLaw(;
                     icc=either_sign(rng),
                     vexp=either_sign(rng),
                     vbase=_magnitude(rng),

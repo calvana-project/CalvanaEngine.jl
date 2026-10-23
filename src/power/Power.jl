@@ -15,7 +15,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), [`AbstractActivity`](@ref), the values a dynamic model reads, the methods each model adds, [`dynamic_power!`](@ref), [`activity_type`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
 | `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic, and [`CMOSActivity`](@ref), what it reads |
 | `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power, and [`NoActivity`](@ref) |
-| `models/exponential_leakage.jl` | [`ExponentialLeakage`](@ref), leakage exponential in voltage and temperature, and [`BoundExponentialLeakage`](@ref), its form for one chip |
+| `models/exponential_leakage.jl` | [`ExponentialLeakageLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialLeakage`](@ref), the static model built from it for one chip |
 | `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
 | `power_setup.jl` | [`power`](@ref), which numbers the *Channels* and builds a `ChipPower` |
@@ -44,7 +44,7 @@ public dynamic_power!, static_voltage!, static_power!, activity_type, instantiat
 
 # --- the models -----------------------------------------------------------------------------
 public CMOSDynamic, CMOSActivity, NoDynamic, NoActivity
-public ExponentialLeakage, BoundExponentialLeakage
+public ExponentialLeakageLaw, ExponentialLeakage
 public power_models, add_power_model!
 
 # --- the stage and its steps ------------------------------------------------------------------

@@ -64,10 +64,10 @@ The supertype of a static power model, which turns each *Channel*'s voltage and 
 into power. A model is a subtype with a method of [`static_voltage!`](@ref), which takes the
 voltages when they change and computes once what depends on them alone, and one of
 [`static_power!`](@ref), which takes the temperatures at every step. A model that needs
-something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is written without it,
-and adds a method of [`instantiate`](@ref) returning its form built for one chip, which holds
-what `static_voltage!` computes and is the form both are called with. [`PowerModel`](@ref)
-pairs one with a dynamic model.
+something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is built for one chip
+by [`instantiate`](@ref) from a value that holds its formula and constants for any chip, such
+as an [`ExponentialLeakageLaw`](@ref), which is not itself a model. [`PowerModel`](@ref) pairs
+one, or the value it is built from, with a dynamic model.
 
 Add the methods to the functions of this module, by `import` or by qualifying them, as for
 [`AbstractDynamicModel`](@ref).
@@ -136,12 +136,13 @@ at every step.
 function static_power! end
 
 """
-    instantiate(model, channels) -> model, or its form for one chip
+    instantiate(x, channels) -> a model built for one chip
 
-Return `model` built for the *Channels* `channels` describes, the form the simulation calls:
-everything the model needs of each *Channel* from the chip, and everything it can compute
-before the first step, computed once. Called once for each model, when the *Channels* are
-numbered; `model` is not changed, and may be instantiated again for another chip.
+Return the model `x` stands for, built for the *Channels* `channels` describes: everything it
+needs of each *Channel* from the chip, and everything it can compute before the first step,
+computed once. `x` is a model, or what one is built from, such as an
+[`ExponentialLeakageLaw`](@ref). Called once for each, when the *Channels* are numbered; `x` is
+not changed, and may be instantiated again for another chip.
 
 `channels` holds one entry per *Channel*, in the order of the *Channels*:
 
@@ -155,27 +156,29 @@ instantiate(model::AbstractDynamicModel, channels) = model
 instantiate(model::AbstractStaticModel, channels) = model
 
 """
-    PowerModel(dynamic::AbstractDynamicModel, static::AbstractStaticModel)
+    PowerModel(dynamic, static)
 
 A power model: a dynamic model and a static model, evaluated together for the *Tiles* a
-*Node* naming the model covers. Read the two from the fields `dynamic` and `static`.
+*Node* naming the model covers. Read the two from the fields `dynamic` and `static`. In a
+library, each half is a model or what [`instantiate`](@ref) builds one from, such as an
+[`ExponentialLeakageLaw`](@ref); [`power`](@ref) builds both for the chip.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialLeakage, PowerModel
+julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialLeakageLaw, PowerModel
 
-julia> leakage = ExponentialLeakage(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
-                                      tbase=2.0, tnom=318.0, tstep=20.0);
+julia> law = ExponentialLeakageLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                     tbase=2.0, tnom=318.0, tstep=20.0);
 
-julia> cmos = PowerModel(CMOSDynamic(), leakage);
+julia> cmos = PowerModel(CMOSDynamic(), law);
 
-julia> cmos isa PowerModel{CMOSDynamic,ExponentialLeakage}
+julia> cmos isa PowerModel{CMOSDynamic,ExponentialLeakageLaw}
 true
 ```
 """
-struct PowerModel{D<:AbstractDynamicModel,S<:AbstractStaticModel}
-    "The dynamic model."
+struct PowerModel{D,S}
+    "The dynamic model, or what it is built from."
     dynamic::D
-    "The static model."
+    "The static model, or what it is built from."
     static::S
 end
