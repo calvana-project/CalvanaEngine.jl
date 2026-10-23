@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    validate_workload(w::AbstractWorkload, nstreams::Integer=1) -> w
+    validate_workload_model(w::AbstractWorkloadModel, nstreams::Integer=1) -> w
 
 Check that `w` is a workload [`workload`](@ref) can run: build it for `nstreams` *Streams*,
 each on two clock domains, and call its methods at 2 GHz and 1 GHz, 0.8 V and steps of 1 ms.
@@ -27,7 +27,7 @@ Julia enforces no interface, so this is the check a new workload can be run thro
 Throws `ArgumentError` naming what failed. A method that throws on the small case throws
 through this function unchanged.
 """
-function validate_workload(w::AbstractWorkload, nstreams::Integer=1)
+function validate_workload_model(w::AbstractWorkloadModel, nstreams::Integer=1)
     fail(message) = throw(ArgumentError("`$(typeof(w))`: $(message)"))
     hasmethod(activity_type, Tuple{typeof(w)}) ||
         fail("add a method of `CalvanaEngine.Power.activity_type`")
@@ -82,7 +82,7 @@ function validate_workload(w::AbstractWorkload, nstreams::Integer=1)
 end
 
 """
-    dry_run(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector;
+    dry_run(w::AbstractWorkloadModel, chip_power::ChipPower, streams::AbstractVector;
             F, V, dt, steps, multiclock=nothing, at_end=:hold, until=:first,
             nominal_frequency=nothing, seed=nothing) -> ChipWorkload
 
@@ -150,7 +150,7 @@ julia> only(only(as_trace(run, 1e-3)).durations)
 ```
 """
 function dry_run(
-    w::AbstractWorkload,
+    w::AbstractWorkloadModel,
     chip_power::ChipPower,
     streams::AbstractVector;
     F,

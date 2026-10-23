@@ -17,7 +17,7 @@ using CalvanaEngine.Power:
     instantiate,
     power
 using CalvanaEngine.Workload:
-    AbstractWorkload,
+    AbstractWorkloadModel,
     TraceReplay,
     AbstractWorkloadReport,
     ChipWorkload,
@@ -86,7 +86,7 @@ end
 A workload writing one value for every *Entry*, held `hold[l]` steps on *Stream* `l`, for
 `events` events per *Entry*, after which the *Entry*'s *Stream* ends.
 """
-struct _Steady <: AbstractWorkload
+struct _Steady <: AbstractWorkloadModel
     value::CMOSActivity
     hold::Vector{Int}
     events::Int
@@ -96,7 +96,7 @@ end
 `_Steady` built for its *Entries*: each one's *Stream*, the events it has had, and the `setup`
 it was built with.
 """
-struct _SteadyBuilt <: AbstractWorkload
+struct _SteadyBuilt <: AbstractWorkloadModel
     model::_Steady
     stream::Vector{Int}
     done::Vector{Int}

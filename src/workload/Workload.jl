@@ -12,11 +12,11 @@ frequencies and voltages the simulation runs at.
 
 | File | Holds |
 |---|---|
-| `interface.jl` | [`AbstractWorkload`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`rewind!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
+| `interface.jl` | [`AbstractWorkloadModel`](@ref) and [`AbstractWorkloadReport`](@ref), and the methods a workload adds: [`next_input!`](@ref), [`default_report`](@ref), [`rewind!`](@ref), [`progress_unit`](@ref), [`progress`](@ref), [`nominal_progress`](@ref) and [`idle_activity`](@ref) |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call, what a *Stream* does at its end, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
-| `tools.jl` | [`validate_workload`](@ref), which checks a new workload on a small case, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
+| `tools.jl` | [`validate_workload_model`](@ref), which checks a new workload on a small case, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
 | `sampling.jl` | [`shaped_gaussian`](@ref), a random value within a range, gathered around its centre as tightly as asked |
 | `models/stochastic.jl` | [`StochasticWorkload`](@ref), a closed-loop workload drawing its sequences at random from a library of samples, and [`BoundStochasticWorkload`](@ref), its form for one chip |
 | `models/trace_replay.jl` | [`TraceReplay`](@ref), an open-loop workload replaying a trace of phases, and [`BoundTraceReplay`](@ref), its form for one chip |
@@ -47,7 +47,7 @@ include("models/trace_replay.jl")
 include("models/stochastic.jl")
 
 """
-    instantiate(w::AbstractWorkload, setup) -> w, or its form for one chip
+    instantiate(w::AbstractWorkloadModel, setup) -> w, or its form for one chip
 
 Return `w` built for the *Entries* `setup` describes. A workload that needs nothing of them adds
 no method: it is returned as it is.
@@ -63,10 +63,10 @@ no method: it is returned as it is.
   phase, which `w` implements;
 - **`idle`**, for each *Stream*, the value an *Entry* holds while it waits, or `nothing`.
 """
-instantiate(w::AbstractWorkload, setup) = w
+instantiate(w::AbstractWorkloadModel, setup) = w
 
 # --- what a workload is ---------------------------------------------------------------------
-public AbstractWorkload, AbstractWorkloadReport
+public AbstractWorkloadModel, AbstractWorkloadReport
 public next_input!,
     default_report, rewind!, reset!, progress_unit, progress, nominal_progress
 public idle_activity
@@ -75,7 +75,7 @@ public idle_activity
 public workload, ChipWorkload, activity_values, report, history, Reroute
 
 # --- writing and checking a workload ---------------------------------------------------------
-public validate_workload, dry_run, as_trace
+public validate_workload_model, dry_run, as_trace
 
 # --- the models ------------------------------------------------------------------------------
 public TraceReplay, BoundTraceReplay, TraceReplayReport

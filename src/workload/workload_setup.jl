@@ -197,7 +197,7 @@ function workload(
 end
 
 """
-    instantiate(w::AbstractWorkload, chip_power::ChipPower, streams::AbstractVector;
+    instantiate(w::AbstractWorkloadModel, chip_power::ChipPower, streams::AbstractVector;
                 multiclock=nothing, at_end=:hold, nominal_frequency=nothing, seed=nothing)
 
 Return `w` built for the *Entries* of `chip_power`'s *Streams* `streams`, as
@@ -212,7 +212,7 @@ Throws `ArgumentError` as `workload` does, except that the *Activities* `streams
 are not refused: a workload built by hand need not run them all.
 """
 function instantiate(
-    w::AbstractWorkload,
+    w::AbstractWorkloadModel,
     chip_power::ChipPower,
     streams::AbstractVector;
     multiclock=nothing,
@@ -226,7 +226,7 @@ function instantiate(
 end
 
 """
-    _setup(w::AbstractWorkload, streams::Vector{Symbol}, names::Vector{Symbol},
+    _setup(w::AbstractWorkloadModel, streams::Vector{Symbol}, names::Vector{Symbol},
            clocks::Vector{Vector{Int}}, settings::Vector{<:NamedTuple}, nominal, rng)
         -> NamedTuple
 
@@ -255,7 +255,7 @@ function _setup(w, streams, names, clocks, settings, nominal, rng)
 end
 
 """
-    _alone(w::AbstractWorkload, chip_power::ChipPower, streams, multiclock, at_end, nominal,
+    _alone(w::AbstractWorkloadModel, chip_power::ChipPower, streams, multiclock, at_end, nominal,
            seed) -> NamedTuple
 
 Resolve and check `streams` for `w` alone, as [`workload`](@ref) does, except that not every
@@ -378,7 +378,7 @@ function _named(stream)
 end
 
 """
-    _settings(w::AbstractWorkload, stream::Pair, multiclock, at_end) -> NamedTuple
+    _settings(w::AbstractWorkloadModel, stream::Pair, multiclock, at_end) -> NamedTuple
 
 Return the settings of `stream`, its name and what it is given: `(; multiclock, at_end, idle)`,
 each as given, else the default, else, for the idle value, `w`'s. Throw `ArgumentError` where
@@ -496,52 +496,52 @@ function _check_until(until)
 end
 
 """
-    _delivery(w::AbstractWorkload, reads::Type) -> callable, or nothing
+    _delivery(w::AbstractWorkloadModel, reads::Type) -> callable, or nothing
 
 Return how the values `w` writes become values of the type `reads` a power model reads,
 `(x, V, F) -> y`, or `nothing` where they cannot.
 """
-function _delivery(w::AbstractWorkload, reads::Type)
+function _delivery(w::AbstractWorkloadModel, reads::Type)
     # A model reading NoActivity needs nothing of any workload's values.
     reads === NoActivity && return _Nothing()
     return _own_delivery(w, reads)
 end
 
 """
-    _own_delivery(w::AbstractWorkload, reads::Type) -> callable, or nothing
+    _own_delivery(w::AbstractWorkloadModel, reads::Type) -> callable, or nothing
 
 Return how `w`'s own values become values of the type `reads`, or `nothing` where they cannot:
 as they are, where `w` writes that type.
 """
-function _own_delivery(w::AbstractWorkload, reads::Type)
+function _own_delivery(w::AbstractWorkloadModel, reads::Type)
     return reads === activity_type(w) ? _Same() : nothing
 end
 
 """
-    _route_delivery(w::AbstractWorkload, model::PowerModel) -> callable
+    _route_delivery(w::AbstractWorkloadModel, model::PowerModel) -> callable
 
 Return the delivery of `w`'s values to `model`'s dynamic *Channels*: the one `_delivery`
 gives, or one never called where `w` feeds none of them.
 """
-function _route_delivery(w::AbstractWorkload, model::PowerModel)
+function _route_delivery(w::AbstractWorkloadModel, model::PowerModel)
     return something(_delivery(w, activity_type(model.dynamic)), _Same())
 end
 
 """
-    _written_type(w::AbstractWorkload) -> Type
+    _written_type(w::AbstractWorkloadModel) -> Type
 
 Return the type of the values `w` writes into its *Entries*.
 """
-_written_type(w::AbstractWorkload) = activity_type(w)
+_written_type(w::AbstractWorkloadModel) = activity_type(w)
 
 """
-    _bind(w::AbstractWorkload, streams::Vector{Symbol}, setup::NamedTuple, routes,
+    _bind(w::AbstractWorkloadModel, streams::Vector{Symbol}, setup::NamedTuple, routes,
           record::Bool, at_end::Vector{Symbol}) -> _Bound
 
 Build `w` with `setup`, and return it with what each of its *Streams* does at its end, and the
 buffers, report, routes and history the manager keeps for it.
 """
-function _bind(w::AbstractWorkload, streams, setup, routes, record::Bool, at_end)
+function _bind(w::AbstractWorkloadModel, streams, setup, routes, record::Bool, at_end)
     built = instantiate(w, setup)
     T = _written_type(built)
     n = length(setup.stream)

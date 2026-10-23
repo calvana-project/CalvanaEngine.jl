@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    Reroute(f, w::AbstractWorkload, T::Type{<:AbstractActivity})
+    Reroute(f, w::AbstractWorkloadModel, T::Type{<:AbstractActivity})
     Reroute(w, T) do x, V, F … end
 
 Wrap the workload `w` so that it also feeds power models reading `T`: each value `w` writes
@@ -67,14 +67,14 @@ julia> activity_values(wl)
 (CMOSActivity[CMOSActivity(2.0e-9, 0.0, 0.1)],)
 ```
 """
-struct Reroute{W<:AbstractWorkload,T<:AbstractActivity,F} <: AbstractWorkload
+struct Reroute{W<:AbstractWorkloadModel,T<:AbstractActivity,F} <: AbstractWorkloadModel
     "The workload rerouted."
     inner::W
     "What turns a value it writes into a `T`, `(x, V, F) -> y`."
     f::F
 end
 
-function Reroute(f, w::AbstractWorkload, ::Type{T}) where {T<:AbstractActivity}
+function Reroute(f, w::AbstractWorkloadModel, ::Type{T}) where {T<:AbstractActivity}
     return Reroute{typeof(w),T,typeof(f)}(w, f)
 end
 

@@ -45,7 +45,7 @@ One workload built for a chip, with everything the manager keeps for it: its *St
 *Entries*, what each *Stream* does at its end, its buffers, its report, its routes to the power
 models, and its history.
 """
-struct _Bound{W<:AbstractWorkload,T,R<:AbstractWorkloadReport,P<:Tuple,H<:NamedTuple}
+struct _Bound{W<:AbstractWorkloadModel,T,R<:AbstractWorkloadReport,P<:Tuple,H<:NamedTuple}
     "The workload, built for its *Entries*."
     workload::W
     "Its *Streams*' names, in the order it numbers them."

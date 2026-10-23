@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    AbstractWorkload
+    AbstractWorkloadModel
 
 The supertype of a workload model: a model with its own state that writes the *Activity*
 values of the *Streams* it runs, and says for how many steps they hold. A workload is written
@@ -24,7 +24,7 @@ returning its form built for one chip's *Entries*, and one of [`idle_activity`](
 
 Add the methods to the functions of their modules, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
-calls it. [`validate_workload`](@ref) checks a new workload on a small case.
+calls it. [`validate_workload_model`](@ref) checks a new workload on a small case.
 
 # Examples
 A workload holding one value for ever, each event lasting until the next control instant:
@@ -36,9 +36,9 @@ julia> import CalvanaEngine.Workload:
 
 julia> using CalvanaEngine.Power: CMOSActivity
 
-julia> using CalvanaEngine.Workload: AbstractWorkload, AbstractWorkloadReport, validate_workload
+julia> using CalvanaEngine.Workload: AbstractWorkloadModel, AbstractWorkloadReport, validate_workload_model
 
-julia> struct Constant <: AbstractWorkload
+julia> struct Constant <: AbstractWorkloadModel
            value::CMOSActivity
            entries::Int
        end
@@ -66,11 +66,11 @@ julia> function next_input!(w::Constant, out, held, report, F, V, steps_left, dt
            return nothing
        end;
 
-julia> validate_workload(Constant(CMOSActivity(1e-9, 0.0, 0.1), 0))
+julia> validate_workload_model(Constant(CMOSActivity(1e-9, 0.0, 0.1), 0))
 Constant(CMOSActivity(1.0e-9, 0.0, 0.1), 0)
 ```
 """
-abstract type AbstractWorkload end
+abstract type AbstractWorkloadModel end
 
 """
     AbstractWorkloadReport
@@ -83,7 +83,7 @@ wants, and answers [`progress`](@ref) and [`nominal_progress`](@ref).
 abstract type AbstractWorkloadReport end
 
 """
-    next_input!(w::AbstractWorkload, out, held, report, F, V, steps_left, dt) -> Nothing
+    next_input!(w::AbstractWorkloadModel, out, held, report, F, V, steps_left, dt) -> Nothing
 
 Write, for each *Entry* whose values have run out, its next *Activity* values and the number
 of steps they hold. A workload adds a method.
@@ -109,7 +109,7 @@ allocates nothing: the simulation calls it whenever an *Entry*'s values run out.
 function next_input! end
 
 """
-    default_report(w::AbstractWorkload) -> AbstractWorkloadReport
+    default_report(w::AbstractWorkloadModel) -> AbstractWorkloadReport
 
 Return a new report for `w`, in its state before the first event. Called on the form of `w`
 built for one chip, once its *Entries* are known. A workload adds a method.
@@ -117,7 +117,7 @@ built for one chip, once its *Entries* are known. A workload adds a method.
 function default_report end
 
 """
-    rewind!(w::AbstractWorkload, e::Int) -> w
+    rewind!(w::AbstractWorkloadModel, e::Int) -> w
 
 Put *Entry* `e` of `w` back at the start of its *Stream*'s sequence, as when `w` was built, and
 return `w`; every other *Entry* is left as it is. The next [`next_input!`](@ref) that writes `e`
@@ -127,7 +127,7 @@ the manager calls it at each restart, and every *Entry* at [`reset!`](@ref).
 function rewind! end
 
 """
-    progress_unit(w::AbstractWorkload) -> Symbol
+    progress_unit(w::AbstractWorkloadModel) -> Symbol
 
 Return the unit `w` counts its progress in, such as `:cycles`, `:instructions` or `:seconds`.
 A workload adds a method.
@@ -152,10 +152,10 @@ measure [`progress`](@ref) is compared against. A report adds a method.
 function nominal_progress end
 
 """
-    idle_activity(w::AbstractWorkload) -> AbstractActivity, or nothing
+    idle_activity(w::AbstractWorkloadModel) -> AbstractActivity, or nothing
 
 Return the *Activity* value an *Entry* of `w` holds while it waits for the other *Entries* of
 its *Stream*, or `nothing` where `w` gives none. A workload may add a method; without one, it
 gives none.
 """
-idle_activity(::AbstractWorkload) = nothing
+idle_activity(::AbstractWorkloadModel) = nothing

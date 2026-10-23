@@ -44,7 +44,7 @@ Two kinds of work, one twice as long as the other, each event one of them:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity
 
-julia> using CalvanaEngine.Workload: StochasticWorkload, validate_workload
+julia> using CalvanaEngine.Workload: StochasticWorkload, validate_workload_model
 
 julia> samples = [
            (value = CMOSActivity(1e-9, 0.0, 0.0), cycles = (2e6, 0.5, 1e6), weight = (2.0, 0.5, 1.0)),
@@ -53,11 +53,11 @@ julia> samples = [
 
 julia> w = StochasticWorkload(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
 
-julia> validate_workload(w) === w
+julia> validate_workload_model(w) === w
 true
 ```
 """
-struct StochasticWorkload{S<:AbstractActivity} <: AbstractWorkload
+struct StochasticWorkload{S<:AbstractActivity} <: AbstractWorkloadModel
     "Each sample's *Activity* value."
     values::Vector{S}
     "Each sample's cycles, as `shaped_gaussian`'s `(m, shape, D)`."
@@ -111,7 +111,7 @@ end
 A [`StochasticWorkload`](@ref) built for one chip's *Entries*: each *Entry*'s *Stream*,
 generator, current event and the cycles left in it, and the events it has ended.
 """
-struct BoundStochasticWorkload{S<:AbstractActivity} <: AbstractWorkload
+struct BoundStochasticWorkload{S<:AbstractActivity} <: AbstractWorkloadModel
     "The workload."
     model::StochasticWorkload{S}
     "Each *Entry*'s *Stream*."

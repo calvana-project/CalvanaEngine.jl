@@ -5,7 +5,7 @@
 
 using CalvanaEngine.Power: CMOSActivity, dynamic_power!, instantiate
 using CalvanaEngine.Workload:
-    AbstractWorkload,
+    AbstractWorkloadModel,
     Reroute,
     StochasticWorkload,
     shaped_gaussian,
@@ -20,13 +20,13 @@ using CalvanaEngine.Workload:
     progress_unit,
     reset!,
     rewind!,
-    validate_workload,
+    validate_workload_model,
     workload
 using Random: Xoshiro
 using Test
 
 """A workload that writes every *Entry* at each call, whether or not it is still holding."""
-struct _Careless <: AbstractWorkload end
+struct _Careless <: AbstractWorkloadModel end
 
 CalvanaEngine.Power.activity_type(::_Careless) = CMOSActivity
 CalvanaEngine.Workload.default_report(::_Careless) = TraceReplayReport([0.0, 0.0])
@@ -41,7 +41,7 @@ function CalvanaEngine.Workload.next_input!(
 end
 
 """A workload that names no *Activity* type."""
-struct _Nameless <: AbstractWorkload end
+struct _Nameless <: AbstractWorkloadModel end
 
 """`trace` built for `entries` *Entries* of its first *Stream*, with an empty report and holds."""
 function _replay(trace; entries=1)
@@ -212,18 +212,18 @@ end
     chip_power, catalog = _workload_power()
     F, V = [2e9, 1e9], [0.8, 0.9]
 
-    @testset "validate_workload passes a workload the stage can run" begin
+    @testset "validate_workload_model passes a workload the stage can run" begin
         trace = TraceReplay([[0.0015 => busy, 0.0004 => quiet]])
-        @test validate_workload(trace) === trace
+        @test validate_workload_model(trace) === trace
         two = TraceReplay([[0.002 => busy], [0.001 => quiet]])
-        @test validate_workload(two, 2) === two
+        @test validate_workload_model(two, 2) === two
     end
 
-    @testset "validate_workload refuses what the stage could not run" begin
-        @test_throws "`_Careless`: `next_input!` wrote an Entry that was still holding" validate_workload(
+    @testset "validate_workload_model refuses what the stage could not run" begin
+        @test_throws "`_Careless`: `next_input!` wrote an Entry that was still holding" validate_workload_model(
             _Careless()
         )
-        @test_throws "`_Nameless`: add a method of `CalvanaEngine.Power.activity_type`" validate_workload(
+        @test_throws "`_Nameless`: add a method of `CalvanaEngine.Power.activity_type`" validate_workload_model(
             _Nameless()
         )
     end
@@ -418,11 +418,11 @@ end
         @test all(_ -> (@allocated call()) == 0, 1:50)
     end
 
-    @testset "validate_workload passes it, for one Stream or three" begin
+    @testset "validate_workload_model passes it, for one Stream or three" begin
         w = StochasticWorkload(library)
-        @test validate_workload(w) === w
+        @test validate_workload_model(w) === w
         # The check once gave two frequencies however many Entries it built.
-        @test validate_workload(w, 3) === w
+        @test validate_workload_model(w, 3) === w
     end
 
     @testset "an empty library, a mix that cannot be drawn, or a length below 1, refused" begin

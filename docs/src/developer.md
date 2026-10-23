@@ -141,7 +141,7 @@ The walk through at the end of this page builds one.
   `record=false` none is kept, and the call allocates nothing.
 - **A workload is written without a chip** and built for one by `instantiate(w, setup)`, given
   its *Entries* in numbers; `instantiate(w, chip_power, streams)` builds one by hand.
-  [`validate_workload`](@ref CalvanaEngine.Workload.validate_workload) checks a new one,
+  [`validate_workload_model`](@ref CalvanaEngine.Workload.validate_workload_model) checks a new one,
   [`dry_run`](@ref CalvanaEngine.Workload.dry_run) runs one alone, and
   [`as_trace`](@ref CalvanaEngine.Workload.as_trace) turns a run into traces. The engine ships
   [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay), which replays phases given in

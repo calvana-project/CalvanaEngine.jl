@@ -51,7 +51,7 @@ julia> only(out)    # the third step: half a step quiet, then half busy
 CMOSActivity(5.500000000000001e-10, 0.0, 0.05)
 ```
 """
-struct TraceReplay{S<:AbstractActivity} <: AbstractWorkload
+struct TraceReplay{S<:AbstractActivity} <: AbstractWorkloadModel
     "Each *Stream*'s phases' durations, in s."
     durations::Vector{Vector{Float64}}
     "Each *Stream*'s phases' values."
@@ -85,7 +85,7 @@ end
 A [`TraceReplay`](@ref) built for one chip's *Entries*: each *Entry*'s *Stream*, the phase it is
 in, and the seconds it has spent in that phase.
 """
-struct BoundTraceReplay{S<:AbstractActivity} <: AbstractWorkload
+struct BoundTraceReplay{S<:AbstractActivity} <: AbstractWorkloadModel
     "The trace."
     trace::TraceReplay{S}
     "Each *Entry*'s *Stream*."
