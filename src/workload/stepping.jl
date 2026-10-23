@@ -77,6 +77,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
             b.value[e], b.served[e] = value, served
             out = _mixed(out, filled, _after(b, e), m - filled)
             b.held[e] = iszero(filled) ? _FOREVER : 1
+            b.state[e] = iszero(filled) ? _after_state(b, e) : :run
             break
         end
         T, seconds = _quantum_ticks(kind, left, slack, F, per_tick)
@@ -105,6 +106,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
     if !b.over[e]
         b.value[e], b.kind[e], b.left[e], b.slack[e] = value, kind, left, slack
         b.live[e], b.served[e] = live, served
+        b.state[e] = :run
     end
     b.out[e], b.filled[e] = out, m
     b.progress[e], b.nominal_progress[e] = progress, nominal
@@ -359,6 +361,18 @@ function _after(b::_Bound, e::Int)
 end
 
 """
+    _after_state(b::_Bound, e::Int) -> Symbol
+
+Return the state of a step *Entry* `e` holds whole after its sequence's end: `:hold` where it
+holds its last value, `:wait` where it waits to start again with others, `:idle` otherwise.
+"""
+function _after_state(b::_Bound, e::Int)
+    policy = b.at_end[b.stream[e]]
+    policy === :restart_together && return :wait
+    return policy === :hold && b.served[e] > 0 ? :hold : :idle
+end
+
+"""
     _fill!(b::_Bound, e::Int, m::Int, steps_left::Int, dt::Float64, tick::Float64,
            per_tick::Float64) -> Nothing
 
@@ -380,6 +394,7 @@ function _fill!(b::_Bound, e::Int, m::Int, steps_left::Int, dt::Float64, tick, p
             _consume!(b, e, rest, tick)
             b.held[e] = 1
         end
+        b.state[e] = :run
     else
         # Ended or waiting: what it holds fills the step. Held for ever where it has ended
         # from the step's start; where it waits, for as long as what it waits for, below.

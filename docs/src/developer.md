@@ -143,8 +143,9 @@ The walk through at the end of this page builds one.
   [`rewind!`](@ref CalvanaEngine.Workload.rewind!); the rest is written once, for every
   workload.
 - **The run's result is its history,** [`history`](@ref CalvanaEngine.Workload.history): one
-  row per event and *Entry*, with the event's progress and its progress at nominal frequency,
-  in its *Quanta*'s unit; [`report`](@ref CalvanaEngine.Workload.report) gives the same of
+  row per event and *Entry*, saying who wrote it (`state`), with the event's progress and its
+  progress at nominal frequency, in its *Quanta*'s unit, each *Entry*'s rows covering every
+  step with no gap; what each *Entry* is, in [`entries`](@ref CalvanaEngine.Workload.entries); [`report`](@ref CalvanaEngine.Workload.report) gives the same of
   the current event while the run goes on. With `record=false` none is kept, and the call
   allocates nothing.
 - **A workload is written without a chip** and its model built for one by
@@ -184,8 +185,8 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Tolerance* | a `Float64` | [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance)`(flat)` | declared by the *Floorplan*, or a default |
 | *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
 | *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |
-| *Stream* | its *Activity*'s name, a `Symbol` | the *Streams* paired with a workload in `workload(chip_power, [w => [:COMPUTE]])`; a row's `stream` in `history(wl)` | the caller |
-| *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl)`; its *Stream* and clock, `setup.stream[e]` and `setup.clock[e]` | `workload` |
+| *Stream* | its *Activity*'s name, a `Symbol` | the *Streams* paired with a workload in `workload(chip_power, [w => [:COMPUTE]])`; an *Entry*'s `stream` in `entries(wl)` | the caller |
+| *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl)`; its *Stream* and clock in `entries(wl)` | `workload` |
 | *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` | what `next_quantum!(w, e, F, V)` returns | the workload model |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 

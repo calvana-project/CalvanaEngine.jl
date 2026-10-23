@@ -107,6 +107,10 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,M,P<:Tuple,H<:NamedTuple}
     nominal_progress::Vector{Float64}
     "The time, in s, each *Entry*'s current event's work would take at its nominal frequency."
     scaled_time::Vector{Float64}
+    "Who wrote each *Entry*'s values in its current event: `:run`, `:hold`, `:idle` or `:wait`."
+    state::Vector{Symbol}
+    "Each *Entry*'s row of the history still open, holding until it is written again; `0` for none."
+    open_row::Vector{Int}
     "The model's own report, or `nothing`."
     report::M
     "Its routes, one per power model, in the order of the chip's power models."
@@ -199,20 +203,43 @@ end
 Return each workload's history, in the order [`workload`](@ref) was given them: a
 `NamedTuple` of `Vector`s, one row per (event, *Entry*), with the columns
 
-- **`event`**, the number of the call that wrote the row, from 1;
-- **`entry`**, the *Entry*'s number in its workload, and **`stream`** and **`clock`**, its *Stream*
-  and clock domain code;
+- **`event`**, the number of the call that wrote the row, from 1, and **`entry`**, the *Entry*'s
+  number in its workload, whose *Stream* and clock [`entries`](@ref) gives;
+- **`state`**, what the values are: `:run`, the model's *Quanta*; `:hold` or `:idle`, its last
+  value or its idle value after its *Stream*'s end, as `at_end` says; `:wait`, its idle value
+  while it waits for other *Entries*, or to start again with them;
 - **`repetition`**, the repetition of the *Stream*'s sequence the row starts in, from 1;
 - **`start`**, the step its values start at, from 0, and **`steps_held`**, the steps they hold;
 - **`progress`** and **`nominal_progress`**, the event's work, as [`report`](@ref) gives it;
-- one column per field of the values the workload writes.
+- one column per field of the values.
 
-An *Entry* holding its last values or its idle value for ever after its *Stream*'s end has no
-row. Empty where `wl` was built with `record=false`. A `NamedTuple` of `Vector`s is a table to
-any package reading Tables.jl tables, such as `DataFrame(history(wl)[1])`. Read it; do not
-modify it.
+**Each *Entry*'s rows cover every step run, one after the other, with no gap:** a row starts
+where the one before it ends, from step 0 to the current step. A row holding until the *Entry*
+is written again grows with the run, and ends where the run ends. Empty where `wl` was built
+with `record=false`. A `NamedTuple` of `Vector`s is a table to any package reading Tables.jl
+tables, such as `DataFrame(history(wl)[1])`. Read it; do not modify it.
 """
 history(wl::ChipWorkload) = map(b -> b.history, wl.bound)
+
+"""
+    entries(wl::ChipWorkload) -> Tuple
+
+Return what each workload's *Entries* are, in the order [`workload`](@ref) was given them: a
+`NamedTuple` of `Vector`s, one row per *Entry*, in the order [`history`](@ref) numbers them,
+with the columns **`stream`**, its *Stream*'s name, **`clock`**, its clock domain code, `0` for
+none, and **`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the history
+is. Read it; do not modify it.
+"""
+function entries(wl::ChipWorkload)
+    return map(
+        b -> (;
+            stream=b.streams[b.stream],
+            clock=copy(b.clock),
+            nominal_frequency=copy(b.nominal),
+        ),
+        wl.bound,
+    )
+end
 
 """
     _each_bound(f, bound::Tuple) -> Nothing
@@ -248,25 +275,41 @@ end
 """
     _record!(b::_Bound, wl::ChipWorkload) -> Nothing
 
-Add a row to `b`'s history for each of its *Entries* written in the call under way, except one
-holding its last or its idle value for ever after its end.
+Add a row to `b`'s history for each of its *Entries* written in the call under way, closing the
+row it held open; a row whose values hold until the *Entry* is written again is left open, to
+grow with the run.
 """
 function _record!(b::_Bound, wl::ChipWorkload)
     h = b.history
     for e in eachindex(b.writing)
-        (b.writing[e] && b.held[e] < _FOREVER) || continue
+        b.writing[e] || continue
         push!(h.event, wl.events)
         push!(h.entry, e)
+        push!(h.state, b.state[e])
         push!(h.repetition, b.repetition[e])
-        push!(h.stream, b.streams[b.stream[e]])
-        push!(h.clock, b.clock[e])
         push!(h.start, wl.now)
-        push!(h.steps_held, b.held[e])
+        open = b.held[e] >= _FOREVER
+        push!(h.steps_held, open ? 0 : b.held[e])
         push!(h.progress, b.progress[e])
         push!(h.nominal_progress, b.nominal_progress[e])
         _record_values!(h, b.out[e])
+        b.open_row[e] = open ? length(h.entry) : 0
     end
     return nothing
+end
+
+"""
+    _grow_open!(bound::Tuple, n::Int) -> Nothing
+
+Add the `n` steps about to run to every row held open.
+"""
+_grow_open!(::Tuple{}, n::Int) = nothing
+function _grow_open!(bound::Tuple, n::Int)
+    b = first(bound)
+    for r in b.open_row
+        r > 0 && (b.history.steps_held[r] += n)
+    end
+    return _grow_open!(Base.tail(bound), n)
 end
 
 """
@@ -333,6 +376,7 @@ function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
     if _finished(wl)
         # The deciding end is the first under :first, the last of those this call saw otherwise.
         if wl.until === :first ? ends.any_at_start : ends.all_at_start
+            wl.closing = true
             _close_history!(wl)
             return 0
         end
@@ -340,6 +384,7 @@ function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
     end
     n = _shortest(wl.bound, Int(steps_left))
     _spend!(wl.bound, n)
+    wl.record && _grow_open!(wl.bound, n)
     wl.now += n
     return n
 end
@@ -359,6 +404,7 @@ function _close_history!(wl::ChipWorkload)
         for r in eachindex(h.start)
             h.steps_held[r] = min(h.steps_held[r], wl.now - h.start[r])
         end
+        fill!(b.open_row, 0)
         return nothing
     end
     return nothing
@@ -474,6 +520,7 @@ function reset!(wl::ChipWorkload)
         fill!(b.waiting, false)
         fill!(b.served, 0)
         fill!(b.slack, 0.0)
+        fill!(b.open_row, 0)
         foreach(empty!, b.history)
         return nothing
     end

@@ -8,8 +8,9 @@ Draw a value within `m ± D`, gathered around `m` as tightly as `shape` says: a 
 spread `D σ`, `σ = (1 − s) + 0.01 s` with `s = clamp(shape, 0, 1)`, drawn again until it lies
 within `±D`.
 
-- **`shape` 0** spreads values nearly evenly over `m ± D`; **`shape` 1** gathers them within
-  about `D/100` of `m`.
+- **`shape` 0** spreads values over `m ± D` as a normal of spread `D` cut at `±D`: a value at
+  either edge is `exp(-1/2)`, about 0.61, times as likely as one at `m`. **`shape` 1** gathers
+  them as a normal of spread `D/100`, two thirds of them within `D/100` of `m`.
 - **No value leaves `m ± D`**, whatever `shape`; `D = 0` gives `m`.
 - **`rng`** draws every random number, so a seeded generator repeats the values.
 

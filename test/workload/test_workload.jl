@@ -18,10 +18,12 @@ using CalvanaEngine.Power:
     power
 using CalvanaEngine.Workload:
     AbstractWorkloadModel,
+    SampleLibrary,
     TraceData,
     ChipWorkload,
     Seconds,
     activity_values,
+    entries,
     history,
     next_input!,
     report,
@@ -116,6 +118,41 @@ function CalvanaEngine.Workload.next_quantum!(w::_SteadyBuilt, e::Int, F, V)
     return w.model.value => Seconds(w.model.hold[w.stream[e]] * 1e-3)
 end
 
+"""
+    _check_history(h, now::Int; ended::Bool) -> Vector{String}
+
+What breaks, in the history `h` of a run at step `now`, the promise that each *Entry*'s rows
+cover every step, one after the other, from step 0, each holding a step or more, its progress
+finite and not negative, its events and repetitions never going back, and the last ending at
+`now` where the run has `ended`, at or past it where its values still hold; empty where
+nothing does.
+"""
+function _check_history(h, now::Int; ended::Bool)
+    broken = String[]
+    for e in unique(h.entry)
+        rows = findall(==(e), h.entry)
+        at = 0
+        for (i, r) in enumerate(rows)
+            h.start[r] == at ||
+                push!(broken, "Entry $e, row $i starts at $(h.start[r]), not $at")
+            h.steps_held[r] >= 1 ||
+                push!(broken, "Entry $e, row $i holds $(h.steps_held[r])")
+            at = h.start[r] + h.steps_held[r]
+            (isfinite(h.progress[r]) && h.progress[r] >= 0) ||
+                push!(broken, "Entry $e, row $i: progress $(h.progress[r])")
+            if i > 1
+                h.event[r] > h.event[rows[i - 1]] ||
+                    push!(broken, "Entry $e, row $i: event")
+                h.repetition[r] >= h.repetition[rows[i - 1]] ||
+                    push!(broken, "Entry $e, row $i: repetition")
+            end
+        end
+        (ended ? at == now : at >= now) ||
+            push!(broken, "Entry $e's rows end at $at, the run at $now")
+    end
+    return broken
+end
+
 """The chip of the workload tests, its power set up with `lite` as given."""
 function _workload_power(lite=CMOSDynamic())
     (; chip, catalog) = compile(
@@ -206,11 +243,39 @@ end
         next_input!(wl, F, V, 100, dt)
         h = only(history(wl))
         @test h.event == [1, 1, 1, 2]
-        @test h.entry == [1, 2, 3, 3] && h.stream == [:COMPUTE, :COMPUTE, :MEMORY, :MEMORY]
-        @test h.clock == [1, 2, 1, 1]
+        @test h.entry == [1, 2, 3, 3] && h.state == fill(:run, 4)
+        @test only(entries(wl)).stream == [:COMPUTE, :COMPUTE, :MEMORY]
+        @test only(entries(wl)).clock == [1, 2, 1]
         @test h.start == [0, 0, 0, 2] && h.steps_held == [4, 4, 2, 2]
         @test h.progress ≈ [4, 4, 2, 2] .* dt && h.nominal_progress == h.progress
         @test h.ceq == fill(1e-9, 4) && h.pact == zeros(4)
+    end
+
+    @testset "each Entry's rows cover every step, with no gap, whatever it holds" begin
+        trace = TraceData([[0.0025 => busy, 0.001 => quiet], [0.004 => quiet]]; idle=quiet)
+        library = SampleLibrary(
+            [(value=busy, cycles=(3e6, 0.3, 2e6), weight=(1.0, 0.0, 0.0))];
+            length=4,
+            idle=quiet,
+        )
+        for (w, at_end, multiclock, until) in (
+            (trace, :hold, :duplicate, :last),
+            (trace, :idle, :link, :last),
+            (trace, :restart, :duplicate, 3),
+            (trace, :restart_together, :duplicate, :limit),
+            (library, :idle, :link, :last),
+            (library, :restart, :duplicate, :limit),
+        )
+            wl = workload(
+                chip_power, [w => [:COMPUTE, :MEMORY]]; multiclock, at_end, until, seed=2
+            )
+            ended = false
+            for _ in 1:40
+                ended = iszero(next_input!(wl, F, V, 3, dt))
+                ended && break
+            end
+            @test isempty(_check_history(only(history(wl)), wl.now; ended))
+        end
     end
 
     @testset "the reports are live" begin

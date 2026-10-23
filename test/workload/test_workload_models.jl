@@ -15,6 +15,7 @@ using CalvanaEngine.Workload:
     activity_values,
     as_trace,
     dry_run,
+    entries,
     history,
     next_input!,
     next_quantum!,
@@ -55,7 +56,13 @@ the run ends or `calls` calls; return `:MEMORY`'s rows, `(steps held, value)`, a
 function _events(phases; quiet, steps_left=10^6, calls=10^4, at_end=:hold, idle=quiet)
     chip_power, _ = _workload_power()
     trace = TraceData([phases, [Inf => quiet]]; idle)
-    wl = workload(chip_power, [trace => [:MEMORY, :COMPUTE]]; multiclock=:duplicate, at_end)
+    wl = workload(
+        chip_power,
+        [trace => [:MEMORY, :COMPUTE]];
+        multiclock=:duplicate,
+        at_end,
+        until=:first,
+    )
     for _ in 1:calls
         iszero(next_input!(wl, [2e9, 1e9], [0.8, 0.9], steps_left, 1e-3)) && break
     end
@@ -144,7 +151,9 @@ end
         end
         @test steps == 7                    # COMPUTE's 6.5 ms, the last to end
         h = only(history(wl))
-        @test sum(h.steps_held[h.stream .== :MEMORY]) == 3    # its idle after has no row
+        memory = h.entry .== 3
+        @test sum(h.steps_held[memory .& (h.state .== :run)]) == 3      # then idle
+        @test sum(h.steps_held[memory]) == steps                       # every step a row
     end
 
     @testset "no row is written for a repetition that never ran" begin
@@ -283,7 +292,7 @@ end
         wl = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=10)
         h = only(history(wl))
         @test sum(h.steps_held) == 10 && wl.now == 10
-        @test all(==(:MEMORY), h.stream)
+        @test only(entries(wl)).stream == [:MEMORY]
     end
 
     @testset "a run as a trace, replayed, writes the same values at the same steps" begin

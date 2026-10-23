@@ -14,7 +14,7 @@ at the frequencies and voltages the simulation runs at.
 |---|---|
 | `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`wait_for`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref) |
 | `requirement.jl` | [`AbstractRequirement`](@ref), how much a *Quantum* asks for, [`Seconds`](@ref) and [`Cycles`](@ref), and [`amount`](@ref), [`service_rate`](@ref) and [`progress_rate`](@ref) |
-| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref) |
+| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |
 | `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
@@ -80,7 +80,8 @@ public next_quantum!, requirement_type, rewind!, wait_for, default_report, idle_
 public AbstractRequirement, Seconds, Cycles, amount, service_rate, progress_rate
 
 # --- the stage and its manager --------------------------------------------------------------
-public workload, ChipWorkload, next_input!, reset!, activity_values, report, history
+public workload,
+    ChipWorkload, next_input!, reset!, activity_values, report, history, entries
 public Reroute
 
 # --- writing and checking a workload ---------------------------------------------------------
