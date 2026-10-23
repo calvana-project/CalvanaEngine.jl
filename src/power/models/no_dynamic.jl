@@ -2,14 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    NoActivity()
-
-The *Activity* values of a dynamic model that reads none, such as [`NoDynamic`](@ref): a
-value with no fields.
-"""
-struct NoActivity <: AbstractActivity end
-
-"""
     NoDynamic()
 
 The dynamic model of a power model that draws no dynamic power: every *Channel*'s is `0`,

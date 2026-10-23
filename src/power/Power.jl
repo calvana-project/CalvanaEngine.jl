@@ -12,9 +12,10 @@ computes one value per *Channel*, in place, and allocates nothing.
 
 | File | Holds |
 |---|---|
-| `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), [`AbstractActivity`](@ref), the values a dynamic model reads, the methods each model adds, [`dynamic_power!`](@ref), [`activity_type`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
+| `activity.jl` | [`AbstractActivity`](@ref), the values a dynamic model reads and a workload writes, [`activity_type`](@ref), which names a model's, [`NoActivity`](@ref), and [`combine_activities`](@ref), which combines several into one step's |
+| `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
 | `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic, and [`CMOSActivity`](@ref), what it reads |
-| `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power, and [`NoActivity`](@ref) |
+| `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power |
 | `models/exponential_leakage.jl` | [`ExponentialLeakageLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialLeakage`](@ref), the static model built from it for one chip |
 | `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
@@ -30,6 +31,7 @@ using ..Geometry: area
 using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using ..Compile: CompiledChip, codes, metres_per_unit, ntiles, power_weights, region
 
+include("activity.jl")
 include("interface.jl")
 include("models/cmos_dynamic.jl")
 include("models/no_dynamic.jl")
@@ -38,12 +40,15 @@ include("library.jl")
 include("chip_power.jl")
 include("power_setup.jl")
 
+# --- the Activity values ---------------------------------------------------------------------
+public AbstractActivity, activity_type, NoActivity, combine_activities
+
 # --- what a model is ------------------------------------------------------------------------
-public AbstractDynamicModel, AbstractStaticModel, AbstractActivity, PowerModel
-public dynamic_power!, static_voltage!, static_power!, activity_type, instantiate
+public AbstractDynamicModel, AbstractStaticModel, PowerModel
+public dynamic_power!, static_voltage!, static_power!, instantiate
 
 # --- the models -----------------------------------------------------------------------------
-public CMOSDynamic, CMOSActivity, NoDynamic, NoActivity
+public CMOSDynamic, CMOSActivity, NoDynamic
 public ExponentialLeakageLaw, ExponentialLeakage
 public power_models, add_power_model!
 

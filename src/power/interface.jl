@@ -2,18 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    AbstractActivity
-
-The supertype of the values an *Activity* gives a dynamic model for one *Channel* at a time:
-a struct of the fields the model reads, such as [`CMOSActivity`](@ref). Each dynamic model
-names the one it reads with [`activity_type`](@ref), and is given values of that type only.
-
-Give a subtype concretely typed fields, so that a vector of its values is stored inline and
-reading one allocates nothing.
-"""
-abstract type AbstractActivity end
-
-"""
     AbstractDynamicModel
 
 The supertype of a dynamic power model, which turns each *Channel*'s voltage, frequency and
@@ -93,15 +81,6 @@ nothing: the simulation calls it whenever a voltage, a frequency or an *Activity
 change.
 """
 function dynamic_power! end
-
-"""
-    activity_type(model::AbstractDynamicModel) -> Type{<:AbstractActivity}
-
-Return the type of the *Activity* values `model` reads for each *Channel*: what
-[`dynamic_power!`](@ref) is given, and what a workload must write for the *Channels* of
-`model`. A dynamic model adds a method.
-"""
-function activity_type end
 
 """
     static_voltage!(model::AbstractStaticModel, V) -> model
