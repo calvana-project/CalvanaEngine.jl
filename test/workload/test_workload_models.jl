@@ -243,6 +243,16 @@ end
         @test b.pact ≈ a.pact rtol = 1e-12
     end
 
+    @testset "the manager allocates nothing over a mixing trace, with no history" begin
+        trace = TraceReplay([repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2])
+        wl = workload(
+            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
+        )
+        call() = next_input!(wl, F, V, 100, 1e-3)
+        call()
+        @test all(_ -> (@allocated call()) == 0, 1:20)
+    end
+
     @testset "as_trace refuses a run that kept no history" begin
         trace = TraceReplay([[0.002 => busy], [0.001 => quiet]])
         wl = workload(

@@ -20,6 +20,7 @@ using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Geometry: AARect, AARegion, find_adjacency, find_overlap
 using CalvanaEngine.Power:
     CMOSActivity,
+    activity_names,
     dynamic_channels,
     dynamic_power!,
     power,
@@ -27,6 +28,7 @@ using CalvanaEngine.Power:
     static_power!,
     static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
+using CalvanaEngine.Workload: TraceReplay, next_input!, workload
 
 """An `n` × `n` grid of unit squares, each its own region, its corner at `offset`."""
 function grid(n; offset=0)
@@ -112,6 +114,19 @@ end
 const POWER_SMALL = power_chip(32)
 const POWER_LARGE = power_chip(256)
 
+"""
+    steady_workload(chip_power) -> ChipWorkload
+
+The workloads of `chip_power`'s *Streams*: one trace holding each at one value for ever, with
+no history, so that a call with one step left writes every *Entry* and delivers it to every
+dynamic *Channel*: a whole event.
+"""
+function steady_workload(chip_power)
+    streams = activity_names(chip_power)
+    trace = TraceReplay([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams])
+    return workload(chip_power, [trace => streams]; record=false)
+end
+
 # Each case is a call with its layout built in, made once when this file is loaded, so that
 # only the call is measured. `SUITE` times the cases, and `instructions.jl` counts the
 # instructions of the same ones.
@@ -193,6 +208,24 @@ const CASES = [
         name="dynamic_power!, 262,144 tiles",
         call=let (chip_power, V, F, values, T) = POWER_LARGE
             () -> dynamic_power!(chip_power, V, F, values)
+        end,
+    ),
+    (
+        group="workload",
+        name="next_input!, an event, 4,096 tiles",
+        call=let (chip_power, V, F, values, T) = POWER_SMALL,
+            wl = steady_workload(chip_power)
+
+            () -> next_input!(wl, F, V, 1, 1e-3)
+        end,
+    ),
+    (
+        group="workload",
+        name="next_input!, an event, 262,144 tiles",
+        call=let (chip_power, V, F, values, T) = POWER_LARGE,
+            wl = steady_workload(chip_power)
+
+            () -> next_input!(wl, F, V, 1, 1e-3)
         end,
     ),
 ]
