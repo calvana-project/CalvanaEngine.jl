@@ -24,9 +24,9 @@ A workload model is a subtype with methods of:
   [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) it gives, and
   [`requirement_type`](@ref)`(w)`, the [`AbstractRequirement`](@ref) its *Quanta* ask for.
 
-It may add one of [`idle_activity`](@ref), its default idle value; of [`wait_for`](@ref), the
-*Quanta* of other *Entries* one must wait for; and of [`default_report`](@ref), a report of its
-own.
+It may add one of [`idle_activity`](@ref), its default idle value; of [`barrier_type`](@ref),
+where its *Quanta* wait for other *Streams* (see [`Quantum`](@ref)); and of
+[`default_report`](@ref), a report of its own.
 
 Add the methods to the functions of their modules, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
@@ -69,15 +69,17 @@ and updates in [`next_quantum!`](@ref); a model gives one through [`default_repo
 abstract type AbstractWorkloadReport end
 
 """
-    next_quantum!(w::AbstractWorkloadModel, e::Int, F::Float64, V) -> Pair, or nothing
+    next_quantum!(w::AbstractWorkloadModel, e::Int, F::Float64, V) -> Pair, Quantum, or nothing
 
-Return *Entry* `e`'s next *Quantum*, `value => requirement`: the *Activity* value it holds, of
+Return *Entry* `e`'s next *Quantum*: `value => requirement`, the *Activity* value it holds, of
 [`activity_type`](@ref CalvanaEngine.Power.activity_type)`(w)`, and how much it asks for, of
-[`requirement_type`](@ref)`(w)`; or `nothing` where `e`'s sequence has ended. A workload model
-adds a method.
+[`requirement_type`](@ref)`(w)`; or a [`Quantum`](@ref), which also carries what it waits for
+before it starts, of [`barrier_type`](@ref)`(w)`; or `nothing` where `e`'s sequence has ended.
+A workload model adds a method.
 
 - **`F`** is `e`'s frequency, in Hz, `0` for an *Entry* with no clock domain; **`V`** holds each
-  voltage domain's voltage, in V, by code. Both hold at least until the *Quantum* starts.
+  voltage domain's voltage, in V, by code. Both are those of the moment the *Quantum* falls
+  due, when the one before it ends; one that then waits starts later, perhaps at others.
 - **The *Quanta* follow each other**: the manager asks again once a *Quantum* has been served,
   and a requirement of `Inf` holds its value for ever. A requirement of `0` is served at once.
 
@@ -105,19 +107,15 @@ the manager calls it at each restart, and for every *Entry* at [`reset!`](@ref).
 function rewind! end
 
 """
-    wait_for(w::AbstractWorkloadModel, e::Int, q::Int) -> collection of Pair{Int,Int}
+    barrier_type(w::AbstractWorkloadModel) -> Type{<:Tuple}
 
-Return what *Entry* `e`'s `q`-th *Quantum* waits for before it starts: pairs `k => c`, each
-*Entry* `k` of `w` having served `c` *Quanta*. Counted from the start of the run, across
-repetitions. Until all are met, `e` holds its *Stream*'s idle value; it starts at the moment the
-last is met, inside a step if it falls there. Without a method there is nothing to wait for; a
-*Stream* given `multiclock = :link` waits besides for each of its *Entries* to have served the
-`q - 1` before.
-
-A method allocates nothing, returning a `Tuple` of pairs, for example: the manager calls it
-whenever an *Entry* is about to start a *Quantum*.
+Return the type of the barriers `w`'s *Quanta* carry, the `after` of each [`Quantum`](@ref):
+`Tuple{}`, unless a method says otherwise, for a model whose *Quanta* never wait; a tuple type
+such as `Tuple{Pair{Int,Int}}`, for one whose every *Quantum* names one *Stream*; or a small
+`Union` of them, such as `Union{Tuple{},Tuple{Pair{Int,Int}}}`, where some *Quanta* wait and
+others do not. A model whose *Quanta* wait adds a method.
 """
-wait_for(w::AbstractWorkloadModel, e::Int, q::Int) = ()
+barrier_type(w::AbstractWorkloadModel) = Tuple{}
 
 """
     default_report(w::AbstractWorkloadModel) -> AbstractWorkloadReport, or nothing

@@ -87,7 +87,7 @@ idle_activity(r::Reroute) = idle_activity(r.inner)
 default_report(r::Reroute) = default_report(r.inner)
 rewind!(r::Reroute, e::Int) = (rewind!(r.inner, e); r)
 next_quantum!(r::Reroute, e::Int, F, V) = next_quantum!(r.inner, e, F, V)
-wait_for(r::Reroute, e::Int, q::Int) = wait_for(r.inner, e, q)
+barrier_type(r::Reroute) = barrier_type(r.inner)
 
 function instantiate(r::Reroute{W,T}, setup) where {W,T}
     return Reroute(r.f, instantiate(r.inner, setup), T)
@@ -97,4 +97,3 @@ function _delivery(r::Reroute{W,T}, reads::Type) where {W,T}
     return reads === T ? r.f : _delivery(r.inner, reads)
 end
 _written_type(r::Reroute) = _written_type(r.inner)
-_waits_for_quanta(r::Reroute) = _waits_for_quanta(r.inner)

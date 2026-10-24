@@ -5,12 +5,14 @@
 
 using CalvanaEngine.Power: CMOSActivity, dynamic_power!, instantiate
 using CalvanaEngine.Workload:
+    AbstractRequirement,
     AbstractWorkloadModel,
     Cycles,
     Reroute,
     SampleLibrary,
     Seconds,
     ShapedGaussian,
+    Quantum,
     TraceData,
     activity_values,
     amount,
@@ -99,29 +101,36 @@ function CalvanaEngine.Workload.next_quantum!(w::_ByClock, e::Int, F, V)
 end
 
 """
-A workload model of two *Streams*, one *Entry* each: four *Quanta* of `lead` on the first, and
-four of `follow` on the second, each waiting for the first to have served as many.
+A workload model of two *Streams*: four *Quanta* of `lead` on the first, and four of `follow`
+on the second, the `k`-th of the second waiting for the first to have served `k`. Its barriers
+name *Streams*, never *Entries*, as a model written without a chip does.
 """
-struct _Follower <: AbstractWorkloadModel
-    lead::Pair{CMOSActivity,Seconds}
+struct _Follower{L<:AbstractRequirement} <: AbstractWorkloadModel
+    lead::Pair{CMOSActivity,L}
     follow::Pair{CMOSActivity,Seconds}
+    stream::Vector{Int}
     given::Vector{Int}
 end
 
-_Follower(lead, follow) = _Follower(lead, follow, zeros(Int, 2))
+_Follower(lead, follow) = _Follower(lead, follow, Int[], Int[])
 
+function CalvanaEngine.Power.instantiate(w::_Follower, setup)
+    return _Follower(
+        w.lead, w.follow, collect(Int, setup.stream), zeros(Int, length(setup.stream))
+    )
+end
 CalvanaEngine.Power.activity_type(::_Follower) = CMOSActivity
 CalvanaEngine.Workload.idle_activity(w::_Follower) = w.follow.first
-CalvanaEngine.Workload.requirement_type(::_Follower) = Seconds
-CalvanaEngine.Workload.rewind!(w::_Follower, e::Int) = (w.given[e]=0; w)
-# Asked before the manager knows whether a Quantum follows: none past the fourth.
-function CalvanaEngine.Workload.wait_for(::_Follower, e::Int, q::Int)
-    return e == 2 && q <= 4 ? (1 => q,) : ()
+CalvanaEngine.Workload.requirement_type(::_Follower{L}) where {L} = Union{L,Seconds}
+function CalvanaEngine.Workload.barrier_type(::_Follower)
+    return Union{Tuple{},Tuple{Pair{Int,Int}}}
 end
+CalvanaEngine.Workload.rewind!(w::_Follower, e::Int) = (w.given[e]=0; w)
 function CalvanaEngine.Workload.next_quantum!(w::_Follower, e::Int, F, V)
     w.given[e] >= 4 && return nothing
-    w.given[e] += 1
-    return e == 1 ? w.lead : w.follow
+    k = (w.given[e] += 1)
+    w.stream[e] == 1 && return Quantum(w.lead.first, w.lead.second)
+    return Quantum(w.follow.first, w.follow.second, (1 => k,))
 end
 
 """
@@ -241,7 +250,8 @@ end
         )
         draw() = [next_quantum!(w, 1, 2e9, [0.8]) for _ in 1:3]
         before = draw()
-        @test before == [busy => Seconds(0.002), quiet => Seconds(0.001), nothing]
+        @test before ==
+            [Quantum(busy, Seconds(0.002)), Quantum(quiet, Seconds(0.001)), nothing]
         @test rewind!(w, 1) === w
         @test draw() == before
     end
@@ -496,15 +506,50 @@ end
         )
     end
 
-    @testset "a trace of its Quanta keeps the barriers its model waited at" begin
+    @testset "a barrier waits for every Entry of the Stream it names, and ends with its sequence" begin
+        # 5e6 cycles: 2.5 ms at 2 GHz, 5 ms at 1 GHz. The second Stream's k-th Quantum waits for
+        # both Entries of the first to have served k. Its last Quantum waits as the others do:
+        # once, a barrier was asked for the Quantum after the last, and the run deadlocked.
+        model = _Follower(busy => Cycles(5e6), quiet => Seconds(1e-3))
+        run = dry_run(
+            model,
+            [:A, :B],
+            [[1, 2], [1]];
+            F,
+            V,
+            dt=1e-3,
+            steps=100,
+            multiclock=:duplicate,
+            nominal_frequency=[2e9, 2e9],
+        )
+        h = only(history(run))
+        states, starts = h.state[h.entry .== 3], h.start[h.entry .== 3]
+        running = findfirst(==(:run), states)
+        @test starts[running] == 5 && all(==(:wait), states[1:(running - 1)])
+        @test run.now == 21     # the slower Entry's 4 Quanta, 20 ms, then the last 1 ms
+        @test validate_workload_model(model, 2) === model
+    end
+
+    @testset "a trace keeps its Quanta's barriers, on any clocks its Streams are given" begin
         model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
         given = (; F, V, dt=1e-3, steps=20)
         first_run = dry_run(model, [:A, :B], [[1], [1]]; given...)
         a = only(history(first_run))
         @test :wait in a.state                       # the second Stream waited
         (trace,) = as_trace(first_run)
-        @test !isempty(trace.waits)
+        @test trace.afters[2] == [(1 => k,) for k in 1:4]
         @test only(history(dry_run(trace, [:A, :B], [[1], [1]]; given...))) == a
+        # The first Stream on two clocks: the second is now Entry 3, and waits as it did.
+        moved = only(
+            history(
+                dry_run(trace, [:A, :B], [[1, 2], [1]]; given..., multiclock=:duplicate)
+            ),
+        )
+        rows(h, e) = [
+            (h.start[r], h.steps_held[r], h.state[r], h.ceq[r]) for
+            r in eachindex(h.entry) if h.entry[r] == e
+        ]
+        @test rows(moved, 3) == rows(a, 2)
         # Without them, the second Stream would run ahead.
         unbound = TraceData(
             [fill(busy => Seconds(2.5e-3), 4), fill(quiet => Seconds(1e-3), 4)]; idle=quiet
@@ -512,6 +557,24 @@ end
         @test !(
             :wait in only(history(dry_run(unbound, [:A, :B], [[1], [1]]; given...))).state
         )
+    end
+
+    @testset "a barrier counts from the start of its repetition, so a restart waits again" begin
+        model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
+        run = dry_run(
+            model,
+            [:A, :B],
+            [[1], [1]];
+            F,
+            V,
+            dt=1e-3,
+            steps=40,
+            at_end=:restart_together,
+            until=2,
+        )
+        h = only(history(run))
+        second = (h.entry .== 2) .& (h.repetition .== 2)
+        @test :wait in h.state[second]
     end
 
     @testset "an Entry that may wait, holding whole steps, is not recorded as running" begin

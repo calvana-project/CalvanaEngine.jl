@@ -119,9 +119,9 @@ The walk through at the end of this page builds one.
   CalvanaEngine.Workload.next_quantum!) gives an *Entry*'s next one. Rounding to the step,
   mixing the *Quanta* that fall within one through [`combine_activities`](@ref
   CalvanaEngine.Power.combine_activities), serving them at the *Entry*'s frequency, cutting
-  them at control instants, waiting at barriers ([`wait_for`](@ref
-  CalvanaEngine.Workload.wait_for)) and counting the progress are the manager's, written once
-  for every model.
+  them at control instants, waiting at the barriers a [`Quantum`](@ref
+  CalvanaEngine.Workload.Quantum) may carry, and counting the progress are the manager's,
+  written once for every model.
 - **A power model and a workload are locked by a type.** A dynamic model names the
   [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) it reads, and the workload of
   each *Stream* it is driven by must write it, or be wrapped in [`Reroute`](@ref

@@ -20,10 +20,13 @@ Checked:
 - [`instantiate`](@ref CalvanaEngine.Power.instantiate) returns an
   [`AbstractWorkloadModel`](@ref), whose [`requirement_type`](@ref) is an
   [`AbstractRequirement`](@ref) stored inline, or a small `Union` of them;
-- [`next_quantum!`](@ref) returns, for each *Entry*, `nothing` or a value of that type paired
-  with a requirement of that type;
-- [`rewind!`](@ref) returns the model, [`wait_for`](@ref) gives `Int` pairs, and
-  [`default_report`](@ref) gives an [`AbstractWorkloadReport`](@ref) or `nothing`.
+- its [`barrier_type`](@ref) is a `Tuple` of `Pair{Int,Int}`, stored inline, or a small
+  `Union` of them;
+- [`next_quantum!`](@ref) returns, for each *Entry*, `nothing`, a value of that type paired
+  with a requirement of that type where the barrier type admits `()`, or a
+  [`Quantum`](@ref) of the three types;
+- [`rewind!`](@ref) returns the model, and [`default_report`](@ref) gives an
+  [`AbstractWorkloadReport`](@ref) or `nothing`.
 
 # Errors
 
@@ -60,17 +63,30 @@ function validate_workload_model(w, nstreams::Integer=1)
     R = requirement_type(built)
     (R isa Type && R <: AbstractRequirement && (isbitstype(R) || Base.isbitsunion(R))) ||
         fail("its requirements, $(R), are not an AbstractRequirement stored inline")
+    B = barrier_type(built)
+    (
+        B isa Type &&
+        B <: Tuple &&
+        (isbitstype(B) || Base.isbitsunion(B)) &&
+        all(K -> all(==(Pair{Int,Int}), fieldtypes(K)), Base.uniontypes(B))
+    ) || fail("its barriers, $(B), are not tuples of `Pair{Int,Int}` stored inline")
     for (e, F) in enumerate(repeat([2e9, 1e9], nstreams))
         quantum = next_quantum!(built, e, F, [0.8])
-        (
+        given =
             isnothing(quantum) ||
-            (quantum isa Pair && quantum.first isa T && quantum.second isa R)
-        ) || fail("`next_quantum!` gave $(repr(quantum)), not a $(T) => $(R) or `nothing`")
+            (quantum isa Pair && quantum.first isa T && quantum.second isa R && () isa B) ||
+            (
+                quantum isa Quantum &&
+                quantum.value isa T &&
+                quantum.requirement isa R &&
+                quantum.after isa B
+            )
+        given || fail(
+            "`next_quantum!` gave $(repr(quantum)), not a Quantum of $(T), $(R) and $(B), " *
+            "a $(T) => $(R) where $(B) admits `()`, or `nothing`",
+        )
     end
     rewind!(built, 1) === built || fail("`rewind!` did not return the model")
-    all(p -> p isa Pair{<:Integer,<:Integer}, wait_for(built, 1, 1)) || fail(
-        "`wait_for` gave $(repr(wait_for(built, 1, 1))), not pairs of Entries and counts",
-    )
     report = default_report(built)
     (isnothing(report) || report isa AbstractWorkloadReport) || fail(
         "`default_report` gave a $(typeof(report)), not an AbstractWorkloadReport or `nothing`",
@@ -223,8 +239,7 @@ Return the run `wl` recorded as traces, one [`TraceData`](@ref) per workload, in
 its *Streams*', where they share one, and none otherwise.
 
 - **By default, the *Quanta* the run was given**, each value with its requirement, as its model
-  gave them in each sequence's first repetition, and, where the model has barriers of its own,
-  what each *Quantum* waited for (see [`wait_for`](@ref)). Replayed with the run's settings,
+  gave them in each sequence's first repetition, barriers included (see [`Quantum`](@ref)). Replayed with the run's settings,
   frequencies, `dt` and `ticks`, the trace writes the values the run wrote, at the same steps.
   Replayed at other frequencies, its [`Cycles`](@ref) take the time they take there. A *Stream*
   on several clock domains has one sequence, which each of its *Entries* was given at its own
@@ -267,18 +282,22 @@ end
 Return the *Quanta* `b`'s *Entries* were given as a trace, one sequence per *Stream*, with what
 each *Quantum* waited for where `b`'s model has barriers of its own.
 """
-function _as_trace(b::_Bound{W,T,R}) where {W,T,R}
+function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
+    g = b.given
     sequences = map(eachindex(b.streams)) do s
         entries = findall(==(s), b.stream)
         # A slower Entry may have been given fewer Quanta when the run stopped: the Entry given
         # the most stands for the Stream, and every other's Quanta must be its beginning.
-        longest = argmax(e -> length(b.given.values[e]), entries)
-        values, requirements = b.given.values[longest], b.given.requirements[longest]
+        longest = argmax(e -> length(g.values[e]), entries)
+        values, requirements, afters = g.values[longest],
+        g.requirements[longest],
+        g.afters[longest]
         for e in entries
-            n = length(b.given.values[e])
+            n = length(g.values[e])
             same =
-                view(values, 1:n) == b.given.values[e] &&
-                view(requirements, 1:n) == b.given.requirements[e]
+                view(values, 1:n) == g.values[e] &&
+                view(requirements, 1:n) == g.requirements[e] &&
+                view(afters, 1:n) == g.afters[e]
             same || throw(
                 ArgumentError(
                     "the Entries of the Stream `:$(b.streams[s])` were given different " *
@@ -287,10 +306,11 @@ function _as_trace(b::_Bound{W,T,R}) where {W,T,R}
                 ),
             )
         end
-        return Pair{T,R}[values[q] => requirements[q] for q in eachindex(values)]
+        return Quantum{T,R,B}[
+            Quantum{T,R,B}(values[q], requirements[q], afters[q]) for q in eachindex(values)
+        ]
     end
-    waits = _waits_for_quanta(b.workload) ? b.given.waits : nothing
-    return TraceData(sequences; idle=_shared_idle(b), waits)
+    return TraceData(sequences; idle=_shared_idle(b))
 end
 
 """

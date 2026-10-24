@@ -540,17 +540,6 @@ Return the type of the values `w` writes into its *Entries*.
 _written_type(w) = activity_type(w)
 
 """
-    _waits_for_quanta(w::AbstractWorkloadModel) -> Bool
-
-Return whether the model `w` says what its *Quanta* wait for, with a method of
-[`wait_for`](@ref) of its own.
-"""
-function _waits_for_quanta(w::AbstractWorkloadModel)
-    generic = which(wait_for, Tuple{AbstractWorkloadModel,Int,Int})
-    return which(wait_for, Tuple{typeof(w),Int,Int}) !== generic
-end
-
-"""
     _check_nominal(R::Type, streams::Vector{Symbol}, setup::NamedTuple) -> Nothing
 
 Throw `ArgumentError` where a workload whose requirements are of the type `R`, other than
@@ -594,14 +583,13 @@ keeps for it.
 """
 function _bind(w, streams, setup, routes, record::Bool, at_end)
     built = instantiate(w, setup)
-    T, R = _written_type(built), requirement_type(built)
+    T, R, B = _written_type(built), requirement_type(built), barrier_type(built)
     _check_nominal(R, streams, setup)
     n = length(setup.stream)
+    members = [findall(==(s), setup.stream) for s in 1:(setup.nstreams)]
     linked = [
-        (
-            entries=findall(==(s), setup.stream);
-            setup.multiclock[s] === :link && length(entries) > 1 ? entries : Int[]
-        ) for s in 1:(setup.nstreams)
+        setup.multiclock[s] === :link && length(entries) > 1 ? entries : Int[] for
+        (s, entries) in enumerate(members)
     ]
     history = (;
         event=Int[],
@@ -622,8 +610,8 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         collect(Float64, setup.nominal_frequency),
         at_end,
         T[x for x in setup.idle],
-        linked,
-        any(!isempty, linked) || :restart_together in at_end || _waits_for_quanta(built),
+        _Waits{B}(members, linked, zeros(Bool, n), Vector{B}(undef, n), zeros(Int, n)),
+        any(!isempty, linked) || :restart_together in at_end || B !== Tuple{},
         Vector{T}(undef, n),
         zeros(Int, n),
         zeros(Bool, n),
@@ -649,11 +637,6 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         default_report(built),
         Tuple(routes),
         history,
-        _Given{T,R}(
-            record,
-            [T[] for _ in 1:n],
-            [R[] for _ in 1:n],
-            [Vector{Pair{Int,Int}}[] for _ in 1:n],
-        ),
+        _Given{T,R,B}(record, [T[] for _ in 1:n], [R[] for _ in 1:n], [B[] for _ in 1:n]),
     )
 end

@@ -100,6 +100,7 @@ is [`next_quantum!`](@ref CalvanaEngine.Workload.next_quantum!), which gives *En
 
 ```julia
 next_quantum!(w, e, F, V) -> value => requirement   # or nothing, at the sequence's end
+                          -> Quantum(value, requirement, after)   # one that waits: see below
 ```
 
 for example `busy => Cycles(2.6e6)`, 2.6 million cycles of a busy core, or
@@ -129,7 +130,7 @@ them right, and a new model is a short file. The costs, accepted on purpose:
 
 - A model cannot round to the step in its own way.
 - A value cannot change inside a *Quantum*: a ramp is a sequence of short *Quanta*.
-- A model cannot wait on a condition of its own that is not expressed as other *Entries*'
+- A model cannot wait on a condition of its own that is not expressed as other *Streams*'
   progress (see [waiting](@ref workload-waiting)).
 
 ## Requirements, service and the *Entry*'s state
@@ -352,10 +353,29 @@ Some *Entries* wait for others before starting a *Quantum*:
 - **`multiclock = :link`.** Before starting its ``q``-th *Quantum*, an *Entry* waits until every
   other *Entry* of its *Stream* has served ``q-1``. A *Stream* on a fast and a slow clock then
   stays in step, the faster idling.
-- **[`wait_for`](@ref CalvanaEngine.Workload.wait_for)**, a model's own barriers: before
-  *Entry* ``e`` starts *Quantum* ``q``, *Entry* ``k`` must have served ``c`` *Quanta*, for each pair
-  ``k \Rightarrow c`` the model gives.
+- **A barrier**, carried by a *Quantum*: `Quantum(value, requirement, after)`, with `after` a
+  tuple of pairs ``s \Rightarrow c``. The *Quantum* starts once every *Entry* of the workload's
+  *Stream* ``s`` has served ``c`` *Quanta* of its current repetition, for each pair.
 - **`:restart_together`**, above.
+
+**Why a barrier is part of the *Quantum*, and names *Streams*.** A model is written without a
+chip: it knows its own *Streams*, the roles it defines, in its own order, as a trace knows its
+sequences. It does not know the *Entries* or the clocks the chip gives them, so a barrier
+names a *Stream*, and the manager waits for each of its *Entries*. Carried by the *Quantum*,
+the barrier exists only where the *Quantum* does: no barrier can be asked for a *Quantum*
+after the last. It also travels with the *Quantum* into a trace. Counting from the start of
+the repetition lets a sequence that starts again wait again as it did. Three uses:
+
+- **load, then compute**: compute block ``k``, on *Stream* 2, waits for *Stream* 1 to have
+  loaded ``k``;
+- **rounds in step**: no core starts round ``k + 1`` before every core's *Stream* has served
+  round ``k``;
+- **a launch**: an accelerator's kernel waits for the host's *Stream* to have prepared it.
+
+The cost: a *Quantum* that waits is drawn when it falls due, at the end of the one before it,
+not when it starts, so a model choosing it from `F` sees the frequency of that moment.
+`link` holds an *Entry* back before its next *Quantum* is drawn, so that every linked *Entry*
+reaches its sequence's end together.
 
 A waiting *Entry* holds its *Stream*'s idle value and starts at the tick the last condition is
 met, inside a step if it falls there. Its hold across whole steps is that of the *Entry* it
@@ -363,7 +383,8 @@ waits for, so that both are written again at the same call. *Entries* that wait 
 with none able to go on are a deadlock, and the call throws, naming them.
 
 **Coupled or not, decided at setup.** A workload whose *Entries* can never wait (no `link`, no
-`:restart_together`, no `wait_for` of its own) is served one *Entry* at a time, its state held
+`:restart_together`, a [`barrier_type`](@ref CalvanaEngine.Workload.barrier_type) of `Tuple{}`)
+is served one *Entry* at a time, its state held
 in local variables for the call (`_serve_alone!`). A workload whose *Entries* may wait is served
 in the order its events fall within the step (`_next_event`). Both paths share the arithmetic,
 written as pure functions on scalars. The faster path is taken whenever it is correct, at no
@@ -441,9 +462,8 @@ event and *Entry*. Its columns are `event`, `entry`, `state`, `repetition`, `sta
 
 - **The *Quanta* the run was given** (the default). While recording, the manager logs each
   *Quantum* as the model gave it, in each sequence's first repetition, since a rewind gives the
-  same sequence again. Where the model has barriers of its own, it also logs what each
-  *Quantum* waited for. The trace holds one sequence per *Stream* and its requirements as
-  given, so a trace with `Cycles` is closed-loop. Replayed with the run's settings and
+  same sequence again, with its barrier where it has one. The trace holds one sequence per
+  *Stream*, its requirements and barriers as given, so a trace with `Cycles` is closed-loop. Replayed with the run's settings and
   frequencies, it writes the same steps (cut invariance). Replayed at other frequencies, its
   cycles are retimed, as the model's own would be, wherever the model's *Quanta* do not depend on
   the frequency.
@@ -466,9 +486,9 @@ ms]` at 2 GHz and `[2 ms, 2 ms]` at 1 GHz, and no one sequence in seconds replay
   reads the frequency gives them.
 - A frozen trace refuses a *Stream* on more than one clock domain.
 
-**Barriers name *Entries*** (`k ⇒ c`), so a trace holding them replays as recorded only where it
-runs the same *Streams* on the same clock domains. `link` is a *Stream* setting, given again at
-replay, and needs nothing stored.
+**Barriers travel with their *Quanta*.** They name the trace's own *Streams*, so a trace replays
+its barriers on any clocks its *Streams* are given. `link` is a *Stream* setting, given again
+at replay, and needs nothing stored.
 
 ## Rules the code keeps
 
@@ -490,7 +510,8 @@ replay, and needs nothing stored.
 
 | File | Holds |
 |---|---|
-| `src/workload/interface.jl` | the model interface: `next_quantum!`, `rewind!`, `requirement_type`, and the optional `wait_for`, `idle_activity`, `default_report` |
+| `src/workload/interface.jl` | the model interface: `next_quantum!`, `rewind!`, `requirement_type`, and the optional `barrier_type`, `idle_activity`, `default_report` |
+| `src/workload/quantum.jl` | `Quantum`, a *Quantum* that carries a barrier |
 | `src/workload/requirement.jl` | `AbstractRequirement`, `Seconds`, `Cycles`, `amount`, `service_rate` |
 | `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |

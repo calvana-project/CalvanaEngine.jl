@@ -12,8 +12,9 @@ at the frequencies and voltages the simulation runs at.
 
 | File | Holds |
 |---|---|
-| `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`wait_for`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref) |
+| `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`barrier_type`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref) |
 | `requirement.jl` | [`AbstractRequirement`](@ref), how much a *Quantum* asks for, [`Seconds`](@ref) and [`Cycles`](@ref), and [`amount`](@ref) and [`service_rate`](@ref) |
+| `quantum.jl` | [`Quantum`](@ref), a *Quantum* that carries what it waits for before it starts |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |
 | `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
@@ -50,6 +51,7 @@ import ..Power: activity_type, instantiate
 
 include("interface.jl")
 include("requirement.jl")
+include("quantum.jl")
 include("chip_workload.jl")
 include("stepping.jl")
 include("workload_setup.jl")
@@ -82,7 +84,8 @@ instantiate(w::AbstractWorkloadModel, setup) = w
 
 # --- what a workload model is ---------------------------------------------------------------
 public AbstractWorkloadModel, AbstractWorkloadReport
-public next_quantum!, requirement_type, rewind!, wait_for, default_report, idle_activity
+public next_quantum!, Quantum, requirement_type, rewind!, barrier_type
+public default_report, idle_activity
 
 # --- what a Quantum asks for -------------------------------------------------------------------
 public AbstractRequirement, Seconds, Cycles, amount, service_rate

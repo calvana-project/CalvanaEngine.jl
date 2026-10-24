@@ -76,8 +76,8 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
                 _end!(b, e)
                 continue
             end
-            value, kind = quantum.first, quantum.second
-            _log!(b, e, value, kind)
+            value, kind, after = _parts(quantum)
+            _log!(b, e, value, kind, after)
             left, live = amount(kind), true
             b.had[e] = true
         end
@@ -246,6 +246,7 @@ function _finish!(b::_Bound, e::Int, at::Int, tick::Float64, per_tick::Float64)
     b.slack[e] = seconds - T * tick
     b.left[e], b.live[e] = 0.0, false
     b.served[e] += 1
+    b.waits.done[e] += 1
     for x in eachindex(b.held)
         (b.writing[x] && b.waiting[x] && !b.over[x] && _ready(b, x)) || continue
         _add!(b, x, _idle(b, x), at - b.filled[x])
@@ -257,16 +258,22 @@ end
 """
     _ready(b::_Bound, e::Int) -> Bool
 
-Return whether *Entry* `e`'s next *Quantum* may start: each *Entry* it waits for has served
-what it must, its `link`ed *Entries* the *Quanta* before it among them.
+Return whether *Entry* `e` may go on: where its next *Quantum* is drawn and pending, whether
+its barrier is met, every *Entry* of each *Stream* it names having served its count in its
+current repetition; otherwise whether its `link`ed *Entries* have served the *Quanta* before
+its next.
 """
 function _ready(b::_Bound, e::Int)
-    q = b.served[e] + 1
-    for p in b.linked[b.stream[e]]
-        b.served[p] >= q - 1 || return false
+    w = b.waits
+    if w.pending[e]
+        for (s, c) in w.after[e], k in w.members[s]
+            w.done[k] >= c || return false
+        end
+        return true
     end
-    for (k, c) in wait_for(b.workload, e, q)
-        b.served[k] >= c || return false
+    q = b.served[e] + 1
+    for p in w.linked[b.stream[e]]
+        b.served[p] >= q - 1 || return false
     end
     return true
 end
@@ -274,43 +281,50 @@ end
 """
     _start!(b::_Bound, e::Int, V) -> Nothing
 
-Start *Entry* `e`'s next *Quantum*, or have it wait for what the *Quantum* waits for, or apply
-what its *Stream* does at its end where its sequence has ended.
+Start *Entry* `e`'s next *Quantum*, or have it wait: for its `link`ed *Entries* before it is
+drawn, then for its barrier; or apply what its *Stream* does at its end where its sequence
+has ended.
 """
 @inline function _start!(b::_Bound, e::Int, V)
+    w = b.waits
+    if !w.pending[e]
+        # `link` holds an Entry back before its next Quantum is drawn, so that a sequence's end
+        # is reached by every linked Entry together; a barrier comes with the Quantum.
+        if b.coupled && !_ready(b, e)
+            b.waiting[e] = true
+            return nothing
+        end
+        quantum = next_quantum!(b.workload, e, b.frequency[e], V)
+        if isnothing(quantum)
+            _end!(b, e)
+            return nothing
+        end
+        value, kind, after = _parts(quantum)
+        _log!(b, e, value, kind, after)
+        b.value[e], b.kind[e], b.left[e] = value, kind, amount(kind)
+        b.had[e] = true
+        w.after[e], w.pending[e] = after, true
+    end
     if b.coupled && !_ready(b, e)
         b.waiting[e] = true
         return nothing
     end
-    quantum = next_quantum!(b.workload, e, b.frequency[e], V)
-    if isnothing(quantum)
-        _end!(b, e)
-    else
-        _log!(b, e, quantum.first, quantum.second)
-        if b.given.record
-            # The barriers of the Quantum starting, kept by its number from the start, as
-            # wait_for is asked for them, so that a trace of the run waits as it did.
-            waits = wait_for(b.workload, e, b.served[e] + 1)
-            push!(b.given.waits[e], collect(Pair{Int,Int}, waits))
-        end
-        b.value[e], b.kind[e] = quantum.first, quantum.second
-        b.left[e] = amount(quantum.second)
-        b.live[e] = b.had[e] = true
-    end
+    w.pending[e], b.live[e] = false, true
     return nothing
 end
 
 """
-    _log!(b::_Bound, e::Int, value, requirement) -> Nothing
+    _log!(b::_Bound, e::Int, value, requirement, after) -> Nothing
 
-Add the *Quantum* `value => requirement` to the *Quanta* *Entry* `e` was given, where `b`
-records its history and `e` is in its sequence's first repetition.
+Add the *Quantum* of `value`, `requirement` and barrier `after` to the *Quanta* *Entry* `e`
+was given, where `b` records its history and `e` is in its sequence's first repetition.
 """
-@inline function _log!(b::_Bound, e::Int, value, requirement)
+@inline function _log!(b::_Bound, e::Int, value, requirement, after)
     # A rewind gives the same sequence again, so a later repetition adds nothing to a trace.
     (b.given.record && b.repetition[e] == 1) || return nothing
     push!(b.given.values[e], value)
     push!(b.given.requirements[e], requirement)
+    push!(b.given.afters[e], after)
     return nothing
 end
 
@@ -328,6 +342,7 @@ function _end!(b::_Bound, e::Int)
     if policy === :restart && b.had[e]
         rewind!(b.workload, e)
         b.repetition[e] += 1
+        b.waits.done[e] = 0
         b.had[e] = false
         return nothing
     end
@@ -354,6 +369,7 @@ function _restart_together!(b::_Bound, at::Int)
         b.at_end[b.stream[e]] === :restart_together || continue
         rewind!(b.workload, e)
         b.repetition[e] += 1
+        b.waits.done[e] = 0
         b.over[e] = b.had[e] = false
         b.writing[e] && _add!(b, e, _idle(b, e), at - b.filled[e])
     end
@@ -491,13 +507,15 @@ function _fewest_awaited(b::_Bound, e::Int)
             (b.at_end[b.stream[k]] === :restart_together && !b.over[k]) || continue
             n = _awaited(b, k, n)
         end
+    elseif b.waits.pending[e]
+        w = b.waits
+        for (s, c) in w.after[e], k in w.members[s]
+            w.done[k] < c && (n = _awaited(b, k, n))
+        end
     else
         q = b.served[e] + 1
-        for p in b.linked[b.stream[e]]
+        for p in b.waits.linked[b.stream[e]]
             b.served[p] < q - 1 && (n = _awaited(b, p, n))
-        end
-        for (k, c) in wait_for(b.workload, e, q)
-            b.served[k] < c && (n = _awaited(b, k, n))
         end
     end
     return n == _FOREVER ? 0 : n

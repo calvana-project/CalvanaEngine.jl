@@ -12,6 +12,7 @@ steps, and those of the models the engine ships.
 Modules = [Main.CalvanaEngine.Workload]
 Public = false
 Pages = [
+    "workload/quantum.jl",
     "workload/chip_workload.jl",
     "workload/stepping.jl",
     "workload/workload_setup.jl",

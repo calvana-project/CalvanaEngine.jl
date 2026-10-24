@@ -29,13 +29,13 @@ end
 const _FOREVER = typemax(Int) ÷ 4
 
 """
-    _Given{T,R}
+    _Given{T,R,B}
 
 The *Quanta* a workload's *Entries* were given, kept for [`as_trace`](@ref) where its history is
-recorded: each *Entry*'s values and requirements in its sequence's first repetition, and what
-each *Quantum* it started waited for.
+recorded: each *Entry*'s values, requirements and barriers, in its sequence's first
+repetition.
 """
-mutable struct _Given{T,R}
+mutable struct _Given{T,R,B}
     # Mutable so that `_Bound` holds it as one reference: every field of `_Bound` adds
     # instructions to every call, about 15 each, measured, whether or not the call reads it.
     "Whether its workload's history is recorded, and with it the *Quanta* given."
@@ -44,19 +44,40 @@ mutable struct _Given{T,R}
     const values::Vector{Vector{T}}
     "Each *Entry*'s *Quanta*'s requirements, as given."
     const requirements::Vector{Vector{R}}
-    "What each *Entry*'s *Quanta* waited for, one list per *Quantum* it started, from the start."
-    const waits::Vector{Vector{Vector{Pair{Int,Int}}}}
+    "Each *Entry*'s *Quanta*'s barriers, as given."
+    const afters::Vector{Vector{B}}
 end
 
 """
-    _Bound{W,T,R,M,P,H}
+    _Waits{B}
+
+What a workload's *Entries* wait for, read only where they may wait: each *Stream*'s
+*Entries*, those that are `link`ed, and each *Entry*'s next *Quantum* drawn and held back by
+its barrier, with the *Quanta* each has served in its current repetition.
+"""
+mutable struct _Waits{B}
+    # Behind one reference in `_Bound`, as `_Given` is, and for the same reason.
+    "Each *Stream*'s *Entries*."
+    const members::Vector{Vector{Int}}
+    "The *Entries* of each *Stream* that wait for each other, `link`ed; empty where they do not."
+    const linked::Vector{Vector{Int}}
+    "Whether each *Entry* has drawn its next *Quantum*, which waits for its barrier to start."
+    const pending::Vector{Bool}
+    "The barrier of each *Entry*'s *Quantum* pending."
+    const after::Vector{B}
+    "The *Quanta* each *Entry* has served in its sequence's current repetition."
+    const done::Vector{Int}
+end
+
+"""
+    _Bound{W,T,R,B,M,P,H}
 
 One workload model built for a chip, with everything the manager keeps for it: its *Streams*
 and *Entries*, what each *Stream* does at its end, its buffers, the state of each *Entry*'s
 current *Quantum*, the account of progress, the model's own report, its routes to the power
 models, and its history.
 """
-struct _Bound{W<:AbstractWorkloadModel,T,R,M,P<:Tuple,H<:NamedTuple}
+struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     "The workload model, built for its *Entries*."
     workload::W
     "Its *Streams*' names, in the order it numbers them."
@@ -71,10 +92,10 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,M,P<:Tuple,H<:NamedTuple}
     at_end::Vector{Symbol}
     "Each *Stream*'s idle value."
     idle::Vector{T}
-    "The *Entries* of each *Stream* that wait for each other, `link`ed; empty where they do not."
-    linked::Vector{Vector{Int}}
+    "What its *Entries* wait for: `link`, and the barriers of its *Quanta*."
+    waits::_Waits{B}
     "Whether any of its *Entries* may wait for another: `link`ed, under `:restart_together`, or
-    through the model's [`wait_for`](@ref)."
+    held back by a barrier its model's *Quanta* may carry (see [`barrier_type`](@ref))."
     coupled::Bool
     "Each *Entry*'s current values."
     out::Vector{T}
@@ -129,7 +150,7 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,M,P<:Tuple,H<:NamedTuple}
     "Its history, one row per (event, *Entry*)."
     history::H
     "The *Quanta* its *Entries* were given, kept where its history is recorded."
-    given::_Given{T,R}
+    given::_Given{T,R,B}
 end
 
 """
@@ -368,7 +389,7 @@ the rounding is carried from one *Quantum* to the next, so it never accumulates.
 inside the step if it ends there: it starts again, holds its last values, holds its idle
 value, or holds its idle value until its workload's `:restart_together` *Streams* have all
 ended and start again at once. **An *Entry* waiting** for what its next *Quantum* waits for (see
-[`wait_for`](@ref)), or for its `link`ed *Entries*, holds its idle value, and starts at the
+[`Quantum`](@ref)), or for its `link`ed *Entries*, holds its idle value, and starts at the
 moment the last is met.
 
 Returns `0` when the run ends, as `until` says: at the first *Stream*'s end, once every *Stream*
@@ -544,7 +565,9 @@ function reset!(wl::ChipWorkload)
         foreach(empty!, b.history)
         foreach(empty!, b.given.values)
         foreach(empty!, b.given.requirements)
-        foreach(empty!, b.given.waits)
+        foreach(empty!, b.given.afters)
+        fill!(b.waits.pending, false)
+        fill!(b.waits.done, 0)
         return nothing
     end
     wl.now, wl.events, wl.closing = 0, 0, false
