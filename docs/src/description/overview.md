@@ -258,7 +258,7 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Workload* | a model with its own state that gives the *Streams* it runs their *Quanta*, given the frequencies and voltages the simulation runs at; the manager turns them into each step's values | a trace, which is one kind of workload |
+| *Workload* | a model with its own state that gives the *Streams* it runs their *Quanta*; the manager turns them into each step's values at the frequencies and voltages the simulation runs at | a trace, which is one kind of workload |
 | *Stream* | the sequence of one *Activity*'s values a workload runs, one per *Activity*: a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Tiles* they drive; a phase, one part of the sequence |
 | *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 | *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |

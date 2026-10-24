@@ -6,8 +6,7 @@
 
 Check that `w`, a workload model or what one is built from, joins the workload model
 interface [`workload`](@ref) relies on, and return `w`: build it for `nstreams` *Streams*, each
-read by two *Entries*, and call each of its methods once, on inputs made up for the purpose
-(2 GHz and 1 GHz, 0.8 V). It checks the interface, not the model: that each method exists,
+read by two *Entries*, and call each of its methods once, on a setup made up for the purpose. It checks the interface, not the model: that each method exists,
 takes what the manager passes, and returns what the manager reads. Whether the values are
 right is for the model's tests.
 
@@ -59,8 +58,8 @@ function validate_workload_model(w, nstreams::Integer=1)
         "its barriers, $(B), are not tuples of conditions, `Pair{Int,Int}`, `AllOf` or " *
         "`AnyOf`, stored inline",
     )
-    for (e, F) in enumerate(repeat([2e9, 1e9], nstreams))
-        quantum = next_quantum!(built, e, F, [0.8])
+    for e in 1:(2 * nstreams)
+        quantum = next_quantum!(built, e)
         given =
             isnothing(quantum) ||
             (quantum isa Pair && quantum.first isa T && quantum.second isa R && () isa B) ||

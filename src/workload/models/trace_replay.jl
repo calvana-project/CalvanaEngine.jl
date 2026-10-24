@@ -46,14 +46,14 @@ julia> trace = TraceData([[0.002 => busy, 0.0005 => quiet]]);
 
 julia> w = instantiate(trace, (; nstreams=1, stream=[1]));
 
-julia> q = next_quantum!(w, 1, 2e9, [0.8]);
+julia> q = next_quantum!(w, 1);
 
 julia> q.value, q.requirement    # 2 ms of busy, whatever the frequency
 (CMOSActivity(1.0e-9, 0.0, 0.0), CalvanaEngine.Workload.Seconds(0.002))
 
 julia> closed = instantiate(TraceData([[busy => Cycles(2e6)]]), (; nstreams=1, stream=[1]));
 
-julia> next_quantum!(closed, 1, 2e9, [0.8]).requirement    # 1 ms at 2 GHz, 2 ms at 1 GHz
+julia> next_quantum!(closed, 1).requirement    # 1 ms at 2 GHz, 2 ms at 1 GHz
 Cycles(2.0e6)
 ```
 """
@@ -199,7 +199,7 @@ function instantiate(w::TraceData, setup)
     return TraceReplay(w, collect(Int, setup.stream), ones(Int, length(setup.stream)))
 end
 
-function next_quantum!(w::TraceReplay{S,R,B}, e::Int, F, V) where {S,R,B}
+function next_quantum!(w::TraceReplay{S,R,B}, e::Int) where {S,R,B}
     s, p = w.stream[e], w.phase[e]
     p > length(w.trace.values[s]) && return nothing
     w.phase[e] = p + 1

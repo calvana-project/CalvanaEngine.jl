@@ -282,7 +282,7 @@ function rewind!(w::StochasticWorkload, e::Int)
     return w
 end
 
-function next_quantum!(w::StochasticWorkload, e::Int, F, V)
+function next_quantum!(w::StochasticWorkload, e::Int)
     w.drawn[e] >= w.library.length && return nothing
     w.drawn[e] += 1
     return _draw!(w, e)

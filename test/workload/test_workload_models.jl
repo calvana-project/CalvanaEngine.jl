@@ -40,8 +40,18 @@ struct _Mistyped <: AbstractWorkloadModel end
 CalvanaEngine.Power.activity_type(::_Mistyped) = CMOSActivity
 CalvanaEngine.Workload.requirement_type(::_Mistyped) = Seconds
 CalvanaEngine.Workload.rewind!(w::_Mistyped, e::Int) = w
-function CalvanaEngine.Workload.next_quantum!(::_Mistyped, e::Int, F, V)
+function CalvanaEngine.Workload.next_quantum!(::_Mistyped, e::Int)
     return _SwitchActivity(1e-9) => Seconds(1e-3)
+end
+
+"""A workload model written as models once were, told the frequency and the voltages."""
+struct _ToldTheClock <: AbstractWorkloadModel end
+
+CalvanaEngine.Power.activity_type(::_ToldTheClock) = CMOSActivity
+CalvanaEngine.Workload.requirement_type(::_ToldTheClock) = Seconds
+CalvanaEngine.Workload.rewind!(w::_ToldTheClock, e::Int) = w
+function CalvanaEngine.Workload.next_quantum!(::_ToldTheClock, e::Int, F, V)
+    return CMOSActivity(1e-9, 0.0, 0.0) => Seconds(F > 1e9 ? 1e-3 : 2e-3)
 end
 
 """A workload model that names no *Activity* type."""
@@ -53,7 +63,7 @@ struct _Empty <: AbstractWorkloadModel end
 CalvanaEngine.Power.activity_type(::_Empty) = CMOSActivity
 CalvanaEngine.Workload.requirement_type(::_Empty) = Seconds
 CalvanaEngine.Workload.rewind!(w::_Empty, e::Int) = w
-CalvanaEngine.Workload.next_quantum!(::_Empty, e::Int, F, V) = nothing
+CalvanaEngine.Workload.next_quantum!(::_Empty, e::Int) = nothing
 
 """A distribution that always draws `x`."""
 struct _Exactly
@@ -83,23 +93,24 @@ CalvanaEngine.Power.activity_type(::_Alternating) = CMOSActivity
 CalvanaEngine.Workload.idle_activity(w::_Alternating) = w.second.first
 CalvanaEngine.Workload.requirement_type(::_Alternating{A,B}) where {A,B} = Union{A,B}
 CalvanaEngine.Workload.rewind!(w::_Alternating, e::Int) = (w.given[e]=0; w)
-function CalvanaEngine.Workload.next_quantum!(w::_Alternating, e::Int, F, V)
+function CalvanaEngine.Workload.next_quantum!(w::_Alternating, e::Int)
     w.given[e] += 1
     return isodd(w.given[e]) ? w.first : w.second
 end
 
-"""A workload model whose *Quanta* follow the frequency: `fast` above 1.5 GHz, `slow` below."""
-struct _ByClock <: AbstractWorkloadModel
-    fast::CMOSActivity
-    slow::CMOSActivity
+"""A workload model whose *Entries* of one *Stream* are given different *Quanta*: `odd` to the
+odd *Entries*, `even` to the even."""
+struct _ByEntry <: AbstractWorkloadModel
+    odd::CMOSActivity
+    even::CMOSActivity
 end
 
-CalvanaEngine.Power.activity_type(::_ByClock) = CMOSActivity
-CalvanaEngine.Workload.idle_activity(w::_ByClock) = w.slow
-CalvanaEngine.Workload.requirement_type(::_ByClock) = Seconds
-CalvanaEngine.Workload.rewind!(w::_ByClock, e::Int) = w
-function CalvanaEngine.Workload.next_quantum!(w::_ByClock, e::Int, F, V)
-    return (F > 1.5e9 ? w.fast : w.slow) => Seconds(1e-3)
+CalvanaEngine.Power.activity_type(::_ByEntry) = CMOSActivity
+CalvanaEngine.Workload.idle_activity(w::_ByEntry) = w.even
+CalvanaEngine.Workload.requirement_type(::_ByEntry) = Seconds
+CalvanaEngine.Workload.rewind!(w::_ByEntry, e::Int) = w
+function CalvanaEngine.Workload.next_quantum!(w::_ByEntry, e::Int)
+    return (isodd(e) ? w.odd : w.even) => Seconds(1e-3)
 end
 
 """
@@ -128,7 +139,7 @@ function CalvanaEngine.Workload.barrier_type(::_Follower)
     return Union{Tuple{},Tuple{Pair{Int,Int}}}
 end
 CalvanaEngine.Workload.rewind!(w::_Follower, e::Int) = (w.given[e]=0; w)
-function CalvanaEngine.Workload.next_quantum!(w::_Follower, e::Int, F, V)
+function CalvanaEngine.Workload.next_quantum!(w::_Follower, e::Int)
     w.given[e] >= 4 && return nothing
     k = (w.given[e] += 1)
     w.stream[e] == 1 && return Quantum(w.lead.first, w.lead.second)
@@ -140,9 +151,9 @@ Serve *Entry* 1 of the built workload model `w` without the manager, in exact ti
 steps of `dt`, step `k` (from 0) at the frequency `F(k)`; return each step's mean `ceq`, the
 progress of the whole run at the nominal frequency `nominal`, and the requirement types drawn.
 """
-function _served_exactly(w, F, V, steps::Int, dt::Float64, nominal::Float64)
+function _served_exactly(w, F, steps::Int, dt::Float64, nominal::Float64)
     ceq, progress, kinds = zeros(steps), 0.0, Set{Type}()
-    value, requirement = next_quantum!(w, 1, F(0), V)
+    value, requirement = next_quantum!(w, 1)
     left = amount(requirement)
     for k in 0:(steps - 1)
         room = dt
@@ -154,7 +165,7 @@ function _served_exactly(w, F, V, steps::Int, dt::Float64, nominal::Float64)
             progress += τ * rate / service_rate(requirement, nominal)
             if finish <= room
                 push!(kinds, typeof(requirement))
-                value, requirement = next_quantum!(w, 1, F(k), V)
+                value, requirement = next_quantum!(w, 1)
                 left = amount(requirement)
             else
                 left -= τ * rate
@@ -250,7 +261,7 @@ end
         w = instantiate(
             TraceData([[0.002 => busy, 0.001 => quiet]]), (; nstreams=1, stream=[1])
         )
-        draw() = [next_quantum!(w, 1, 2e9, [0.8]) for _ in 1:3]
+        draw() = [next_quantum!(w, 1) for _ in 1:3]
         before = draw()
         @test before ==
             [Quantum(busy, Seconds(0.002)), Quantum(quiet, Seconds(0.001)), nothing]
@@ -392,6 +403,12 @@ end
         @test validate_workload_model(two, 2) === two
     end
 
+    @testset "a model is not told the frequency: one written to read it is outside the interface" begin
+        # A model was once given `F` and `V`, and could choose its Quanta by them, which made
+        # its trace no longer the same as itself at another frequency.
+        @test_throws MethodError validate_workload_model(_ToldTheClock())
+    end
+
     @testset "validate_workload_model refuses a model outside the interface" begin
         @test_throws "`_Mistyped`: `next_quantum!` gave" validate_workload_model(
             _Mistyped()
@@ -491,7 +508,7 @@ end
 
     @testset "a trace of its Quanta refuses a Stream whose Entries were given different ones" begin
         run = dry_run(
-            _ByClock(busy, quiet),
+            _ByEntry(busy, quiet),
             [:S],
             [[1, 2]];
             F,
@@ -889,7 +906,6 @@ end
         exact, progress, kinds = _served_exactly(
             instantiate(both, (; nstreams=1, stream=[1], seed=UInt64(0))),
             F,
-            V,
             steps,
             1e-3,
             2e9,
@@ -923,7 +939,7 @@ end
             mix=[2 => 1.0],
         )
         built = instantiate(mixed, (; nstreams=1, stream=[1], seed=UInt64(3)))
-        quanta = [next_quantum!(built, 1, 2e9, V) for _ in 1:200]
+        quanta = [next_quantum!(built, 1) for _ in 1:200]
         @test all(quanta) do (value, requirement)
             if requirement isa Cycles
                 requirement == Cycles(2e6) && value.ceq ≈ busy.ceq
@@ -1002,12 +1018,12 @@ end
         @test rows(run(9), 1) == rows(run(9), 1)
         @test rows(run(9), 1) != rows(run(10), 1)
         built = instantiate(w, (; nstreams=1, stream=[1, 1], seed=UInt64(9)))
-        draw() = [next_quantum!(built, 1, 2e9, V) for _ in 1:6]
+        draw() = [next_quantum!(built, 1) for _ in 1:6]
         first_pass = draw()
         @test isnothing(last(first_pass)) && all(!isnothing, first_pass[1:5])
         @test rewind!(built, 1) === built
         @test draw() == first_pass
-        @test [next_quantum!(built, 2, 1e9, V) for _ in 1:6] == first_pass   # a duplicate
+        @test [next_quantum!(built, 2) for _ in 1:6] == first_pass   # a duplicate
     end
 
     @testset "a library's own seed and generator are kept, the stage's seed set aside" begin
@@ -1097,7 +1113,7 @@ end
     @testset "any distribution `rand` draws from and `minimum` bounds is taken" begin
         w = SampleLibrary([(value=busy, cycles=_Exactly(2e6), weight=_Exactly(1.0))])
         built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
-        @test next_quantum!(built, 1, 2e9, V) == (busy => Cycles(2e6))
+        @test next_quantum!(built, 1) == (busy => Cycles(2e6))
     end
 
     @testset "a workload of cycles with no nominal frequency is refused" begin

@@ -192,7 +192,7 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |
 | *Stream* | its *Activity*'s name, a `Symbol` | the *Streams* paired with a workload in `workload(chip_power, [w => [:COMPUTE]])`; an *Entry*'s `stream` in `entries(wl)` | the caller |
 | *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl)`; its *Stream* and clock in `entries(wl)` | `workload` |
-| *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` or `value => Seconds(t)` | what `next_quantum!(w, e, F, V)` returns | the workload model |
+| *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` or `value => Seconds(t)` | what `next_quantum!(w, e)` returns | the workload model |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from

@@ -508,7 +508,7 @@ function _call!(b::_Bound, wl, F, V, steps_left, dt, ends)
     for e in eachindex(b.held)
         b.frequency[e] = iszero(b.clock[e]) ? 0.0 : Float64(F[b.clock[e]])
     end
-    _step!(b, wl, V, steps_left, dt)
+    _step!(b, wl, steps_left, dt)
     for e in eachindex(b.ended_at)
         b.ended_at[e] < 0 && continue
         at_start = iszero(b.ended_at[e])

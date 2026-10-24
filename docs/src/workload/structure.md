@@ -47,9 +47,11 @@ changes.
 
 Three properties shape the rest of the design:
 
-- **The workload is closed-loop.** A model is passed the frequency and the voltages it runs at,
-  and a piece of work bound by the clock takes longer at a lower frequency. So the workload
-  cannot be computed ahead of the simulation: it depends on the controller's decisions.
+- **The workload's timing is closed-loop.** A piece of work bound by the clock takes longer at
+  a lower frequency: each *Quantum* carries the law of its time, which the manager evaluates at
+  the frequency in force, so the steps cannot be computed ahead of the simulation. What the work
+  is does not depend on the run: a model is told neither the frequency nor the voltage, and a
+  decision that depends on how the run goes is the simulation's.
 - **It runs inside the simulation's loop.** Every call allocates nothing, and checks nothing that
   setup could check once.
 - **Its result is an account, not a metric.** A run keeps what was served, when and at what
@@ -99,7 +101,7 @@ is [`next_quantum!`](@ref CalvanaEngine.Workload.next_quantum!), which gives *En
 **[*Quantum*](@ref glossary-workload)**: one *Activity* value and how much work it holds,
 
 ```julia
-next_quantum!(w, e, F, V) -> value => requirement   # or nothing, at the sequence's end
+next_quantum!(w, e) -> value => requirement   # or nothing, at the sequence's end
                           -> Quantum(value, requirement, after)   # one that waits: see below
 ```
 
@@ -396,9 +398,8 @@ only wait for ever. Waiting *Entries* are written
 again whenever an *Entry* their barrier names is, the soonest the barrier can change, whether
 its conditions are all needed or any one.
 
-The cost: a *Quantum* that waits is drawn when it falls due, at the end of the one before it,
-not when it starts, so a model choosing it from `F` sees the frequency of that moment.
-`link` holds an *Entry* back before its next *Quantum* is drawn, so that every linked *Entry*
+A *Quantum* that waits is drawn when it falls due, at the end of the one before it, not when it
+starts; a model is told no frequency, so the moment changes nothing it gives. `link` holds an *Entry* back before its next *Quantum* is drawn, so that every linked *Entry*
 reaches its sequence's end together.
 
 A waiting *Entry* holds its *Stream*'s idle value and starts at the tick the last condition is

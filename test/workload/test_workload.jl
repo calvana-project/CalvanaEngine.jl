@@ -113,7 +113,7 @@ function CalvanaEngine.Power.instantiate(w::_Steady, setup)
     return _SteadyBuilt(w, setup.stream, zeros(Int, length(setup.stream)), setup)
 end
 CalvanaEngine.Workload.rewind!(w::_SteadyBuilt, e::Int) = (w.done[e]=0; w)
-function CalvanaEngine.Workload.next_quantum!(w::_SteadyBuilt, e::Int, F, V)
+function CalvanaEngine.Workload.next_quantum!(w::_SteadyBuilt, e::Int)
     w.done[e] < w.model.events || return nothing
     w.done[e] += 1
     return w.model.value => Seconds(w.model.hold[w.stream[e]] * 1e-3)

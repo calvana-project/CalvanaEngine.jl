@@ -13,12 +13,12 @@
 # error stays within half a tick and never accumulates. See `docs/src/workload/structure.md`.
 
 """
-    _step!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64) -> Nothing
+    _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64) -> Nothing
 
 Write the values, holds and account of each of `b`'s *Entries* whose values have run out,
 serving their *Quanta* through the step at their frequencies.
 """
-function _step!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64)
+function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
     m = wl.ticks
     tick, per_tick = dt / m, m / dt
     for e in eachindex(b.held)
@@ -35,7 +35,7 @@ function _step!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64)
         while true
             e, at = _next_event(b, m, per_tick)
             iszero(e) && break
-            b.live[e] ? _finish!(b, e, at, tick, per_tick) : _start!(b, e, V)
+            b.live[e] ? _finish!(b, e, at, tick, per_tick) : _start!(b, e)
         end
         for e in eachindex(b.held)
             b.writing[e] && _fill!(b, e, m, steps_left, dt, tick, per_tick)
@@ -44,21 +44,21 @@ function _step!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64)
     else
         # Entries that never wait for each other are each served on their own, in one pass.
         for e in eachindex(b.held)
-            b.writing[e] && _serve_alone!(b, e, V, m, steps_left, dt, tick, per_tick)
+            b.writing[e] && _serve_alone!(b, e, m, steps_left, dt, tick, per_tick)
         end
     end
     return nothing
 end
 
 """
-    _serve_alone!(b::_Bound, e::Int, V, m::Int, steps_left::Int, dt::Float64, tick::Float64,
+    _serve_alone!(b::_Bound, e::Int, m::Int, steps_left::Int, dt::Float64, tick::Float64,
                   per_tick::Float64) -> Nothing
 
 Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no other: its
 *Quanta* in turn, then what it holds after its end; set its values, its hold and its account.
 """
 @inline function _serve_alone!(
-    b::_Bound, e::Int, V, m::Int, steps_left::Int, dt, tick, per_tick
+    b::_Bound, e::Int, m::Int, steps_left::Int, dt, tick, per_tick
 )
     # The Entry's state is held in locals for the call and written back once: an Entry may be
     # given several Quanta in one step, and reading and writing the manager's vectors at each
@@ -70,7 +70,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
     progress = nominal = 0.0
     while true
         if !live && !b.over[e]
-            quantum = next_quantum!(b.workload, e, F, V)
+            quantum = next_quantum!(b.workload, e)
             if isnothing(quantum)
                 b.value[e], b.served[e], b.filled[e] = value, served, filled
                 _end!(b, e)
@@ -339,13 +339,13 @@ sequence, has gone on to a later repetition, or will not start again.
 end
 
 """
-    _start!(b::_Bound, e::Int, V) -> Nothing
+    _start!(b::_Bound, e::Int) -> Nothing
 
 Start *Entry* `e`'s next *Quantum*, or have it wait: for its `link`ed *Entries* before it is
 drawn, then for its barrier; or apply what its *Stream* does at its end where its sequence
 has ended.
 """
-@inline function _start!(b::_Bound, e::Int, V)
+@inline function _start!(b::_Bound, e::Int)
     w = b.waits
     if !w.pending[e]
         # `link` holds an Entry back before its next Quantum is drawn, so that a sequence's end
@@ -354,7 +354,7 @@ has ended.
             b.waiting[e] = true
             return nothing
         end
-        quantum = next_quantum!(b.workload, e, b.frequency[e], V)
+        quantum = next_quantum!(b.workload, e)
         if isnothing(quantum)
             _end!(b, e)
             return nothing

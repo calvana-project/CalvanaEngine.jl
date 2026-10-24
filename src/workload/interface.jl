@@ -49,7 +49,7 @@ julia> struct Constant <: AbstractWorkloadModel
 
 julia> activity_type(::Constant) = CMOSActivity; requirement_type(::Constant) = Seconds;
 
-julia> next_quantum!(w::Constant, e, F, V) = w.value => Seconds(Inf);
+julia> next_quantum!(w::Constant, e) = w.value => Seconds(Inf);
 
 julia> rewind!(w::Constant, e) = w;
 
@@ -69,7 +69,7 @@ and updates in [`next_quantum!`](@ref); a model gives one through [`default_repo
 abstract type AbstractWorkloadReport end
 
 """
-    next_quantum!(w::AbstractWorkloadModel, e::Int, F::Float64, V) -> Pair, Quantum, or nothing
+    next_quantum!(w::AbstractWorkloadModel, e::Int) -> Pair, Quantum, or nothing
 
 Return *Entry* `e`'s next *Quantum*: `value => requirement`, the *Activity* value it holds, of
 [`activity_type`](@ref CalvanaEngine.Power.activity_type)`(w)`, and how much it asks for, of
@@ -77,9 +77,11 @@ Return *Entry* `e`'s next *Quantum*: `value => requirement`, the *Activity* valu
 before it starts, of [`barrier_type`](@ref)`(w)`; or `nothing` where `e`'s sequence has ended.
 A workload model adds a method.
 
-- **`F`** is `e`'s frequency, in Hz, `0` for an *Entry* with no clock domain; **`V`** holds each
-  voltage domain's voltage, in V, by code. Both are those of the moment the *Quantum* falls
-  due, when the one before it ends; one that then waits starts later, perhaps at others.
+- **`e` is a cursor**, one reader of its *Stream*'s sequence: the *Entries* of one *Stream* each
+  read the same sequence, each at its own pace, and `w` keeps each one's position.
+- **It is not told the frequency or the voltage.** How long a *Quantum* lasts at a frequency is
+  its requirement's law, [`service_rate`](@ref), which the manager evaluates at each frequency
+  the *Quantum* is served at; what comes next does not depend on how the run goes.
 - **The *Quanta* follow each other**: the manager asks again once a *Quantum* has been served,
   and a requirement of `Inf` holds its value for ever. A requirement of `0` is served at once.
 

@@ -86,7 +86,7 @@ requirement_type(r::Reroute) = requirement_type(r.inner)
 idle_activity(r::Reroute) = idle_activity(r.inner)
 default_report(r::Reroute) = default_report(r.inner)
 rewind!(r::Reroute, e::Int) = (rewind!(r.inner, e); r)
-next_quantum!(r::Reroute, e::Int, F, V) = next_quantum!(r.inner, e, F, V)
+next_quantum!(r::Reroute, e::Int) = next_quantum!(r.inner, e)
 barrier_type(r::Reroute) = barrier_type(r.inner)
 
 function instantiate(r::Reroute{W,T}, setup) where {W,T}
