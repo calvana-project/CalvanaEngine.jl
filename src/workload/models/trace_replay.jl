@@ -22,8 +22,7 @@ one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
   *Quantum* it starts, counted from the start of the run; left out, none.
   [`as_trace`](@ref) gives them for a run whose model has barriers of its own. They name
   *Entries*, so they hold as recorded only where the trace runs the same *Streams* on the same
-  clock domains. Built for another number of *Entries*, the trace warns and is replayed
-  without them.
+  clock domains.
 
 A trace asking for anything but [`Seconds`](@ref) needs a nominal frequency for each *Entry*
 (see [`workload`](@ref)).
@@ -144,7 +143,7 @@ requirement_type(::TraceReplay{S,R}) where {S,R} = R
 idle_activity(w::TraceData) = w.idle
 idle_activity(w::TraceReplay) = w.trace.idle
 
-function instantiate(w::TraceData{S,R}, setup) where {S,R}
+function instantiate(w::TraceData, setup)
     streams = length(w.values)
     setup.nstreams == streams || throw(
         ArgumentError(
@@ -152,16 +151,7 @@ function instantiate(w::TraceData{S,R}, setup) where {S,R}
             "$(setup.nstreams) to run; pair it with as many Streams as it has",
         ),
     )
-    n = length(setup.stream)
-    trace = w
-    if !isempty(w.waits) && length(w.waits) != n
-        # Barriers name Entries: on another number of them, some would name an Entry that is
-        # not there, so none is kept.
-        @warn "the trace's barriers are for $(length(w.waits)) Entries, and it is given " *
-            "$(n): it is replayed without them"
-        trace = TraceData{S,R}(w.values, w.requirements, empty(w.waits), w.idle)
-    end
-    return TraceReplay(trace, collect(Int, setup.stream), ones(Int, n))
+    return TraceReplay(w, collect(Int, setup.stream), ones(Int, length(setup.stream)))
 end
 
 function next_quantum!(w::TraceReplay, e::Int, F, V)
