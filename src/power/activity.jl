@@ -32,16 +32,25 @@ struct NoActivity <: AbstractActivity end
 
 """
     combine_activities(values::Tuple, weights::Tuple) -> AbstractActivity
+    combine_activities(values::Tuple, weights::Tuple, F::Real) -> AbstractActivity
 
 Return one *Activity* value standing for `values` held together, each for its share of
 `weights`: the value of a step that holds several, each weighted by the time it holds in the
 step. The values, one or more, are of one type; the weights are not negative and sum to more
 than `0`.
 
-Without a method of its own, an *Activity* type is combined field by field: each field of the
-result is the weighted mean of the values' fields, which needs every field to be a real number
-and the type to be built from its fields in order. A type whose values do not combine so, such
-as one with an integer field, adds a method.
+- **Without `F`**, an *Activity* type is combined field by field: each field of the result is
+  the weighted mean of the values' fields, which needs every field to be a real number and the
+  type to be built from its fields in order. A type whose values do not combine so, such as one
+  with an integer field, adds a method.
+- **With `F`**, the frequency in Hz at which the values are held, the values are combined for
+  that frequency only. A workload's step calls this form, at its *Entry*'s frequency. Without a
+  method of its own, a type is combined as without `F`. A type whose power is not linear in its
+  fields at a given frequency adds a method, whose result's power at `F` is the weighted mean
+  of the values' powers at `F`.
+
+Note that a step combines its values two at a time, in the order it holds them, so a result
+must combine again with further values as the values it stands for would.
 
 # Examples
 ```jldoctest
@@ -51,6 +60,29 @@ julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
 
 julia> combine_activities((busy, quiet), (0.25, 0.75))    # a quarter busy, the rest quiet
 CMOSActivity(3.25e-10, 0.0, 0.07500000000000001)
+```
+
+A value whose power is `V² · min(F, knee) · ceq`, its switching capped by a knee, combined
+for the frequency it runs at. Combined field by field, the two knees would average 12.8 GHz,
+above the frequency, and the value would switch at the whole 2 GHz:
+```jldoctest
+julia> using CalvanaEngine.Power: AbstractActivity
+
+julia> import CalvanaEngine.Power: combine_activities
+
+julia> struct Capped <: AbstractActivity
+           ceq::Float64
+           knee::Float64
+       end
+
+julia> function combine_activities(values::Tuple{Vararg{Capped}}, weights::Tuple, F::Real)
+           F > 0 || return first(values)    # no switching at 0 Hz, whatever the value
+           busy = sum(w * min(F, x.knee) * x.ceq for (x, w) in zip(values, weights))
+           return Capped(busy / sum(weights) / F, F)
+       end;
+
+julia> combine_activities((Capped(1e-9, 25e9), Capped(1e-9, 0.625e9)), (1, 1), 2e9)
+Capped(6.5625e-10, 2.0e9)
 ```
 """
 function combine_activities(
@@ -69,4 +101,8 @@ function combine_activities(
     ::Tuple{NoActivity,Vararg{NoActivity,N}}, ::Tuple{Real,Vararg{Real,N}}
 ) where {N}
     return NoActivity()
+end
+
+function combine_activities(values::Tuple, weights::Tuple, ::Real)
+    return combine_activities(values, weights)
 end

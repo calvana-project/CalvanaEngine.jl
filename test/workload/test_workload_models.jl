@@ -147,6 +147,25 @@ function CalvanaEngine.Workload.next_quantum!(w::_Follower, e::Int)
 end
 
 """
+An *Activity* whose power is `V² min(F, knee) ceq`, its switching capped by a knee: not linear
+in its fields, so its values are combined for the frequency they are held at.
+"""
+struct _Capped <: CalvanaEngine.Power.AbstractActivity
+    "The capacitance switched per cycle, in F, up to the knee."
+    ceq::Float64
+    "The frequency, in Hz, above which no more is switched."
+    knee::Float64
+end
+
+function CalvanaEngine.Power.combine_activities(
+    values::Tuple{Vararg{_Capped}}, weights::Tuple, F::Real
+)
+    F > 0 || return first(values)
+    busy = sum(w * min(F, x.knee) * x.ceq for (x, w) in zip(values, weights))
+    return _Capped(busy / sum(weights) / F, F)
+end
+
+"""
 Serve *Entry* 1 of the built workload model `w` without the manager, in exact time, for `steps`
 steps of `dt`, step `k` (from 0) at the frequency `F(k)`; return each step's mean `ceq`, the
 progress of the whole run at the nominal frequency `nominal`, and the requirement types drawn.
@@ -225,6 +244,31 @@ end
         mixed = CMOSActivity(h.ceq[r], h.coff[r], h.pact[r])
         energy = (0.0008 * cmos(0.8, 2e9, busy) + 0.0002 * cmos(0.8, 2e9, quiet))
         @test 1e-3 * cmos(0.8, 2e9, mixed) ≈ energy rtol = within
+    end
+
+    @testset "a step mixes its values at its Entry's frequency, alone and where it may wait" begin
+        # Half a step each of knees 25 and 0.625 GHz: at 2 GHz they switch at a mean
+        # (2 + 0.625) / 2 GHz, at 1 GHz at (1 + 0.625) / 2. Combined field by field instead,
+        # the mean knee, 12.8 GHz, caps neither, and the step switches at the whole clock.
+        fast, slow = _Capped(1e-9, 25e9), _Capped(1e-9, 0.625e9)
+        switching(F) = (min(F, 25e9) + min(F, 0.625e9)) / 2 * 1e-9
+        alone = TraceData([[fast => Seconds(5e-4), slow => Seconds(5e-4)]]; idle=slow)
+        waits = TraceData(
+            [
+                [Quantum(fast, Seconds(5e-4), (2 => 0,)), Quantum(slow, Seconds(5e-4))],
+                [Quantum(slow, Seconds(1e-3), (1 => 0,))],
+            ];
+            idle=slow,
+        )
+        for F in (2e9, 1e9), (w, clocks) in ((alone, [[1]]), (waits, [[1], [1]]))
+            h = only(
+                history(
+                    dry_run(w, [:A, :B][1:length(clocks)], clocks; F=[F], dt=1e-3, steps=1)
+                ),
+            )
+            r = findfirst(==(1), h.entry)
+            @test min(F, h.knee[r]) * h.ceq[r] ≈ switching(F) rtol = 1e-12
+        end
     end
 
     @testset "TraceReplay: an event cut by steps_left is continued" begin

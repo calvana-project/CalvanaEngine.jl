@@ -381,8 +381,8 @@ run out: the steps the simulation runs before calling again.
 - **`dt`** is the length of a step, in s.
 
 **Each step's values are the mix of the *Quanta* served in it**, each weighted by its time in
-the step, through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities). A
-*Quantum* is served at its *Entry*'s frequency, and what is left of it is served at the new
+the step, through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) at the
+*Entry*'s frequency. A *Quantum* is served at its *Entry*'s frequency, and what is left of it is served at the new
 frequency after a control instant. Times are rounded to the tick, a step cut into `ticks`, and
 the rounding is carried from one *Quantum* to the next, so it never accumulates.
 

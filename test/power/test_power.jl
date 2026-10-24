@@ -237,6 +237,14 @@ end
         @test allocations(static_power!, chip_power, T) == 0
     end
 
+    @testset "a type with no combination of its own is combined alike at any frequency" begin
+        busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
+        mean = CalvanaEngine.Power.combine_activities((busy, quiet), (1, 3))
+        for F in (0.0, 1e9, 3e9)
+            @test CalvanaEngine.Power.combine_activities((busy, quiet), (1, 3), F) === mean
+        end
+    end
+
     @testset "two models whose fields share a name each read their own values" begin
         # CORE_2 switches under a model reading only `ceq`, as CMOSActivity's first field is
         # named; COMPUTE's two Channels then belong to two models and take two values.

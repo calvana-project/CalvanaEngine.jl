@@ -82,7 +82,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         end
         if b.over[e]
             b.value[e], b.served[e] = value, served
-            out = _mixed(out, filled, _after(b, e), m - filled)
+            out = _mixed(out, filled, _after(b, e), m - filled, F)
             b.held[e] = iszero(filled) ? _FOREVER : 1
             b.state[e] = iszero(filled) ? _after_state(b, e) : :run
             break
@@ -99,7 +99,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         end
         k = min(T, m - filled)
         k > 0 && (b.had[e] = true)
-        out = _mixed(out, filled, value, k)
+        out = _mixed(out, filled, value, k, F)
         p, q = _account(kind, F, nominal_F, k * tick)
         progress, nominal = progress + p, nominal + q
         filled += k
@@ -180,14 +180,14 @@ make at `nominal_F`, `τ` itself.
 end
 
 """
-    _mixed(value, filled::Int, x, k::Int) -> value
+    _mixed(value, filled::Int, x, k::Int, F::Float64) -> value
 
 Return `value`, the step's value over its first `filled` ticks, with `x` held `k` ticks more
-mixed in.
+mixed in, for the *Entry*'s frequency `F`.
 """
-@inline function _mixed(value, filled::Int, x, k::Int)
+@inline function _mixed(value, filled::Int, x, k::Int, F::Float64)
     k > 0 || return value
-    return iszero(filled) ? x : combine_activities((value, x), (filled, k))
+    return iszero(filled) ? x : combine_activities((value, x), (filled, k), F)
 end
 
 """
@@ -206,7 +206,7 @@ end
 Mix the value `x`, held `k` ticks, into *Entry* `e`'s value for the step under way.
 """
 @inline function _add!(b::_Bound, e::Int, x, k::Int)
-    b.out[e] = _mixed(b.out[e], b.filled[e], x, k)
+    b.out[e] = _mixed(b.out[e], b.filled[e], x, k, b.frequency[e])
     b.filled[e] += max(k, 0)
     # Time spent in a repetition, running or waiting: after its end, none is.
     (k > 0 && !b.over[e]) && (b.had[e] = true)

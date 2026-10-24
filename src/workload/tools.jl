@@ -237,7 +237,9 @@ its *Streams*', where they share one, and none otherwise.
   the values held for its `steps_held` steps of `dt`, the run's step, in s. Replayed with the
   same `dt`, a frozen trace writes the values the run wrote, at the same steps, at any
   frequency: it is open-loop, with the run's frequencies built into its timing and its waits
-  and ends into its values. `dt` is read only here.
+  and ends into its values, as into the values of steps that mixed an *Activity* type combined
+  for its frequency (see [`combine_activities`](@ref CalvanaEngine.Power.combine_activities)).
+  `dt` is read only here.
 
 # Errors
 

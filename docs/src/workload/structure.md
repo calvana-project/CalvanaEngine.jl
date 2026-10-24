@@ -221,12 +221,14 @@ When several *Quanta* fall within step ``k``, the *Entry*'s value for that step 
 combination, each weighted by the ticks it holds in the step:
 
 ```math
-\bar{x}_k = \operatorname{combine}\big(\{x_q\}, \{k_q\}\big), \qquad
+\bar{x}_k = \operatorname{combine}\big(\{x_q\}, \{k_q\}, F\big), \qquad
 \sum_q k_q = m ,
 ```
 
-through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities), which defaults to
-the field-wise weighted mean, ``\bar{x}_k = \sum_q (k_q/m)\, x_q``.
+through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities), at the *Entry*'s
+frequency ``F``, which is constant within a step: an *Entry* runs on one clock domain, and a
+step never crosses a control instant. It defaults to the field-wise weighted mean,
+``\bar{x}_k = \sum_q (k_q/m)\, x_q``, whatever ``F``.
 
 **Why the mean is right for the CMOS model.** At a fixed ``V`` and ``F``, the CMOS power
 
@@ -237,10 +239,22 @@ P(x) = V^2 \big(F\, C_\text{eq} + C_\text{off}\big) + P_\text{act}
 is linear in the fields ``x = (C_\text{eq}, C_\text{off}, P_\text{act})``, so the power of the
 mean is the mean of the powers, ``P(\bar{x}_k) = \sum_q (k_q/m)\, P(x_q)``. The step's energy,
 ``\Delta t \cdot P(\bar{x}_k)``, is exactly the energy of its *Quanta*, to the tick. Holding one
-value per step therefore loses nothing for the thermal model, which takes one power per step. An *Activity* type for which the field-wise mean is wrong (an integer field, a model
-nonlinear in its fields) adds a method of `combine_activities`. The function lives in
+value per step therefore loses nothing for the thermal model, which takes one power per step.
+
+**Where the mean is wrong.** An *Activity* type with an integer field adds a method of
+`combine_activities`. So does a type whose power is not linear in its fields, since then the
+power of the mean is not the mean of the powers: a value whose switching is capped by a knee,
+``P(x) = V^2 \min(F, \kappa)\, C_\text{eq}``, held half a step each with knees of 25 and
+0.625 GHz at 2 GHz, switches at a mean rate of 1.31 GHz, while the mean knee, 12.8 GHz, caps
+nothing and gives 2 GHz, +52 %. Combined for ``F``, its features evaluated there, such a type
+is exact again whenever its power is linear in those features at ``F``, here
+``\min(F, \kappa)\, C_\text{eq}``. The function lives in
 [`Power`](@ref CalvanaEngine.Power), beside the *Activity* types, because only the type's
-author knows how its values combine.
+author knows how its values combine; the manager gives it the frequency, which only the manager
+knows. The mix is not told ``V``, since one *Entry*'s *Channels* may sit on several voltage
+domains: a type whose power is not linear in its fields and depends on ``V`` other than through
+a factor common to its values is mixed with an error in energy, which a smaller step does not
+remove once its *Quanta* are shorter than a step.
 
 ## Events and holds
 
