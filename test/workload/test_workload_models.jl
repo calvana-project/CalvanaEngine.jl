@@ -324,10 +324,7 @@ end
         @test all(_ -> (@allocated call()) == 0, 1:20)
     end
 
-    @testset "TraceData: an empty Stream, a negative or NaN duration, are refused" begin
-        @test_throws "Stream 2 of the trace has no phase" TraceData([
-            [0.001 => busy], Pair{Float64,CMOSActivity}[]
-        ])
+    @testset "TraceData: a negative or NaN duration is refused" begin
         @test_throws "phase 2 of Stream 1 of the trace lasts -0.001 s" TraceData([[
             0.001 => busy, -0.001 => quiet
         ]])
@@ -678,9 +675,6 @@ end
         @test kinds([[busy => Seconds(1e-3)]]) === Seconds
         @test kinds([[busy => Cycles(1e6), quiet => Seconds(1e-3)]]) ==
             Union{Cycles,Seconds}
-        @test_throws "Stream 1 of the trace has no Quantum" TraceData([
-            Pair{CMOSActivity,Cycles}[]
-        ])
         @test_throws "Quantum 2 of Stream 1 of the trace asks for -1.0" TraceData([[
             busy => Cycles(1e6), quiet => Cycles(-1.0)
         ]])
@@ -1240,5 +1234,76 @@ end
             _Empty(), [:S => (idle=quiet,)], [[1]]; given..., at_end=:restart, until=2
         )
         @test r.now == 0
+    end
+
+    @testset "an empty Stream, once refused, is a sequence of no length" begin
+        # `[[]]` was refused while `[[0.0 => a]]`, the same under the limit, was taken.
+        empty_beside = TraceData(
+            [[0.001 => busy], Pair{Float64,CMOSActivity}[]]; idle=quiet
+        )
+        r = dry_run(empty_beside, [:A, :B], [[1], [1]]; given..., until=:last)
+        @test r.now == 1                       # the first Stream's 1 ms, the second's none
+        @test only(history(r)).ceq[only(history(r)).entry .== 2] == [quiet.ceq]
+        untyped = TraceData([[0.001 => busy], []]; idle=quiet)
+        @test untyped.values == empty_beside.values
+        @test run([[]], [:S], [[1]]; at_end=:restart, until=3).now == 0
+        @test requirement_type(
+            instantiate(TraceData([[]]; idle=quiet), (; nstreams=1, stream=[1]))
+        ) === Seconds
+        @test_throws "the trace holds no Quantum and no idle value" TraceData([[]])
+    end
+
+    @testset "a barrier on a Stream that will not start again passes" begin
+        # Waiting on a Stream for a repetition or a count it never reaches once threw that
+        # the Entries waited for each other with none able to go on.
+        heavy = CMOSActivity(2e-9, 0.0, 0.0)
+        again = dry_run(
+            TraceData(
+                [fill(0.001 => busy, 2), [Quantum(heavy, Seconds(1e-3), (1 => 1,))]];
+                idle=quiet,
+            ),
+            [:A, :B => (at_end=:restart,)],
+            [[1], [1]];
+            given...,
+            until=:limit,
+        )
+        h = only(history(again))
+        second = (h.entry .== 2) .& (h.repetition .== 3)
+        @test any(second) && all(==(:run), h.state[second])
+        beyond = dry_run(
+            TraceData(
+                [fill(0.001 => busy, 2), [Quantum(heavy, Seconds(1e-3), (1 => 5,))]];
+                idle=quiet,
+            ),
+            [:A, :B],
+            [[1], [1]];
+            given...,
+        )
+        h = only(history(beyond))
+        b = h.entry .== 2
+        @test h.start[b][findfirst(==(heavy.ceq), h.ceq[b])] == 2     # once A has ended
+    end
+
+    @testset "a Stream's restart lets go of a barrier at once, not at its next Quantum" begin
+        # Stream 1 serves 2 Quanta of 1 ms and starts again; Stream 2 waits for it to serve 3.
+        # At 2 ms it is a repetition ahead, and the barrier holds then: the release once waited
+        # for the next Quantum's end, at 3 ms.
+        heavy = CMOSActivity(2e-9, 0.0, 0.0)
+        trace = TraceData(
+            [fill(0.001 => busy, 2), [Quantum(heavy, Seconds(1e-3), (1 => 3,))]]; idle=quiet
+        )
+        h = only(
+            history(
+                dry_run(
+                    trace,
+                    [:A => (at_end=:restart,), :B],
+                    [[1], [1]];
+                    given...,
+                    until=:limit,
+                ),
+            ),
+        )
+        b = h.entry .== 2
+        @test h.start[b][findfirst(==(heavy.ceq), h.ceq[b])] == 2
     end
 end

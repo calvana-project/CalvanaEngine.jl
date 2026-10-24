@@ -18,6 +18,8 @@ one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
   Seconds(d)`, and `a => r` is `Quantum(a, r)`, which waits for nothing; a sequence may mix
   the three forms, its values all of the first one's type.
 - **A duration or an amount of `Inf`** holds its *Quantum* for ever; one of `0` is skipped.
+- **A *Stream* of no *Quantum*, `[]`, or of none that lasts,** ends at once: under `:restart`
+  it is not started again, a repetition of no time (see [`next_input!`](@ref)).
 - **`idle`**, a value of the trace's type, is what an *Entry* holds while it waits; left out,
   the trace gives none.
 
@@ -26,9 +28,10 @@ A trace asking for anything but [`Seconds`](@ref) needs a nominal frequency for 
 
 # Errors
 
-Throws `ArgumentError` where a *Stream* has no phase or *Quantum*, or a duration or an amount is
-negative or `NaN`, naming the *Stream* and the phase; and, when built for a chip, where it is
-given a number of *Streams* other than the trace's.
+Throws `ArgumentError` where a duration or an amount is negative or `NaN`, naming the *Stream*
+and the phase; where no *Stream* holds a *Quantum* and no `idle` is given, so that nothing gives
+the type of its values; and, when built for a chip, where it is given a number of *Streams*
+other than the trace's.
 
 # Examples
 A trace of one *Stream*, built for one *Entry*: its phases are its *Quanta*.
@@ -69,7 +72,6 @@ function TraceData(
     streams::AbstractVector{<:AbstractVector{<:Pair{<:Real,S}}}; idle=nothing
 ) where {S<:AbstractActivity}
     for (l, phases) in enumerate(streams)
-        isempty(phases) && throw(ArgumentError("Stream $(l) of the trace has no phase"))
         for (p, (duration, _)) in enumerate(phases)
             (isnan(duration) || duration < 0) && throw(
                 ArgumentError(
@@ -94,11 +96,21 @@ end
 
 function TraceData(streams::AbstractVector{<:AbstractVector}; idle=nothing)
     # Sequences of different element types come here, untyped: Quanta with barriers beside
-    # Quanta without, or pairs beside Quanta. Each is made a Quantum of the first value's type.
-    for (l, sequence) in enumerate(streams)
-        isempty(sequence) && throw(ArgumentError("Stream $(l) of the trace has no Quantum"))
+    # Quanta without, pairs beside Quanta, or an empty one beside others. Each is made a
+    # Quantum of the first value's type, or of the idle value's where the trace holds none.
+    l = findfirst(!isempty, streams)
+    S = if !isnothing(l)
+        typeof(_quantum(first(streams[l])).value)
+    elseif !isnothing(idle)
+        typeof(idle)
+    else
+        throw(
+            ArgumentError(
+                "the trace holds no Quantum and no idle value, so nothing gives the type of " *
+                "its values; give `idle`",
+            ),
+        )
     end
-    S = typeof(_quantum(first(first(streams))).value)
     return TraceData(
         [Quantum{S}[_quantum(x) for x in sequence] for sequence in streams]; idle
     )
@@ -122,7 +134,6 @@ function TraceData(
     streams::AbstractVector{<:AbstractVector{<:Quantum{S}}}; idle=nothing
 ) where {S<:AbstractActivity}
     for (l, quanta) in enumerate(streams)
-        isempty(quanta) && throw(ArgumentError("Stream $(l) of the trace has no Quantum"))
         for (p, q) in enumerate(quanta)
             r = amount(q.requirement)
             (isnan(r) || r < 0) && throw(
@@ -134,9 +145,12 @@ function TraceData(
         end
     end
     # The kinds the trace asks for, and the barriers it holds, each as one type: a trace of one
-    # kind carries no other, and one whose Quanta never wait carries no barrier.
-    R = Union{unique(typeof(q.requirement) for quanta in streams for q in quanta)...}
-    B = Union{unique(typeof(q.after) for quanta in streams for q in quanta)...}
+    # kind carries no other, and one whose Quanta never wait carries no barrier. A trace of no
+    # Quantum asks for Seconds, the open loop's kind, and holds no barrier.
+    kinds = unique(typeof(q.requirement) for quanta in streams for q in quanta)
+    afters = unique(typeof(q.after) for quanta in streams for q in quanta)
+    R = isempty(kinds) ? Seconds : Union{kinds...}
+    B = isempty(afters) ? Tuple{} : Union{afters...}
     return TraceData{S,R,B}(
         [S[q.value for q in quanta] for quanta in streams],
         [R[q.requirement for q in quanta] for quanta in streams],

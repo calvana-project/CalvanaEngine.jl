@@ -366,7 +366,7 @@ Some *Entries* wait for others before starting a *Quantum*:
 - **A barrier**, carried by a *Quantum*: `Quantum(value, requirement, after)`, with `after` a
   tuple of conditions, all of which must hold. A condition is ``s \Rightarrow c``, met once
   every *Entry* of the workload's *Stream* ``s`` has served ``c`` *Quanta* in the waiting
-  *Entry*'s repetition, or has gone on to a later one; or
+  *Entry*'s repetition, has gone on to a later one, or will not start again; or
   [`AllOf`](@ref CalvanaEngine.Workload.AllOf) or [`AnyOf`](@ref CalvanaEngine.Workload.AnyOf)
   of conditions, nested as deep as wanted.
 - **`:restart_together`**, above.
@@ -390,7 +390,9 @@ the first time, and one already a repetition ahead has passed. Uses:
 
 Formally, with ``r(e)`` *Entry* ``e``'s repetition and ``d(k)`` the *Quanta* *Entry* ``k`` has
 served in its own, a condition ``s \Rightarrow c`` holds for ``e`` where, for every *Entry* ``k``
-of ``s``, ``r(k) > r(e)``, or ``r(k) = r(e)`` and ``d(k) \ge c``. Waiting *Entries* are written
+of ``s``, ``r(k) > r(e)``, or ``r(k) = r(e)`` and ``d(k) \ge c``, or ``k`` will not start
+again: it has done all it ever will, as `until` reads it, and waiting on it for more could
+only wait for ever. Waiting *Entries* are written
 again whenever an *Entry* their barrier names is, the soonest the barrier can change, whether
 its conditions are all needed or any one.
 

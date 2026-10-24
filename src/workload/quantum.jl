@@ -18,7 +18,8 @@ be given as `value => requirement` instead.
 is one of:
 
 - **`s => c`**, met once **every *Entry* of *Stream* `s`** has served `c` *Quanta* in the
-  waiting *Entry*'s repetition of its sequence, or has gone on to a later repetition;
+  waiting *Entry*'s repetition of its sequence, has gone on to a later repetition, or has
+  ended and will not start again, having done all it ever will;
 - **[`AllOf`](@ref)`(conditions...)`**, met once all of them are;
 - **[`AnyOf`](@ref)`(conditions...)`**, met once any of them is.
 

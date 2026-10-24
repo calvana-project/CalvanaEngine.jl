@@ -250,6 +250,17 @@ function _finish!(b::_Bound, e::Int, at::Int, tick::Float64, per_tick::Float64)
     b.left[e], b.live[e] = 0.0, false
     b.served[e] += 1
     b.waits.done[e] += 1
+    _release!(b, at)
+    return nothing
+end
+
+"""
+    _release!(b::_Bound, at::Int) -> Nothing
+
+Let go, at tick `at`, every *Entry* of `b` written in this call that waits and may now go on:
+after a *Quantum*'s end, a sequence's end or a restart, each of which a barrier may wait for.
+"""
+function _release!(b::_Bound, at::Int)
     for x in eachindex(b.held)
         (b.writing[x] && b.waiting[x] && !b.over[x] && _ready(b, x)) || continue
         _add!(b, x, _idle(b, x), at - b.filled[x])
@@ -280,7 +291,8 @@ end
 
 Return whether `condition`, of *Entry* `e`'s barrier, holds: a `Tuple` or an [`AllOf`](@ref)
 where all its conditions do, an [`AnyOf`](@ref) where one does, and `s => c` where every *Entry*
-of *Stream* `s` has served `c` *Quanta* in `e`'s repetition, or is in a later one.
+of *Stream* `s` has served `c` *Quanta* in `e`'s repetition, is in a later one, or will not
+start again.
 """
 _holds(b::_Bound, e::Int, conditions::Tuple) = _all_hold(b, e, conditions)
 _holds(b::_Bound, e::Int, condition::AllOf) = _all_hold(b, e, condition.conditions)
@@ -316,9 +328,12 @@ end
     _passed(b::_Bound, e::Int, k::Int, c::Int) -> Bool
 
 Return whether *Entry* `k` has served `c` *Quanta* in *Entry* `e`'s repetition of its
-sequence, or has gone on to a later repetition.
+sequence, has gone on to a later repetition, or will not start again.
 """
 @inline function _passed(b::_Bound, e::Int, k::Int, c::Int)
+    # An Entry that will not start again has done all it ever will, as `until` reads it:
+    # waiting on it for more could only wait for ever.
+    b.ended[k] >= _FOREVER && return true
     r, rk = b.repetition[e], b.repetition[k]
     return rk > r || (rk == r && b.waits.done[k] >= c)
 end
@@ -389,17 +404,19 @@ function _end!(b::_Bound, e::Int)
         b.repetition[e] += 1
         b.waits.done[e] = 0
         b.had[e] = false
-        return nothing
-    end
-    b.over[e] = true
-    if policy === :restart_together
-        _restart_together!(b, b.filled[e])
     else
-        # It will not start again, under `:idle` or `:hold` or as the limit above: it has
-        # reached every end `until` can count, so that a number of ends waits only for the
-        # Streams that repeat.
-        b.ended[e] = _FOREVER
+        b.over[e] = true
+        if policy === :restart_together
+            _restart_together!(b, b.filled[e])
+        else
+            # It will not start again, under `:idle` or `:hold` or as the limit above: it has
+            # reached every end `until` can count, so that a number of ends waits only for the
+            # Streams that repeat.
+            b.ended[e] = _FOREVER
+        end
     end
+    # A later repetition, or an end for good, may meet what another Entry waits for.
+    b.coupled && _release!(b, b.filled[e])
     return nothing
 end
 
