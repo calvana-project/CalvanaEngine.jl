@@ -23,7 +23,7 @@ function _step!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64)
         # The uncoupled path sets the rest itself, at the end of each Entry's step.
         (written && b.coupled) || continue
         b.filled[e] = 0
-        b.progress[e] = b.nominal_progress[e] = b.scaled_time[e] = 0.0
+        b.progress[e] = b.nominal_progress[e] = 0.0
     end
     if b.coupled
         # Entries that wait for each other go on in the order their events come in the step.
@@ -112,7 +112,6 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
     end
     b.out[e], b.filled[e] = out, m
     b.progress[e], b.nominal_progress[e] = progress, nominal
-    b.scaled_time[e] = _scaled_time(min(b.held[e], steps_left), dt, progress, nominal)
     return nothing
 end
 
@@ -164,23 +163,13 @@ end
 """
     _account(kind, F::Float64, nominal_F::Float64, τ::Float64) -> NTuple{2,Float64}
 
-Return the progress `τ` seconds of a *Quantum* of `kind` make at `F`, and the progress they
-would make at the nominal frequency `nominal_F`.
+Return the progress `τ` seconds of a *Quantum* of `kind` make at `F`, the time, in s, the
+service they give would take at the nominal frequency `nominal_F`; and the progress they would
+make at `nominal_F`, `τ` itself.
 """
 @inline function _account(kind, F::Float64, nominal_F::Float64, τ::Float64)
-    rate = progress_rate(kind, F)
-    iszero(rate) && return (0.0, 0.0)
-    return τ * rate, τ * progress_rate(kind, nominal_F)
-end
-
-"""
-    _scaled_time(steps::Int, dt::Float64, progress::Float64, nominal::Float64) -> Float64
-
-Return the time, in s, the work of an event of `steps` steps of `dt` would take at its nominal
-frequency: its time scaled by its progress over its nominal progress, `0` where it made none.
-"""
-@inline function _scaled_time(steps::Int, dt::Float64, progress::Float64, nominal::Float64)
-    return iszero(progress) ? 0.0 : steps * dt * progress / nominal
+    # The ratio first: at the nominal frequency it is exactly 1, and the progress exactly τ.
+    return τ * (service_rate(kind, F) / service_rate(kind, nominal_F)), τ
 end
 
 """
@@ -410,8 +399,6 @@ function _fill!(b::_Bound, e::Int, m::Int, steps_left::Int, dt::Float64, tick, p
             _FOREVER
         end
     end
-    steps = clamp(b.held[e], 1, steps_left)
-    b.scaled_time[e] = _scaled_time(steps, dt, b.progress[e], b.nominal_progress[e])
     return nothing
 end
 

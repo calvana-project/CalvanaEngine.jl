@@ -32,8 +32,9 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   number `n`, once every *Stream* has reached it `n` times; `:limit`, never, the simulation's
   own limit ending the run.
 - **`nominal_frequency`** holds each clock domain's nominal frequency, in Hz, by code, as `F`
-  is passed to [`next_input!`](@ref): what a workload's nominal progress is measured at. Left
-  out, every *Entry*'s is `NaN`, unknown.
+  is passed to [`next_input!`](@ref): what progress is measured at (see [`report`](@ref)).
+  Left out, every *Entry*'s is unknown, which only a workload asking for [`Seconds`](@ref)
+  alone accepts.
 - **`seed`**, an integer, makes every workload's random numbers reproducible: each is given a
   seed of its own, derived from it, from which a workload that draws builds its generators.
   Left out, the seeds are drawn at random.
@@ -65,6 +66,9 @@ Throws `ArgumentError`, naming the *Streams*:
   `multiclock` holds a value other than `:duplicate` and `:link`;
 - where a *Stream* has no idle value, its own or its workload's, or is given one of a type its
   workload does not write;
+- where a *Stream* has an *Entry* with no nominal frequency, on no clock domain or on one
+  `nominal_frequency` does not give, and its workload asks for requirements other than
+  [`Seconds`](@ref), whose progress depends on it;
 - where a setting holds a value other than those above, a *Stream* is given a setting other
   than the three, or `until` is other than `:first`, `:last`, `:limit` or a positive integer.
 
@@ -541,6 +545,40 @@ function _waits_for_quanta(w::AbstractWorkloadModel)
 end
 
 """
+    _check_nominal(R::Type, streams::Vector{Symbol}, setup::NamedTuple) -> Nothing
+
+Throw `ArgumentError` where a workload whose requirements are of the type `R`, other than
+[`Seconds`](@ref), has an *Entry* of `setup` with no nominal frequency, naming its *Streams*.
+"""
+function _check_nominal(R::Type, streams, setup)
+    # Progress counts a Quantum's time at the nominal frequency; only Seconds take the same time
+    # at every frequency, and so need none.
+    R <: Seconds && return nothing
+    unknown = unique(
+        streams[setup.stream[e]] for
+        e in eachindex(setup.stream) if isnan(setup.nominal_frequency[e])
+    )
+    isempty(unknown) && return nothing
+    return throw(
+        ArgumentError(
+            "the Streams " *
+            join(("`:$(name)`" for name in unknown), ", ") *
+            " have no nominal frequency, which their workload needs to count progress: it " *
+            "asks for $(_kinds(R)), and only Seconds take the same time at every " *
+            "frequency; give `nominal_frequency` for their clock domains",
+        ),
+    )
+end
+
+"""
+    _kinds(R::Type) -> String
+
+Return the names of the requirement types `R` holds, a type or a `Union`, as a caller writes
+them.
+"""
+_kinds(R::Type) = join((string(nameof(K)) for K in Base.uniontypes(R)), " and ")
+
+"""
     _bind(w, streams::Vector{Symbol}, setup::NamedTuple, routes,
           record::Bool, at_end::Vector{Symbol}) -> _Bound
 
@@ -551,6 +589,7 @@ keeps for it.
 function _bind(w, streams, setup, routes, record::Bool, at_end)
     built = instantiate(w, setup)
     T, R = _written_type(built), requirement_type(built)
+    _check_nominal(R, streams, setup)
     n = length(setup.stream)
     linked = [
         (
@@ -597,7 +636,6 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         zeros(n),
         zeros(Int, n),
         fill(-1, n),
-        zeros(n),
         zeros(n),
         zeros(n),
         fill(:run, n),

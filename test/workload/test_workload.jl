@@ -19,6 +19,7 @@ using CalvanaEngine.Power:
 using CalvanaEngine.Workload:
     AbstractWorkloadModel,
     SampleLibrary,
+    ShapedGaussian,
     TraceData,
     ChipWorkload,
     Seconds,
@@ -254,7 +255,11 @@ end
     @testset "each Entry's rows cover every step, with no gap, whatever it holds" begin
         trace = TraceData([[0.0025 => busy, 0.001 => quiet], [0.004 => quiet]]; idle=quiet)
         library = SampleLibrary(
-            [(value=busy, cycles=(3e6, 0.3, 2e6), weight=(1.0, 0.0, 0.0))];
+            [(
+                value=busy,
+                cycles=ShapedGaussian(3e6, 0.3, 2e6),
+                weight=ShapedGaussian(1, 0, 0),
+            )];
             length=4,
             idle=quiet,
         )
@@ -267,7 +272,13 @@ end
             (library, :restart, :duplicate, :limit),
         )
             wl = workload(
-                chip_power, [w => [:COMPUTE, :MEMORY]]; multiclock, at_end, until, seed=2
+                chip_power,
+                [w => [:COMPUTE, :MEMORY]];
+                multiclock,
+                at_end,
+                until,
+                seed=2,
+                nominal_frequency=F,
             )
             ended = false
             for _ in 1:40
@@ -287,7 +298,7 @@ end
         live = only(report(wl))
         next_input!(wl, F, V, 100, dt)
         @test live.progress ≈ [4, 4, 2] .* dt && live.nominal_progress == live.progress
-        @test live.scaled_time ≈ live.progress && isnothing(live.model)
+        @test isnothing(live.model)
     end
 
     @testset "until = :first: a Stream's end ends the run, 0 is returned" begin

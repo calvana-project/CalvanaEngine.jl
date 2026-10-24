@@ -28,7 +28,8 @@ using CalvanaEngine.Power:
     static_power!,
     static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
-using CalvanaEngine.Workload: SampleLibrary, TraceData, next_input!, workload
+using CalvanaEngine.Workload:
+    SampleLibrary, ShapedGaussian, TraceData, next_input!, workload
 
 """An `n` × `n` grid of unit squares, each its own region, its corner at `offset`."""
 function grid(n; offset=0)
@@ -141,22 +142,24 @@ function stochastic_workload(chip_power)
     samples = [
         (
             value=CMOSActivity(1e-9, 0.01, 0.1),
-            cycles=(2e6, 0.3, 1.5e6),
-            weight=(2.0, 0.5, 1.0),
+            cycles=ShapedGaussian(2e6, 0.3, 1.5e6),
+            weight=ShapedGaussian(2.0, 0.5, 1.0),
         ),
         (
             value=CMOSActivity(5e-10, 0.02, 0.05),
-            cycles=(1e6, 0.3, 8e5),
-            weight=(1.0, 0.5, 1.0),
+            cycles=ShapedGaussian(1e6, 0.3, 8e5),
+            weight=ShapedGaussian(1.0, 0.5, 1.0),
         ),
         (
             value=CMOSActivity(2e-10, 0.0, 0.01),
-            cycles=(5e5, 0.3, 3e5),
-            weight=(1.0, 0.5, 1.0),
+            cycles=ShapedGaussian(5e5, 0.3, 3e5),
+            weight=ShapedGaussian(1.0, 0.5, 1.0),
         ),
     ]
     w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2], idle=CMOSActivity(0.0, 0.0, 0.0))
-    return workload(chip_power, [w => streams]; record=false, seed=1)
+    return workload(
+        chip_power, [w => streams]; record=false, seed=1, nominal_frequency=[2e9]
+    )
 end
 
 # Each case is a call with its layout built in, made once when this file is loaded, so that

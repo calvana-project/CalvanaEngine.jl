@@ -2,20 +2,25 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    SampleLibrary(samples; mix=[1 => 1.0], length=nothing, idle=nothing)
+    SampleLibrary(samples; mix=[1 => 1.0], length=nothing, idle=nothing, seed=nothing,
+                  generator=Xoshiro)
 
 A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws each
 *Stream*'s sequence at random. It is not itself a workload model:
 [`instantiate`](@ref CalvanaEngine.Power.instantiate) builds the workload from it for one chip's
 *Entries*, which [`workload`](@ref) does for each library it is given.
 
-- **`samples`** holds each sample as `(value = a, cycles = (m, shape, D), weight = (m, shape,
-  D))`: its *Activity* value; the cycles it lasts, drawn as [`shaped_gaussian`](@ref)`(m,
-  shape, D)`; and its weight, a score drawn the same way, which decides how likely it is to be
-  chosen. A draw below 0 is read as 0.
+- **`samples`** holds each sample as `(value = a, cycles = d, weight = g)` or `(value = a,
+  seconds = d, weight = g)`: its *Activity* value; how much it asks for, cycles, which run
+  faster at a higher clock, or seconds, which last the same at any, drawn from `d`; and its
+  weight, a score drawn from `g` at each *Quantum*, which decides how likely it is to be
+  chosen, a draw below 0 read as 0. A distribution is anything `rand(rng, d)` draws a number
+  from, such as a [`ShapedGaussian`](@ref); `d` gives the least value it draws as
+  `minimum(d)`.
 - **`mix`** gives how many samples one *Quantum* blends, and the probability of each count:
-  `[1 => 0.8, 2 => 0.2]`. A *Quantum*'s value is its samples' values weighted by their
-  cycles, and its requirement their cycles' sum.
+  `[1 => 0.8, 2 => 0.2]`. A *Quantum* is of its first sample's kind, cycles or seconds, and
+  blends samples of that kind only: its value is theirs weighted by what each asks for, and
+  its requirement their sum.
 - **`length`**, the number of *Quanta* in a sequence, after which the *Stream* ends; left out,
   it never ends.
 - **`seed`**, an integer, the seed its generators are built from; left out, the one
@@ -25,36 +30,55 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
 - **`idle`**, a value of the samples' type, is what an *Entry* holds while it waits; left out,
   the library gives none.
 
+A library any of whose samples asks for cycles needs a nominal frequency for each *Entry* (see
+[`workload`](@ref)).
+
 # Errors
 
-Throws `ArgumentError` where `samples` is empty, where `mix` is empty, gives a count below 1 or
-a probability below 0, or probabilities summing to 0, or where `length` is below 1.
+Throws `ArgumentError`:
+
+- where `samples` is empty, or a sample has no `value` or `weight`, or gives both `cycles`
+  and `seconds`, or neither;
+- where a sample's `cycles` or `seconds` can be 0 or less, its `minimum` not above 0, or its
+  distribution has no `minimum`;
+- where a distribution is a `Tuple` or an array, which `rand` would draw an element of;
+- where the samples' `cycles` and `seconds` are not all of one type, or their weights not all
+  of one;
+- where `mix` is empty, gives a count below 1 or a probability below 0, or probabilities
+  summing to 0, or where `length` is below 1.
 
 # Examples
-Two kinds of work, one twice as long as the other, each *Quantum* one of them:
+Work bound by the clock, and work bound by memory, which a lower clock does not slow:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity
 
-julia> using CalvanaEngine.Workload: SampleLibrary, validate_workload_model
+julia> using CalvanaEngine.Workload: SampleLibrary, ShapedGaussian, validate_workload_model
+
+julia> compute, memory = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(2e-10, 0.0, 0.1);
 
 julia> samples = [
-           (value = CMOSActivity(1e-9, 0.0, 0.0), cycles = (2e6, 0.5, 1e6), weight = (2.0, 0.5, 1.0)),
-           (value = CMOSActivity(2e-10, 0.0, 0.1), cycles = (1e6, 0.5, 5e5), weight = (1.0, 0.5, 1.0)),
+           (value = compute, cycles = ShapedGaussian(2e6, 0.5, 1e6), weight = ShapedGaussian(2.0, 0.5, 1.0)),
+           (value = memory, seconds = ShapedGaussian(4e-4, 0.5, 2e-4), weight = ShapedGaussian(1.0, 0.5, 0.5)),
        ];
 
 julia> w = SampleLibrary(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
 
 julia> validate_workload_model(w) === w
 true
+
+julia> SampleLibrary([(value = compute, cycles = ShapedGaussian(1e6, 0.5, 2e6), weight = ShapedGaussian(1.0, 0.0, 0.0))])
+ERROR: ArgumentError: sample 1's `cycles` can be -1.0e6, the least its distribution draws; a Quantum lasts some time, so give one whose `minimum` is above 0, such as a ShapedGaussian(m, shape, D) with m − |D| > 0
 ```
 """
-struct SampleLibrary{S<:AbstractActivity,R<:AbstractRNG}
+struct SampleLibrary{S<:AbstractActivity,L,W,R<:AbstractRNG,K}
     "Each sample's *Activity* value."
     values::Vector{S}
-    "Each sample's cycles, as `shaped_gaussian`'s `(m, shape, D)`."
-    cycles::Vector{NTuple{3,Float64}}
-    "Each sample's weight, as `shaped_gaussian`'s `(m, shape, D)`."
-    weights::Vector{NTuple{3,Float64}}
+    "The distribution of what each sample asks for, cycles or seconds."
+    amounts::Vector{L}
+    "Whether each sample asks for cycles, `true`, or seconds, `false`."
+    in_cycles::Vector{Bool}
+    "The distribution of each sample's weight."
+    weights::Vector{W}
     "The numbers of samples a *Quantum* may blend."
     counts::Vector{Int}
     "The cumulative probability of each count, ending at 1."
@@ -87,12 +111,31 @@ function SampleLibrary(
     isnothing(length) ||
         length >= 1 ||
         throw(ArgumentError("`length` is $(length); a sequence has 1 event or more"))
+    foreach(_check_sample, eachindex(samples), samples)
+    amounts = [
+        haskey(sample, :cycles) ? sample.cycles : sample.seconds for sample in samples
+    ]
+    weights = [sample.weight for sample in samples]
+    # One concrete type per role, so that every draw in the simulation's loop is compiled
+    # ahead rather than dispatched on the value.
+    _check_one_type("`cycles` and `seconds`", amounts)
+    _check_one_type("weights", weights)
     S = typeof(first(samples).value)
-    triple(x) = (Float64(x[1]), Float64(x[2]), Float64(x[3]))
-    return SampleLibrary{S,generator}(
+    in_cycles = Bool[haskey(sample, :cycles) for sample in samples]
+    # What its Quanta ask for, as a type: a library of one kind asks for that kind alone, so
+    # that the manager serving it carries no second kind.
+    K = if all(in_cycles)
+        Cycles
+    elseif any(in_cycles)
+        Union{Cycles,Seconds}
+    else
+        Seconds
+    end
+    return SampleLibrary{S,eltype(amounts),eltype(weights),generator,K}(
         S[sample.value for sample in samples],
-        [triple(sample.cycles) for sample in samples],
-        [triple(sample.weight) for sample in samples],
+        amounts,
+        in_cycles,
+        weights,
         Int[count for (count, _) in mix],
         cumsum(Float64[p / total for (_, p) in mix]),
         isnothing(length) ? typemax(Int) : Int(length),
@@ -102,28 +145,102 @@ function SampleLibrary(
 end
 
 """
-    StochasticWorkload{S,R}
+    _check_sample(i::Int, sample::NamedTuple) -> Nothing
+
+Throw `ArgumentError` where `sample`, the `i`-th, has no `value` or `weight`, gives both
+`cycles` and `seconds` or neither, asks for what can be 0 or less, or gives a collection where a
+distribution is due.
+"""
+function _check_sample(i::Int, sample::NamedTuple)
+    for key in (:value, :weight)
+        haskey(sample, key) || throw(ArgumentError("sample $(i) has no `$(key)`"))
+    end
+    cycles, seconds = haskey(sample, :cycles), haskey(sample, :seconds)
+    cycles == seconds && throw(
+        ArgumentError(
+            "sample $(i) gives $(cycles ? "both `cycles` and `seconds`" : "neither `cycles` " *
+            "nor `seconds`"); give one: `cycles = d` for work that runs faster at a higher " *
+            "clock, `seconds = d` for work that lasts the same at any",
+        ),
+    )
+    key = cycles ? :cycles : :seconds
+    _check_distribution(i, key, sample[key])
+    _check_distribution(i, :weight, sample.weight)
+    d = sample[key]
+    # Base's `minimum(itr)` takes anything, and fails inside on a value it cannot iterate.
+    which(minimum, Tuple{typeof(d)}) !== which(minimum, Tuple{Any}) || throw(
+        ArgumentError(
+            "sample $(i)'s `$(key)` is a $(nameof(typeof(d))), which has no method of " *
+            "`minimum`; give a distribution that says the least value it draws",
+        ),
+    )
+    least = minimum(d)
+    least > 0 || throw(
+        ArgumentError(
+            "sample $(i)'s `$(key)` can be $(least), the least its distribution draws; a " *
+            "Quantum lasts some time, so give one whose `minimum` is above 0, such as a " *
+            "ShapedGaussian(m, shape, D) with m − |D| > 0",
+        ),
+    )
+    return nothing
+end
+
+"""
+    _check_distribution(i::Int, key::Symbol, d) -> Nothing
+
+Throw `ArgumentError` where `d`, sample `i`'s `key`, is a `Tuple` or an array, which `rand`
+draws an element of rather than a value.
+"""
+function _check_distribution(i::Int, key::Symbol, d)
+    (d isa Tuple || d isa AbstractArray) || return nothing
+    return throw(
+        ArgumentError(
+            "sample $(i)'s `$(key)` is $(repr(d)), which `rand` draws an element of; give a " *
+            "distribution, such as `ShapedGaussian(m, shape, D)`",
+        ),
+    )
+end
+
+"""
+    _check_one_type(what::String, xs::Vector) -> Nothing
+
+Throw `ArgumentError` where `xs`, the samples' `what`, are not all of one concrete type.
+"""
+function _check_one_type(what::String, xs::Vector)
+    isconcretetype(eltype(xs)) && return nothing
+    return throw(
+        ArgumentError(
+            "the samples' $(what) are of the types " *
+            join(unique(string(nameof(typeof(x))) for x in xs), ", ") *
+            "; give them all one type",
+        ),
+    )
+end
+
+"""
+    StochasticWorkload{S,L,W,R,K}
 
 The closed-loop workload model drawing each *Stream*'s sequence at random from a
 [`SampleLibrary`](@ref), built for one chip's *Entries* by
 [`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s *Stream*, its
 generator, and the *Quanta* it has drawn. Each *Quantum* blends as many samples as `mix` draws,
-chosen by their weights, its value their values weighted by their cycles, through
-[`combine_activities`](@ref CalvanaEngine.Power.combine_activities), and asks for their cycles'
-sum, as [`Cycles`](@ref): a *Stream* runs faster at a higher frequency, and at 0 Hz makes no
-progress.
+chosen by their weights, the first of either kind and the others of its kind, its value theirs
+weighted by what each asks for, through
+[`combine_activities`](@ref CalvanaEngine.Power.combine_activities): it asks for their
+[`Cycles`](@ref), so that it runs faster at a higher frequency and at 0 Hz makes no progress,
+or their [`Seconds`](@ref), which last the same at any. Its [`requirement_type`](@ref) is
+`Cycles` or `Seconds` where every sample asks for that kind, `Union{Cycles,Seconds}` where its
+samples ask for both.
 
 - **Every *Entry* of a *Stream* draws from a generator seeded alike**, so a duplicated
   *Stream* runs the same sequence at each clock, each at its own pace, and an *Entry* rewound
   draws the same sequence again.
-- **A draw of no cycles is drawn again**, and not counted: a sequence of `length` holds that
-  many *Quanta*.
-
-Its progress is in cycles.
+- **Every draw is a *Quantum***: none is of no length, so a sequence of `length` holds that
+  many *Quanta*, drawn one each.
 """
-struct StochasticWorkload{S<:AbstractActivity,R<:AbstractRNG} <: AbstractWorkloadModel
+struct StochasticWorkload{S<:AbstractActivity,L,W,R<:AbstractRNG,K} <: AbstractWorkloadModel
     "The library its sequences are drawn from."
-    library::SampleLibrary{S,R}
+    library::SampleLibrary{S,L,W,R,K}
     "Each *Entry*'s *Stream*."
     stream::Vector{Int}
     "Each *Entry*'s generator."
@@ -139,17 +256,17 @@ end
 function activity_type(::Union{SampleLibrary{S},StochasticWorkload{S}}) where {S}
     return S
 end
-requirement_type(::StochasticWorkload) = Cycles
+requirement_type(::StochasticWorkload{S,L,W,R,K}) where {S,L,W,R,K} = K
 idle_activity(w::SampleLibrary) = w.idle
 idle_activity(w::StochasticWorkload) = w.library.idle
 
-function instantiate(w::SampleLibrary{S,R}, setup) where {S,R}
+function instantiate(w::SampleLibrary{S,L,W,R,K}, setup) where {S,L,W,R,K}
     n = Base.length(setup.stream)
     # Every Entry of a Stream starts from its Stream's seed, so duplicates draw alike.
     master = R(something(w.seed, setup.seed))
     seeds = [R(rand(master, UInt64)) for _ in 1:(setup.nstreams)]
     start = [copy(seeds[setup.stream[e]]) for e in 1:n]
-    return StochasticWorkload{S,R}(
+    return StochasticWorkload{S,L,W,R,K}(
         w,
         collect(Int, setup.stream),
         [copy(x) for x in start],
@@ -167,24 +284,19 @@ end
 
 function next_quantum!(w::StochasticWorkload, e::Int, F, V)
     w.drawn[e] >= w.library.length && return nothing
-    while true
-        value, cycles = _draw!(w, e)
-        if cycles > 0
-            w.drawn[e] += 1
-            return value => Cycles(cycles)
-        end
-    end
+    w.drawn[e] += 1
+    return _draw!(w, e)
 end
 
 """
-    _draw!(w::StochasticWorkload{S}, e::Int) -> Tuple{S,Float64}
+    _draw!(w::StochasticWorkload{S,L,W,R,K}, e::Int) -> Pair{S,<:K}
 
 Draw *Entry* `e`'s next *Quantum* from its generator: how many samples it blends, which, by
-their weights, and each one's cycles; return its value, the samples' values weighted by their
-cycles, and its cycles.
+their weights, the first of either kind and the others of its kind, and what each asks for;
+return its value, the samples' values weighted by what each asks for, and its requirement.
 """
-function _draw!(w::StochasticWorkload{S}, e::Int) where {S}
-    (; values, cycles, weights, counts, cumulative) = w.library
+function _draw!(w::StochasticWorkload{S,L,W,R,K}, e::Int) where {S,L,W,R,K}
+    (; values, amounts, in_cycles, weights, counts, cumulative) = w.library
     rng = w.rng[e]
     u = rand(rng)
     count = last(counts)
@@ -194,37 +306,71 @@ function _draw!(w::StochasticWorkload{S}, e::Int) where {S}
             break
         end
     end
-    sum_scores = 0.0
+    sum_cycles = sum_seconds = 0.0
     for i in eachindex(weights)
-        m, shape, D = weights[i]
-        w.scores[i] = max(0.0, shaped_gaussian(m, shape, D; rng))
-        sum_scores += w.scores[i]
+        score = max(0.0, rand(rng, weights[i]))
+        w.scores[i] = score
+        in_cycles[i] ? (sum_cycles += score) : (sum_seconds += score)
     end
-    blend, total = first(values), 0.0
-    for _ in 1:count
-        i = _choose(w.scores, sum_scores, rng)
-        m, shape, D = cycles[i]
-        c = max(0.0, shaped_gaussian(m, shape, D; rng))
-        c > 0 || continue
-        blend =
-            iszero(total) ? values[i] : combine_activities((blend, values[i]), (total, c))
-        total += c
+    first_sample = _choose(w.scores, in_cycles, nothing, sum_cycles + sum_seconds, rng)
+    kind = in_cycles[first_sample]
+    sum_kind = kind ? sum_cycles : sum_seconds
+    blend, total = values[first_sample], rand(rng, amounts[first_sample])
+    for _ in 2:count
+        i = _choose(w.scores, in_cycles, kind, sum_kind, rng)
+        x = rand(rng, amounts[i])
+        blend = combine_activities((blend, values[i]), (total, x))
+        total += x
     end
-    return blend, total
+    return blend => _requirement(K, kind, total)
 end
 
 """
-    _choose(scores::Vector{Float64}, total::Float64, rng) -> Int
+    _requirement(K::Type, in_cycles::Bool, x::Float64) -> K
 
-Choose an index of `scores` with a probability in proportion to its score; uniformly where all
-are 0.
+Return a requirement of `x` of the kind `K`, a library's: where it holds both, `Cycles` where
+`in_cycles`, `Seconds` otherwise.
 """
-function _choose(scores::Vector{Float64}, total::Float64, rng)
-    total > 0 || return rand(rng, eachindex(scores))
-    r = rand(rng) * total
-    for i in eachindex(scores)
-        r -= scores[i]
-        r < 0 && return i
+_requirement(::Type{Cycles}, ::Bool, x::Float64) = Cycles(x)
+_requirement(::Type{Seconds}, ::Bool, x::Float64) = Seconds(x)
+_requirement(::Type, in_cycles::Bool, x::Float64) = in_cycles ? Cycles(x) : Seconds(x)
+
+"""
+    _choose(scores::Vector{Float64}, in_cycles::Vector{Bool}, kind, total::Float64, rng) -> Int
+
+Choose an index of `scores` among the samples of `kind`, `true` for cycles and `false` for
+seconds, or among all where `kind` is `nothing`, with a probability in proportion to its score;
+uniformly where all their scores are 0. `total` is the sum of their scores.
+"""
+function _choose(
+    scores::Vector{Float64}, in_cycles::Vector{Bool}, kind, total::Float64, rng
+)
+    if total > 0
+        r = rand(rng) * total
+        chosen = 0
+        for i in eachindex(scores)
+            (_of_kind(in_cycles, i, kind) && scores[i] > 0) || continue
+            chosen = i
+            r -= scores[i]
+            r < 0 && return i
+        end
+        # Only rounding leaves `r` at 0 or above here: the last one of a score is taken.
+        return chosen
     end
-    return lastindex(scores)
+    k = rand(rng, 1:count(i -> _of_kind(in_cycles, i, kind), eachindex(in_cycles)))
+    for i in eachindex(in_cycles)
+        _of_kind(in_cycles, i, kind) || continue
+        k -= 1
+        iszero(k) && return i
+    end
+    return throw(AssertionError("no sample of the kind chosen, though the first was of it"))
 end
+
+"""
+    _of_kind(in_cycles::Vector{Bool}, i::Int, kind) -> Bool
+
+Return whether sample `i` is of `kind`, `true` for cycles and `false` for seconds; every sample
+is where `kind` is `nothing`.
+"""
+_of_kind(in_cycles::Vector{Bool}, i::Int, kind::Bool) = in_cycles[i] == kind
+_of_kind(::Vector{Bool}, ::Int, ::Nothing) = true

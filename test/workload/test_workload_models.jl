@@ -10,7 +10,7 @@ using CalvanaEngine.Workload:
     Reroute,
     SampleLibrary,
     Seconds,
-    shaped_gaussian,
+    ShapedGaussian,
     TraceData,
     activity_values,
     as_trace,
@@ -25,7 +25,7 @@ using CalvanaEngine.Workload:
     rewind!,
     validate_workload_model,
     workload
-using Random: MersenneTwister, Xoshiro
+using Random: Random, AbstractRNG, MersenneTwister, Xoshiro
 using Test
 
 """A workload model whose *Quanta* are of another *Activity* type than it names."""
@@ -48,6 +48,39 @@ CalvanaEngine.Power.activity_type(::_Empty) = CMOSActivity
 CalvanaEngine.Workload.requirement_type(::_Empty) = Seconds
 CalvanaEngine.Workload.rewind!(w::_Empty, e::Int) = w
 CalvanaEngine.Workload.next_quantum!(::_Empty, e::Int, F, V) = nothing
+
+"""A distribution that always draws `x`."""
+struct _Exactly
+    x::Float64
+end
+
+Random.rand(::AbstractRNG, d::Random.SamplerTrivial{_Exactly}) = d[].x
+Base.minimum(d::_Exactly) = d.x
+
+"""A distribution that says nothing of the least value it draws."""
+struct _Unbounded end
+
+Random.rand(::AbstractRNG, ::Random.SamplerTrivial{_Unbounded}) = 1.0
+
+"""A workload model whose *Quanta* alternate between two values and requirements."""
+struct _Alternating{A,B} <: AbstractWorkloadModel
+    first::Pair{CMOSActivity,A}
+    second::Pair{CMOSActivity,B}
+    given::Vector{Int}
+end
+
+function _Alternating(a::CMOSActivity, b::CMOSActivity, ra, rb)
+    return _Alternating(a => ra, b => rb, zeros(Int, 4))
+end
+
+CalvanaEngine.Power.activity_type(::_Alternating) = CMOSActivity
+CalvanaEngine.Workload.idle_activity(w::_Alternating) = w.second.first
+CalvanaEngine.Workload.requirement_type(::_Alternating{A,B}) where {A,B} = Union{A,B}
+CalvanaEngine.Workload.rewind!(w::_Alternating, e::Int) = (w.given[e]=0; w)
+function CalvanaEngine.Workload.next_quantum!(w::_Alternating, e::Int, F, V)
+    w.given[e] += 1
+    return isodd(w.given[e]) ? w.first : w.second
+end
 
 """
 Run `phases` as *Stream* `:MEMORY`, on one clock, `:COMPUTE` holding `quiet` beside it, until
@@ -339,11 +372,13 @@ end
     end
 end
 
-@testset "shaped_gaussian" begin
+@testset "ShapedGaussian" begin
     rng = Xoshiro(20261023)
-    draws(shape) = [shaped_gaussian(10.0, shape, 2.0; rng) for _ in 1:20_000]
-    @testset "no value leaves m ± D, at any shape" begin
+    draws(shape) = [rand(rng, ShapedGaussian(10.0, shape, 2.0)) for _ in 1:20_000]
+    @testset "no value leaves m ± D, at any shape; minimum and maximum say so" begin
         @test all(shape -> all(v -> 8 <= v <= 12, draws(shape)), (0.0, 0.3, 0.7, 1.0))
+        d = ShapedGaussian(10.0, 0.5, -2.0)
+        @test minimum(d) == 8.0 && maximum(d) == 12.0
     end
     @testset "shape gathers the values: the spread falls as shape grows" begin
         # The formula once divided by the spread it had multiplied by, so shape changed nothing.
@@ -353,9 +388,13 @@ end
         @test spreads[3] < spreads[1] / 20
     end
     @testset "D = 0 gives m; a seeded generator repeats the values" begin
-        @test shaped_gaussian(3.0, 0.5, 0.0) == 3.0
-        @test shaped_gaussian(0.0, 0.2, 1.0; rng=Xoshiro(5)) ==
-            shaped_gaussian(0.0, 0.2, 1.0; rng=Xoshiro(5))
+        @test rand(Xoshiro(1), ShapedGaussian(3.0, 0.5, 0.0)) == 3.0
+        @test rand(Xoshiro(5), ShapedGaussian(0.0, 0.2, 1.0)) ==
+            rand(Xoshiro(5), ShapedGaussian(0.0, 0.2, 1.0))
+    end
+    @testset "a NaN shape or D is refused, where it once drew for ever" begin
+        @test_throws "`shape` and `D` are NaN and 1.0" ShapedGaussian(1.0, NaN, 1.0)
+        @test_throws "`shape` and `D` are 0.5 and NaN" ShapedGaussian(1.0, 0.5, NaN)
     end
 end
 
@@ -363,22 +402,30 @@ end
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
     chip_power, catalog = _workload_power()
     V = [0.8, 0.9]
+    nominal = [2e9, 2e9]
+    exactly(x) = ShapedGaussian(x, 0.0, 0.0)
     # One sample of exactly `cycles` cycles: every event alike.
     fixed(cycles; kw...) = SampleLibrary(
-        [(value=busy, cycles=(cycles, 0.0, 0.0), weight=(1.0, 0.0, 0.0))];
-        idle=quiet,
-        kw...,
+        [(value=busy, cycles=exactly(cycles), weight=exactly(1.0))]; idle=quiet, kw...
     )
     library = [
-        (value=busy, cycles=(2e6, 0.3, 1.5e6), weight=(2.0, 0.5, 1.0)),
-        (value=quiet, cycles=(1e6, 0.3, 8e5), weight=(1.0, 0.5, 1.0)),
+        (
+            value=busy,
+            cycles=ShapedGaussian(2e6, 0.3, 1.5e6),
+            weight=ShapedGaussian(2, 0.5, 1),
+        ),
+        (
+            value=quiet,
+            cycles=ShapedGaussian(1e6, 0.3, 8e5),
+            weight=ShapedGaussian(1, 0.5, 1),
+        ),
     ]
     rows(h, e) = [
         (h.start[r], h.steps_held[r], h.ceq[r], h.pact[r]) for
         r in eachindex(h.entry) if h.entry[r] == e
     ]
 
-    @testset "progress follows the frequency, and is measured against the nominal one" begin
+    @testset "progress is the work's time at the nominal frequency, nominal progress the time served" begin
         run = dry_run(
             fixed(2e6),
             chip_power,
@@ -388,14 +435,84 @@ end
             dt=1e-3,
             steps=4,
             multiclock=:duplicate,
-            nominal_frequency=[2e9, 2e9],
+            nominal_frequency=nominal,
         )
         h = only(history(run))
         fast, slow = h.entry .== 1, h.entry .== 2
         @test h.steps_held[fast] == [1, 1, 1, 1] && h.steps_held[slow] == [2, 2]
-        @test all(≈(2e6), h.progress)
-        @test h.nominal_progress[fast] == fill(2e6, 4) &&
-            h.nominal_progress[slow] == fill(4e6, 2)
+        @test all(≈(1e-3), h.progress)    # 2e6 cycles at 2 GHz, at either clock
+        @test h.nominal_progress[fast] == fill(1e-3, 4) &&
+            h.nominal_progress[slow] == fill(2e-3, 2)
+    end
+
+    @testset "a step of cycles and seconds counts each at its time at the nominal frequency" begin
+        # The account once added the seconds to the cycles, as if both were cycles. At 1 GHz,
+        # nominal 2 GHz: 0.5 ms of 5e5 cycles, which would take 0.25 ms, then 0.5 ms of seconds.
+        model = _Alternating(busy, quiet, Cycles(5e5), Seconds(5e-4))
+        run = dry_run(
+            model,
+            chip_power,
+            [:MEMORY];
+            F=[1e9, 1e9],
+            V,
+            dt=1e-3,
+            steps=4,
+            nominal_frequency=nominal,
+        )
+        h = only(history(run))
+        @test all(≈(7.5e-4), h.progress) && all(≈(1e-3), h.nominal_progress)
+    end
+
+    @testset "a sample of seconds lasts the same at any clock, one of cycles does not" begin
+        waits = SampleLibrary(
+            [(value=busy, seconds=exactly(2e-3), weight=exactly(1.0))]; idle=quiet
+        )
+        for (w, held) in ((waits, [2, 2]), (fixed(2e6), [1, 2]))
+            run = dry_run(
+                w,
+                chip_power,
+                [:COMPUTE];
+                F=[2e9, 1e9],
+                V,
+                dt=1e-3,
+                steps=4,
+                multiclock=:duplicate,
+                nominal_frequency=nominal,
+            )
+            h = only(history(run))
+            @test [h.steps_held[findfirst(==(e), h.entry)] for e in 1:2] == held
+        end
+    end
+
+    @testset "a blended Quantum is of one kind, its first sample's" begin
+        mixed = SampleLibrary(
+            [
+                (value=busy, cycles=exactly(1e6), weight=exactly(1.0)),
+                (value=quiet, seconds=exactly(1e-3), weight=exactly(1.0)),
+            ];
+            mix=[2 => 1.0],
+        )
+        built = instantiate(mixed, (; nstreams=1, stream=[1], seed=UInt64(3)))
+        quanta = [next_quantum!(built, 1, 2e9, V) for _ in 1:200]
+        @test all(quanta) do (value, requirement)
+            if requirement isa Cycles
+                requirement == Cycles(2e6) && value.ceq ≈ busy.ceq
+            else
+                requirement == Seconds(2e-3) && value.pact ≈ quiet.pact
+            end
+        end
+        @test any(q -> q.second isa Cycles, quanta) &&
+            any(q -> q.second isa Seconds, quanta)
+    end
+
+    @testset "a library asks for the kinds its samples ask for, and no other" begin
+        kinds(samples) = requirement_type(
+            instantiate(SampleLibrary(samples), (; nstreams=1, stream=[1], seed=UInt64(1))),
+        )
+        cycles = (value=busy, cycles=exactly(1e6), weight=exactly(1.0))
+        seconds = (value=quiet, seconds=exactly(1e-3), weight=exactly(1.0))
+        @test kinds([cycles]) === Cycles && kinds([seconds]) === Seconds
+        @test kinds([cycles, seconds]) == Union{Cycles,Seconds}
     end
 
     @testset "a linked Entry ends an event, idles until the others end it, and they go on together" begin
@@ -407,6 +524,7 @@ end
             V,
             dt=1e-3,
             steps=6,
+            nominal_frequency=nominal,
         )
         h = only(history(run))
         fast = rows(h, 1)
@@ -428,6 +546,7 @@ end
             steps=40,
             multiclock=:duplicate,
             seed=3,
+            nominal_frequency=nominal,
         )
         h = only(history(run))
         @test rows(h, 1) == rows(h, 2)
@@ -438,7 +557,15 @@ end
         run(seed) = only(
             history(
                 dry_run(
-                    w, chip_power, [:MEMORY]; F=[2e9, 1e9], V, dt=1e-3, steps=10^6, seed
+                    w,
+                    chip_power,
+                    [:MEMORY];
+                    F=[2e9, 1e9],
+                    V,
+                    dt=1e-3,
+                    steps=10^6,
+                    seed,
+                    nominal_frequency=nominal,
                 ),
             ),
         )
@@ -466,6 +593,7 @@ end
                         dt=1e-3,
                         steps=30,
                         seed,
+                        nominal_frequency=nominal,
                     ),
                 ),
             ),
@@ -483,30 +611,50 @@ end
 
     @testset "a sequence of `length` Quanta ends its Stream" begin
         run = dry_run(
-            fixed(2e6; length=3), chip_power, [:MEMORY]; F=[2e9, 1e9], V, dt=1e-3, steps=100
+            fixed(2e6; length=3),
+            chip_power,
+            [:MEMORY];
+            F=[2e9, 1e9],
+            V,
+            dt=1e-3,
+            steps=100,
+            nominal_frequency=nominal,
         )
         @test run.now == 3
     end
 
     @testset "at 0 Hz an Entry makes no progress, and holds for every step left" begin
-        run = dry_run(fixed(2e6), chip_power, [:MEMORY]; F=[0.0, 1e9], V, dt=1e-3, steps=7)
+        run = dry_run(
+            fixed(2e6),
+            chip_power,
+            [:MEMORY];
+            F=[0.0, 1e9],
+            V,
+            dt=1e-3,
+            steps=7,
+            nominal_frequency=nominal,
+        )
         h = only(history(run))
-        @test h.steps_held == [7] && h.progress == [0.0]
+        @test h.steps_held == [7] && h.progress == [0.0] && h.nominal_progress ≈ [7e-3]
     end
 
     @testset "the manager allocates nothing over a stochastic workload, with no history" begin
-        w = SampleLibrary(library; mix=[1 => 0.7, 2 => 0.3], idle=quiet)
-        wl = workload(
-            chip_power,
-            [w => [:COMPUTE, :MEMORY]];
-            multiclock=:duplicate,
-            record=false,
-            seed=1,
-        )
-        F = [2e9, 1e9]
-        call() = next_input!(wl, F, V, 100, 1e-3)
-        call()
-        @test all(_ -> (@allocated call()) == 0, 1:50)
+        both = [library; [(value=quiet, seconds=exactly(3e-4), weight=exactly(1.0))]]
+        for samples in (library, both)
+            w = SampleLibrary(samples; mix=[1 => 0.7, 2 => 0.3], idle=quiet)
+            wl = workload(
+                chip_power,
+                [w => [:COMPUTE, :MEMORY]];
+                multiclock=:duplicate,
+                record=false,
+                seed=1,
+                nominal_frequency=nominal,
+            )
+            F = [2e9, 1e9]
+            call() = next_input!(wl, F, V, 100, 1e-3)
+            call()
+            @test all(_ -> (@allocated call()) == 0, 1:50)
+        end
     end
 
     @testset "validate_workload_model passes it, for one Stream or three" begin
@@ -514,6 +662,80 @@ end
         @test validate_workload_model(w) === w
         # The check once gave two frequencies however many Entries it built.
         @test validate_workload_model(w, 3) === w
+    end
+
+    @testset "any distribution `rand` draws from and `minimum` bounds is taken" begin
+        w = SampleLibrary([(value=busy, cycles=_Exactly(2e6), weight=_Exactly(1.0))])
+        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        @test next_quantum!(built, 1, 2e9, V) == (busy => Cycles(2e6))
+    end
+
+    @testset "a workload of cycles with no nominal frequency is refused" begin
+        @test_throws "the Streams `:COMPUTE`, `:MEMORY` have no nominal frequency" workload(
+            chip_power,
+            [SampleLibrary(library; idle=quiet) => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+        )
+        @test_throws "it asks for Cycles," dry_run(
+            fixed(1e6), chip_power, [:MEMORY]; F=[2e9, 1e9], V, dt=1e-3, steps=1
+        )
+        both = [library; [(value=quiet, seconds=exactly(1e-3), weight=exactly(1.0))]]
+        @test_throws "it asks for Cycles and Seconds" dry_run(
+            SampleLibrary(both; idle=quiet),
+            chip_power,
+            [:MEMORY];
+            F=[2e9, 1e9],
+            V,
+            dt=1e-3,
+            steps=1,
+        )
+        waits = SampleLibrary(
+            [(value=busy, seconds=exactly(1e-3), weight=exactly(1.0))]; idle=quiet
+        )
+        @test dry_run(waits, chip_power, [:MEMORY]; F=[2e9, 1e9], V, dt=1e-3, steps=3).now ==
+            3    # seconds alone need none
+    end
+
+    @testset "a library that could ask for no cycles is refused, where it once drew for ever" begin
+        never(d) = [(value=busy, cycles=d, weight=exactly(1.0))]
+        @test_throws "sample 1's `cycles` can be 0.0" SampleLibrary(never(exactly(0.0)))
+        @test_throws "can be -500000.0" SampleLibrary(
+            never(ShapedGaussian(1e6, 0.5, 1.5e6))
+        )
+        @test_throws "can be NaN" SampleLibrary(never(exactly(NaN)))
+        @test_throws "has no method of `minimum`" SampleLibrary(never(_Unbounded()))
+    end
+
+    @testset "a sample of both kinds, of neither, or of a missing field, refused" begin
+        d = exactly(1.0)
+        @test_throws "gives both `cycles` and `seconds`" SampleLibrary([(
+            value=busy, cycles=d, seconds=d, weight=d
+        )])
+        @test_throws "gives neither `cycles` nor `seconds`" SampleLibrary([(
+            value=busy, cycle=d, weight=d
+        )])
+        @test_throws "sample 1 has no `weight`" SampleLibrary([(value=busy, cycles=d)])
+        @test_throws "sample 1 has no `value`" SampleLibrary([(cycles=d, weight=d)])
+    end
+
+    @testset "a tuple where a distribution is due is refused, not drawn an element of" begin
+        @test_throws "which `rand` draws an element of" SampleLibrary([(
+            value=busy, cycles=(2e6, 0.5, 1e6), weight=exactly(1.0)
+        )])
+        @test_throws "sample 1's `weight` is (1.0, 0.0, 0.0)" SampleLibrary([(
+            value=busy, cycles=exactly(1e6), weight=(1.0, 0.0, 0.0)
+        )])
+    end
+
+    @testset "distributions of two types in one role are refused" begin
+        @test_throws "the samples' `cycles` and `seconds` are of the types ShapedGaussian, _Exactly" SampleLibrary([
+            (value=busy, cycles=exactly(1e6), weight=exactly(1.0)),
+            (value=busy, seconds=_Exactly(1e-3), weight=exactly(1.0)),
+        ])
+        @test_throws "the samples' weights are of the types" SampleLibrary([
+            (value=busy, cycles=exactly(1e6), weight=exactly(1.0)),
+            (value=busy, cycles=exactly(1e6), weight=_Exactly(1.0)),
+        ])
     end
 
     @testset "an empty library, a mix that cannot be drawn, or a length below 1, refused" begin

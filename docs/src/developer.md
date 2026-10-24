@@ -143,8 +143,9 @@ The walk through at the end of this page builds one.
   [`rewind!`](@ref CalvanaEngine.Workload.rewind!); the rest is written once, for every
   workload.
 - **The run's result is its history,** [`history`](@ref CalvanaEngine.Workload.history): one
-  row per event and *Entry*, saying who wrote it (`state`), with the event's progress and its
-  progress at nominal frequency, in its *Quanta*'s unit, each *Entry*'s rows covering every
+  row per event and *Entry*, saying who wrote it (`state`), with the event's progress, the time
+  its work would take at the nominal frequency, and the time it was served, each *Entry*'s rows
+  covering every
   step with no gap; what each *Entry* is, in [`entries`](@ref CalvanaEngine.Workload.entries); [`report`](@ref CalvanaEngine.Workload.report) gives the same of
   the current event while the run goes on. With `record=false` none is kept, and the call
   allocates nothing.
@@ -159,8 +160,8 @@ The walk through at the end of this page builds one.
   [`dry_run`](@ref CalvanaEngine.Workload.dry_run) runs one alone, and
   [`as_trace`](@ref CalvanaEngine.Workload.as_trace) turns a run into traces. The engine ships
   `TraceReplay`, which replays phases given in seconds, and `StochasticWorkload`, which draws
-  events of so many cycles from a library of samples, so that it runs faster at a higher
-  frequency.
+  *Quanta* from a library of samples, each of so many cycles, which run faster at a higher
+  frequency, or of so many seconds, which last the same at any.
 
 ## Words and the values that hold them
 
@@ -187,7 +188,7 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |
 | *Stream* | its *Activity*'s name, a `Symbol` | the *Streams* paired with a workload in `workload(chip_power, [w => [:COMPUTE]])`; an *Entry*'s `stream` in `entries(wl)` | the caller |
 | *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl)`; its *Stream* and clock in `entries(wl)` | `workload` |
-| *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` | what `next_quantum!(w, e, F, V)` returns | the workload model |
+| *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` or `value => Seconds(t)` | what `next_quantum!(w, e, F, V)` returns | the workload model |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from

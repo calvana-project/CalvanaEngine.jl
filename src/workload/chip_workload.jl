@@ -92,12 +92,12 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,M,P<:Tuple,H<:NamedTuple}
     filled::Vector{Int}
     "The tick of the step under way at which each *Entry*'s sequence ended, `-1` for none."
     ended_at::Vector{Int}
-    "Each *Entry*'s progress in its current event, in its workload model's unit."
+    "Each *Entry*'s progress in its current event: the time, in s, its work would take at its
+    nominal frequency."
     progress::Vector{Float64}
-    "Each *Entry*'s progress in the same time at its nominal frequency."
+    "Each *Entry*'s progress in the same time at its nominal frequency: the time, in s, it was
+    served."
     nominal_progress::Vector{Float64}
-    "The time, in s, each *Entry*'s current event's work would take at its nominal frequency."
-    scaled_time::Vector{Float64}
     "Who wrote each *Entry*'s values in its current event: `:run`, `:hold`, `:idle` or `:wait`."
     state::Vector{Symbol}
     "Each *Entry*'s row of the history still open, holding until it is written again; `0` for none."
@@ -174,18 +174,17 @@ Return each workload's live account, in the order [`workload`](@ref) was given t
 latest [`next_input!`](@ref) left it and readable while the run goes on: a `NamedTuple` with,
 for each *Entry*, the work of its current event,
 
-- **`progress`**, in its workload model's unit, cycles for [`Cycles`](@ref), seconds for
-  [`Seconds`](@ref);
-- **`nominal_progress`**, the work the same time would do at its nominal frequency;
-- **`scaled_time`**, the time, in s, the work done would take at its nominal frequency;
+- **`progress`**, the time, in s, the work done would take at its nominal frequency: a
+  *Quantum* of [`Cycles`](@ref) served for `τ` seconds at `F` counts `τ F / F_nominal`, one of
+  [`Seconds`](@ref) counts `τ` at any frequency;
+- **`nominal_progress`**, the progress the same time would make at its nominal frequency: the
+  time, in s, its *Quanta* were served;
 
 and **`model`**, the workload model's own report, or `nothing` where it keeps none. Read them;
 do not modify them.
 """
 function report(wl::ChipWorkload)
-    return map(
-        b -> (; b.progress, b.nominal_progress, b.scaled_time, model=b.report), wl.bound
-    )
+    return map(b -> (; b.progress, b.nominal_progress, model=b.report), wl.bound)
 end
 
 """
