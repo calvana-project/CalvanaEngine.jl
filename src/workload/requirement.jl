@@ -1,6 +1,11 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+# A requirement is what queueing theory calls a service requirement: an amount in a unit of its
+# own, served at a rate that depends on the frequency. A kind needs only its `service_rate`; the
+# time a Quantum takes, what is left after a cut and the progress it makes all follow from it, in
+# the manager, so a new kind runs unchanged. See `docs/src/workload/structure.md`.
+
 """
     AbstractRequirement
 

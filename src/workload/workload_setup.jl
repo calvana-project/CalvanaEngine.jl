@@ -1,6 +1,12 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+# The stage does every check once, so that the loop checks nothing: what each workload writes
+# against what each power model reads, every Stream run once, an idle value and a nominal
+# frequency where they are needed. It also routes each Entry to its Channels and builds each
+# model for its Entries from what the caller wrote without a chip. See
+# `docs/src/workload/structure.md`.
+
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
              at_end=:idle, until=:last, nominal_frequency=nothing, seed=nothing,

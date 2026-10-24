@@ -28,6 +28,14 @@ name.
 """
 module Workload
 
+# How the module is split. A workload model says only what happens: each Entry's next Quantum,
+# a value and how much work it holds, in cycles or seconds (`next_quantum!`). The manager,
+# `ChipWorkload`, owns every question of time for every model alike: rounding to the step,
+# mixing within it, serving at the frequency, cutting at control intervals, ends, barriers and
+# the account of progress. Those are functions of the Quanta alone, so written once here they
+# hold for every model, and a model is a short file. The whole design, with its formulas, is in
+# `docs/src/workload/structure.md`.
+
 using Random: Random, AbstractRNG, SamplerTrivial, Xoshiro, randn
 using ..Power:
     AbstractActivity,

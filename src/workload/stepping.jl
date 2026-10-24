@@ -6,6 +6,11 @@
 # each turn the Entry whose next event comes first in the step goes on: the end of its current
 # Quantum, or the start of its next. An Entry that ends, or that waits, does so at its own tick,
 # so that a barrier or a restart inside a step happens where it falls, not at the step's end.
+#
+# Each Entry's state is the residual of its current Quantum, in the requirement's own unit, which
+# does not depend on the frequency; time is derived from it as `left / service_rate(kind, F)`
+# whenever the Entry is served. Ends are rounded to the tick with the rounding carried, so the
+# error stays within half a tick and never accumulates. See `docs/src/workload/structure.md`.
 
 """
     _step!(b::_Bound, wl::ChipWorkload, V, steps_left::Int, dt::Float64) -> Nothing

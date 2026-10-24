@@ -1,0 +1,474 @@
+```@meta
+CurrentModule = CalvanaEngine
+```
+
+# How the workload is built, and why
+
+This page is for someone extending the workload, writing a model of their own, or reading the
+results of a run as a scientist would: what the [`Workload`](@ref CalvanaEngine.Workload)
+module computes, stated precisely, and the reasons behind each part of its design. The
+[developer page](../developer.md) says what each value is and
+which call makes it; the docstrings say how to call each name. This page says why it is built
+the way it is.
+
+The words in italics are the [glossary](@ref glossary-workload)'s.
+
+## What the workload is for
+
+A chip's dynamic power depends on what the chip is doing. The power models
+([`Power`](@ref CalvanaEngine.Power)) compute it from a few numbers per *Channel*, such as the
+switched capacitance `C_eq` of [`CMOSActivity`](@ref CalvanaEngine.Power.CMOSActivity), and the
+workload is what writes those numbers: for each [*Activity*](@ref glossary-power), at each step
+of the simulation, the values that hold there.
+
+The simulation advances in **control intervals**: stretches of many steps, hundreds to
+thousands, over which the frequency of each clock domain, `F`, and the voltage of each voltage
+domain, `V`, are fixed. A controller may change them only between two intervals. Within an
+interval the simulation runs this loop:
+
+```julia
+# One control interval of N steps of dt, at the frequencies F and voltages V.
+k = 0
+while k < N
+    n = next_input!(wl, F, V, N - k, dt)     # the steps the values now written hold
+    n == 0 && break                          # the run has ended
+    dynamic_power!(chip_power, V, F, activity_values(wl))
+    for _ in 1:n
+        static_power!(chip_power, T)         # and one step of the thermal model
+    end
+    k += n
+end
+```
+
+[`next_input!`](@ref CalvanaEngine.Workload.next_input!) is called **once per event**, each
+time some values change, not once per step: it writes the values and returns how many steps
+they hold. Dynamic power is recomputed only then, because between two events nothing it reads
+changes.
+
+Three properties shape the rest of the design:
+
+- **The workload is closed-loop.** A model is passed the frequency and the voltages it runs at,
+  and a piece of work bound by the clock takes longer at a lower frequency. So the workload
+  cannot be computed ahead of the simulation: it depends on the controller's decisions.
+- **It runs inside the simulation's loop.** Every call allocates nothing, and checks nothing that
+  setup could check once.
+- **Its result is an account, not a metric.** A run keeps what was served, when and at what
+  speed; utilisation, slowdown or throughput are computed from that afterwards.
+
+## The objects: *Streams*, *Entries*, *Channels*
+
+```text
+ Activity  COMPUTE ──► Stream  (the sequence of COMPUTE's values a workload runs)
+                         │
+                         ├─► Entry (COMPUTE, clock A) ──► every dynamic Channel of COMPUTE on clock A
+                         └─► Entry (COMPUTE, clock B) ──► every dynamic Channel of COMPUTE on clock B
+```
+
+- A **[*Stream*](@ref glossary-workload)** is the sequence of values one *Activity* is given.
+  A workload runs one or more *Streams*; [`workload`](@ref CalvanaEngine.Workload.workload)
+  pairs each workload with the *Activities* it runs, by name, and refuses an *Activity* run by
+  two workloads or by none.
+- An **[*Entry*](@ref glossary-workload)** is one *Stream* on one clock domain. The *Tiles* an
+  *Activity* drives may sit in several clock domains, and work bound by the clock progresses at
+  each domain's own rate: the same *Stream* is at different points of its sequence on two
+  clocks. Each *Entry* therefore has its own position in the sequence. `multiclock` says how the
+  *Entries* of one *Stream* relate. With `:duplicate`, each runs the sequence at its own pace.
+  With `:link`, they wait for each other at the end of each *Quantum*, the faster holding an
+  idle value meanwhile.
+- A **dynamic [*Channel*](@ref glossary-power)** is split by *Activity*, voltage domain, clock
+  domain and power model ([`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)). An
+  *Entry* ``(s, c)`` feeds every dynamic *Channel* of its *Activity* on clock ``c``, whatever its
+  voltage domain and power model. The voltage does not split an *Entry*, because nothing in the
+  workload's progress depends on it.
+
+Formally, with ``C(s)`` the clock domains of the *Tiles* of *Stream* ``s``'s *Activity*:
+
+```math
+\mathcal{E} = \{ (s, c) : c \in C(s) \}, \qquad
+(s, c) \;\longrightarrow\; \{ \text{Channels } (a(s), v, c, j) \text{ for every } v, j \}.
+```
+
+The routes from *Entries* to *Channels* are worked out once, at setup, and the manager copies
+each *Entry*'s value to its *Channels* when it changes (`_fan_out!` in
+`src/workload/chip_workload.jl`).
+
+## The division of labour: a model gives *Quanta*, the manager makes the steps
+
+A workload model says what happens. It does not deal with steps at all. Its one hot-path method
+is [`next_quantum!`](@ref CalvanaEngine.Workload.next_quantum!), which gives *Entry* `e`'s next
+**[*Quantum*](@ref glossary-workload)**: one *Activity* value and how much work it holds,
+
+```julia
+next_quantum!(w, e, F, V) -> value => requirement   # or nothing, at the sequence's end
+```
+
+for example `busy => Cycles(2.6e6)`, 2.6 million cycles of a busy core, or
+`quiet => Seconds(5e-4)`, half a millisecond of a measured trace. A model adds
+[`rewind!`](@ref CalvanaEngine.Workload.rewind!), to go back to the start of a sequence, and
+names the types it gives, [`activity_type`](@ref CalvanaEngine.Power.activity_type) and
+[`requirement_type`](@ref CalvanaEngine.Workload.requirement_type). Everything about time is the
+manager's, [`ChipWorkload`](@ref CalvanaEngine.Workload.ChipWorkload):
+
+| Done once, by the manager, for every model | Where |
+|---|---|
+| rounding each *Quantum*'s end to the step's ticks, the error carried and never accumulated | `_quantum_ticks`, `stepping.jl` |
+| mixing the *Quanta* that fall within one step into one value | `_mixed`, [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) |
+| serving each *Quantum* at its *Entry*'s frequency, and serving what is left at a new one | `_serve_alone!`, `_left_after` |
+| cutting at the end of a control interval, and resuming in the next | the `steps_left` cap, `_serve_alone!`, `_fill!` |
+| what a *Stream* does at its end, inside the step it ends in | `_end!`, `_after` |
+| waiting at barriers, exactly within a step | `_ready`, `_finish!`, `_hold_waiting!` |
+| the account of progress | `_account` |
+| the history | `_record!` |
+
+**Why.** These jobs are functions of the *Quanta* alone, never of what produces them: a trace
+and a stochastic model round, mix, cut and wait in the same way. Written into each model, they
+would be written once per model and get their own defects at the seams: the step a *Stream*
+ends in, a restart rounded up to the whole step, a rounding error drifting over a long run,
+a barrier that ends the step for every partner. Written once in the manager, every model gets
+them right, and a new model is a short file. The costs, accepted on purpose:
+
+- A model cannot round to the step in its own way.
+- A value cannot change inside a *Quantum*: a ramp is a sequence of short *Quanta*.
+- A model cannot wait on a condition of its own that is not expressed as other *Entries*'
+  progress (see [waiting](@ref workload-waiting)).
+
+## Requirements, service and the *Entry*'s state
+
+A *Quantum* ``q`` is a pair ``(x_q, R_q)``: an *Activity* value ``x_q`` and a **requirement** ``R_q``,
+an [`AbstractRequirement`](@ref CalvanaEngine.Workload.AbstractRequirement). A requirement has
+a kind ``\kappa`` and an **amount** ``r_q > 0`` in that kind's unit
+([`amount`](@ref CalvanaEngine.Workload.amount)). Each kind defines one function, its **service
+rate** ``\mu_\kappa(F)``: how much of its unit is served per second at frequency ``F``
+([`service_rate`](@ref CalvanaEngine.Workload.service_rate)).
+
+| Kind | Amount ``r`` | Service rate ``\mu(F)`` | Time at a fixed ``F`` |
+|---|---|---|---|
+| [`Seconds`](@ref CalvanaEngine.Workload.Seconds) | seconds | ``1`` | ``r``, whatever ``F`` |
+| [`Cycles`](@ref CalvanaEngine.Workload.Cycles) | cycles | ``F`` | ``r / F`` |
+| a caller's own, e.g. cycles each stalling ``s`` seconds on memory | cycles | ``F / (1 + s F)`` | ``r (1/F + s)`` |
+
+These are the terms of queueing theory for a job in a time-shared system (Kleinrock and
+Coffman, 1967): a *service requirement* served at a *service rate*, the service received so far
+the *attained service*, and what is still owed the *residual*.
+
+A *Quantum* started at time ``t_0`` ends at the first ``t_1`` by which it has been served its whole
+amount:
+
+```math
+\int_{t_0}^{t_1} \mu_\kappa\big(F(t)\big)\,\mathrm{d}t = r_q .
+```
+
+Since ``F`` is constant over each control interval, the integral is a sum of pieces, each served
+at one frequency.
+
+**The *Entry*'s state is its residual, in the requirement's own unit.** The manager keeps, for
+each *Entry*, the value ``x`` and the kind of its current *Quantum*, and the residual ``\rho``:
+cycles still owed for `Cycles`, seconds still owed for `Seconds` (the field `left` of
+`_Bound`, in `src/workload/chip_workload.jl`). The residual does not depend on the frequency.
+Time is derived from it whenever the *Entry* is served, at the frequency in force:
+
+```math
+t_\text{left} = \frac{\rho}{\mu_\kappa(F)} .
+```
+
+A *Quantum* of cycles cut at the end of an interval, with ``\rho`` cycles left, takes
+``\rho / F'`` seconds at the next interval's frequency ``F'``; one of seconds takes ``\rho`` seconds,
+whatever ``F'``. A model is never told that the frequency changed and never retimes anything.
+
+**Why this unit.** Work bound by the clock (instructions issued at the core's rate) is counted
+in cycles. Work whose time the core's clock does not set (a memory access, a device, a measured
+trace) is counted in seconds. Any other kind that has a rate fits as a new subtype with two
+methods; the manager runs it unchanged. A model may give *Quanta* of several kinds,
+`requirement_type(w) = Union{Cycles,Seconds}`. Julia stores such a small union inline and
+branches on it without dynamic dispatch. A model of one kind names that kind alone, so it pays
+nothing for the possibility.
+
+## Time inside a step: ticks
+
+The simulation's time is discrete, steps of ``\Delta t``; a *Quantum*'s end is not. The manager
+cuts each step into ``m`` **ticks** of ``\delta = \Delta t / m`` (the `ticks` keyword of
+[`workload`](@ref CalvanaEngine.Workload.workload), ``m = 2^{20}`` unless given) and rounds every
+*Quantum*'s end to a tick, carrying the rounding to the next *Quantum*. With ``\sigma`` the
+time carried, ``|\sigma| \le \delta/2``, a *Quantum* with residual ``\rho`` takes
+
+```math
+T = \operatorname{round}\!\left(\frac{\rho/\mu_\kappa(F) + \sigma}{\delta}\right) \text{ ticks},
+\qquad
+\sigma \leftarrow \frac{\rho}{\mu_\kappa(F)} + \sigma - T\delta
+```
+
+(`_quantum_ticks` and `_finish!`). Every *Quantum*'s end is therefore within half a tick of its
+exact time, and the error does not accumulate over a run: the end of the millionth *Quantum* is
+as close as the end of the first. Within a step, the arithmetic is on integers.
+
+When a *Quantum* is cut instead, at the end of a step or of an interval, the carried time is
+folded back into its residual, ``\rho \leftarrow \rho - \mu_\kappa(F)\,(k\delta - \sigma)`` after
+``k`` ticks (`_left_after`), so the cut itself adds no error.
+
+**Why ticks, and why ``2^{20}``.** Comparing two events within a step is then an integer
+comparison: no tolerance constant decides whether two ends coincide. Rounding each end once,
+from the time it is due, was also measured faster than keeping times in floating point. With
+``m = 2^{20}`` an end is at most ``2^{-21}`` of a step off, a relative error far below any model's
+accuracy, and an `Int` still counts up to ``2^{40}`` steps for one *Quantum*. A requirement
+longer than that is held for ever.
+
+## A step's value: the mix of its *Quanta*
+
+When several *Quanta* fall within step ``k``, the *Entry*'s value for that step is their
+combination, each weighted by the ticks it holds in the step:
+
+```math
+\bar{x}_k = \operatorname{combine}\big(\{x_q\}, \{k_q\}\big), \qquad
+\sum_q k_q = m ,
+```
+
+through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities), which defaults to
+the field-wise weighted mean, ``\bar{x}_k = \sum_q (k_q/m)\, x_q``.
+
+**Why the mean is right for the CMOS model.** At a fixed ``V`` and ``F``, the CMOS power
+
+```math
+P(x) = V^2 \big(F\, C_\text{eq} + C_\text{off}\big) + P_\text{act}
+```
+
+is linear in the fields ``x = (C_\text{eq}, C_\text{off}, P_\text{act})``, so the power of the
+mean is the mean of the powers, ``P(\bar{x}_k) = \sum_q (k_q/m)\, P(x_q)``. The step's energy,
+``\Delta t \cdot P(\bar{x}_k)``, is exactly the energy of its *Quanta*, to the tick. Holding one
+value per step therefore loses nothing for the thermal model, which takes one power per step. An *Activity* type for which the field-wise mean is wrong (an integer field, a model
+nonlinear in its fields) adds a method of `combine_activities`. The function lives in
+[`Power`](@ref CalvanaEngine.Power), beside the *Activity* types, because only the type's
+author knows how its values combine.
+
+## Events and holds
+
+Each call to [`next_input!`](@ref CalvanaEngine.Workload.next_input!) writes only the *Entries*
+whose values have run out, and returns the steps until the first next one does.
+
+- **A step covered by one *Quantum*.** If the current *Quantum* covers the step from its start,
+  ``T \ge m``, the *Entry* is given a **hold** of whole steps,
+  ``h_e = \min(\lfloor T/m \rfloor, L)``, where ``L`` is `steps_left`. Its work for those ``h_e``
+  steps is taken off its residual at once.
+- **A step that mixes.** Otherwise the step is filled tick by tick, ending one *Quantum* and
+  starting the next, and holds for ``h_e = 1``.
+- **The call returns** ``n = \min_e h_e \le L``. It then takes ``n`` off every *Entry*'s hold;
+  the *Entries* left at ``0`` are the ones the next call writes.
+
+**Why events.** The number of calls is the number of instants at which some *Entry*'s values
+change, which is what the power models need, and no more. An *Entry* whose *Quantum* spans
+hundreds of steps costs one call. A call costs a pass over the *Entries* in integers, plus the
+serving of the due ones; at the nominal size of 8 to 64 *Channels*, that pass is small.
+
+## Control intervals: `steps_left`
+
+`steps_left` is the number of steps left in the current control interval. A hold never
+reaches past it, so no hold crosses into the next interval. At the first call of each interval,
+every *Entry* is written again, and the time of its current *Quantum* is recomputed from its
+residual at the new frequency, ``\rho/\mu_\kappa(F')``. The contract with the simulation is:
+
+- **`F` and `V` stay the same between two calls**, except at the start of a new interval, which
+  the previous calls' `steps_left` reached exactly.
+- **The simulation runs exactly the ``n`` steps returned** before calling again.
+- **`steps_left` is at least 1.** `next_input!` returns ``0`` only at the run's end.
+
+**Cut invariance.** Where the run is cut does not change it: the same values, progress and end
+come out whether the simulation stops at every step or only where the frequency changes, to the
+tick. The manager's state at a cut is its residuals and the integer step count, and both
+resume exactly.
+
+**Why holds are paid for when written, not kept revocable.** An alternative keeps every hold
+open past the end of the interval and, at each call, takes back the holds of the *Entries*
+whose clock changed. It pays only when control instants come every few steps, or at moments
+not known in advance. In the intervals the engine is built for, hundreds to thousands of steps
+long, serving every *Entry* once per interval is a small cost against the interval's steps, and
+needs no branch on whether `F` changed. Recomputing every *Entry* at every call instead would
+redo the division for all of them at each workload event, where now only the due ones are
+served. `V` is not tracked at all. A *Quantum*'s value is fixed when it is drawn, and its
+duration depends on `F` alone. `V` is read only by a model drawing its next *Quantum* and by a
+[`Reroute`](@ref CalvanaEngine.Workload.Reroute)'s delivery, and every *Entry* is delivered
+again at each interval.
+
+## The account of progress
+
+For each event the manager records two numbers per *Entry*, in seconds. With ``F_i`` the frequency
+of each piece ``i`` of ``\tau_i`` seconds served in the event, and ``\hat{F}`` the *Entry*'s nominal
+frequency:
+
+```math
+\text{progress} = \sum_i \tau_i \, \frac{\mu_{\kappa_i}(F_i)}{\mu_{\kappa_i}(\hat{F})},
+\qquad
+\text{nominal progress} = \sum_i \tau_i .
+```
+
+**progress** is the time the work served would take at the nominal frequency. **nominal
+progress** is the time it was served. For `Cycles` a piece counts ``\tau F / \hat{F}``, and for
+`Seconds` ``\tau`` at any frequency. Their ratio is the speed relative to nominal: ``F/\hat{F}``
+for work bound by the clock, ``1`` for work that is not, and in between for a mix.
+
+- **The nominal frequency** is a property of each clock domain, given once at setup
+  (`nominal_frequency` in [`workload`](@ref CalvanaEngine.Workload.workload)), and never the
+  frequency the run starts at. It changes no timing: only the account reads it. A workload
+  asking only for `Seconds` needs none; any other is refused at setup without one.
+- **Why time, and not cycles.** Within one step an *Entry* may serve a *Quantum* of cycles and
+  then one of seconds; counting each as its time at the nominal frequency puts both in one unit.
+  Take one step of 1 ms at 1 GHz, nominal 2 GHz: 0.5 ms serves ``5\times10^5`` cycles, which take
+  0.25 ms at 2 GHz, and 0.5 ms serves 0.5 ms of seconds. The progress is 0.75 ms; counting the
+  seconds as the cycles that passed, or as nothing, would both give 0.5 ms. The same scaling is
+  Linux's frequency invariance, which scales the time a task runs by the current frequency over
+  a reference one, so that load measured at a low clock compares with load at a high one.
+- **At 0 Hz** a *Quantum* of cycles is not served: its time counts in the nominal progress and
+  nothing in the progress.
+
+[`report`](@ref CalvanaEngine.Workload.report) gives the current event's account while the run
+goes on, which is what a governor would read. [`history`](@ref CalvanaEngine.Workload.history)
+keeps every event's.
+
+## A *Stream*'s end, and the run's
+
+When an *Entry*'s sequence ends, which [`next_quantum!`](@ref
+CalvanaEngine.Workload.next_quantum!) signals with `nothing`, what follows is decided by its
+*Stream*'s `at_end`, **at the tick the sequence ended**, not at the next step:
+
+| `at_end` | the rest of the step, and after |
+|---|---|
+| `:idle` (default) | the *Stream*'s idle value |
+| `:hold` | the last value |
+| `:restart` | the sequence again from its start ([`rewind!`](@ref CalvanaEngine.Workload.rewind!)), inside the same step |
+| `:restart_together` | the idle value, until every such *Stream* of the workload has ended; then all start again at that moment |
+
+`until` decides when the whole run ends: at the first *Stream*'s end, once every *Stream* has
+ended (the default), once each has ended ``n`` times, or never. The run ends with the step the
+deciding end falls in, and the history is cut there. Every *Stream* has an idle value, its own
+or its workload's ([`idle_activity`](@ref CalvanaEngine.Workload.idle_activity)); setup refuses
+one without, so nothing can fail mid-run for the lack of it.
+
+**Why inside the step.** A *Stream* of 2.5 ms at steps of 1 ms has a third step that is half
+work and half what follows. Only a manager that knows both where the sequence ends and what
+`at_end` says can fill that step, and only if time inside a step belongs to one place.
+
+## [Waiting: barriers within a step](@id workload-waiting)
+
+Some *Entries* wait for others before starting a *Quantum*:
+
+- **`multiclock = :link`.** Before starting its ``q``-th *Quantum*, an *Entry* waits until every
+  other *Entry* of its *Stream* has served ``q-1``. A *Stream* on a fast and a slow clock then
+  stays in step, the faster idling.
+- **[`wait_for`](@ref CalvanaEngine.Workload.wait_for)**, a model's own barriers: before
+  *Entry* ``e`` starts *Quantum* ``q``, *Entry* ``k`` must have served ``c`` *Quanta*, for each pair
+  ``k \Rightarrow c`` the model gives.
+- **`:restart_together`**, above.
+
+A waiting *Entry* holds its *Stream*'s idle value and starts at the tick the last condition is
+met, inside a step if it falls there. Its hold across whole steps is that of the *Entry* it
+waits for, so that both are written again at the same call. *Entries* that wait for each other
+with none able to go on are a deadlock, and the call throws, naming them.
+
+**Coupled or not, decided at setup.** A workload whose *Entries* can never wait (no `link`, no
+`:restart_together`, no `wait_for` of its own) is served one *Entry* at a time, its state held
+in local variables for the call (`_serve_alone!`). A workload whose *Entries* may wait is served
+in the order its events fall within the step (`_next_event`). Both paths share the arithmetic,
+written as pure functions on scalars. The faster path is taken whenever it is correct, at no
+cost to the other.
+
+## A power model and a workload are locked by a type
+
+A dynamic power model names the *Activity* type it reads, `activity_type(::CMOSDynamic) =
+CMOSActivity`, and a workload names the type it writes. Setup accepts a pairing only where the
+two are the same type, and refuses it otherwise, naming both.
+
+- **Why a type and not field names.** Two models may both have a field called `ceq` with
+  different meanings. Matching by type means a model is only ever given values made for it, and
+  no field is merged across models.
+- **Bridging two types** is the caller's, through [`Reroute`](@ref
+  CalvanaEngine.Workload.Reroute)`(w, T) do x, V, F … end`. It wraps a workload so that its
+  values reach models reading `T` converted, at the voltage and frequency of each *Channel*
+  they reach. No model is edited.
+
+## What a caller writes, and what runs
+
+A caller writes a workload without a chip: a [`TraceData`](@ref CalvanaEngine.Workload.TraceData),
+phases in seconds per *Stream*, or a [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary),
+samples to draw from. Neither is itself a model. [`workload`](@ref
+CalvanaEngine.Workload.workload) builds each into the model for one chip's *Entries*, by
+[`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`. It passes `setup`, which
+holds the number of *Streams*, each *Entry*'s *Stream*, clock and nominal frequency, a seed,
+and each *Stream*'s settings:
+
+| Written | Built | Loop | Requirements |
+|---|---|---|---|
+| [`TraceData`](@ref CalvanaEngine.Workload.TraceData) | [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay) | open: `F` changes nothing | `Seconds` |
+| [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) | [`StochasticWorkload`](@ref CalvanaEngine.Workload.StochasticWorkload) | closed | `Cycles`, `Seconds`, or both, as its samples ask |
+
+**Why two halves.** What the caller writes is a formula and its parameters, reusable on any
+chip. The built form holds everything that can be computed for one chip before the first step:
+each *Entry*'s position, generators and buffers. This is the engine's rule for every model:
+work is done once, at setup.
+
+**The stochastic model.** Each *Quantum* blends a number of samples drawn from `mix`, chosen by
+weights drawn afresh at each *Quantum*. Its value is their combination, weighted by the amount
+each asks for, and its requirement is their sum. A *Quantum* is of its first sample's kind, and
+blends samples of that kind only, so its amount is in one unit. The amounts are drawn from any
+distribution `rand(rng, d)` accepts, such as [`ShapedGaussian`](@ref
+CalvanaEngine.Workload.ShapedGaussian) or one from Distributions.jl. Every draw must be above 0,
+which the constructor checks through `minimum(d)`, so a draw is never repeated. A library's
+requirement type is the union of the kinds its samples ask for: only a library that mixes kinds
+carries the union.
+
+**Random numbers.** One `seed` given to [`workload`](@ref CalvanaEngine.Workload.workload)
+derives a seed for each workload, and each workload a generator per *Stream*. Every *Entry* of
+a *Stream* starts from a copy of the same generator, so a duplicated *Stream* draws the same
+sequence on each clock, each at its own pace. A rewind restores the copy, so a restart draws the
+sequence again.
+
+## The history
+
+[`history`](@ref CalvanaEngine.Workload.history) is a `NamedTuple` of `Vector`s, one row per
+event and *Entry*. Its columns are `event`, `entry`, `state`, `repetition`, `start`,
+`steps_held`, `progress` and `nominal_progress`, then one per field of the *Activity* type.
+
+- **Each *Entry*'s rows cover every step run, with no gap**, and `state` says what wrote each
+  row: `:run` for the model's *Quanta*, `:hold` or `:idle` after the end, `:wait` at a
+  barrier. Every step of a run can be accounted for from the history alone, without running the
+  model again.
+- **A `NamedTuple` of `Vector`s is a table** to every package reading Tables.jl tables, such as
+  DataFrames, CSV and Arrow, while the engine depends on none of them. Long form, one row per
+  (event, *Entry*), keeps a run of any shape in one table.
+- **`record = false`** keeps none, and then `next_input!` allocates nothing at all.
+
+## Rules the code keeps
+
+- **Nothing allocates in the loop.** Every buffer is allocated at setup and typed concretely:
+  the *Activity* values as a vector of `isbits` structs, the requirements as a vector of one
+  kind or of a small union, stored inline. At the nominal size of 8 to 64 *Channels*, a vector
+  of structs was measured faster than a struct of vectors.
+- **The loop checks nothing.** What can be wrong with a workload is refused at setup, naming the
+  *Stream*: an *Activity* run twice or by none, a type mismatch, a *Stream* on two clocks with no
+  `multiclock`, a missing idle value, a missing nominal frequency. The inputs `F`, `V` and
+  `steps_left` are the simulation's to check, once, at its entry.
+- **An interface has a validator that checks the interface only.**
+  [`validate_workload_model`](@ref CalvanaEngine.Workload.validate_workload_model) builds a
+  model for made-up *Entries* and calls each method once. Whether the values are right is for
+  the model's tests and for [`dry_run`](@ref CalvanaEngine.Workload.dry_run), which runs a
+  workload alone, with no chip needed.
+
+## Where the code is
+
+| File | Holds |
+|---|---|
+| `src/workload/interface.jl` | the model interface: `next_quantum!`, `rewind!`, `requirement_type`, and the optional `wait_for`, `idle_activity`, `default_report` |
+| `src/workload/requirement.jl` | `AbstractRequirement`, `Seconds`, `Cycles`, `amount`, `service_rate` |
+| `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
+| `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
+| `src/workload/stepping.jl` | the stepping: ticks, mixing, service, the account, ends, waiting |
+| `src/workload/reroute.jl` | `Reroute` |
+| `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
+| `src/workload/sampling.jl` | `ShapedGaussian` |
+| `src/workload/models/` | `TraceData` and `TraceReplay`; `SampleLibrary` and `StochasticWorkload` |
+| `src/power/activity.jl` | `AbstractActivity`, `activity_type`, `combine_activities` |
+
+## References
+
+- L. Kleinrock and E. G. Coffman, *Distribution of attained service in time-shared systems*,
+  Journal of Computer and System Sciences 1(3), 1967: service requirement, service rate,
+  attained service.
+- The Linux kernel, `Documentation/scheduler/sched-capacity.rst`, *Frequency invariance*: time
+  scaled by the current frequency over a reference, `arch_scale_freq_capacity()`.

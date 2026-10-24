@@ -163,6 +163,9 @@ The walk through at the end of this page builds one.
   *Quanta* from a library of samples, each of so many cycles, which run faster at a higher
   frequency, or of so many seconds, which last the same at any.
 
+Why the workload is built this way, with the formulas it computes, is on its own page:
+[How the workload is built](workload/structure.md).
+
 ## Words and the values that hold them
 
 Many of the glossary's words are **roles**, not types: *Footprint*, *Extent*, *Claim* and

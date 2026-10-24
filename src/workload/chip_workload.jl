@@ -315,6 +315,13 @@ Add `x`'s fields to the columns of `h` of the same names.
     end
 end
 
+# One call per event, not per step: only the Entries whose values ran out are written, and the
+# call returns the fewest steps any Entry still holds. A hold never passes `steps_left`, the end
+# of the control interval, and its work is taken off when it is written; so each interval starts
+# by serving every Entry again at its new frequency, with no check of what changed. Holds taken
+# back only where `F` changed would pay only for intervals a few steps long. See
+# `docs/src/workload/structure.md`.
+
 """
     next_input!(wl::ChipWorkload, F, V, steps_left, dt) -> Int
 

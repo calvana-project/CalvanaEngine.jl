@@ -33,6 +33,7 @@ makedocs(;
             "Future features" => "description/future.md",
         ],
         "How the parts fit" => "developer.md",
+        "How the workload is built" => "workload/structure.md",
         "API" => [
             "CalvanaEngine" => "api/engine.md",
             "Description" => "api/description.md",
