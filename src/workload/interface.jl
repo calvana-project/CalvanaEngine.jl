@@ -28,6 +28,14 @@ It may add one of [`idle_activity`](@ref), its default idle value; of [`barrier_
 where its *Quanta* wait for other *Streams* (see [`Quantum`](@ref)); and of
 [`default_report`](@ref), a report of its own.
 
+What a model is built from, where it is not its own, adds methods of:
+
+- [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`, a function of `Power`,
+  which returns the model built for the *Entries* `setup` describes;
+- [`activity_type`](@ref CalvanaEngine.Power.activity_type)`(w)`, the same type as the built
+  model's, which [`workload`](@ref) reads before it builds anything;
+- optionally [`idle_activity`](@ref)`(w)`, the default idle value, read there too.
+
 Add the methods to the functions of their modules, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
 calls it. [`validate_workload_model`](@ref) checks a new model's interface.

@@ -139,7 +139,7 @@ them right, and a new model is a short file. The costs, accepted on purpose:
 
 A *Quantum* ``q`` is a pair ``(x_q, R_q)``: an *Activity* value ``x_q`` and a **requirement** ``R_q``,
 an [`AbstractRequirement`](@ref CalvanaEngine.Workload.AbstractRequirement). A requirement has
-a kind ``\kappa`` and an **amount** ``r_q > 0`` in that kind's unit
+a kind ``\kappa`` and an **amount** ``r_q \ge 0`` in that kind's unit, a *Quantum* of ``0`` served at once
 ([`amount`](@ref CalvanaEngine.Workload.amount)). Each kind defines one function, its **service
 rate** ``\mu_\kappa(F)``: how much of its unit is served per second at frequency ``F``
 ([`service_rate`](@ref CalvanaEngine.Workload.service_rate)).
@@ -286,7 +286,7 @@ long, serving every *Entry* once per interval is a small cost against the interv
 needs no branch on whether `F` changed. Recomputing every *Entry* at every call instead would
 redo the division for all of them at each workload event, where now only the due ones are
 served. `V` is not tracked at all. A *Quantum*'s value is fixed when it is drawn, and its
-duration depends on `F` alone. `V` is read only by a model drawing its next *Quantum* and by a
+duration depends on `F` alone. `V` is read only by a
 [`Reroute`](@ref CalvanaEngine.Workload.Reroute)'s delivery, and every *Entry* is delivered
 again at each interval.
 

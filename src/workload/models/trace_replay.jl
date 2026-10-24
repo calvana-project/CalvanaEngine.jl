@@ -12,7 +12,8 @@ one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
 - **`streams`** holds each *Stream*'s sequence in one of three forms. As phases, each a duration
   in s and the values it holds, `[0.002 => a, 0.0005 => b, …]`, which last the same at any
   frequency. As *Quanta*, each a value and its requirement, `[a => Cycles(2e6), b =>
-  Seconds(5e-4), …]`, whose [`Cycles`](@ref) last longer at a lower frequency. Or as
+  Seconds(5e-4), …]`, whose [`Cycles`](@ref) last longer at a lower frequency; a requirement may
+  be of any kind, a caller's own [`AbstractRequirement`](@ref) included. Or as
   [`Quantum`](@ref)s, which may carry a barrier, `[Quantum(a, Cycles(2e6), (1 => 3,)), …]`,
   its *Streams* numbered as the trace's. The phase `d => a` is the *Quantum* `a =>
   Seconds(d)`, and `a => r` is `Quantum(a, r)`, which waits for nothing; a sequence may mix

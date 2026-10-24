@@ -420,7 +420,7 @@ end
 
     @testset "dry_run runs a workload alone, and stops at its steps" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
-        wl = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=10)
+        wl = dry_run(trace, chip_power, [:MEMORY]; F, dt=1e-3, steps=10)
         h = only(history(wl))
         @test sum(h.steps_held) == 10 && wl.now == 10
         @test only(entries(wl)).stream == [:MEMORY]
@@ -430,7 +430,7 @@ end
         trace = TraceData(
             [repeat([0.0015 => busy, 0.0004 => quiet], 4), [0.003 => busy]]; idle=quiet
         )
-        given = (; F, V, dt=1e-3, steps=12, multiclock=:duplicate)
+        given = (; F, dt=1e-3, steps=12, multiclock=:duplicate)
         on_chip = dry_run(trace, chip_power, [:COMPUTE, :MEMORY]; given...)
         alone = dry_run(trace, [:COMPUTE, :MEMORY], [[1, 2], [1]]; given...)
         @test only(history(alone)) == only(history(on_chip))
@@ -440,12 +440,12 @@ end
 
     @testset "a frozen trace writes the run's values at the same steps, at any frequency" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
-        first_run = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
+        first_run = dry_run(trace, chip_power, [:MEMORY]; F, dt=1e-3, steps=15)
         (replay,) = as_trace(first_run; frozen=true, dt=1e-3)
         a = only(history(first_run))
         for F2 in (F, [0.5e9, 0.7e9])
             b = only(
-                history(dry_run(replay, chip_power, [:MEMORY]; F=F2, V, dt=1e-3, steps=15))
+                history(dry_run(replay, chip_power, [:MEMORY]; F=F2, dt=1e-3, steps=15))
             )
             @test b.start == a.start && b.steps_held == a.steps_held
             @test b.ceq ≈ a.ceq rtol = 1e-12
@@ -460,7 +460,6 @@ end
             chip_power,
             [:COMPUTE, :MEMORY];
             F,
-            V,
             dt=1e-3,
             steps=3,
             multiclock=:duplicate,
@@ -492,9 +491,7 @@ end
             idle=quiet,
             seed=7,
         )
-        given = (;
-            V, dt=1e-3, steps=60, multiclock=:duplicate, nominal_frequency=[2e9, 2e9]
-        )
+        given = (; dt=1e-3, steps=60, multiclock=:duplicate, nominal_frequency=[2e9, 2e9])
         run(w, F) = only(history(dry_run(w, [:S], [[1, 2]]; F, given...)))
         first_run = dry_run(library, [:S], [[1, 2]]; F, given...)
         (trace,) = as_trace(first_run)
@@ -512,7 +509,6 @@ end
             [:S],
             [[1, 2]];
             F,
-            V,
             dt=1e-3,
             steps=3,
             multiclock=:duplicate,
@@ -532,7 +528,6 @@ end
             [:A, :B],
             [[1, 2], [1]];
             F,
-            V,
             dt=1e-3,
             steps=100,
             multiclock=:duplicate,
@@ -548,7 +543,7 @@ end
 
     @testset "a trace keeps its Quanta's barriers, on any clocks its Streams are given" begin
         model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
-        given = (; F, V, dt=1e-3, steps=20)
+        given = (; F, dt=1e-3, steps=20)
         first_run = dry_run(model, [:A, :B], [[1], [1]]; given...)
         a = only(history(first_run))
         @test :wait in a.state                       # the second Stream waited
@@ -590,7 +585,7 @@ end
             )
             h = only(
                 history(
-                    dry_run(trace, [:A, :B, :C], [[1], [1], [1]]; F, V, dt=1e-3, steps=20),
+                    dry_run(trace, [:A, :B, :C], [[1], [1], [1]]; F, dt=1e-3, steps=20)
                 ),
             )
             third = h.entry .== 3
@@ -621,13 +616,7 @@ end
         h = only(
             history(
                 dry_run(
-                    trace,
-                    [:A => (at_end=:restart,), :B],
-                    [[1], [1]];
-                    F,
-                    V,
-                    dt=1e-3,
-                    steps=20,
+                    trace, [:A => (at_end=:restart,), :B], [[1], [1]]; F, dt=1e-3, steps=20
                 ),
             ),
         )
@@ -645,7 +634,6 @@ end
             [:A, :B],
             [[1], [1]];
             F,
-            V,
             dt=1e-3,
             steps=40,
             at_end=:restart_together,
@@ -660,7 +648,7 @@ end
         # The rows of a workload whose Entries may wait once kept the state of the row before
         # them, `:run`, through a barrier, a link and the idle value after the end.
         model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
-        h = only(history(dry_run(model, [:A, :B], [[1], [1]]; F, V, dt=1e-3, steps=20)))
+        h = only(history(dry_run(model, [:A, :B], [[1], [1]]; F, dt=1e-3, steps=20)))
         follower = findfirst(==(2), h.entry)
         @test (h.start[follower], h.steps_held[follower], h.state[follower]) ==
             (0, 2, :wait)
@@ -672,7 +660,6 @@ end
             [:S],
             [[1, 2]];
             F=[2e9, 1e9],
-            V,
             dt=1e-3,
             steps=5,
             multiclock=:link,
@@ -799,7 +786,6 @@ end
             chip_power,
             [:COMPUTE];
             F=[2e9, 1e9],
-            V,
             dt=1e-3,
             steps=4,
             multiclock=:duplicate,
@@ -822,7 +808,6 @@ end
             chip_power,
             [:MEMORY];
             F=[1e9, 1e9],
-            V,
             dt=1e-3,
             steps=4,
             nominal_frequency=nominal,
@@ -841,7 +826,6 @@ end
                 chip_power,
                 [:COMPUTE];
                 F=[2e9, 1e9],
-                V,
                 dt=1e-3,
                 steps=4,
                 multiclock=:duplicate,
@@ -967,7 +951,6 @@ end
             chip_power,
             [:COMPUTE => (multiclock=:link, idle=quiet)];
             F=[2e9, 1e9],
-            V,
             dt=1e-3,
             steps=6,
             nominal_frequency=nominal,
@@ -987,7 +970,6 @@ end
             chip_power,
             [:COMPUTE];
             F=[2e9, 2e9],
-            V,
             dt=1e-3,
             steps=40,
             multiclock=:duplicate,
@@ -1007,7 +989,6 @@ end
                     chip_power,
                     [:MEMORY];
                     F=[2e9, 1e9],
-                    V,
                     dt=1e-3,
                     steps=10^6,
                     seed,
@@ -1035,7 +1016,6 @@ end
                         chip_power,
                         [:MEMORY];
                         F=[2e9, 1e9],
-                        V,
                         dt=1e-3,
                         steps=30,
                         seed,
@@ -1061,7 +1041,6 @@ end
             chip_power,
             [:MEMORY];
             F=[2e9, 1e9],
-            V,
             dt=1e-3,
             steps=100,
             nominal_frequency=nominal,
@@ -1075,7 +1054,6 @@ end
             chip_power,
             [:MEMORY];
             F=[0.0, 1e9],
-            V,
             dt=1e-3,
             steps=7,
             nominal_frequency=nominal,
@@ -1123,7 +1101,7 @@ end
             multiclock=:duplicate,
         )
         @test_throws "it asks for Cycles," dry_run(
-            fixed(1e6), chip_power, [:MEMORY]; F=[2e9, 1e9], V, dt=1e-3, steps=1
+            fixed(1e6), chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=1
         )
         both = [library; [(value=quiet, seconds=exactly(1e-3), weight=exactly(1.0))]]
         @test_throws "it asks for Cycles and Seconds" dry_run(
@@ -1131,15 +1109,13 @@ end
             chip_power,
             [:MEMORY];
             F=[2e9, 1e9],
-            V,
             dt=1e-3,
             steps=1,
         )
         waits = SampleLibrary(
             [(value=busy, seconds=exactly(1e-3), weight=exactly(1.0))]; idle=quiet
         )
-        @test dry_run(waits, chip_power, [:MEMORY]; F=[2e9, 1e9], V, dt=1e-3, steps=3).now ==
-            3    # seconds alone need none
+        @test dry_run(waits, chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=3).now == 3    # seconds alone need none
     end
 
     @testset "a library that could ask for no cycles is refused, where it once drew for ever" begin
@@ -1194,7 +1170,7 @@ end
 
 @testset "repetitions that take no time" begin
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-    given = (; F=[1e9, 0.5e9], V=[0.8], dt=1e-3, steps=10, nominal_frequency=[1e9, 1e9])
+    given = (; F=[1e9, 0.5e9], dt=1e-3, steps=10, nominal_frequency=[1e9, 1e9])
     run(sequences, streams, clocks; kw...) =
         dry_run(TraceData(sequences; idle=quiet), streams, clocks; given..., kw...)
 

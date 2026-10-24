@@ -84,9 +84,9 @@ end
 
 """
     dry_run(w, streams::AbstractVector, clocks::AbstractVector;
-            F, V, dt, steps, multiclock=nothing, at_end=:idle, until=:last,
+            F, dt, steps, multiclock=nothing, at_end=:idle, until=:last,
             nominal_frequency=nothing, seed=nothing, ticks=2^20) -> ChipWorkload
-    dry_run(w, chip_power::ChipPower, streams::AbstractVector; F, V, dt, steps, …)
+    dry_run(w, chip_power::ChipPower, streams::AbstractVector; F, dt, steps, …)
 
 Run `w` alone on the *Streams* `streams`, with no power computed, for `steps` steps of `dt` s
 or until the run ends as `until` says, and return it as a [`ChipWorkload`](@ref) holding its
@@ -95,8 +95,9 @@ runs on, in the order of `streams`, so `[[1, 2], [1]]` puts the first on two clo
 second on one. Given a chip's power instead, each *Stream* runs on the clock domains of its
 *Activity*'s *Tiles*.
 
-`F` and `V` hold each clock and voltage domain's value by code, held for the whole run;
-`streams`, each a name or a name and its settings, `multiclock`, `at_end`, `until`,
+`F` holds each clock domain's frequency, in Hz, by code, held for the whole run; no voltage is
+asked for, since no power is computed and a model is told none. `streams`, each a name or a
+name and its settings, `multiclock`, `at_end`, `until`,
 `nominal_frequency`, `seed` and `ticks` are as [`workload`](@ref) takes them, the run also
 ending after `steps`.
 
@@ -105,7 +106,15 @@ For writing and checking a workload, and for making a trace with [`as_trace`](@r
 # Examples
 A trace run alone for 10 steps of 1 ms, then turned into traces: of its *Quanta*, and frozen:
 ```jldoctest
+julia> using CalvanaEngine: parse_config, parse_floorplan
+
+julia> using CalvanaEngine.Compile: compile
+
+julia> using CalvanaEngine.Catalog: align, tiles
+
 julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
+
+julia> using CalvanaEngine.Vocabulary: PowerModelType
 
 julia> using CalvanaEngine.Workload: TraceData, amount, as_trace, dry_run, history
 
@@ -141,7 +150,7 @@ julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
 
 julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
-julia> run = dry_run(trace, chip_power, [:COMPUTE]; F=[2e9], V=[0.8], dt=1e-3, steps=10);
+julia> run = dry_run(trace, chip_power, [:COMPUTE]; F=[2e9], dt=1e-3, steps=10);
 
 julia> only(history(run)).steps_held    # 2 ms; 1 ms; the last 0.5 ms, then idle
 3-element Vector{Int64}:
@@ -166,7 +175,6 @@ function dry_run(
     streams::AbstractVector,
     clocks::AbstractVector{<:AbstractVector{<:Integer}};
     F,
-    V,
     dt::Real,
     steps::Integer,
     multiclock=nothing,
@@ -185,7 +193,7 @@ function dry_run(
     names = Symbol[first(_named(stream)) for stream in streams]
     codes = [sort!(unique(Int.(c))) for c in clocks]
     alone = _alone(w, names, codes, streams, multiclock, at_end, nominal_frequency, seed)
-    return _dry_run(w, alone, F, V, Float64(dt), Int(steps), until, Int(ticks))
+    return _dry_run(w, alone, F, Float64(dt), Int(steps), until, Int(ticks))
 end
 
 function dry_run(w, chip_power::ChipPower, streams::AbstractVector; kw...)
@@ -196,13 +204,13 @@ function dry_run(w, chip_power::ChipPower, streams::AbstractVector; kw...)
 end
 
 """
-    _dry_run(w, alone::NamedTuple, F, V, dt::Float64, steps::Int, until, ticks::Int)
+    _dry_run(w, alone::NamedTuple, F, dt::Float64, steps::Int, until, ticks::Int)
         -> ChipWorkload
 
 Run `w`, resolved for its *Streams* as `alone` says, in a manager of its own feeding no power
 model, for `steps` steps or until the run ends.
 """
-function _dry_run(w, alone, F, V, dt::Float64, steps::Int, until, ticks::Int)
+function _dry_run(w, alone, F, dt::Float64, steps::Int, until, ticks::Int)
     _check_until(until)
     ends = Symbol[set.at_end for set in alone.settings]
     bound = _bind(w, alone.streams, alone.setup, (), true, ends)
@@ -212,7 +220,8 @@ function _dry_run(w, alone, F, V, dt::Float64, steps::Int, until, ticks::Int)
     )
     run = 0
     while run < steps
-        n = next_input!(wl, F, V, steps - run, dt)
+        # No Channel is fed, so the voltages, read only to deliver to Channels, are none.
+        n = next_input!(wl, F, (), steps - run, dt)
         iszero(n) && break
         run += n
     end
