@@ -467,7 +467,8 @@ ms]` at 2 GHz and `[2 ms, 2 ms]` at 1 GHz, and no one sequence in seconds replay
 - A frozen trace refuses a *Stream* on more than one clock domain.
 
 **Barriers name *Entries*** (`k ⇒ c`), so a trace holding them replays as recorded only where it
-runs the same *Streams* on the same clock domains. `link` is a *Stream* setting, given again at
+runs the same *Streams* on the same clock domains. On another number of *Entries*, some barrier
+would name an *Entry* that is not there: the trace warns, and is replayed without its barriers. `link` is a *Stream* setting, given again at
 replay, and needs nothing stored.
 
 ## Rules the code keeps

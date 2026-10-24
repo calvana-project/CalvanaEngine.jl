@@ -505,6 +505,11 @@ end
         (trace,) = as_trace(first_run)
         @test !isempty(trace.waits)
         @test only(history(dry_run(trace, [:A, :B], [[1], [1]]; given...))) == a
+        # On another number of Entries, it warns and replays without them.
+        three = @test_logs (:warn, r"replayed without them") dry_run(
+            trace, [:A, :B], [[1, 2], [1]]; given..., multiclock=:duplicate
+        )
+        @test !(:wait in only(history(three)).state)
         # Without them, the second Stream would run ahead.
         unbound = TraceData(
             [fill(busy => Seconds(2.5e-3), 4), fill(quiet => Seconds(1e-3), 4)]; idle=quiet
