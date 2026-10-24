@@ -13,6 +13,7 @@ using CalvanaEngine.Workload:
     ShapedGaussian,
     TraceData,
     activity_values,
+    amount,
     as_trace,
     dry_run,
     entries,
@@ -23,6 +24,7 @@ using CalvanaEngine.Workload:
     requirement_type,
     reset!,
     rewind!,
+    service_rate,
     validate_workload_model,
     workload
 using Random: Random, AbstractRNG, MersenneTwister, Xoshiro
@@ -80,6 +82,36 @@ CalvanaEngine.Workload.rewind!(w::_Alternating, e::Int) = (w.given[e]=0; w)
 function CalvanaEngine.Workload.next_quantum!(w::_Alternating, e::Int, F, V)
     w.given[e] += 1
     return isodd(w.given[e]) ? w.first : w.second
+end
+
+"""
+Serve *Entry* 1 of the built workload model `w` without the manager, in exact time, for `steps`
+steps of `dt`, step `k` (from 0) at the frequency `F(k)`; return each step's mean `ceq`, the
+progress of the whole run at the nominal frequency `nominal`, and the requirement types drawn.
+"""
+function _served_exactly(w, F, V, steps::Int, dt::Float64, nominal::Float64)
+    ceq, progress, kinds = zeros(steps), 0.0, Set{Type}()
+    value, requirement = next_quantum!(w, 1, F(0), V)
+    left = amount(requirement)
+    for k in 0:(steps - 1)
+        room = dt
+        while room > 0
+            rate = service_rate(requirement, F(k))
+            finish = left / rate
+            τ = min(room, finish)
+            ceq[k + 1] += τ * value.ceq / dt
+            progress += τ * rate / service_rate(requirement, nominal)
+            if finish <= room
+                push!(kinds, typeof(requirement))
+                value, requirement = next_quantum!(w, 1, F(k), V)
+                left = amount(requirement)
+            else
+                left -= τ * rate
+            end
+            room -= τ
+        end
+    end
+    return ceq, progress, kinds
 end
 
 """
@@ -424,6 +456,17 @@ end
         (h.start[r], h.steps_held[r], h.ceq[r], h.pact[r]) for
         r in eachindex(h.entry) if h.entry[r] == e
     ]
+    # `w` run as `:MEMORY`, on one clock; `:COMPUTE` holds `quiet` beside it.
+    function on_memory(w; until)
+        beside = TraceData([[Inf => quiet]]; idle=quiet)
+        return workload(
+            chip_power,
+            [w => [:MEMORY], beside => [:COMPUTE]];
+            multiclock=:duplicate,
+            nominal_frequency=nominal,
+            until,
+        )
+    end
 
     @testset "progress is the work's time at the nominal frequency, nominal progress the time served" begin
         run = dry_run(
@@ -481,6 +524,85 @@ end
             )
             h = only(history(run))
             @test [h.steps_held[findfirst(==(e), h.entry)] for e in 1:2] == held
+        end
+    end
+
+    @testset "a Quantum cut at a control instant is finished at the new frequency" begin
+        # 4e7 cycles take 20 steps at 2 GHz. F changes after 8, and the 2.4e7 cycles left take
+        # 30 steps at 0.8 GHz, or 26⅔ at 0.9 GHz, the last step two thirds busy, then idle.
+        # 0.02 s take 20 steps at any clock.
+        once(sample) = SampleLibrary([sample]; length=1, idle=quiet)
+        cycles = once((value=busy, cycles=exactly(4e7), weight=exactly(1.0)))
+        seconds = once((value=busy, seconds=exactly(0.02), weight=exactly(1.0)))
+        cases = (
+            (cycles, 0.8e9, [8, 30], 2.4e7 / 0.8e9),
+            (cycles, 0.9e9, [8, 26, 1], 2.4e7 / 0.9e9),
+            (seconds, 0.8e9, [8, 12], 0.012),
+            (seconds, 0.9e9, [8, 12], 0.012),
+        )
+        for (w, F2, calls, after) in cases
+            wl = on_memory(w; until=:first)
+            held = [next_input!(wl, [2e9, 1e9], V, 8, 1e-3)]
+            while (n = next_input!(wl, [F2, 1e9], V, 1000, 1e-3)) > 0
+                push!(held, n)
+            end
+            h = first(history(wl))
+            @test held == calls
+            @test sum(h.progress) ≈ 0.02          # the work's time at the nominal 2 GHz
+            @test sum(h.nominal_progress) ≈ 0.008 + after
+        end
+        wl = on_memory(cycles; until=:first)
+        next_input!(wl, [2e9, 1e9], V, 8, 1e-3)
+        next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
+        next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
+        @test first(history(wl)).ceq[end] ≈ (2 * busy.ceq + quiet.ceq) / 3 rtol = 3 / 2^20
+    end
+
+    @testset "cycles and seconds under a changing clock: each step's exact mean, however cut" begin
+        both = SampleLibrary(
+            [
+                (
+                    value=busy,
+                    cycles=ShapedGaussian(3e6, 0.3, 2e6),
+                    weight=ShapedGaussian(2, 0.5, 1),
+                ),
+                (
+                    value=quiet,
+                    seconds=ShapedGaussian(1.2e-3, 0.3, 9e-4),
+                    weight=ShapedGaussian(1, 0.5, 0.5),
+                ),
+            ];
+            mix=[1 => 0.7, 2 => 0.3],
+            idle=quiet,
+            seed=5,
+        )
+        steps, period = 600, 7
+        F(k) = (0.6e9, 1.0e9, 2.0e9, 1.3e9)[mod(k ÷ period, 4) + 1]
+        exact, progress, kinds = _served_exactly(
+            instantiate(both, (; nstreams=1, stream=[1], seed=UInt64(0))),
+            F,
+            V,
+            steps,
+            1e-3,
+            2e9,
+        )
+        @test kinds == Set([Cycles, Seconds])
+        # Cut where the clock changes, then at every step: the same steps either way.
+        for cut_every_step in (false, true)
+            wl = on_memory(both; until=:limit)
+            k = 0
+            while k < steps
+                to_change = cut_every_step ? 1 : period - k % period
+                k += next_input!(wl, [F(k), 1e9], V, min(to_change, steps - k), 1e-3)
+            end
+            h = first(history(wl))
+            ceq = zeros(steps)
+            for r in eachindex(h.start), s in h.start[r] .+ (0:(h.steps_held[r] - 1))
+                ceq[s + 1] = h.ceq[r]
+            end
+            # Each Quantum's end is rounded to the tick, 2^-20 of a step, at most half off.
+            @test maximum(abs.(ceq .- exact)) <= 3 / 2^20 * busy.ceq
+            @test sum(h.progress) ≈ progress atol = 3e-3 / 2^20
         end
     end
 
