@@ -28,7 +28,7 @@ It may add one of [`idle_activity`](@ref), its default idle value; of [`barrier_
 where its *Quanta* wait for other *Streams* (see [`Quantum`](@ref)); and of
 [`default_report`](@ref), a report of its own.
 
-What a model is built from, where it is not its own, adds methods of:
+A value a model is built from, for a model that is not its own, adds methods of:
 
 - [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`, a function of `Power`,
   which returns the model built for the *Entries* `setup` describes;

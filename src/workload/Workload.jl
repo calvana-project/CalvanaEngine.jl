@@ -12,7 +12,7 @@ at the frequencies and voltages the simulation runs at.
 
 | File | Holds |
 |---|---|
-| `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`barrier_type`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref); and those what a model is built from adds: [`instantiate`](@ref CalvanaEngine.Power.instantiate), a function of `Power`, [`activity_type`](@ref CalvanaEngine.Power.activity_type), and optionally `idle_activity` |
+| `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`barrier_type`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref); and the methods a value a model is built from adds: [`instantiate`](@ref CalvanaEngine.Power.instantiate), a function of `Power`, [`activity_type`](@ref CalvanaEngine.Power.activity_type), and optionally `idle_activity` |
 | `requirement.jl` | [`AbstractRequirement`](@ref), how much a *Quantum* asks for, [`Seconds`](@ref) and [`Cycles`](@ref), and [`amount`](@ref) and [`service_rate`](@ref) |
 | `quantum.jl` | [`Quantum`](@ref), a *Quantum* that carries what it waits for before it starts, and [`AllOf`](@ref) and [`AnyOf`](@ref), the conditions it combines |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |

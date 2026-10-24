@@ -139,10 +139,10 @@ them right, and a new model is a short file. The costs, accepted on purpose:
 
 A *Quantum* ``q`` is a pair ``(x_q, R_q)``: an *Activity* value ``x_q`` and a **requirement** ``R_q``,
 an [`AbstractRequirement`](@ref CalvanaEngine.Workload.AbstractRequirement). A requirement has
-a kind ``\kappa`` and an **amount** ``r_q \ge 0`` in that kind's unit, a *Quantum* of ``0`` served at once
-([`amount`](@ref CalvanaEngine.Workload.amount)). Each kind defines one function, its **service
-rate** ``\mu_\kappa(F)``: how much of its unit is served per second at frequency ``F``
-([`service_rate`](@ref CalvanaEngine.Workload.service_rate)).
+a kind ``\kappa`` and an **amount** ``r_q \ge 0`` in that kind's unit
+([`amount`](@ref CalvanaEngine.Workload.amount)); a *Quantum* of amount ``0`` is served at once.
+Each kind defines one function, its **service rate** ``\mu_\kappa(F)``: how much of its unit
+is served per second at frequency ``F`` ([`service_rate`](@ref CalvanaEngine.Workload.service_rate)).
 
 | Kind | Amount ``r`` | Service rate ``\mu(F)`` | Time at a fixed ``F`` |
 |---|---|---|---|
