@@ -121,7 +121,8 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     live::Vector{Bool}
     "Whether each *Entry*'s sequence has ended and it holds what its `at_end` gives."
     over::Vector{Bool}
-    "Whether each *Entry* has been given a *Quantum* since the start or its last rewind."
+    "Whether time has passed in each *Entry*'s current repetition, running or waiting: a
+    repetition that ends where it started took none."
     had::Vector{Bool}
     "Whether each *Entry* waits: for what its next *Quantum* waits for, or to restart together."
     waiting::Vector{Bool}
@@ -393,7 +394,10 @@ ended and start again at once. **An *Entry* waiting** for what its next *Quantum
 moment the last is met.
 
 Returns `0` when the run ends, as `until` says: at the first *Stream*'s end, once every *Stream*
-has reached its end, once each has a number of times, or never. The run ends with the step
+has reached its end, once each has a number of times, or never. A *Stream* that is not started
+again has reached every number of ends once it ends. **A repetition that takes no time**, ending
+at the tick it started, is not started again, under `:restart` or `:restart_together`: as the
+limit of ever shorter repetitions, it has made all of them at that instant. The run ends with the step
 the deciding end falls in, or before it where the end falls at its start; the history then
 ends there too, no row holding past it.
 

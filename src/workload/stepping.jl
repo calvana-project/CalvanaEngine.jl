@@ -79,7 +79,6 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
             value, kind, after = _parts(quantum)
             _log!(b, e, value, kind, after)
             left, live = amount(kind), true
-            b.had[e] = true
         end
         if b.over[e]
             b.value[e], b.served[e] = value, served
@@ -92,12 +91,14 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         if iszero(filled) && T >= m
             n = min(T ÷ m, steps_left)
             out, b.held[e] = value, n
+            b.had[e] = true
             p, q = _account(kind, F, nominal_F, n * dt)
             progress, nominal = progress + p, nominal + q
             left, slack = _left_after(kind, left, slack, F, n * m, tick), 0.0
             break
         end
         k = min(T, m - filled)
+        k > 0 && (b.had[e] = true)
         out = _mixed(out, filled, value, k)
         p, q = _account(kind, F, nominal_F, k * tick)
         progress, nominal = progress + p, nominal + q
@@ -207,6 +208,8 @@ Mix the value `x`, held `k` ticks, into *Entry* `e`'s value for the step under w
 @inline function _add!(b::_Bound, e::Int, x, k::Int)
     b.out[e] = _mixed(b.out[e], b.filled[e], x, k)
     b.filled[e] += max(k, 0)
+    # Time spent in a repetition, running or waiting: after its end, none is.
+    (k > 0 && !b.over[e]) && (b.had[e] = true)
     return nothing
 end
 
@@ -344,7 +347,6 @@ has ended.
         value, kind, after = _parts(quantum)
         _log!(b, e, value, kind, after)
         b.value[e], b.kind[e], b.left[e] = value, kind, amount(kind)
-        b.had[e] = true
         w.after[e], w.pending[e] = after, true
     end
     if b.coupled && !_ready(b, e)
@@ -379,8 +381,9 @@ function _end!(b::_Bound, e::Int)
     b.ended[e] += 1
     b.ended_at[e] < 0 && (b.ended_at[e] = b.filled[e])
     policy = b.at_end[b.stream[e]]
-    # A sequence that gave nothing since its last start is of no length: starting it again
-    # would end it again at once, for ever.
+    # A repetition that took no time, ending at the tick it started, would end again at once
+    # if started again, for ever. As the limit of ever shorter repetitions, it has made every
+    # repetition at that instant: it is not started again, and counts as every end.
     if policy === :restart && b.had[e]
         rewind!(b.workload, e)
         b.repetition[e] += 1
@@ -389,7 +392,14 @@ function _end!(b::_Bound, e::Int)
         return nothing
     end
     b.over[e] = true
-    policy === :restart_together && _restart_together!(b, b.filled[e])
+    if policy === :restart_together
+        _restart_together!(b, b.filled[e])
+    else
+        # It will not start again, under `:idle` or `:hold` or as the limit above: it has
+        # reached every end `until` can count, so that a number of ends waits only for the
+        # Streams that repeat.
+        b.ended[e] = _FOREVER
+    end
     return nothing
 end
 
@@ -406,14 +416,22 @@ function _restart_together!(b::_Bound, at::Int)
         b.over[e] || return nothing
         any_had |= b.had[e]
     end
-    any_had || return nothing
+    if !any_had
+        # Every repetition of the group took no time: as for `:restart`, the limit, every
+        # end at once, and none started again.
+        for e in eachindex(b.held)
+            b.at_end[b.stream[e]] === :restart_together && (b.ended[e] = _FOREVER)
+        end
+        return nothing
+    end
     for e in eachindex(b.held)
         b.at_end[b.stream[e]] === :restart_together || continue
+        # The idle value up to the restart belongs to the repetition that ended.
+        b.writing[e] && _add!(b, e, _idle(b, e), at - b.filled[e])
         rewind!(b.workload, e)
         b.repetition[e] += 1
         b.waits.done[e] = 0
         b.over[e] = b.had[e] = false
-        b.writing[e] && _add!(b, e, _idle(b, e), at - b.filled[e])
     end
     return nothing
 end
@@ -444,7 +462,7 @@ holds its last value, `:wait` where it waits to start again with others, `:idle`
 """
 function _after_state(b::_Bound, e::Int)
     policy = b.at_end[b.stream[e]]
-    policy === :restart_together && return :wait
+    _restarts_together(b, e) && return :wait
     return policy === :hold && b.served[e] > 0 ? :hold : :idle
 end
 
@@ -462,6 +480,7 @@ function _fill!(b::_Bound, e::Int, m::Int, steps_left::Int, dt::Float64, tick, p
         if iszero(b.filled[e]) && T >= m
             n = min(T ÷ m, steps_left)
             b.out[e], b.held[e] = b.value[e], n
+            b.had[e] = true
             _serve!(b, e, n * dt)
             _consume!(b, e, n * m, tick)
         else
@@ -502,8 +521,19 @@ Return whether *Entry* `e` waits for other *Entries*: for what its next *Quantum
 ended under `:restart_together`, for the others to end.
 """
 function _waits(b::_Bound, e::Int)
-    b.over[e] && return b.at_end[b.stream[e]] === :restart_together
+    b.over[e] && return _restarts_together(b, e)
     return b.waiting[e]
+end
+
+"""
+    _restarts_together(b::_Bound, e::Int) -> Bool
+
+Return whether *Entry* `e`, ended, waits to start again with the other `:restart_together`
+*Streams* of its workload: not where their repetitions took no time, and none starts again.
+"""
+function _restarts_together(b::_Bound, e::Int)
+    # `_end!` and `_restart_together!` mark an Entry that will not start again with every end.
+    return b.at_end[b.stream[e]] === :restart_together && b.ended[e] < _FOREVER
 end
 
 """

@@ -338,7 +338,17 @@ CalvanaEngine.Workload.next_quantum!) signals with `nothing`, what follows is de
 
 `until` decides when the whole run ends: at the first *Stream*'s end, once every *Stream* has
 ended (the default), once each has ended ``n`` times, or never. The run ends with the step the
-deciding end falls in, and the history is cut there. Every *Stream* has an idle value, its own
+deciding end falls in, and the history is cut there. A *Stream* that is not started again,
+under `:idle` or `:hold`, has reached every number of ends once it ends, so that ``n`` waits
+only for the *Streams* that repeat.
+
+**A repetition that takes no time** ends at the tick it started: every *Quantum* of length
+zero, a sequence shorter than a tick, or a model that gives nothing. Started again, it would end
+again at once, for ever, inside one step. The manager takes the limit of ever shorter
+repetitions instead: at that instant the sequence has made all of them, so it is not started
+again, under `:restart` or `:restart_together`, and it counts as every end `until` can ask for.
+"Took time" is measured by the manager's own clock: a tick passed in the repetition, running
+or waiting. Every *Stream* has an idle value, its own
 or its workload's ([`idle_activity`](@ref CalvanaEngine.Workload.idle_activity)); setup refuses
 one without, so nothing can fail mid-run for the lack of it.
 

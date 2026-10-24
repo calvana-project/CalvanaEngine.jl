@@ -1181,3 +1181,64 @@ end
         @test_throws "`length` is 0" SampleLibrary(library; length=0)
     end
 end
+
+@testset "repetitions that take no time" begin
+    busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
+    given = (; F=[1e9, 0.5e9], V=[0.8], dt=1e-3, steps=10, nominal_frequency=[1e9, 1e9])
+    run(sequences, streams, clocks; kw...) =
+        dry_run(TraceData(sequences; idle=quiet), streams, clocks; given..., kw...)
+
+    @testset "a sequence of no length under :restart once started again for ever" begin
+        # Each restart ended at once, inside one step, for ever. As the limit of ever shorter
+        # repetitions, it has made all of them at once: the run ends there, at any count.
+        r = run([[0.0 => busy]], [:S], [[1]]; at_end=:restart, until=3)
+        @test r.now == 0 && isempty(only(history(r)).entry)
+        # So did one shorter than a tick, a billion repetitions a step.
+        r = run([[1e-12 => busy]], [:S], [[1]]; at_end=:restart, until=3)
+        @test r.now == 0
+        # One that takes time repeats as asked.
+        r = run([[0.0 => busy, 0.001 => quiet]], [:S], [[1]]; at_end=:restart, until=3)
+        @test r.now == 3
+    end
+
+    @testset "Entries that may wait, of no length, once started again for ever" begin
+        linked = run(
+            [[busy => Cycles(0.0)]],
+            [:S],
+            [[1, 2]];
+            at_end=:restart,
+            until=3,
+            multiclock=:link,
+        )
+        @test linked.now == 0
+        # A group restarting together, every repetition of no time, once threw a deadlock.
+        together = run(
+            [[0.0 => busy], [0.0 => quiet]],
+            [:A, :B],
+            [[1], [1]];
+            at_end=:restart_together,
+            until=3,
+        )
+        @test together.now == 0
+    end
+
+    @testset "a number of ends waits only for the Streams that repeat" begin
+        # A Stream that is not started again once kept `until = 3` from ever being reached,
+        # and the run went on to the simulation's limit.
+        r = run(
+            [[0.001 => busy], [0.002 => quiet]],
+            [:A => (at_end=:restart,), :B],
+            [[1], [1]];
+            until=3,
+        )
+        @test r.now == 3
+        @test run([[0.0 => busy]], [:S], [[1]]; at_end=:idle, until=3).now == 0
+    end
+
+    @testset "a model that gives nothing under :restart reaches every end" begin
+        r = dry_run(
+            _Empty(), [:S => (idle=quiet,)], [[1]]; given..., at_end=:restart, until=2
+        )
+        @test r.now == 0
+    end
+end

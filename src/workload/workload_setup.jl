@@ -36,7 +36,10 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 - **`until`** says when the run ends, [`next_input!`](@ref) then returning `0`: `:first`, at
   the first *Stream*'s end; `:last`, once every *Stream* has reached its end, the default; a
   number `n`, once every *Stream* has reached it `n` times; `:limit`, never, the simulation's
-  own limit ending the run.
+  own limit ending the run. A *Stream* that is not started again, under `:idle` or `:hold`,
+  has reached every number of ends once it ends, so that `n` waits for the *Streams* that
+  repeat; so has one whose repetition takes no time, ending where it started, which is not
+  started again.
 - **`nominal_frequency`** holds each clock domain's nominal frequency, in Hz, by code, as `F`
   is passed to [`next_input!`](@ref): what progress is measured at (see [`report`](@ref)).
   Left out, every *Entry*'s is unknown, which only a workload asking for [`Seconds`](@ref)
