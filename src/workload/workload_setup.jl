@@ -220,14 +220,11 @@ function workload(
 end
 
 """
-    instantiate(w, chip_power::ChipPower, streams::AbstractVector;
-                multiclock=nothing, at_end=:idle, nominal_frequency=nothing, seed=nothing)
+    instantiate(w, chip_power::ChipPower, streams::AbstractVector; seed=nothing)
 
 Return `w` built for the *Entries* of `chip_power`'s *Streams* `streams`, as
 [`workload`](@ref) builds it for them: the `setup` is derived from the chip's power, with
-`streams`, `multiclock`, `at_end`, `nominal_frequency` and `seed` as `workload` takes them,
-then given to
-`instantiate(w, setup)`.
+`streams` and `seed` as `workload` takes them, then given to `instantiate(w, setup)`.
 For building a workload by hand, such as in a test or an example; given the same `seed`, it is
 the workload `workload(chip_power, [w => streams]; seed)` builds.
 
@@ -235,18 +232,23 @@ Throws `ArgumentError` as `workload` does, except that the *Activities* `streams
 are not refused: a workload built by hand need not run them all.
 """
 function instantiate(
-    w,
-    chip_power::ChipPower,
-    streams::AbstractVector;
-    multiclock=nothing,
-    at_end=:idle,
-    nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
-    seed::Union{Nothing,Integer}=nothing,
+    w, chip_power::ChipPower, streams::AbstractVector; seed::Union{Nothing,Integer}=nothing
 )
-    setup =
-        _alone(w, chip_power, streams, multiclock, at_end, nominal_frequency, seed).setup
-    return instantiate(w, setup)
+    # How the Entries run, end and are counted is the manager's, and the model is told none of
+    # it: any `multiclock` lets a Stream on several clocks through to be built.
+    setup = _alone(w, chip_power, streams, :duplicate, :idle, nothing, seed).setup
+    return instantiate(w, _model_setup(setup))
 end
+
+"""
+    _model_setup(setup::NamedTuple) -> NamedTuple
+
+Return what a workload model is told of its *Entries*, out of the manager's `setup`: the number
+of its *Streams*, each *Entry*'s *Stream*, and its seed. An *Entry* is a cursor to the model, a
+reader of one *Stream*'s sequence; its clock, nominal frequency, `multiclock` and idle value are
+the manager's.
+"""
+_model_setup(setup::NamedTuple) = (; setup.nstreams, setup.stream, setup.seed)
 
 """
     _setup(w, streams::Vector{Symbol}, names::Vector{Symbol},
@@ -585,7 +587,7 @@ Build the workload model `w` stands for with `setup`, and return it with what ea
 keeps for it.
 """
 function _bind(w, streams, setup, routes, record::Bool, at_end)
-    built = instantiate(w, setup)
+    built = instantiate(w, _model_setup(setup))
     T, R, B = _written_type(built), requirement_type(built), barrier_type(built)
     _check_nominal(R, streams, setup)
     n = length(setup.stream)

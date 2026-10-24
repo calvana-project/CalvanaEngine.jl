@@ -69,16 +69,16 @@ workload model, or what one is built from, such as a [`TraceData`](@ref) or a
 [`SampleLibrary`](@ref). A workload model that needs nothing of the *Entries* adds no method:
 it is returned as it is.
 
+An *Entry* is a cursor to the model: a reader of one *Stream*'s sequence, which keeps its own
+position in it. `setup` holds:
+
 - **`nstreams`**, the number of *Streams* `w` runs, numbered in the order it was given them;
-- **`stream`** and **`clock`**, each *Entry*'s *Stream* number and clock domain code, `0` for
-  none, in the order of the *Entries*;
-- **`nominal_frequency`**, each *Entry*'s nominal frequency, in Hz, that of its clock domain:
-  what its progress is measured at; `NaN` where none is known;
-- **`seed`**, a `UInt64` of `w`'s own, from which a workload that draws builds its generators;
-- **`multiclock`**, for each *Stream*, `:duplicate` or `:link`: whether its *Entries*, one per
-  clock domain, run its sequence each at its own pace, or wait for each other at each
-  *Quantum*'s end, which the manager does;
-- **`idle`**, for each *Stream*, the value an *Entry* holds while it waits.
+- **`stream`**, each *Entry*'s *Stream* number, in the order of the *Entries*: the *Entries* of
+  one *Stream* each read its one sequence, at their own pace;
+- **`seed`**, a `UInt64` of `w`'s own, from which a workload that draws builds its generators.
+
+Nothing else of the chip reaches a model: an *Entry*'s clock, nominal frequency, how it waits
+for its *Stream*'s other *Entries* and its idle value are the manager's.
 """
 instantiate(w::AbstractWorkloadModel, setup) = w
 

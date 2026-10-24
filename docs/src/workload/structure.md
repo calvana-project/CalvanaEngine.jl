@@ -435,8 +435,10 @@ phases in seconds per *Stream*, or a [`SampleLibrary`](@ref CalvanaEngine.Worklo
 samples to draw from. Neither is itself a model. [`workload`](@ref
 CalvanaEngine.Workload.workload) builds each into the model for one chip's *Entries*, by
 [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`. It passes `setup`, which
-holds the number of *Streams*, each *Entry*'s *Stream*, clock and nominal frequency, a seed,
-and each *Stream*'s settings:
+holds the number of *Streams*, each *Entry*'s *Stream* and a seed, and nothing else: to a model
+an *Entry* is a cursor, a reader of one *Stream*'s sequence that keeps its own position in it.
+Its clock, nominal frequency, how it waits for its *Stream*'s other *Entries* and its idle value
+are the manager's, so a model never sees the chip:
 
 | Written | Built | Loop | Requirements |
 |---|---|---|---|

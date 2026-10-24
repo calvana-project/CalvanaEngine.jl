@@ -377,15 +377,16 @@ end
         )
     end
 
-    @testset "a model is given each Stream's flag and idle value with its Entries" begin
+    @testset "the manager keeps each Stream's flag and idle value, and each Entry's clock" begin
         steady = _Steady(busy, [5, 5], 10)
         wl = workload(
             chip_power, [steady => [:COMPUTE => (multiclock=:link, idle=quiet), :MEMORY]]
         )
-        setup = only(wl.bound).workload.setup
-        @test (setup.nstreams, setup.stream, setup.clock) == (2, [1, 1, 2], [1, 2, 1])
-        @test setup.multiclock == [:link, :duplicate]
-        @test setup.idle == [quiet, CMOSActivity(0.0, 0.0, 0.0)]    # the model's default
+        b = only(wl.bound)
+        @test (b.workload.setup.nstreams, b.workload.setup.stream) == (2, [1, 1, 2])
+        @test only(entries(wl)).clock == [1, 2, 1]
+        @test b.waits.linked == [[1, 2], Int[]]                       # COMPUTE linked
+        @test b.idle == [quiet, CMOSActivity(0.0, 0.0, 0.0)]          # the model's default
     end
 
     @testset "every Stream needs an idle value, its own or its workload's" begin
@@ -422,15 +423,29 @@ end
 
     @testset "a workload built by hand is the one the stage builds, given the same seed" begin
         steady = _Steady(busy, [5, 5], 10)
-        by_hand = instantiate(
-            steady, chip_power, [:COMPUTE, :MEMORY]; multiclock=:duplicate, seed=7
-        )
+        by_hand = instantiate(steady, chip_power, [:COMPUTE, :MEMORY]; seed=7)
         staged = workload(
             chip_power, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, seed=7
         )
-        @test isequal(by_hand.setup, only(staged.bound).workload.setup)    # NaN: no nominal
+        @test by_hand.setup == only(staged.bound).workload.setup
         # By hand, a workload need not run every Stream.
         @test instantiate(steady, chip_power, [:MEMORY]).setup.stream == [1]
+    end
+
+    @testset "a model is told its Entries' Streams and its seed, and nothing of the chip" begin
+        # A model was once handed each Entry's clock, nominal frequency, `multiclock` and idle
+        # value, the manager's, which no model read.
+        steady = _Steady(busy, [5, 5], 10)
+        staged = workload(
+            chip_power,
+            [steady => [:COMPUTE, :MEMORY]];
+            multiclock=:duplicate,
+            nominal_frequency=[2e9, 1e9],
+            seed=3,
+        )
+        setup = only(staged.bound).workload.setup
+        @test keys(setup) == (:nstreams, :stream, :seed)
+        @test setup.stream == [1, 1, 2]    # COMPUTE on two clocks: two cursors of Stream 1
     end
 
     @testset "at_end = :restart: an Entry starts its sequence again, the run going on" begin

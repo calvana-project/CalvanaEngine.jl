@@ -6,7 +6,7 @@
 
 Check that `w`, a workload model or what one is built from, joins the workload model
 interface [`workload`](@ref) relies on, and return `w`: build it for `nstreams` *Streams*, each
-on two clock domains, and call each of its methods once, on inputs made up for the purpose
+read by two *Entries*, and call each of its methods once, on inputs made up for the purpose
 (2 GHz and 1 GHz, 0.8 V). It checks the interface, not the model: that each method exists,
 takes what the manager passes, and returns what the manager reads. Whether the values are
 right is for the model's tests.
@@ -43,16 +43,7 @@ function validate_workload_model(w, nstreams::Integer=1)
     idle = idle_activity(w)
     (isnothing(idle) || idle isa T) ||
         fail("`idle_activity` gave a $(typeof(idle)), not a $(T) or `nothing`")
-    n = 2 * nstreams
-    setup = (;
-        nstreams=Int(nstreams),
-        stream=repeat(1:nstreams; inner=2),
-        clock=repeat([1, 2], nstreams),
-        nominal_frequency=fill(2e9, n),
-        seed=UInt64(1),
-        multiclock=fill(:duplicate, nstreams),
-        idle=Union{Nothing,T}[idle for _ in 1:nstreams],
-    )
+    setup = (; nstreams=Int(nstreams), stream=repeat(1:nstreams; inner=2), seed=UInt64(1))
     built = instantiate(w, setup)
     built isa AbstractWorkloadModel ||
         fail("`instantiate` returned a $(typeof(built)), not an AbstractWorkloadModel")
