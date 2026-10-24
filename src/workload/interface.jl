@@ -111,9 +111,10 @@ function rewind! end
 
 Return the type of the barriers `w`'s *Quanta* carry, the `after` of each [`Quantum`](@ref):
 `Tuple{}`, unless a method says otherwise, for a model whose *Quanta* never wait; a tuple type
-such as `Tuple{Pair{Int,Int}}`, for one whose every *Quantum* names one *Stream*; or a small
-`Union` of them, such as `Union{Tuple{},Tuple{Pair{Int,Int}}}`, where some *Quanta* wait and
-others do not. A model whose *Quanta* wait adds a method.
+such as `Tuple{Pair{Int,Int}}`, for one whose every *Quantum* names one *Stream*, or
+`Tuple{AnyOf{Tuple{Pair{Int,Int},Pair{Int,Int}}}}`, for one that waits for either of two; or a
+small `Union` of them, such as `Union{Tuple{},Tuple{Pair{Int,Int}}}`, where some *Quanta* wait
+and others do not. A model whose *Quanta* wait adds a method.
 """
 barrier_type(w::AbstractWorkloadModel) = Tuple{}
 

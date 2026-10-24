@@ -14,33 +14,42 @@ One *Quantum* of an *Entry*'s sequence, as [`next_quantum!`](@ref) gives one tha
 its barrier, what must have happened before it starts. A *Quantum* that waits for nothing may
 be given as `value => requirement` instead.
 
-`after` is a `Tuple` of pairs `s => c`, each met once **every *Entry* of *Stream* `s`** has
-served `c` *Quanta* of its sequence's current repetition:
+`after` is a `Tuple` of conditions, all of which must hold; `()` waits for nothing. A condition
+is one of:
+
+- **`s => c`**, met once **every *Entry* of *Stream* `s`** has served `c` *Quanta* in the
+  waiting *Entry*'s repetition of its sequence, or has gone on to a later repetition;
+- **[`AllOf`](@ref)`(conditions...)`**, met once all of them are;
+- **[`AnyOf`](@ref)`(conditions...)`**, met once any of them is.
+
+What a condition names:
 
 - **`s` numbers the workload's own *Streams***, in the order [`workload`](@ref) pairs them with
   *Activities*, as a trace numbers its sequences. A model never names an *Entry* or a clock
   domain: the manager waits for each *Entry* of `s`, on whatever clocks the chip gives it.
-- **`c` counts from the start of the repetition**, so a sequence that starts again waits again
-  as it did the first time.
-- **Until every pair is met, the *Entry* holds its *Stream*'s idle value**, and it starts at
-  the moment the last is met, inside a step if it falls there.
+- **`c` counts within a repetition.** A *Quantum* waits for the same repetition of the
+  *Streams* it names as its own: a sequence that starts again waits again as the first time,
+  and one already a repetition ahead has passed.
 
-The type of `after` is the model's [`barrier_type`](@ref).
+**Until `after` holds, the *Entry* holds its *Stream*'s idle value**, and it starts at the
+moment it holds, inside a step if it falls there. The type of `after` is the model's
+[`barrier_type`](@ref).
 
 # Examples
-Load, then compute: the third block of compute, on *Stream* 2, waits for *Stream* 1 to have
-loaded three:
+Load, then compute: the third block of compute waits for *Stream* 1 to have loaded three; a
+reduction waits for whichever of two producers, *Streams* 2 and 3, gives its first result:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity
 
-julia> using CalvanaEngine.Workload: Cycles, Quantum
+julia> using CalvanaEngine.Workload: AnyOf, Cycles, Quantum
 
 julia> compute = CMOSActivity(1e-9, 0.0, 0.0);
 
-julia> q = Quantum(compute, Cycles(2e6), (1 => 3,));
-
-julia> q.after
+julia> Quantum(compute, Cycles(2e6), (1 => 3,)).after
 (1 => 3,)
+
+julia> Quantum(compute, Cycles(5e5), (AnyOf(2 => 1, 3 => 1),)).after
+(AnyOf{Tuple{Pair{Int64, Int64}, Pair{Int64, Int64}}}((2 => 1, 3 => 1)),)
 ```
 """
 struct Quantum{S<:AbstractActivity,R<:AbstractRequirement,B<:Tuple}
@@ -48,13 +57,72 @@ struct Quantum{S<:AbstractActivity,R<:AbstractRequirement,B<:Tuple}
     value::S
     "How much it asks for."
     requirement::R
-    "Its barrier: pairs `s => c`, a *Stream* of the workload and a count of its *Quanta*."
+    "Its barrier: conditions on the workload's *Streams*, all of which must hold."
     after::B
 end
 
 function Quantum(value::AbstractActivity, requirement::AbstractRequirement)
     return Quantum(value, requirement, ())
 end
+
+"""
+    AllOf(conditions...)
+
+A condition of a [`Quantum`](@ref)'s barrier met once every one of `conditions` is: each `s =>
+c` or another `AllOf` or [`AnyOf`](@ref). A barrier's `Tuple` is already all of its
+conditions; `AllOf` is for a conjunction inside an `AnyOf`.
+
+# Examples
+*Stream* 1 has served 4, or both 2 and 3 have served 2:
+```jldoctest
+julia> using CalvanaEngine.Workload: AllOf, AnyOf
+
+julia> after = (AnyOf(1 => 4, AllOf(2 => 2, 3 => 2)),);
+```
+"""
+struct AllOf{C<:Tuple}
+    "The conditions, all of which must hold."
+    conditions::C
+end
+
+AllOf(conditions...) = AllOf(conditions)
+
+"""
+    AnyOf(conditions...)
+
+A condition of a [`Quantum`](@ref)'s barrier met once any one of `conditions` is: each `s => c`
+or an [`AllOf`](@ref) or another `AnyOf`. One with no conditions is never met.
+"""
+struct AnyOf{C<:Tuple}
+    "The conditions, any one of which is enough."
+    conditions::C
+end
+
+AnyOf(conditions...) = AnyOf(conditions)
+
+"""
+    _is_barrier(T::Type) -> Bool
+
+Return whether `T` is the type of a barrier, a `Tuple` of conditions, or a small `Union` of
+them; or, for an element, a condition: `Pair{Int,Int}`, an [`AllOf`](@ref) or an
+[`AnyOf`](@ref) of conditions.
+"""
+function _is_barrier(T::Type)
+    return if T isa Union
+        all(_is_barrier, Base.uniontypes(T))
+    else
+        T <: Tuple && all(_is_condition, fieldtypes(T))
+    end
+end
+
+"""
+    _is_condition(T::Type) -> Bool
+
+Return whether `T` is the type of one condition of a barrier.
+"""
+_is_condition(T::Type) = T === Pair{Int,Int}
+_is_condition(::Type{AllOf{C}}) where {C} = _is_barrier(C)
+_is_condition(::Type{AnyOf{C}}) where {C} = _is_barrier(C)
 
 """
     _parts(quantum) -> Tuple

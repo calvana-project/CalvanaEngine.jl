@@ -7,6 +7,8 @@ using CalvanaEngine.Power: CMOSActivity, dynamic_power!, instantiate
 using CalvanaEngine.Workload:
     AbstractRequirement,
     AbstractWorkloadModel,
+    AllOf,
+    AnyOf,
     Cycles,
     Reroute,
     SampleLibrary,
@@ -557,6 +559,69 @@ end
         @test !(
             :wait in only(history(dry_run(unbound, [:A, :B], [[1], [1]]; given...))).state
         )
+    end
+
+    @testset "a barrier waits for all its conditions, or any one where it says so" begin
+        # Stream 1 serves a Quantum every 1 ms, Stream 2 every 3 ms; Stream 3's one Quantum
+        # waits for both to have served 1, for either, or for Stream 2 or both 1 and 2.
+        heavy = CMOSActivity(2e-9, 0.0, 0.0)
+        start(after) = begin
+            trace = TraceData(
+                [
+                    fill(Quantum(busy, Seconds(1e-3)), 4),
+                    fill(Quantum(busy, Seconds(3e-3)), 4),
+                    [Quantum(heavy, Seconds(1e-3), after)],
+                ];
+                idle=quiet,
+            )
+            h = only(
+                history(
+                    dry_run(trace, [:A, :B, :C], [[1], [1], [1]]; F, V, dt=1e-3, steps=20),
+                ),
+            )
+            third = h.entry .== 3
+            h.start[third][findfirst(==(heavy.ceq), h.ceq[third])]
+        end
+        @test start((1 => 1, 2 => 1)) == 3
+        @test start((AllOf(1 => 1, 2 => 1),)) == 3
+        @test start((AnyOf(1 => 1, 2 => 1),)) == 1
+        @test start((AnyOf(2 => 1, AllOf(1 => 2, 2 => 1)),)) == 3
+        @test start((AnyOf(2 => 1, AllOf(1 => 2, 1 => 1)),)) == 2
+    end
+
+    @testset "a barrier on a Stream a repetition ahead has passed" begin
+        # Stream 1 starts again every 2 ms. Stream 2's second Quantum, due at 6.5 ms, waits for
+        # Stream 1 to have served 2 in its own first repetition: Stream 1 is in its fourth, so it
+        # starts at once, and the step from 6 ms is all of it, with no idle mixed in.
+        heavy = CMOSActivity(2e-9, 0.0, 0.0)
+        trace = TraceData(
+            [
+                fill(Quantum(busy, Seconds(1e-3)), 2),
+                [
+                    Quantum(heavy, Seconds(5.5e-3), (1 => 1,)),
+                    Quantum(heavy, Seconds(5.5e-3), (1 => 2,)),
+                ],
+            ];
+            idle=quiet,
+        )
+        h = only(
+            history(
+                dry_run(
+                    trace,
+                    [:A => (at_end=:restart,), :B],
+                    [[1], [1]];
+                    F,
+                    V,
+                    dt=1e-3,
+                    steps=20,
+                ),
+            ),
+        )
+        second = findall(
+            r -> h.entry[r] == 2 && h.start[r] <= 6 < h.start[r] + h.steps_held[r],
+            eachindex(h.entry),
+        )
+        @test h.ceq[only(second)] == heavy.ceq
     end
 
     @testset "a barrier counts from the start of its repetition, so a restart waits again" begin

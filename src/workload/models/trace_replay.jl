@@ -15,7 +15,8 @@ one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
   Seconds(5e-4), …]`, whose [`Cycles`](@ref) last longer at a lower frequency. Or as
   [`Quantum`](@ref)s, which may carry a barrier, `[Quantum(a, Cycles(2e6), (1 => 3,)), …]`,
   its *Streams* numbered as the trace's. The phase `d => a` is the *Quantum* `a =>
-  Seconds(d)`, and `a => r` is `Quantum(a, r)`, which waits for nothing.
+  Seconds(d)`, and `a => r` is `Quantum(a, r)`, which waits for nothing; a sequence may mix
+  the three forms, its values all of the first one's type.
 - **A duration or an amount of `Inf`** holds its *Quantum* for ever; one of `0` is skipped.
 - **`idle`**, a value of the trace's type, is what an *Entry* holds while it waits; left out,
   the trace gives none.
@@ -89,6 +90,32 @@ function TraceData(
     streams::AbstractVector{<:AbstractVector{<:Pair{S,<:AbstractRequirement}}}; idle=nothing
 ) where {S<:AbstractActivity}
     return TraceData([[Quantum(v, r) for (v, r) in quanta] for quanta in streams]; idle)
+end
+
+function TraceData(streams::AbstractVector{<:AbstractVector}; idle=nothing)
+    # Sequences of different element types come here, untyped: Quanta with barriers beside
+    # Quanta without, or pairs beside Quanta. Each is made a Quantum of the first value's type.
+    for (l, sequence) in enumerate(streams)
+        isempty(sequence) && throw(ArgumentError("Stream $(l) of the trace has no Quantum"))
+    end
+    S = typeof(_quantum(first(first(streams))).value)
+    return TraceData(
+        [Quantum{S}[_quantum(x) for x in sequence] for sequence in streams]; idle
+    )
+end
+
+"""
+    _quantum(x) -> Quantum
+
+Return `x`, a [`Quantum`](@ref), a *Quantum* `value => requirement` or a phase `duration =>
+value`, as a `Quantum`.
+"""
+_quantum(q::Quantum) = q
+function _quantum((value, requirement)::Pair{<:AbstractActivity,<:AbstractRequirement})
+    return Quantum(value, requirement)
+end
+function _quantum((duration, value)::Pair{<:Real,<:AbstractActivity})
+    return Quantum(value, Seconds(duration))
 end
 
 function TraceData(

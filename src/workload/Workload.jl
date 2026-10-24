@@ -14,7 +14,7 @@ at the frequencies and voltages the simulation runs at.
 |---|---|
 | `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`barrier_type`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref) |
 | `requirement.jl` | [`AbstractRequirement`](@ref), how much a *Quantum* asks for, [`Seconds`](@ref) and [`Cycles`](@ref), and [`amount`](@ref) and [`service_rate`](@ref) |
-| `quantum.jl` | [`Quantum`](@ref), a *Quantum* that carries what it waits for before it starts |
+| `quantum.jl` | [`Quantum`](@ref), a *Quantum* that carries what it waits for before it starts, and [`AllOf`](@ref) and [`AnyOf`](@ref), the conditions it combines |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |
 | `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
@@ -84,7 +84,7 @@ instantiate(w::AbstractWorkloadModel, setup) = w
 
 # --- what a workload model is ---------------------------------------------------------------
 public AbstractWorkloadModel, AbstractWorkloadReport
-public next_quantum!, Quantum, requirement_type, rewind!, barrier_type
+public next_quantum!, Quantum, AllOf, AnyOf, requirement_type, rewind!, barrier_type
 public default_report, idle_activity
 
 # --- what a Quantum asks for -------------------------------------------------------------------

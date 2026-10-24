@@ -20,8 +20,8 @@ Checked:
 - [`instantiate`](@ref CalvanaEngine.Power.instantiate) returns an
   [`AbstractWorkloadModel`](@ref), whose [`requirement_type`](@ref) is an
   [`AbstractRequirement`](@ref) stored inline, or a small `Union` of them;
-- its [`barrier_type`](@ref) is a `Tuple` of `Pair{Int,Int}`, stored inline, or a small
-  `Union` of them;
+- its [`barrier_type`](@ref) is a `Tuple` of conditions, `Pair{Int,Int}`, [`AllOf`](@ref) or
+  [`AnyOf`](@ref), stored inline, or a small `Union` of them;
 - [`next_quantum!`](@ref) returns, for each *Entry*, `nothing`, a value of that type paired
   with a requirement of that type where the barrier type admits `()`, or a
   [`Quantum`](@ref) of the three types;
@@ -64,12 +64,10 @@ function validate_workload_model(w, nstreams::Integer=1)
     (R isa Type && R <: AbstractRequirement && (isbitstype(R) || Base.isbitsunion(R))) ||
         fail("its requirements, $(R), are not an AbstractRequirement stored inline")
     B = barrier_type(built)
-    (
-        B isa Type &&
-        B <: Tuple &&
-        (isbitstype(B) || Base.isbitsunion(B)) &&
-        all(K -> all(==(Pair{Int,Int}), fieldtypes(K)), Base.uniontypes(B))
-    ) || fail("its barriers, $(B), are not tuples of `Pair{Int,Int}` stored inline")
+    (B isa Type && _is_barrier(B) && (isbitstype(B) || Base.isbitsunion(B))) || fail(
+        "its barriers, $(B), are not tuples of conditions, `Pair{Int,Int}`, `AllOf` or " *
+        "`AnyOf`, stored inline",
+    )
     for (e, F) in enumerate(repeat([2e9, 1e9], nstreams))
         quantum = next_quantum!(built, e, F, [0.8])
         given =

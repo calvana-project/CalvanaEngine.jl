@@ -259,23 +259,65 @@ end
     _ready(b::_Bound, e::Int) -> Bool
 
 Return whether *Entry* `e` may go on: where its next *Quantum* is drawn and pending, whether
-its barrier is met, every *Entry* of each *Stream* it names having served its count in its
-current repetition; otherwise whether its `link`ed *Entries* have served the *Quanta* before
-its next.
+its barrier holds; otherwise whether its `link`ed *Entries* have served the *Quanta* before its
+next.
 """
 function _ready(b::_Bound, e::Int)
     w = b.waits
-    if w.pending[e]
-        for (s, c) in w.after[e], k in w.members[s]
-            w.done[k] >= c || return false
-        end
-        return true
-    end
+    w.pending[e] && return _holds(b, e, w.after[e])
     q = b.served[e] + 1
     for p in w.linked[b.stream[e]]
         b.served[p] >= q - 1 || return false
     end
     return true
+end
+
+"""
+    _holds(b::_Bound, e::Int, condition) -> Bool
+
+Return whether `condition`, of *Entry* `e`'s barrier, holds: a `Tuple` or an [`AllOf`](@ref)
+where all its conditions do, an [`AnyOf`](@ref) where one does, and `s => c` where every *Entry*
+of *Stream* `s` has served `c` *Quanta* in `e`'s repetition, or is in a later one.
+"""
+_holds(b::_Bound, e::Int, conditions::Tuple) = _all_hold(b, e, conditions)
+_holds(b::_Bound, e::Int, condition::AllOf) = _all_hold(b, e, condition.conditions)
+_holds(b::_Bound, e::Int, condition::AnyOf) = _any_holds(b, e, condition.conditions)
+function _holds(b::_Bound, e::Int, (s, c)::Pair{Int,Int})
+    for k in b.waits.members[s]
+        _passed(b, e, k, c) || return false
+    end
+    return true
+end
+
+"""
+    _all_hold(b::_Bound, e::Int, conditions::Tuple) -> Bool
+
+Return whether every one of `conditions` holds for *Entry* `e`.
+"""
+_all_hold(b::_Bound, e::Int, ::Tuple{}) = true
+function _all_hold(b::_Bound, e::Int, conditions::Tuple)
+    return _holds(b, e, first(conditions)) && _all_hold(b, e, Base.tail(conditions))
+end
+
+"""
+    _any_holds(b::_Bound, e::Int, conditions::Tuple) -> Bool
+
+Return whether one of `conditions` holds for *Entry* `e`; `false` where there is none.
+"""
+_any_holds(b::_Bound, e::Int, ::Tuple{}) = false
+function _any_holds(b::_Bound, e::Int, conditions::Tuple)
+    return _holds(b, e, first(conditions)) || _any_holds(b, e, Base.tail(conditions))
+end
+
+"""
+    _passed(b::_Bound, e::Int, k::Int, c::Int) -> Bool
+
+Return whether *Entry* `k` has served `c` *Quanta* in *Entry* `e`'s repetition of its
+sequence, or has gone on to a later repetition.
+"""
+@inline function _passed(b::_Bound, e::Int, k::Int, c::Int)
+    r, rk = b.repetition[e], b.repetition[k]
+    return rk > r || (rk == r && b.waits.done[k] >= c)
 end
 
 """
@@ -508,10 +550,7 @@ function _fewest_awaited(b::_Bound, e::Int)
             n = _awaited(b, k, n)
         end
     elseif b.waits.pending[e]
-        w = b.waits
-        for (s, c) in w.after[e], k in w.members[s]
-            w.done[k] < c && (n = _awaited(b, k, n))
-        end
+        n = _soonest(b, e, b.waits.after[e], n)
     else
         q = b.served[e] + 1
         for p in b.waits.linked[b.stream[e]]
@@ -519,6 +558,35 @@ function _fewest_awaited(b::_Bound, e::Int)
         end
     end
     return n == _FOREVER ? 0 : n
+end
+
+"""
+    _soonest(b::_Bound, e::Int, condition, n::Int) -> Int
+
+Return the fewer of `n` and the steps until an *Entry* named in `condition`, of *Entry* `e`'s
+barrier, and not yet past what it names, is written again: the soonest the barrier can change,
+whether its conditions are all needed or any one.
+"""
+_soonest(b::_Bound, e::Int, conditions::Tuple, n::Int) = _soonest_of(b, e, conditions, n)
+function _soonest(b::_Bound, e::Int, c::Union{AllOf,AnyOf}, n::Int)
+    return _soonest_of(b, e, c.conditions, n)
+end
+function _soonest(b::_Bound, e::Int, (s, c)::Pair{Int,Int}, n::Int)
+    for k in b.waits.members[s]
+        _passed(b, e, k, c) || (n = _awaited(b, k, n))
+    end
+    return n
+end
+
+"""
+    _soonest_of(b::_Bound, e::Int, conditions::Tuple, n::Int) -> Int
+
+Return the fewer of `n` and the soonest any of `conditions` can change, for *Entry* `e`.
+"""
+_soonest_of(b::_Bound, e::Int, ::Tuple{}, n::Int) = n
+function _soonest_of(b::_Bound, e::Int, conditions::Tuple, n::Int)
+    n = _soonest(b, e, first(conditions), n)
+    return _soonest_of(b, e, Base.tail(conditions), n)
 end
 
 """

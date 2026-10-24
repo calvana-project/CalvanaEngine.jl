@@ -354,8 +354,11 @@ Some *Entries* wait for others before starting a *Quantum*:
   other *Entry* of its *Stream* has served ``q-1``. A *Stream* on a fast and a slow clock then
   stays in step, the faster idling.
 - **A barrier**, carried by a *Quantum*: `Quantum(value, requirement, after)`, with `after` a
-  tuple of pairs ``s \Rightarrow c``. The *Quantum* starts once every *Entry* of the workload's
-  *Stream* ``s`` has served ``c`` *Quanta* of its current repetition, for each pair.
+  tuple of conditions, all of which must hold. A condition is ``s \Rightarrow c``, met once
+  every *Entry* of the workload's *Stream* ``s`` has served ``c`` *Quanta* in the waiting
+  *Entry*'s repetition, or has gone on to a later one; or
+  [`AllOf`](@ref CalvanaEngine.Workload.AllOf) or [`AnyOf`](@ref CalvanaEngine.Workload.AnyOf)
+  of conditions, nested as deep as wanted.
 - **`:restart_together`**, above.
 
 **Why a barrier is part of the *Quantum*, and names *Streams*.** A model is written without a
@@ -363,14 +366,23 @@ chip: it knows its own *Streams*, the roles it defines, in its own order, as a t
 sequences. It does not know the *Entries* or the clocks the chip gives them, so a barrier
 names a *Stream*, and the manager waits for each of its *Entries*. Carried by the *Quantum*,
 the barrier exists only where the *Quantum* does: no barrier can be asked for a *Quantum*
-after the last. It also travels with the *Quantum* into a trace. Counting from the start of
-the repetition lets a sequence that starts again wait again as it did. Three uses:
+after the last. It also travels with the *Quantum* into a trace. A *Quantum* waits for the same
+repetition of the *Streams* it names as its own: a sequence that starts again waits again as
+the first time, and one already a repetition ahead has passed. Uses:
 
 - **load, then compute**: compute block ``k``, on *Stream* 2, waits for *Stream* 1 to have
   loaded ``k``;
 - **rounds in step**: no core starts round ``k + 1`` before every core's *Stream* has served
   round ``k``;
-- **a launch**: an accelerator's kernel waits for the host's *Stream* to have prepared it.
+- **a launch**: an accelerator's kernel waits for the host's *Stream* to have prepared it;
+- **the first to finish**: a reduction starts on whichever of two producers gives its result
+  first, `(AnyOf(2 => k, 3 => k),)`.
+
+Formally, with ``r(e)`` *Entry* ``e``'s repetition and ``d(k)`` the *Quanta* *Entry* ``k`` has
+served in its own, a condition ``s \Rightarrow c`` holds for ``e`` where, for every *Entry* ``k``
+of ``s``, ``r(k) > r(e)``, or ``r(k) = r(e)`` and ``d(k) \ge c``. Waiting *Entries* are written
+again whenever an *Entry* their barrier names is, the soonest the barrier can change, whether
+its conditions are all needed or any one.
 
 The cost: a *Quantum* that waits is drawn when it falls due, at the end of the one before it,
 not when it starts, so a model choosing it from `F` sees the frequency of that moment.
