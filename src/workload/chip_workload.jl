@@ -29,6 +29,26 @@ end
 const _FOREVER = typemax(Int) ÷ 4
 
 """
+    _Given{T,R}
+
+The *Quanta* a workload's *Entries* were given, kept for [`as_trace`](@ref) where its history is
+recorded: each *Entry*'s values and requirements in its sequence's first repetition, and what
+each *Quantum* it started waited for.
+"""
+mutable struct _Given{T,R}
+    # Mutable so that `_Bound` holds it as one reference: every field of `_Bound` adds
+    # instructions to every call, about 15 each, measured, whether or not the call reads it.
+    "Whether its workload's history is recorded, and with it the *Quanta* given."
+    const record::Bool
+    "Each *Entry*'s *Quanta*'s values, as given."
+    const values::Vector{Vector{T}}
+    "Each *Entry*'s *Quanta*'s requirements, as given."
+    const requirements::Vector{Vector{R}}
+    "What each *Entry*'s *Quanta* waited for, one list per *Quantum* it started, from the start."
+    const waits::Vector{Vector{Vector{Pair{Int,Int}}}}
+end
+
+"""
     _Bound{W,T,R,M,P,H}
 
 One workload model built for a chip, with everything the manager keeps for it: its *Streams*
@@ -108,6 +128,8 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,M,P<:Tuple,H<:NamedTuple}
     routes::P
     "Its history, one row per (event, *Entry*)."
     history::H
+    "The *Quanta* its *Entries* were given, kept where its history is recorded."
+    given::_Given{T,R}
 end
 
 """
@@ -520,6 +542,9 @@ function reset!(wl::ChipWorkload)
         fill!(b.slack, 0.0)
         fill!(b.open_row, 0)
         foreach(empty!, b.history)
+        foreach(empty!, b.given.values)
+        foreach(empty!, b.given.requirements)
+        foreach(empty!, b.given.waits)
         return nothing
     end
     wl.now, wl.events, wl.closing = 0, 0, false

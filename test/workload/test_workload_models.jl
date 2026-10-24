@@ -84,6 +84,46 @@ function CalvanaEngine.Workload.next_quantum!(w::_Alternating, e::Int, F, V)
     return isodd(w.given[e]) ? w.first : w.second
 end
 
+"""A workload model whose *Quanta* follow the frequency: `fast` above 1.5 GHz, `slow` below."""
+struct _ByClock <: AbstractWorkloadModel
+    fast::CMOSActivity
+    slow::CMOSActivity
+end
+
+CalvanaEngine.Power.activity_type(::_ByClock) = CMOSActivity
+CalvanaEngine.Workload.idle_activity(w::_ByClock) = w.slow
+CalvanaEngine.Workload.requirement_type(::_ByClock) = Seconds
+CalvanaEngine.Workload.rewind!(w::_ByClock, e::Int) = w
+function CalvanaEngine.Workload.next_quantum!(w::_ByClock, e::Int, F, V)
+    return (F > 1.5e9 ? w.fast : w.slow) => Seconds(1e-3)
+end
+
+"""
+A workload model of two *Streams*, one *Entry* each: four *Quanta* of `lead` on the first, and
+four of `follow` on the second, each waiting for the first to have served as many.
+"""
+struct _Follower <: AbstractWorkloadModel
+    lead::Pair{CMOSActivity,Seconds}
+    follow::Pair{CMOSActivity,Seconds}
+    given::Vector{Int}
+end
+
+_Follower(lead, follow) = _Follower(lead, follow, zeros(Int, 2))
+
+CalvanaEngine.Power.activity_type(::_Follower) = CMOSActivity
+CalvanaEngine.Workload.idle_activity(w::_Follower) = w.follow.first
+CalvanaEngine.Workload.requirement_type(::_Follower) = Seconds
+CalvanaEngine.Workload.rewind!(w::_Follower, e::Int) = (w.given[e]=0; w)
+# Asked before the manager knows whether a Quantum follows: none past the fourth.
+function CalvanaEngine.Workload.wait_for(::_Follower, e::Int, q::Int)
+    return e == 2 && q <= 4 ? (1 => q,) : ()
+end
+function CalvanaEngine.Workload.next_quantum!(w::_Follower, e::Int, F, V)
+    w.given[e] >= 4 && return nothing
+    w.given[e] += 1
+    return e == 1 ? w.lead : w.follow
+end
+
 """
 Serve *Entry* 1 of the built workload model `w` without the manager, in exact time, for `steps`
 steps of `dt`, step `k` (from 0) at the frequency `F(k)`; return each step's mean `ceq`, the
@@ -372,27 +412,173 @@ end
         @test_throws DimensionMismatch dry_run(trace, [:COMPUTE, :MEMORY], [[1]]; given...)
     end
 
-    @testset "a run as a trace, replayed, writes the same values at the same steps" begin
+    @testset "a frozen trace writes the run's values at the same steps, at any frequency" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
         first_run = dry_run(trace, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
-        (replay,) = as_trace(first_run, 1e-3)
-        second_run = dry_run(replay, chip_power, [:MEMORY]; F, V, dt=1e-3, steps=15)
-        a, b = only(history(first_run)), only(history(second_run))
-        @test b.start == a.start && b.steps_held == a.steps_held
-        @test b.ceq ≈ a.ceq rtol = 1e-12
-        @test b.pact ≈ a.pact rtol = 1e-12
+        (replay,) = as_trace(first_run; frozen=true, dt=1e-3)
+        a = only(history(first_run))
+        for F2 in (F, [0.5e9, 0.7e9])
+            b = only(
+                history(dry_run(replay, chip_power, [:MEMORY]; F=F2, V, dt=1e-3, steps=15))
+            )
+            @test b.start == a.start && b.steps_held == a.steps_held
+            @test b.ceq ≈ a.ceq rtol = 1e-12
+            @test b.pact ≈ a.pact rtol = 1e-12
+        end
+    end
+
+    @testset "a frozen trace needs dt, and refuses a Stream on two clocks" begin
+        trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
+        run = dry_run(
+            trace,
+            chip_power,
+            [:COMPUTE, :MEMORY];
+            F,
+            V,
+            dt=1e-3,
+            steps=3,
+            multiclock=:duplicate,
+        )
+        @test_throws "a frozen trace needs `dt`" as_trace(run; frozen=true)
+        @test_throws "the Stream `:COMPUTE` runs on 2 clock domains" as_trace(
+            run; frozen=true, dt=1e-3
+        )
+    end
+
+    @testset "a trace of its Quanta replays a run on two clocks, one sequence for both" begin
+        # Once, `as_trace` wrote each Entry's run in seconds, and a Stream on two clocks came
+        # out as two sequences, which its one Stream could not replay.
+        library = SampleLibrary(
+            [
+                (
+                    value=busy,
+                    cycles=ShapedGaussian(2e6, 0.3, 1e6),
+                    weight=ShapedGaussian(2, 0.5, 1),
+                ),
+                (
+                    value=quiet,
+                    seconds=ShapedGaussian(1e-3, 0.3, 5e-4),
+                    weight=ShapedGaussian(1, 0.5, 0.5),
+                ),
+            ];
+            mix=[1 => 0.7, 2 => 0.3],
+            length=12,
+            idle=quiet,
+            seed=7,
+        )
+        given = (;
+            V, dt=1e-3, steps=60, multiclock=:duplicate, nominal_frequency=[2e9, 2e9]
+        )
+        run(w, F) = only(history(dry_run(w, [:S], [[1, 2]]; F, given...)))
+        first_run = dry_run(library, [:S], [[1, 2]]; F, given...)
+        (trace,) = as_trace(first_run)
+        @test length(trace.values) == 1 &&
+            requirement_type(instantiate(trace, (; nstreams=1, stream=[1, 1]))) ==
+              Union{Cycles,Seconds}
+        @test run(trace, F) == only(history(first_run))
+        # At other frequencies its cycles are retimed, as the library's own would be.
+        @test run(trace, [0.8e9, 1.6e9]) == run(library, [0.8e9, 1.6e9])
+    end
+
+    @testset "a trace of its Quanta refuses a Stream whose Entries were given different ones" begin
+        run = dry_run(
+            _ByClock(busy, quiet),
+            [:S],
+            [[1, 2]];
+            F,
+            V,
+            dt=1e-3,
+            steps=3,
+            multiclock=:duplicate,
+        )
+        @test_throws "the Entries of the Stream `:S` were given different Quanta" as_trace(
+            run
+        )
+    end
+
+    @testset "a trace of its Quanta keeps the barriers its model waited at" begin
+        model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
+        given = (; F, V, dt=1e-3, steps=20)
+        first_run = dry_run(model, [:A, :B], [[1], [1]]; given...)
+        a = only(history(first_run))
+        @test :wait in a.state                       # the second Stream waited
+        (trace,) = as_trace(first_run)
+        @test !isempty(trace.waits)
+        @test only(history(dry_run(trace, [:A, :B], [[1], [1]]; given...))) == a
+        # Without them, the second Stream would run ahead.
+        unbound = TraceData(
+            [fill(busy => Seconds(2.5e-3), 4), fill(quiet => Seconds(1e-3), 4)]; idle=quiet
+        )
+        @test !(
+            :wait in only(history(dry_run(unbound, [:A, :B], [[1], [1]]; given...))).state
+        )
+    end
+
+    @testset "an Entry that may wait, holding whole steps, is not recorded as running" begin
+        # The rows of a workload whose Entries may wait once kept the state of the row before
+        # them, `:run`, through a barrier, a link and the idle value after the end.
+        model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
+        h = only(history(dry_run(model, [:A, :B], [[1], [1]]; F, V, dt=1e-3, steps=20)))
+        follower = findfirst(==(2), h.entry)
+        @test (h.start[follower], h.steps_held[follower], h.state[follower]) ==
+            (0, 2, :wait)
+        @test h.state[findlast(==(1), h.entry)] === :idle    # after its end
+        # 3e6 cycles: 1.5 ms at 2 GHz, 3 ms at 1 GHz; the faster then waits for its partner.
+        linked = TraceData([[busy => Cycles(3e6)]]; idle=quiet)
+        run = dry_run(
+            linked,
+            [:S],
+            [[1, 2]];
+            F=[2e9, 1e9],
+            V,
+            dt=1e-3,
+            steps=5,
+            multiclock=:link,
+            until=:limit,
+            nominal_frequency=[2e9, 2e9],
+        )
+        h = only(history(run))
+        @test h.state[h.entry .== 1] == [:run, :run, :wait, :idle]
+        @test h.state[h.entry .== 2] == [:run, :idle]
+    end
+
+    @testset "TraceData of Quanta asks for the kinds it holds; a bad amount is refused" begin
+        kinds(streams) = requirement_type(
+            instantiate(TraceData(streams), (; nstreams=length(streams), stream=[1]))
+        )
+        @test kinds([[busy => Cycles(1e6)]]) === Cycles
+        @test kinds([[busy => Seconds(1e-3)]]) === Seconds
+        @test kinds([[busy => Cycles(1e6), quiet => Seconds(1e-3)]]) ==
+            Union{Cycles,Seconds}
+        @test_throws "Stream 1 of the trace has no Quantum" TraceData([
+            Pair{CMOSActivity,Cycles}[]
+        ])
+        @test_throws "Quantum 2 of Stream 1 of the trace asks for -1.0" TraceData([[
+            busy => Cycles(1e6), quiet => Cycles(-1.0)
+        ]])
+        @test_throws "asks for NaN" TraceData([[busy => Seconds(NaN)]])
     end
 
     @testset "the manager allocates nothing over a mixing trace, with no history" begin
-        trace = TraceData(
+        seconds = TraceData(
             [repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2]; idle=quiet
         )
-        wl = workload(
-            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
+        both = TraceData(
+            [repeat([busy => Cycles(3e6), quiet => Seconds(4e-4)], 1000) for _ in 1:2];
+            idle=quiet,
         )
-        call() = next_input!(wl, F, V, 100, 1e-3)
-        call()
-        @test all(_ -> (@allocated call()) == 0, 1:20)
+        for trace in (seconds, both)
+            wl = workload(
+                chip_power,
+                [trace => [:COMPUTE, :MEMORY]];
+                multiclock=:duplicate,
+                record=false,
+                nominal_frequency=[2e9, 2e9],
+            )
+            call() = next_input!(wl, F, V, 100, 1e-3)
+            call()
+            @test all(_ -> (@allocated call()) == 0, 1:20)
+        end
     end
 
     @testset "as_trace refuses a run that kept no history" begin
@@ -400,7 +586,7 @@ end
         wl = workload(
             chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
-        @test_throws "built with `record=false`" as_trace(wl, 1e-3)
+        @test_throws "built with `record=false`" as_trace(wl)
     end
 end
 

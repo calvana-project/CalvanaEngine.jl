@@ -99,11 +99,11 @@ ending after `steps`.
 For writing and checking a workload, and for making a trace with [`as_trace`](@ref).
 
 # Examples
-A trace run alone for 10 steps of 1 ms, then turned into a trace of its own:
+A trace run alone for 10 steps of 1 ms, then turned into traces: of its *Quanta*, and frozen:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
 
-julia> using CalvanaEngine.Workload: TraceData, as_trace, dry_run, history
+julia> using CalvanaEngine.Workload: TraceData, amount, as_trace, dry_run, history
 
 julia> description = parse_config(\"\"\"
        vocabulary:
@@ -145,7 +145,12 @@ julia> only(history(run)).steps_held    # 2 ms; 1 ms; the last 0.5 ms, then idle
  1
  1
 
-julia> only(only(as_trace(run, 1e-3)).durations)
+julia> amount.(only(only(as_trace(run)).requirements))    # its Quanta, s
+2-element Vector{Float64}:
+ 0.002
+ 0.0015
+
+julia> amount.(only(only(as_trace(run; frozen=true, dt=1e-3)).requirements))    # its steps
 3-element Vector{Float64}:
  0.002
  0.001
@@ -211,41 +216,113 @@ function _dry_run(w, alone, F, V, dt::Float64, steps::Int, until, ticks::Int)
 end
 
 """
-    as_trace(wl::ChipWorkload, dt::Real) -> Tuple
+    as_trace(wl::ChipWorkload; frozen=false, dt=nothing) -> Tuple
 
 Return the run `wl` recorded as traces, one [`TraceData`](@ref) per workload, in the order
-[`workload`](@ref) was given them: one sequence per *Entry*, in *Entry* order, each phase the
-values of one event held its `steps_held` steps of `dt` s. A *Stream* on one clock domain has
-one *Entry*, so its sequence is the *Stream*'s.
+[`workload`](@ref) was given them, each with one sequence per *Stream*. A trace's idle value is
+its *Streams*', where they share one, and none otherwise.
 
-Replayed with the same `dt`, a trace writes the values the run wrote, at the same steps, at any
-frequency: it is open-loop. Its idle value is the *Streams*', where they share one, and none
-otherwise.
+- **By default, the *Quanta* the run was given**, each value with its requirement, as its model
+  gave them in each sequence's first repetition, and, where the model has barriers of its own,
+  what each *Quantum* waited for (see [`wait_for`](@ref)). Replayed with the run's settings,
+  frequencies, `dt` and `ticks`, the trace writes the values the run wrote, at the same steps.
+  Replayed at other frequencies, its [`Cycles`](@ref) take the time they take there. A *Stream*
+  on several clock domains has one sequence, which each of its *Entries* was given at its own
+  pace.
+- **With `frozen = true`, the steps the run wrote**: one phase of [`Seconds`](@ref) per event,
+  the values held for its `steps_held` steps of `dt`, the run's step, in s. Replayed with the
+  same `dt`, a frozen trace writes the values the run wrote, at the same steps, at any
+  frequency: it is open-loop, with the run's frequencies built into its timing and its waits
+  and ends into its values. `dt` is read only here.
 
-Throws `ArgumentError` where `wl` was built with `record=false`, and so holds no history.
+# Errors
+
+Throws `ArgumentError`:
+
+- where `wl` was built with `record=false`, and so holds no history;
+- by default, where the *Entries* of a *Stream* were given different *Quanta*, as a model that
+  reads the frequency gives, naming the *Stream*;
+- with `frozen = true`, where `dt` is not given, or where a *Stream* runs on more than one clock
+  domain, naming it: its *Entries* ran each at its own pace, and one sequence in seconds cannot
+  replay them all.
 
 See [`dry_run`](@ref) for an example.
 """
-function as_trace(wl::ChipWorkload, dt::Real)
+function as_trace(wl::ChipWorkload; frozen::Bool=false, dt::Union{Nothing,Real}=nothing)
     wl.record || throw(
         ArgumentError("the workloads were built with `record=false`, and hold no history"),
     )
-    return map(b -> _as_trace(b, Float64(dt)), wl.bound)
+    frozen || return map(_as_trace, wl.bound)
+    isnothing(dt) && throw(
+        ArgumentError(
+            "a frozen trace needs `dt`, the run's step in s, to turn its steps into seconds",
+        ),
+    )
+    return map(b -> _as_frozen_trace(b, Float64(dt)), wl.bound)
 end
 
 """
-    _as_trace(b::_Bound, dt::Float64) -> TraceData
+    _as_trace(b::_Bound) -> TraceData
 
-Return `b`'s history as a trace, one sequence per *Entry*.
+Return the *Quanta* `b`'s *Entries* were given as a trace, one sequence per *Stream*, with what
+each *Quantum* waited for where `b`'s model has barriers of its own.
 """
-function _as_trace(b::_Bound{W,T}, dt::Float64) where {W,T}
+function _as_trace(b::_Bound{W,T,R}) where {W,T,R}
+    sequences = map(eachindex(b.streams)) do s
+        entries = findall(==(s), b.stream)
+        # A slower Entry may have been given fewer Quanta when the run stopped: the Entry given
+        # the most stands for the Stream, and every other's Quanta must be its beginning.
+        longest = argmax(e -> length(b.given.values[e]), entries)
+        values, requirements = b.given.values[longest], b.given.requirements[longest]
+        for e in entries
+            n = length(b.given.values[e])
+            same =
+                view(values, 1:n) == b.given.values[e] &&
+                view(requirements, 1:n) == b.given.requirements[e]
+            same || throw(
+                ArgumentError(
+                    "the Entries of the Stream `:$(b.streams[s])` were given different " *
+                    "Quanta, as a model that reads the frequency gives, and a trace holds " *
+                    "one sequence per Stream; run the Stream on one clock domain to trace it",
+                ),
+            )
+        end
+        return Pair{T,R}[values[q] => requirements[q] for q in eachindex(values)]
+    end
+    waits = _waits_for_quanta(b.workload) ? b.given.waits : nothing
+    return TraceData(sequences; idle=_shared_idle(b), waits)
+end
+
+"""
+    _as_frozen_trace(b::_Bound, dt::Float64) -> TraceData
+
+Return `b`'s history as a trace in seconds, one sequence per *Stream*, each phase an event held
+its steps of `dt`; throw `ArgumentError` where a *Stream* has more than one *Entry*.
+"""
+function _as_frozen_trace(b::_Bound{W,T}, dt::Float64) where {W,T}
+    for s in eachindex(b.streams)
+        n = count(==(s), b.stream)
+        n == 1 || throw(
+            ArgumentError(
+                "the Stream `:$(b.streams[s])` runs on $(n) clock domains, each Entry at its " *
+                "own pace, and one sequence in seconds cannot replay them all; leave out " *
+                "`frozen` for a trace of its Quanta",
+            ),
+        )
+    end
     h = b.history
-    phases = [Pair{Float64,T}[] for _ in eachindex(b.stream)]
+    phases = [Pair{Float64,T}[] for _ in eachindex(b.streams)]
     for r in eachindex(h.entry)
         value = T((getproperty(h, name)[r] for name in fieldnames(T))...)
-        push!(phases[h.entry[r]], h.steps_held[r] * dt => value)
+        push!(phases[b.stream[h.entry[r]]], h.steps_held[r] * dt => value)
     end
-    # One idle value serves the trace's every sequence: the Streams', where they agree.
-    idle = allequal(b.idle) ? first(b.idle) : nothing
-    return TraceData(phases; idle)
+    return TraceData(phases; idle=_shared_idle(b))
 end
+
+"""
+    _shared_idle(b::_Bound) -> value, or nothing
+
+Return the idle value every *Stream* of `b` shares, or `nothing` where they differ: one idle
+value serves a whole trace.
+"""
+_shared_idle(b::_Bound) = allequal(b.idle) ? first(b.idle) : nothing

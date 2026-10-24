@@ -649,5 +649,11 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         default_report(built),
         Tuple(routes),
         history,
+        _Given{T,R}(
+            record,
+            [T[] for _ in 1:n],
+            [R[] for _ in 1:n],
+            [Vector{Pair{Int,Int}}[] for _ in 1:n],
+        ),
     )
 end

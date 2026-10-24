@@ -21,7 +21,7 @@ at the frequencies and voltages the simulation runs at.
 | `tools.jl` | [`validate_workload_model`](@ref), which checks a model's interface, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref), which turns a run into traces |
 | `sampling.jl` | [`ShapedGaussian`](@ref), a distribution of values within a range, gathered around its centre as tightly as asked |
 | `models/stochastic.jl` | [`SampleLibrary`](@ref), a library of samples, and [`StochasticWorkload`](@ref), the closed-loop workload model built from it for one chip, drawing its sequences at random |
-| `models/trace_replay.jl` | [`TraceData`](@ref), a trace of phases, and [`TraceReplay`](@ref), the open-loop workload model built from it for one chip, replaying it |
+| `models/trace_replay.jl` | [`TraceData`](@ref), a sequence of *Quanta* given in advance, and [`TraceReplay`](@ref), the workload model built from it for one chip, replaying it |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
 name.

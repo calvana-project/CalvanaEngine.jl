@@ -77,6 +77,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
                 continue
             end
             value, kind = quantum.first, quantum.second
+            _log!(b, e, value, kind)
             left, live = amount(kind), true
             b.had[e] = true
         end
@@ -285,10 +286,31 @@ what its *Stream* does at its end where its sequence has ended.
     if isnothing(quantum)
         _end!(b, e)
     else
+        _log!(b, e, quantum.first, quantum.second)
+        if b.given.record
+            # The barriers of the Quantum starting, kept by its number from the start, as
+            # wait_for is asked for them, so that a trace of the run waits as it did.
+            waits = wait_for(b.workload, e, b.served[e] + 1)
+            push!(b.given.waits[e], collect(Pair{Int,Int}, waits))
+        end
         b.value[e], b.kind[e] = quantum.first, quantum.second
         b.left[e] = amount(quantum.second)
         b.live[e] = b.had[e] = true
     end
+    return nothing
+end
+
+"""
+    _log!(b::_Bound, e::Int, value, requirement) -> Nothing
+
+Add the *Quantum* `value => requirement` to the *Quanta* *Entry* `e` was given, where `b`
+records its history and `e` is in its sequence's first repetition.
+"""
+@inline function _log!(b::_Bound, e::Int, value, requirement)
+    # A rewind gives the same sequence again, so a later repetition adds nothing to a trace.
+    (b.given.record && b.repetition[e] == 1) || return nothing
+    push!(b.given.values[e], value)
+    push!(b.given.requirements[e], requirement)
     return nothing
 end
 
@@ -402,6 +424,14 @@ function _fill!(b::_Bound, e::Int, m::Int, steps_left::Int, dt::Float64, tick, p
             0
         else
             _FOREVER
+        end
+        # A step it ran part of is a run; one it holds whole is named for what it holds.
+        b.state[e] = if !whole
+            :run
+        elseif b.over[e]
+            _after_state(b, e)
+        else
+            :wait
         end
     end
     return nothing
