@@ -23,12 +23,12 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
   its requirement their sum.
 - **`length`**, the number of *Quanta* in a sequence, after which the *Stream* ends; left out,
   it never ends.
+- **`idle`**, a value of the samples' type, is what an *Entry* holds while it waits; left out,
+  the library gives none.
 - **`seed`**, an integer, the seed its generators are built from; left out, the one
   [`workload`](@ref) derives from its own `seed`. **`generator`**, the type of its generators,
   `Xoshiro` unless given: any `AbstractRNG` built from an integer seed and copied by
   `copy!`.
-- **`idle`**, a value of the samples' type, is what an *Entry* holds while it waits; left out,
-  the library gives none.
 
 A library any of whose samples asks for cycles needs a nominal frequency for each *Entry* (see
 [`workload`](@ref)).
