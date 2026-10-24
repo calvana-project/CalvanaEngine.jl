@@ -84,15 +84,7 @@ Throws `ArgumentError`, naming the *Streams*:
 # Examples
 A core whose one *Activity* replays a trace, set up and stepped:
 ```jldoctest
-julia> using CalvanaEngine: parse_config, parse_floorplan
-
-julia> using CalvanaEngine.Compile: compile
-
-julia> using CalvanaEngine.Catalog: align, tiles
-
 julia> using CalvanaEngine.Power: CMOSActivity, dynamic_power!, power, power_models
-
-julia> using CalvanaEngine.Vocabulary: PowerModelType
 
 julia> using CalvanaEngine.Workload: TraceData, activity_values, next_input!, workload
 

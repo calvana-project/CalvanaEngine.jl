@@ -106,15 +106,7 @@ For writing and checking a workload, and for making a trace with [`as_trace`](@r
 # Examples
 A trace run alone for 10 steps of 1 ms, then turned into traces: of its *Quanta*, and frozen:
 ```jldoctest
-julia> using CalvanaEngine: parse_config, parse_floorplan
-
-julia> using CalvanaEngine.Compile: compile
-
-julia> using CalvanaEngine.Catalog: align, tiles
-
 julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
-
-julia> using CalvanaEngine.Vocabulary: PowerModelType
 
 julia> using CalvanaEngine.Workload: TraceData, amount, as_trace, dry_run, history
 

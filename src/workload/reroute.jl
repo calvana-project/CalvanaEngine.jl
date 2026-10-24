@@ -19,12 +19,6 @@ again whenever its voltage or frequency changes.
 A trace of [`CMOSActivity`](@ref CalvanaEngine.Power.CMOSActivity) values measured on one
 core, run on a core with twice the switched capacitance:
 ```jldoctest
-julia> using CalvanaEngine: parse_config, parse_floorplan
-
-julia> using CalvanaEngine.Compile: compile
-
-julia> using CalvanaEngine.Catalog: align, tiles
-
 julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
 
 julia> using CalvanaEngine.Vocabulary: PowerModelType
