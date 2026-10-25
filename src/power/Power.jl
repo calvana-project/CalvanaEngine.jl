@@ -15,6 +15,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `activity.jl` | [`AbstractActivity`](@ref), the values a dynamic model reads and a workload writes, [`activity_type`](@ref), which names a model's, [`NoActivity`](@ref), and [`combine_activities`](@ref), which combines several into one step's |
 | `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
 | `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic, and [`CMOSActivity`](@ref), what it reads |
+| `models/roofline_dynamic.jl` | [`RooflineDynamic`](@ref), the switching power of hardware bound by its clock up to a knee and by memory above it, and [`RooflineActivity`](@ref), what it reads |
 | `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power |
 | `models/exponential_leakage.jl` | [`ExponentialLeakageLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialLeakage`](@ref), the static model built from it for one chip |
 | `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
@@ -34,6 +35,7 @@ using ..Compile: CompiledChip, codes, metres_per_unit, ntiles, power_weights, re
 include("activity.jl")
 include("interface.jl")
 include("models/cmos_dynamic.jl")
+include("models/roofline_dynamic.jl")
 include("models/no_dynamic.jl")
 include("models/exponential_leakage.jl")
 include("library.jl")
@@ -49,6 +51,7 @@ public dynamic_power!, static_voltage!, static_power!, instantiate
 
 # --- the models -----------------------------------------------------------------------------
 public CMOSDynamic, CMOSActivity, NoDynamic
+public RooflineDynamic, RooflineActivity
 public ExponentialLeakageLaw, ExponentialLeakage
 public power_models, add_power_model!
 

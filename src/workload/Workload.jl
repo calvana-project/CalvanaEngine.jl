@@ -23,6 +23,7 @@ at the frequencies and voltages the simulation runs at.
 | `sampling.jl` | [`ShapedGaussian`](@ref), a distribution of values within a range, gathered around its centre as tightly as asked |
 | `models/stochastic.jl` | [`SampleLibrary`](@ref), a library of samples, and [`StochasticWorkload`](@ref), the closed-loop workload model built from it for one chip, drawing its sequences at random |
 | `models/trace_replay.jl` | [`TraceData`](@ref), a sequence of *Quanta* given in advance, and [`TraceReplay`](@ref), the workload model built from it for one chip, replaying it |
+| `models/roofline/` | the roofline, an add-on built on the interface any model uses: [`Roofline`](@ref), a kind of requirement bound by the clock up to a [`knee`](@ref) and by memory above it, and [`RooflineKernels`](@ref), kernels written as a trace, as one piece or with the core and its memory apart; its power is [`RooflineDynamic`](@ref CalvanaEngine.Power.RooflineDynamic), in `Power` |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
 name.
@@ -42,6 +43,7 @@ using ..Power:
     AbstractActivity,
     ChipPower,
     PowerModel,
+    RooflineActivity,
     activity_names,
     activity_type,
     combine_activities,
@@ -60,6 +62,8 @@ include("tools.jl")
 include("sampling.jl")
 include("models/trace_replay.jl")
 include("models/stochastic.jl")
+include("models/roofline/roofline.jl")
+include("models/roofline/kernels.jl")
 
 """
     instantiate(w, setup) -> AbstractWorkloadModel
@@ -101,5 +105,8 @@ public validate_workload_model, dry_run, as_trace
 # --- the models ------------------------------------------------------------------------------
 public TraceData, TraceReplay
 public SampleLibrary, StochasticWorkload, ShapedGaussian
+
+# --- the roofline, an add-on ------------------------------------------------------------------
+public Roofline, knee, RooflineKernels
 
 end # module Workload

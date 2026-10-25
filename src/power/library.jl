@@ -11,8 +11,10 @@ given none.
 
 - **`:default`**: [`CMOSDynamic`](@ref) with [`ExponentialLeakageLaw`](@ref) of `icc = 1e4`
   A/m², `vexp = 1`, doubling every `0.1` V above `0.8` V and every `25` K above `318` K.
+- **`:roofline`**: [`RooflineDynamic`](@ref), for hardware bound by its clock up to a knee and
+  by memory above it, with the same leakage.
 
-!!! warning "The default's constants are illustrative"
+!!! warning "The leakage's constants are illustrative"
     They are orders of magnitude, about 0.8 W/cm² of leakage at 0.8 V and 45 °C, chosen so
     that examples and first tests run. They are not calibrated to any technology.
 
@@ -20,26 +22,19 @@ given none.
 ```jldoctest
 julia> using CalvanaEngine.Power: power_models
 
-julia> keys(power_models())
-KeySet for a Dict{Symbol, CalvanaEngine.Power.PowerModel} with 1 entry. Keys:
-  :default
+julia> sort!(collect(keys(power_models())))
+2-element Vector{Symbol}:
+ :default
+ :roofline
 ```
 """
 function power_models()
+    leakage = ExponentialLeakageLaw(;
+        icc=1e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0
+    )
     return Dict{Symbol,PowerModel}(
-        :default => PowerModel(
-            CMOSDynamic(),
-            ExponentialLeakageLaw(;
-                icc=1e4,
-                vexp=1.0,
-                vbase=2.0,
-                vnom=0.8,
-                vstep=0.1,
-                tbase=2.0,
-                tnom=318.0,
-                tstep=25.0,
-            ),
-        ),
+        :default => PowerModel(CMOSDynamic(), leakage),
+        :roofline => PowerModel(RooflineDynamic(), leakage),
     )
 end
 
@@ -62,8 +57,9 @@ julia> sram = PowerModel(CMOSDynamic(), ExponentialLeakageLaw(; icc=4e3, vexp=1.
 julia> library = add_power_model!(power_models(), :sram, sram);
 
 julia> sort!(collect(keys(library)))
-2-element Vector{Symbol}:
+3-element Vector{Symbol}:
  :default
+ :roofline
  :sram
 ```
 """

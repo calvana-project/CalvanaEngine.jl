@@ -162,7 +162,8 @@ The walk through at the end of this page builds one.
   `TraceReplay`, which replays a sequence given in advance, as phases in seconds or as *Quanta*
   of cycles and seconds, and `StochasticWorkload`, which draws
   *Quanta* from a library of samples, each of so many cycles, which run faster at a higher
-  frequency, or of so many seconds, which last the same at any.
+  frequency, or of so many seconds, which last the same at any. An add-on,
+  [the roofline](workload/roofline.md), writes kernels bound by the clock or by memory.
 
 Why the workload is built this way, with the formulas it computes, is on its own page:
 [How the workload is built](workload/structure.md).

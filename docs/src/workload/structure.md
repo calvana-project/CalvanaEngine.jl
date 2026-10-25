@@ -150,6 +150,9 @@ is served per second at frequency ``F`` ([`service_rate`](@ref CalvanaEngine.Wor
 | [`Cycles`](@ref CalvanaEngine.Workload.Cycles) | cycles | ``F`` | ``r / F`` |
 | a caller's own, e.g. cycles each stalling ``s`` seconds on memory | cycles | ``F / (1 + s F)`` | ``r (1/F + s)`` |
 
+A kind of the engine's own is built the same way: the roofline, an add-on, bound by the clock up
+to a knee and by memory above it ([The roofline](roofline.md)).
+
 These are the terms of queueing theory for a job in a time-shared system (Kleinrock and
 Coffman, 1967): a *service requirement* served at a *service rate*, the service received so far
 the *attained service*, and what is still owed the *residual*.
@@ -460,6 +463,9 @@ are the manager's, so a model never sees the chip:
 | [`TraceData`](@ref CalvanaEngine.Workload.TraceData) | [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay) | open where it holds `Seconds` alone, closed where it holds `Cycles` | the kinds it holds |
 | [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) | [`StochasticWorkload`](@ref CalvanaEngine.Workload.StochasticWorkload) | closed | `Cycles`, `Seconds`, or both, as its samples ask |
 
+The roofline's [`RooflineKernels`](@ref CalvanaEngine.Workload.RooflineKernels), an add-on, is
+written the same way and built into a `TraceReplay` of its kernels ([The roofline](roofline.md)).
+
 **Why two halves.** What the caller writes is a formula and its parameters, reusable on any
 chip. The built form holds everything that can be computed for one chip before the first step:
 each *Entry*'s position, generators and buffers. This is the engine's rule for every model:
@@ -560,7 +566,8 @@ at replay, and needs nothing stored.
 | `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |
-| `src/workload/models/` | `TraceData` and `TraceReplay`; `SampleLibrary` and `StochasticWorkload` |
+| `src/workload/models/` | `TraceData` and `TraceReplay`; `SampleLibrary` and `StochasticWorkload`; in `roofline/`, the roofline's `Roofline`, `knee` and `RooflineKernels` |
+| `src/power/models/roofline_dynamic.jl` | the roofline's power, `RooflineDynamic` and `RooflineActivity` |
 | `src/power/activity.jl` | `AbstractActivity`, `activity_type`, `combine_activities` |
 
 ## References

@@ -345,13 +345,13 @@ end
 
     @testset "the shipped library, added to directly or through the API" begin
         shipped = power_models()
-        @test collect(keys(shipped)) == [:default]
+        @test sort!(collect(keys(shipped))) == [:default, :roofline]
         shipped[:cmos] = library[:cmos]
         @test (@test_logs add_power_model!(shipped, :dram, library[:dram])) === shipped
         @test_logs (:warn, r"`:dram` replaces") add_power_model!(
             shipped, :dram, library[:dram]
         )
-        @test sort!(collect(keys(shipped))) == [:cmos, :default, :dram]
+        @test sort!(collect(keys(shipped))) == [:cmos, :default, :dram, :roofline]
         @test power(chip, align(catalog, PowerModelType, shipped); activities) isa ChipPower
     end
 

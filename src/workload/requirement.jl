@@ -15,10 +15,11 @@ its [`service_rate`](@ref) at the frequency it runs at, and the progress it make
 rate at the nominal frequency: `τ` seconds served at `F` count as the time their service would
 take at the nominal frequency, `τ · rate(F) / rate(F_nominal)`.
 
-A kind of requirement is a subtype with a method of [`amount`](@ref) and one of
-`service_rate`. The rate depends on the frequency and on the kind's own fields, never on the
-amount, which the manager counts down as the *Quantum* is served. A workload model may ask for
-requirements of several kinds, its *Quanta* each of one.
+`Seconds` and `Cycles` are the kinds the engine is built on. Any other is a subtype with a
+method of [`amount`](@ref) and one of `service_rate`, and runs unchanged: the rate depends on
+the frequency and on the kind's own fields, never on the amount, which the manager counts down
+as the *Quantum* is served. The roofline's [`Roofline`](@ref) is one, shipped as an add-on. A
+workload model may ask for requirements of several kinds, its *Quanta* each of one.
 
 # Examples
 Cycles that each stall on memory for a fixed time, run at `F / (1 + s F)`:
