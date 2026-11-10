@@ -274,4 +274,30 @@ end
     @testset "a form other than :unit or :split is refused, naming it" begin
         @test_throws "`:half` was given" RooflineKernels([kernel]; chip..., form=:half)
     end
+
+    @testset "a number a roofline cannot run is refused at the builder, naming it" begin
+        # In one piece, a negative bytes, per_cycle or bandwidth left the kernel no history
+        # row, a NaN one threw a bare InexactError during the run, and a per_cycle or
+        # bandwidth of 0 or an infinite bytes ran for ever with NaN progress; with the core
+        # and memory apart, a refusal named the amount derived, not the number given.
+        for form in (:unit, :split)
+            bad_chip = ((-4, 10e9), (0, 10e9), (NaN, 10e9), (4, -10e9), (4, 0), (4, Inf))
+            for (per_cycle, bandwidth) in bad_chip
+                @test_throws ArgumentError RooflineKernels(
+                    [kernel]; per_cycle, bandwidth, form
+                )
+            end
+            for (ops, bytes) in
+                ((-4e6, 8e6), (NaN, 8e6), (Inf, 8e6), (4e6, -8e6), (4e6, Inf))
+                bad = (; kernel..., ops, bytes)
+                @test_throws ArgumentError RooflineKernels([kernel, bad]; chip..., form)
+            end
+        end
+        @test_throws "`bandwidth` is finite and above 0; -1.0e10 was given" RooflineKernels(
+            [kernel]; per_cycle=4, bandwidth=-10e9
+        )
+        @test_throws "`bytes` is finite and 0 or more; kernel 2 has -8.0e6" RooflineKernels(
+            [kernel, (; kernel..., bytes=-8e6)]; chip...
+        )
+    end
 end

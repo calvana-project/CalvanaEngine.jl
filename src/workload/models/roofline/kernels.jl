@@ -39,7 +39,11 @@ frequency for each *Entry* (see [`workload`](@ref)).
 
 # Errors
 
-Throws `ArgumentError` where `form` is neither `:unit` nor `:split`.
+Throws `ArgumentError`, naming the number and the kernel, where:
+- `form` is neither `:unit` nor `:split`;
+- `per_cycle` or `bandwidth` is not finite and above `0`;
+- a kernel's `ops` or `bytes` is not finite and `0` or more. A kernel never lasts for ever:
+  a *Stream* that repeats or holds its kernels says so with `at_end` (see [`workload`](@ref)).
 
 # Examples
 Four operations a cycle and 10 GB/s; a kernel of 4 × 10⁶ operations over 8 × 10⁶ bytes, whose
@@ -88,12 +92,36 @@ function RooflineKernels(
     form in (:unit, :split) || throw(
         ArgumentError("a roofline's form is `:unit` or `:split`; `:$(form)` was given")
     )
+    _check_numbers(kernels, per_cycle, bandwidth)
     streams = if form === :unit
         _unit(kernels, per_cycle, bandwidth)
     else
         _split(kernels, per_cycle, bandwidth)
     end
     return RooflineKernels(TraceData(streams; idle))
+end
+
+"""
+    _check_numbers(kernels, per_cycle, bandwidth)
+
+Throw `ArgumentError` where `per_cycle` or `bandwidth` is not finite and above `0`, or where a
+kernel's `ops` or `bytes` is not finite and `0` or more, naming the number and the kernel.
+"""
+function _check_numbers(kernels, per_cycle, bandwidth)
+    # `NaN` fails every comparison, so each test below refuses it with the rest.
+    for (name, x) in (("per_cycle", per_cycle), ("bandwidth", bandwidth))
+        isfinite(x) && x > 0 || throw(
+            ArgumentError("a roofline's `$(name)` is finite and above 0; $(x) was given"),
+        )
+    end
+    for (i, k) in enumerate(kernels), (name, x) in (("ops", k.ops), ("bytes", k.bytes))
+        isfinite(x) && x >= 0 || throw(
+            ArgumentError(
+                "a kernel's `$(name)` is finite and 0 or more; kernel $(i) has $(x)"
+            ),
+        )
+    end
+    return nothing
 end
 
 """
