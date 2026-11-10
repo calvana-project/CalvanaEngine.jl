@@ -20,7 +20,7 @@ At `shape` 0 a value takes about 1.5 normal draws on average, and fewer as `shap
 
 # Errors
 
-Throws `ArgumentError` where `shape` or `D` is `NaN`.
+Throws `ArgumentError` where `m`, `shape` or `D` is `NaN`.
 
 # Examples
 ```jldoctest
@@ -53,6 +53,7 @@ struct ShapedGaussian
     # Validates its arguments, and stores the spread they give: the fields are not what a
     # caller passes, so the default constructor taking the fields would be a trap.
     function ShapedGaussian(m::Real, shape::Real, D::Real)
+        isnan(m) && throw(ArgumentError("a ShapedGaussian's `m` is NaN; give a number"))
         (isnan(shape) || isnan(D)) && throw(
             ArgumentError(
                 "a ShapedGaussian's `shape` and `D` are $(shape) and $(D); give numbers, " *

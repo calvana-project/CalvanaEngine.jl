@@ -14,9 +14,10 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
   seconds = d, weight = g)`: its *Activity* value; how much it asks for, cycles, which run
   faster at a higher clock, or seconds, which last the same at any, drawn from `d`; and its
   weight, a score drawn from `g` at each *Quantum*, which decides how likely it is to be
-  chosen, a draw below 0 read as 0. A distribution is anything `rand(rng, d)` draws a number
-  from, such as a [`ShapedGaussian`](@ref); `d` gives the least value it draws as
-  `minimum(d)`.
+  chosen, a draw below 0 read as 0. Where every draw is 0, or any is `NaN`, the *Quantum*
+  chooses among the samples uniformly. A distribution is anything `rand(rng, d)` draws a
+  number from, such as a [`ShapedGaussian`](@ref); `d` gives the least value it draws as
+  `minimum(d)`, and may give the most as `maximum(d)`.
 - **`mix`** gives how many samples one *Quantum* blends, and the probability of each count:
   `[1 => 0.8, 2 => 0.2]`. A *Quantum* is of its first sample's kind, cycles or seconds, and
   blends samples of that kind only: its value is theirs weighted by what each asks for, and
@@ -41,11 +42,14 @@ Throws `ArgumentError`:
   and `seconds`, or neither;
 - where a sample's `cycles` or `seconds` can be 0 or less, its `minimum` not above 0, or its
   distribution has no `minimum`;
+- where a sample's `cycles` or `seconds` can be infinite, its `minimum`, or its `maximum`
+  where it has one, not finite: a *Quantum* ends, and a *Stream* that repeats or holds its
+  samples says so with `at_end` (see [`workload`](@ref));
 - where a distribution is a `Tuple` or an array, which `rand` would draw an element of;
 - where the samples' `cycles` and `seconds` are not all of one type, or their weights not all
   of one;
-- where `mix` is empty, gives a count below 1 or a probability below 0, or probabilities
-  summing to 0, or where `length` is below 1.
+- where `mix` is empty, gives a count below 1 or a probability not finite and 0 or more, or
+  probabilities summing to 0, or where `length` is below 1.
 
 # Examples
 Work bound by the clock, and work bound by memory, which a lower clock does not slow:
@@ -104,7 +108,8 @@ function SampleLibrary(
     isempty(mix) && throw(ArgumentError("`mix` is empty; give at least `[1 => 1.0]`"))
     for (count, p) in mix
         count >= 1 || throw(ArgumentError("`mix` blends $(count) samples; give 1 or more"))
-        p >= 0 || throw(ArgumentError("`mix` gives $(count) samples a probability of $(p)"))
+        isfinite(p) && p >= 0 ||
+            throw(ArgumentError("`mix` gives $(count) samples a probability of $(p)"))
     end
     total = sum(last, mix)
     total > 0 || throw(ArgumentError("`mix`'s probabilities sum to 0"))
@@ -148,8 +153,8 @@ end
     _check_sample(i::Int, sample::NamedTuple) -> Nothing
 
 Throw `ArgumentError` where `sample`, the `i`-th, has no `value` or `weight`, gives both
-`cycles` and `seconds` or neither, asks for what can be 0 or less, or gives a collection where a
-distribution is due.
+`cycles` and `seconds` or neither, asks for what can be 0 or less or infinite, or gives a
+collection where a distribution is due.
 """
 function _check_sample(i::Int, sample::NamedTuple)
     for key in (:value, :weight)
@@ -180,6 +185,16 @@ function _check_sample(i::Int, sample::NamedTuple)
             "sample $(i)'s `$(key)` can be $(least), the least its distribution draws; a " *
             "Quantum lasts some time, so give one whose `minimum` is above 0, such as a " *
             "ShapedGaussian(m, shape, D) with m − |D| > 0",
+        ),
+    )
+    # A distribution need not say the most it draws; where it does, that is checked too.
+    most =
+        which(maximum, Tuple{typeof(d)}) !== which(maximum, Tuple{Any}) ? maximum(d) : least
+    isfinite(least) && isfinite(most) || throw(
+        ArgumentError(
+            "sample $(i)'s `$(key)` can be $(isfinite(least) ? most : least), so a Quantum " *
+            "of it may never end; give a distribution whose values are finite, and repeat " *
+            "or hold the samples with `at_end`",
         ),
     )
     return nothing

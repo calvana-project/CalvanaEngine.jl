@@ -801,6 +801,8 @@ end
     @testset "a NaN shape or D is refused, where it once drew for ever" begin
         @test_throws "`shape` and `D` are NaN and 1.0" ShapedGaussian(1.0, NaN, 1.0)
         @test_throws "`shape` and `D` are 0.5 and NaN" ShapedGaussian(1.0, 0.5, NaN)
+        # A NaN m was accepted, and its draws, all NaN, made every choice of a library uniform.
+        @test_throws "`m` is NaN" ShapedGaussian(NaN, 0.5, 1.0)
     end
 end
 
@@ -896,6 +898,33 @@ end
             h = only(history(run))
             @test [h.steps_held[findfirst(==(e), h.entry)] for e in 1:2] == held
         end
+    end
+
+    @testset "a sample that may never end, or a mix probability of Inf, is refused" begin
+        # A sample of m = Inf cycles was accepted and stalled its Stream on one draw for the
+        # whole run; a mix probability of Inf normalised to NaN and blended at random.
+        quanta(d) = [(value=busy, cycles=d, weight=exactly(1.0))]
+        @test_throws "can be Inf" SampleLibrary(quanta(ShapedGaussian(Inf, 0.5, 1e6)))
+        @test_throws "can be Inf" SampleLibrary(quanta(_Exactly(Inf)))
+        two = [
+            quanta(exactly(1e6));
+            (value=quiet, cycles=exactly(1e6), weight=exactly(1.0))
+        ]
+        @test_throws "a probability of Inf" SampleLibrary(two; mix=[1 => Inf, 2 => 0.2])
+        @test SampleLibrary(quanta(exactly(1e6))) isa SampleLibrary
+    end
+
+    @testset "weights that all draw 0 or below choose uniformly, as documented" begin
+        # Each draw below 0 is read as 0, and a Quantum whose draws are all 0 chooses among
+        # the samples uniformly, which its docstring did not say.
+        two = [
+            (value=busy, seconds=exactly(1e-3), weight=exactly(-2.0)),
+            (value=quiet, seconds=exactly(1e-3), weight=exactly(-1.0)),
+        ]
+        unweighted = SampleLibrary(two; length=400, seed=3, idle=quiet)
+        h = only(history(dry_run(unweighted, [:S], [[1]]; F=[2e9], dt=1e-3, steps=400)))
+        @test length(h.ceq) == 400
+        @test 0.4 < count(==(busy.ceq), h.ceq) / 400 < 0.6
     end
 
     @testset "a Quantum cut at a control instant is finished at the new frequency" begin
@@ -1186,7 +1215,7 @@ end
         @test_throws "can be -500000.0" SampleLibrary(
             never(ShapedGaussian(1e6, 0.5, 1.5e6))
         )
-        @test_throws "can be NaN" SampleLibrary(never(exactly(NaN)))
+        @test_throws "can be NaN" SampleLibrary(never(_Exactly(NaN)))
         @test_throws "has no method of `minimum`" SampleLibrary(never(_Unbounded()))
     end
 
