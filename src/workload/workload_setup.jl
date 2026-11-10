@@ -205,6 +205,8 @@ function workload(
             ],
             record,
             Symbol[set.at_end for set in settings[i]],
+            Float64(quantum_boundary_snap),
+            until isa Integer ? Int(until) : 0,
         ) for (i, (w, _)) in enumerate(workloads)
     )
     values = Tuple(
@@ -587,13 +589,14 @@ _kinds(R::Type) = join((string(nameof(K)) for K in Base.uniontypes(R)), " and ")
 
 """
     _bind(w, streams::Vector{Symbol}, setup::NamedTuple, routes,
-          record::Bool, at_end::Vector{Symbol}) -> _Bound
+          record::Bool, at_end::Vector{Symbol}, snap::Float64, goal::Int) -> _Bound
 
 Build the workload model `w` stands for with `setup`, and return it with what each of its
 *Streams* does at its end, and the buffers, state, report, routes and history the manager
-keeps for it.
+keeps for it, for a run at the *Quantum boundary snap* `snap` that ends once each *Stream* has
+ended `goal` times, `0` where it does not count ends.
 """
-function _bind(w, streams, setup, routes, record::Bool, at_end)
+function _bind(w, streams, setup, routes, record::Bool, at_end, snap::Float64, goal::Int)
     built = instantiate(w, _model_setup(setup))
     T, R, B = _written_type(built), requirement_type(built), barrier_type(built)
     _check_nominal(R, streams, setup)
@@ -651,5 +654,6 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         Tuple(routes),
         history,
         _Given{T,R,B}(record, [T[] for _ in 1:n], [R[] for _ in 1:n], [B[] for _ in 1:n]),
+        _averaging(T, n, false, snap, goal),
     )
 end

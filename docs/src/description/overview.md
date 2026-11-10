@@ -263,6 +263,7 @@ Words these pages use for what compile makes of a *Description*.
 | *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 | *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
 | *Quantum boundary snap* | how near a step boundary a *Quantum*'s end is read as on it, as a fraction of a step; the time this moves the end by is carried to the *Entry*'s next *Quantum* | a rounding of a *Quantum*'s length, which is never rounded: within a step, each *Quantum* is weighted by its exact time |
+| *Long-run average* | what an *Entry* holds where its sequence starts again in less than the *Quantum boundary snap* of a step: its *Quanta* and the idle value of its waits, mixed by their time over one repetition, with its progress and its ends counted by the time that passes | a step's mix, which is of the *Quanta* that fall in that step; an approximation of a long sequence, which is always served *Quantum* by *Quantum* |
 
 ```@meta
 DocTestSetup = nothing

@@ -220,8 +220,10 @@ model, for `steps` steps or until the run ends.
 function _dry_run(w, alone, F, dt::Float64, steps::Int, until, snap::Float64)
     _check_until(until)
     ends = Symbol[set.at_end for set in alone.settings]
-    bound = _bind(w, alone.streams, alone.setup, (), true, ends)
     until = until isa Symbol ? until : Int(until)
+    bound = _bind(
+        w, alone.streams, alone.setup, (), true, ends, snap, until isa Int ? until : 0
+    )
     wl = ChipWorkload(
         (bound,), (), Vector{Int}[], Vector{Int}[], true, until, snap, 0, 0, false
     )

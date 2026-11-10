@@ -115,6 +115,7 @@ manager's, [`ChipWorkload`](@ref CalvanaEngine.Workload.ChipWorkload):
 | Done once, by the manager, for every model | Where |
 |---|---|
 | reading a *Quantum*'s end within the [*Quantum boundary snap*](@ref glossary-workload) of a step boundary as on it, the time moved carried to the next *Quantum* | `_ending`, `_snapped`, `stepping.jl` |
+| holding the [*Long-run average*](@ref glossary-workload) of a sequence that repeats many times a step, in place of serving every repetition | `_average!`, `_fill_mean!`, `averaging.jl` |
 | mixing the *Quanta* that fall within one step into one value | `_mixed`, [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) |
 | serving each *Quantum* at its *Entry*'s frequency, and serving what is left at a new one | `_serve_alone!`, `_left_after` |
 | cutting at the end of a control interval, and resuming in the next | the `steps_left` cap, `_serve_alone!`, `_fill!` |
@@ -230,6 +231,12 @@ apart, are read as one. A wait shorter than ``s`` still holds the idle value: wa
 anywhere in a step, not once a boundary as ends do, so skipping them would show an *Entry* that
 works 2 µs and waits 0.5 µs, at the default ``s`` of 1 µs in steps of 1 ms, as running the
 whole step where it runs four fifths of it.
+
+**The snap is also the length under which a sequence that repeats is averaged.** One that
+starts again in less than ``s`` of a step is not served repetition by repetition: its *Entry*
+holds its [*Long-run average*](@ref glossary-workload), which differs from serving it by less
+than one repetition's worth of value a step, under the same ``s`` (see *A Stream's end, and the
+run's*, below).
 
 **What the snap costs.** Each snapped end moves at most ``s`` of a step of time from one
 *Quantum* to the next, beside the boundary, and nothing accumulates. At the default, a
@@ -398,10 +405,51 @@ zero, or a model that gives nothing. Started again, it would end
 again at once, for ever, inside one step. The manager takes the limit of ever shorter
 repetitions instead: at that instant the sequence has made all of them, so it is not started
 again, under `:restart` or `:restart_together`, and it counts as every end `until` can ask for.
-"Took time" means any time at all, running or waiting: a repetition a billionth of a step
-long is started again, a billion times a step. Every *Stream* has an idle value, its own
+"Took time" means any time at all, running or waiting. Every *Stream* has an idle value, its own
 or its workload's ([`idle_activity`](@ref CalvanaEngine.Workload.idle_activity)); setup refuses
 one without, so nothing can fail mid-run for the lack of it.
+
+**A repetition far shorter than a step** would be served a great many times a step, each
+repetition at the cost of a long one: a sequence of a billionth of a step, a billion times a
+step, and one shorter than Float64 can place in the step would never fill it. Where a
+sequence starts again a second time in a step, less than the
+[*Quantum boundary snap*](@ref glossary-workload) of a step after the first (or, at a snap of
+`0`, less than the few units in the last place the snap never goes below), its *Entry* holds
+its [*Long-run average*](@ref glossary-workload) instead. With ``\lambda`` the long-run time
+from one repetition to the next, ``\tau_q`` the time of each of its *Quanta* at its frequency
+and ``T = \sum_q \tau_q``,
+
+```math
+\bar{x} = \operatorname{combine}\big(\{x_q\} \cup \{x_\text{idle}\},\;
+\{\tau_q\} \cup \{\lambda - T\},\; F\big),
+```
+
+the same mix a step makes of the *Quanta* in it, taken over one repetition: what is not its
+*Quanta* is its waits, which hold its idle value. Its progress is one repetition's every
+``\lambda``, and its ends and its repetition are counted at ``1/\lambda`` by the time that
+passes. Where `until` asks for a number of ends, the hold stops before the step that end falls
+in, which is written on its own with the end where it falls; the run ends there as it would
+have, served. The difference from serving every repetition is where in a repetition a step
+starts, less than one repetition's worth of value a step, which is less than the snap.
+
+*An *Entry* that waits for no other* repeats as often as its own *Quanta* let it,
+``\lambda = T``, and its sequence drawn once gives everything. *Entries that wait for each
+other*, by `link`, a barrier or `:restart_together`, stretch each other's repetitions: a
+waiter faster than what it waits for repeats at that one's pace, an `AnyOf` at the fastest of
+its conditions. The manager does not solve for these times. It runs a copy of the workload
+ahead from where it stands, by its own stepping, in steps of the short repetition's own
+length, and notes each *Entry*'s ends until they come evenly; ``\lambda`` is their spacing.
+Every *Entry* found to repeat in less than the snap is averaged, and the others go on being
+served: one that waits for an averaged *Entry* finds it repetitions ahead, so its barrier
+holds. *Entries* that wait for each other with none able to go on raise the same error from
+the copy as the run would on reaching that point.
+
+When an averaged *Entry*'s frequency or `dt` changes, it is served again from the start of its
+sequence, with every *Entry* averaged with it; where it still repeats within the snap, its
+second end averages it again, at the new pace. Where in its repetition it was is lost, once,
+which is less than the snap. The copy is made, and so memory allocated, only at that moment
+and only where *Entries* may wait for each other; a call that holds an average allocates
+nothing.
 
 **Why inside the step.** A *Stream* of 2.5 ms at steps of 1 ms has a third step that is half
 work and half what follows. Only a manager that knows both where the sequence ends and what
@@ -595,6 +643,7 @@ at replay, and needs nothing stored.
 | `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
 | `src/workload/stepping.jl` | the stepping: instants in a step, the snap and its carry, mixing, service, the account, ends, waiting |
+| `src/workload/averaging.jl` | the *Long-run average* of a sequence that repeats many times a step: finding it, timing its repetitions on a copy run ahead, holding it, counting its ends |
 | `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |
