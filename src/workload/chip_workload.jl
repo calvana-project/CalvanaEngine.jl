@@ -74,9 +74,8 @@ end
 
 The *Entries* of a workload that hold the *Long-run average* of a sequence repeating many
 times a step, with what each holds and counts by, and what the manager keeps to find them:
-where each *Entry* last ended in the step, how long it is left alone after a repetition that
-was not averaged, and, in a copy of the workload run ahead to time its repetitions, the
-instants of their ends.
+where each *Entry* last ended in the step, whether its last repetition was that short, and
+how long it is left alone after a repetition that was not averaged.
 """
 mutable struct _Averaging{T}
     # Behind one reference in `_Bound`, as `_Given` is, and for the same reason.
@@ -103,14 +102,13 @@ mutable struct _Averaging{T}
     "Where in the step under way each *Entry* that waits for no other began to hold its average,
     as a fraction of it; `-1` for none."
     const from::Vector{Float64}
+    "Whether each *Entry*'s last repetition ended in less than the snap, both its ends in one
+    step."
+    const short::Vector{Bool}
     "The ends each *Entry* still makes before its repetitions are timed again."
     const skip::Vector{Int}
     "The ends each *Entry* is left alone for after the next timing that averages nothing."
     const backoff::Vector{Int}
-    "In a copy run ahead: the instants of each *Entry*'s ends, in the copy's steps."
-    const ends::Vector{Vector{Float64}}
-    "Whether this is a copy run ahead, which averages nothing itself."
-    const probing::Bool
     "The *Quantum boundary snap*, a fraction of a step."
     const snap::Float64
     "The ends of each *Stream* the run waits for; `0` where it does not count ends."
@@ -121,8 +119,6 @@ mutable struct _Averaging{T}
     count::Int
     "How many *Entries* that wait for no other began to hold their average in this step."
     entered::Int
-    "In a copy run ahead: the copy's steps run so far."
-    clock::Float64
 end
 
 """

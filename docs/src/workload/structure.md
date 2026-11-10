@@ -436,20 +436,24 @@ starts, less than one repetition's worth of value a step, which is less than the
 ``\lambda = T``, and its sequence drawn once gives everything. *Entries that wait for each
 other*, by `link`, a barrier or `:restart_together`, stretch each other's repetitions: a
 waiter faster than what it waits for repeats at that one's pace, an `AnyOf` at the fastest of
-its conditions. The manager does not solve for these times. It runs a copy of the workload
-ahead from where it stands, by its own stepping, in steps of the short repetition's own
-length, and notes each *Entry*'s ends until they come evenly, or until their mean spacing
-over the first half of them agrees with that over all of them to within the snap; ``\lambda``
-is that spacing.
+its conditions. The manager computes these times from the lengths of the *Quanta*, with
+nothing run and no model copied. Each sequence that repeated within the snap in the call,
+and each already averaged, is drawn once, as its average needs anyway; their repetitions are
+then stepped on those lengths alone, by the rules the manager waits by: a *Quantum* starts
+once the one before it has ended, its `link`ed *Entries* have served the *Quanta* before it,
+and its barrier holds, the latest of an `AllOf`, the earliest of an `AnyOf`; a
+`:restart_together` *Entry* starts again once every such *Entry* has ended. The stepping goes
+on until each *Entry*'s ends come evenly, or until their mean spacing over the first half of
+them agrees with that over all of them to within the snap; ``\lambda`` is that spacing.
 Every *Entry* found to repeat in less than the snap is averaged, and the others go on being
-served: one that waits for an averaged *Entry* finds it repetitions ahead, so its barrier
-holds. *Entries* that wait for each other with none able to go on raise the same error from
-the copy as the run would on reaching that point.
+served: one that waits for an averaged *Entry*, and repeats far less often, finds it
+repetitions ahead, so its barrier holds. *Entries* that wait for each other with none able to
+go on raise the same error from the computation as the run would on reaching that point.
 
 When an averaged *Entry*'s frequency or `dt` changes, it is served again from the start of its
 sequence, with every *Entry* averaged with it; where it still repeats within the snap, its
 second end averages it again, at the new pace. Where in its repetition it was is lost, once,
-which is less than the snap. The copy is made, and so memory allocated, only at that moment
+which is less than the snap. The sequences are drawn, and so memory allocated, only at that moment
 and only where *Entries* may wait for each other; a call that holds an average allocates
 nothing.
 
@@ -645,7 +649,7 @@ at replay, and needs nothing stored.
 | `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
 | `src/workload/stepping.jl` | the stepping: instants in a step, the snap and its carry, mixing, service, the account, ends, waiting |
-| `src/workload/averaging.jl` | the *Long-run average* of a sequence that repeats many times a step: finding it, timing its repetitions on a copy run ahead, holding it, counting its ends |
+| `src/workload/averaging.jl` | the *Long-run average* of a sequence that repeats many times a step: finding it, timing its repetitions from the lengths of their *Quanta*, holding it, counting its ends |
 | `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |

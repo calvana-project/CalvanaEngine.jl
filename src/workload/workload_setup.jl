@@ -674,6 +674,6 @@ function _bind(w, streams, setup, routes, record::Bool, at_end, snap::Float64, g
         Tuple(routes),
         history,
         _Given{T,R,B}(record, [T[] for _ in 1:n], [R[] for _ in 1:n], [B[] for _ in 1:n]),
-        _averaging(T, n, false, snap, goal),
+        _averaging(T, n, snap, goal),
     )
 end

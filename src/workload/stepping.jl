@@ -22,18 +22,7 @@ Write the values, holds and account of each of `b`'s *Entries* whose values have
 serving their *Quanta* through the step at their frequencies.
 """
 function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
-    return _step!(b, wl.quantum_boundary_snap, steps_left, dt)
-end
-
-"""
-    _step!(b::_Bound, snap::Float64, steps_left::Int, dt::Float64) -> Nothing
-
-Write the values, holds and account of each of `b`'s *Entries* whose values have run out, at
-the *Quantum boundary snap* `snap`.
-"""
-@inline function _step!(b::_Bound, snap::Float64, steps_left::Int, dt::Float64)
-    # Inlined into the form above, which `next_input!` calls: as a call of its own it cost
-    # about 160 instructions a call on the nominal chip, measured.
+    snap = wl.quantum_boundary_snap
     a = b.averaging
     a.step = dt
     for e in eachindex(b.held)
@@ -498,9 +487,8 @@ repeat with it, hold their *Long-run average* instead (see `averaging.jl`).
 function _end!(b::_Bound, e::Int)
     a = b.averaging
     # The time since its last end is that of a repetition only where both fall in this step.
-    again, since = b.ended_at[e] >= 0, b.filled[e] - a.last_end[e]
-    a.last_end[e] = b.filled[e]
-    a.probing && push!(a.ends[e], a.clock + b.filled[e])
+    short = b.ended_at[e] >= 0 && b.filled[e] - a.last_end[e] < max(a.snap, 4 * eps())
+    a.last_end[e], a.short[e] = b.filled[e], short
     b.ended[e] += 1
     b.ended_at[e] < 0 && (b.ended_at[e] = b.filled[e])
     policy = b.at_end[b.stream[e]]
@@ -525,9 +513,7 @@ function _end!(b::_Bound, e::Int)
     end
     # A later repetition, or an end for good, may meet what another Entry waits for.
     b.coupled && _release!(b, b.filled[e])
-    if again && !b.over[e] && !a.probing && since < max(a.snap, 4 * eps())
-        _average!(b, e)
-    end
+    short && !b.over[e] && _average!(b, e)
     return nothing
 end
 
@@ -687,15 +673,24 @@ function _hold_waiting!(b::_Bound)
         changed || break
     end
     any(e -> b.writing[e] && iszero(b.held[e]), eachindex(b.held)) || return nothing
-    stuck = [e for e in eachindex(b.held) if b.writing[e] && iszero(b.held[e])]
-    throw(
+    _deadlock(b, [e for e in eachindex(b.held) if b.writing[e] && iszero(b.held[e])])
+    return nothing
+end
+
+"""
+    _deadlock(b::_Bound, stuck::Vector{Int})
+
+Throw `ArgumentError` naming the *Entries* `stuck` of `b`, and their *Streams*, which wait for
+each other with none able to go on.
+"""
+function _deadlock(b::_Bound, stuck::Vector{Int})
+    return throw(
         ArgumentError(
             "the Entries $(join(stuck, ", ")) of the Streams " *
             join(unique("`:$(b.streams[b.stream[e]])`" for e in stuck), ", ") *
             " wait for each other, and none can go on",
         ),
     )
-    return nothing
 end
 
 """
