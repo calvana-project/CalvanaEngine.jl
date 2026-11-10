@@ -90,11 +90,25 @@ function combine_activities(
 ) where {N,S<:AbstractActivity}
     # At least one value: the signature says so, and leaves no type parameter unbound.
     fields(x) = ntuple(i -> Float64(getfield(x, i)), Val(fieldcount(S)))
-    total = fields(values[1]) .* Float64(weights[1])
+    # The weights are summed in this loop rather than by `sum(weights)`. On Julia 1.12, a Base
+    # fold over a tuple here can be matched by the compiler's recursion limit against a fold over
+    # a generator in the caller's code, such as `foldl(min, (run() for _ in 1:3))`; the calls in
+    # between are then not specialised, and each allocates every time it is made. The form this
+    # replaces, which does the same arithmetic:
+    #
+    #     total = fields(values[1]) .* Float64(weights[1])
+    #     for k in 2:(N + 1)
+    #         total = total .+ fields(values[k]) .* Float64(weights[k])
+    #     end
+    #     return S((total .* inv(Float64(sum(weights))))...)
+    weight_sum = Float64(weights[1])
+    total = fields(values[1]) .* weight_sum
     for k in 2:(N + 1)
-        total = total .+ fields(values[k]) .* Float64(weights[k])
+        w = Float64(weights[k])
+        total = total .+ fields(values[k]) .* w
+        weight_sum += w
     end
-    return S((total .* inv(Float64(sum(weights))))...)
+    return S((total .* inv(weight_sum))...)
 end
 
 function combine_activities(

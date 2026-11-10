@@ -357,7 +357,17 @@ function _choose(
         # Only rounding leaves `r` at 0 or above here: the last one of a score is taken.
         return chosen
     end
-    k = rand(rng, 1:count(i -> _of_kind(in_cycles, i, kind), eachindex(in_cycles)))
+    # Counted in a loop rather than by `count` over the indices, which on Julia 1.12 can leave
+    # the calls between a fold over a generator in the caller's code and this one
+    # unspecialised, each allocating every time it is made; the default method of
+    # `combine_activities` in `power/activity.jl` says more. The form this replaces:
+    #
+    #     k = rand(rng, 1:count(i -> _of_kind(in_cycles, i, kind), eachindex(in_cycles)))
+    n = 0
+    for i in eachindex(in_cycles)
+        n += _of_kind(in_cycles, i, kind)
+    end
+    k = rand(rng, 1:n)
     for i in eachindex(in_cycles)
         _of_kind(in_cycles, i, kind) || continue
         k -= 1

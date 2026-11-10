@@ -97,8 +97,22 @@ function combine_activities(
     # its knee at F, where it works every cycle and memory moves data all the time, so that
     # combined again at F it stays as it is. At 0 Hz nothing switches or moves.
     f = Float64(F)
-    total = Float64(sum(weights))
-    mean(g) = sum(ntuple(i -> Float64(weights[i]) * g(values[i]), Val(N + 1))) / total
+    # The sums are loops rather than `sum` over a tuple, which on Julia 1.12 can leave the
+    # calls between a fold over a generator in the caller's code and this one unspecialised,
+    # each allocating every time it is made; the default method in `power/activity.jl` says
+    # more. The form this replaces, which does the same arithmetic:
+    #
+    #     total = Float64(sum(weights))
+    #     mean(g) = sum(ntuple(i -> Float64(weights[i]) * g(values[i]), Val(N + 1))) / total
+    function weighted(g)
+        s = 0.0
+        for k in 1:(N + 1)
+            s += Float64(weights[k]) * g(values[k])
+        end
+        return s
+    end
+    total = weighted(Returns(1.0))
+    mean(g) = weighted(g) / total
     coff, pact = mean(x -> x.coff), mean(x -> x.pact)
     f > 0 || return RooflineActivity(0.0, 0.0, coff, pact, Inf, 0.0)
     busy(x) = min(f, x.knee)
