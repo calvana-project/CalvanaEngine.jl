@@ -1,28 +1,28 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# A sequence that starts again and repeats in far less than a step would be served a great many
-# times a step, each repetition costing the same as a long one, and one shorter than Float64
-# can place in the step would never fill it. Such an Entry holds its long-run average instead:
-# its Quanta and the idle value of its waits, mixed by their time, with its progress and its
-# ends counted by the time that passes. Its own Quanta give all of that but the time from one
-# repetition to the next, which other Entries may stretch: a barrier, `link`, or a restart
-# together. That time is read off a copy of the workload run ahead, by the manager's own
-# stepping, until the ends of its repetitions come evenly. See
-# `docs/src/workload/structure.md`.
+# A sequence that starts again and repeats in far less than a step would be served a great
+# many times a step, each repetition costing the same as a long one, and one shorter than
+# Float64 can place in the step would never fill it. Such an Entry holds its long-run
+# average instead: its Quanta and the idle value of its waits, mixed by their time, with its
+# progress and its ends counted by the time that passes. Its own Quanta give all of that but
+# the time from one repetition to the next, which other Entries may stretch: a barrier,
+# `link`, or a restart together. That time is read off a copy of the workload run ahead, by
+# the manager's own stepping, until the ends of its repetitions come evenly or their mean
+# spacing settles. See `docs/src/workload/structure.md`.
 
-# The ends of one Entry a copy run ahead times before it takes their mean spacing as it stands.
-# Nothing bounds how long Entries that wait for each other take to settle into a rhythm, so a
-# bound is chosen: over this many repetitions, the mean is within one part in as many of the
-# long-run spacing.
-const _RUN_AHEAD_ENDS = 4096
+# Nothing bounds how long Entries that wait for each other take to settle into a rhythm, so
+# a copy run ahead does not wait for one: once the mean spacing of an Entry's ends over the
+# first half of them agrees with that over all of them to within the snap, the mean is taken
+# as it stands. The snap is the accuracy the manager already accepts for a step's value; a
+# fixed count of ends would be a second accuracy, chosen by hand.
 
 """
     _averaging(T::Type, n::Int, probing::Bool, snap::Float64, goal::Int) -> _Averaging{T}
 
-Return the averaging state of a workload of `n` *Entries* writing values of type `T`, none of
-them averaged, at the *Quantum boundary snap* `snap`, for a run that waits for `goal` ends of
-each *Stream*, `0` for none; for a copy run ahead where `probing`.
+Return the averaging state of a workload of `n` *Entries* writing values of type `T`, none
+of them averaged, at the *Quantum boundary snap* `snap`, for a run that waits for `goal`
+ends of each *Stream*, `0` for none; for a copy run ahead where `probing`.
 """
 function _averaging(::Type{T}, n::Int, probing::Bool, snap::Float64, goal::Int) where {T}
     return _Averaging{T}(
@@ -62,14 +62,14 @@ than `dt`, and so no longer stands.
 """
     _average!(b::_Bound, e::Int) -> Nothing
 
-Have *Entry* `e`, whose sequence just started again within the snap of its last end, hold its
-*Long-run average*, with every *Entry* of `b` found to repeat as fast with it. Where none is
-averaged, its repetitions being stretched past the snap by what it waits for, `e` is left to
-make twice as many ends as the last time before it is timed again.
+Have *Entry* `e`, whose sequence just started again within the snap of its last end, hold
+its *Long-run average*, with every *Entry* of `b` found to repeat as fast with it. Where
+none is averaged, its repetitions being stretched past the snap by what it waits for, `e` is
+left to make twice as many ends as the last time before it is timed again.
 """
 @noinline function _average!(b::_Bound, e::Int)
-    # Out of line: reached only where a sequence repeats within the snap, and kept out of the
-    # stepping it is called from, which runs at every call.
+    # Out of line: reached only where a sequence repeats within the snap, and kept out of
+    # the stepping it is called from, which runs at every call.
     a = b.averaging
     if a.skip[e] > 0
         a.skip[e] -= 1
@@ -79,8 +79,8 @@ make twice as many ends as the last time before it is timed again.
     averaged = if b.coupled
         _average_coupled!(b, e, dt, threshold)
     else
-        # Alone, it repeats as often as its own Quanta let it. The rest of its step, which its
-        # serving fills with the average, is counted once the step is served.
+        # Alone, it repeats as often as its own Quanta let it. The rest of its step, which
+        # its serving fills with the average, is counted once the step is served.
         entered = _enter!(b, e, 0.0, dt, threshold)
         if entered
             a.from[e] = b.filled[e]
@@ -102,8 +102,8 @@ end
 
 Draw *Entry* `e`'s sequence once from its start, and return `(; span, mean, progress,
 nominal_progress)`: the steps of `dt` its *Quanta* take at its frequency, their values mixed
-by those times, and the progress and the served time they make, in s. `span` is `Inf`, and the
-rest undefined, where the sequence takes `threshold` steps or more, at which the drawing
+by those times, and the progress and the served time they make, in s. `span` is `Inf`, and
+the rest undefined, where the sequence takes `threshold` steps or more, at which the drawing
 stops. Note that `e`'s model is left where the drawing stopped.
 """
 function _sequence(b::_Bound, e::Int, dt::Float64, threshold::Float64)
@@ -129,10 +129,10 @@ end
 """
     _enter!(b::_Bound, e::Int, period::Float64, dt::Float64, threshold::Float64) -> Bool
 
-Have *Entry* `e` hold its *Long-run average* from where its step is filled, for a sequence that
-starts again every `period` steps, or as often as its own *Quanta* allow where that is longer,
-and return `true`. Where that is `threshold` steps or more, or no time at all, return `false`
-and leave `e` to be served, from its sequence's start.
+Have *Entry* `e` hold its *Long-run average* from where its step is filled, for a sequence
+that starts again every `period` steps, or as often as its own *Quanta* allow where that is
+longer, and return `true`. Where that is `threshold` steps or more, or no time at all,
+return `false` and leave `e` to be served, from its sequence's start.
 """
 function _enter!(b::_Bound, e::Int, period::Float64, dt::Float64, threshold::Float64)
     a = b.averaging
@@ -150,7 +150,8 @@ function _enter!(b::_Bound, e::Int, period::Float64, dt::Float64, threshold::Flo
     a.frequency[e], a.dt[e] = F, dt
     a.on[e] = true
     a.count += 1
-    # It no longer takes part in the stepping: it has ended, as far as the stepping reads it.
+    # It no longer takes part in the stepping: it has ended, as far as the stepping reads
+    # it.
     _restart!(b, e)
     b.over[e] = true
     return true
@@ -159,8 +160,8 @@ end
 """
     _restart!(b::_Bound, e::Int) -> Nothing
 
-Put *Entry* `e` at the start of its sequence, with no *Quantum* drawn, waiting for nothing and
-carrying nothing.
+Put *Entry* `e` at the start of its sequence, with no *Quantum* drawn, waiting for nothing
+and carrying nothing.
 """
 function _restart!(b::_Bound, e::Int)
     rewind!(b.workload, e)
@@ -190,9 +191,9 @@ end
 """
     _resume_changed!(b::_Bound, dt::Float64) -> Nothing
 
-Have every averaged *Entry* of `b` be served again where one of those written in this call is
-at another frequency or step than its average was taken at: *Entries* that wait for each other
-were timed together, and are timed together again.
+Have every averaged *Entry* of `b` be served again where one of those written in this call
+is at another frequency or step than its average was taken at: *Entries* that wait for each
+other were timed together, and are timed together again.
 """
 function _resume_changed!(b::_Bound, dt::Float64)
     a = b.averaging
@@ -211,12 +212,12 @@ end
 """
     _count_mean!(b::_Bound, e::Int, filled::Float64, n::Int) -> Int
 
-Count what averaged *Entry* `e` makes from `filled`, a fraction of the step under way, to the
-end of `n` steps: its repetitions, as ends and in its repetition, and their progress; and
-return the steps its average holds: `n`, or fewer where the run waits for a number of ends
-and `e` makes the last of them first, the hold then stopping before the step that end falls
-in, which is written on its own, the end counted where in the step it falls. A copy run ahead
-counts nothing.
+Count what averaged *Entry* `e` makes from `filled`, a fraction of the step under way, to
+the end of `n` steps: its repetitions, as ends and in its repetition, and their progress;
+and return the steps its average holds: `n`, or fewer where the run waits for a number of
+ends and `e` makes the last of them first, the hold then stopping before the step that end
+falls in, which is written on its own, the end counted where in the step it falls. A copy
+run ahead counts nothing.
 """
 function _count_mean!(b::_Bound, e::Int, filled::Float64, n::Int)
     a = b.averaging
@@ -260,9 +261,9 @@ end
 """
     _fill_mean!(b::_Bound, e::Int, steps_left::Int) -> Nothing
 
-Fill the rest of averaged *Entry* `e`'s step with its *Long-run average*, and set the steps it
-holds: `steps_left` from a step's start, `1` for a step it ran part of, or fewer where the run
-waits for an end it makes (see `_count_mean!`). Count what that time makes.
+Fill the rest of averaged *Entry* `e`'s step with its *Long-run average*, and set the steps
+it holds: `steps_left` from a step's start, `1` for a step it ran part of, or fewer where
+the run waits for an end it makes (see `_count_mean!`). Count what that time makes.
 """
 function _fill_mean!(b::_Bound, e::Int, steps_left::Int)
     a = b.averaging
@@ -317,7 +318,8 @@ their *Long-run average* by it, the others *Quantum* by *Quantum*.
 end
 
 """
-    _serve_averaged!(b::_Bound, e::Int, steps_left::Int, dt::Float64, snap::Float64) -> Nothing
+    _serve_averaged!(b::_Bound, e::Int, steps_left::Int, dt::Float64, snap::Float64)
+        -> Nothing
 
 Fill averaged *Entry* `e`'s step, from its start, with its *Long-run average*; or, where its
 frequency or `dt` is no longer that of its average, serve it again from the start of its
@@ -339,8 +341,9 @@ end
     _average_coupled!(b::_Bound, e::Int, dt::Float64, threshold::Float64) -> Bool
 
 Time the repetitions of `b`'s *Entries*, which may wait for each other, on a copy run ahead
-from where they stand, and have each one that starts again in less than `threshold` steps hold
-its *Long-run average*. Return whether *Entry* `e`, whose repetition prompted it, is one.
+from where they stand, and have each one that starts again in less than `threshold` steps
+hold its *Long-run average*. Return whether *Entry* `e`, whose repetition prompted it, is
+one.
 
 # Errors
 
@@ -368,9 +371,9 @@ end
 """
     _snapshot(b::_Bound) -> _Bound
 
-Return a copy of `b` to run ahead of it: its model and the state of its *Entries* copied where
-they stand, every *Entry* due to be written, recording no history and no *Quanta*, and averaging
-nothing itself. What never changes in a run is shared with `b`.
+Return a copy of `b` to run ahead of it: its model and the state of its *Entries* copied
+where they stand, every *Entry* due to be written, recording no history and no *Quanta*, and
+averaging nothing itself. What never changes in a run is shared with `b`.
 """
 function _snapshot(b::_Bound{W,T,R,B}) where {W,T,R,B}
     n = length(b.held)
@@ -424,16 +427,18 @@ end
 
 Run `probe`, a copy made by `_snapshot`, ahead in steps of `dt`, and set, in its averaging
 state, the long-run time from one repetition to the next of each *Entry* whose ends come
-evenly, in those steps; `Inf` for every other.
+evenly or whose mean spacing has settled (see `_spacing`), in those steps; `Inf` for every
+other.
 
-The run goes on until the ends of *Entry* `e` come evenly, and as long again, for the *Entries*
-that repeat with it. It stops with every time `Inf` where `e` goes `horizon` steps without
-ending. *Entries* that start again together, and the `link`ed *Entries* of a *Stream*, repeat
-as one, and are given the longest time found among them.
+The run goes on until the spacing of *Entry* `e`'s ends is found, and as long again, for the
+*Entries* that repeat with it. It stops with every time `Inf` where `e` goes `horizon` steps
+without ending. *Entries* that start again together, and the `link`ed *Entries* of a
+*Stream*, repeat as one, and are given the longest time found among them.
 """
 function _run_ahead!(probe::_Bound, e::Int, dt::Float64, horizon::Float64)
     a = probe.averaging
     n = length(probe.held)
+    tolerance = max(a.snap, 4 * eps())
     # No hold of the copy is longer than the time `e` is given to end again.
     reach = horizon >= _FOREVER - 1 ? _FOREVER - 1 : max(1, ceil(Int, horizon))
     # `e` has just ended: its ends are timed from here.
@@ -441,9 +446,9 @@ function _run_ahead!(probe::_Bound, e::Int, dt::Float64, horizon::Float64)
     clock, stop, found = 0.0, Inf, false
     while clock < stop
         a.clock = clock
-        # Called so that the compiler does not see the stepping call itself through here: where
-        # it does, it gives up inlining the stepping into `next_input!`, which cost every call
-        # about a thousand instructions more on the nominal chip, measured.
+        # Called so that the compiler does not see the stepping call itself through here:
+        # where it does, it gives up inlining the stepping into `next_input!`, which cost
+        # every call about a thousand instructions more on the nominal chip, measured.
         invokelatest(_step!, probe, probe.averaging.snap, reach, dt)
         k = minimum(probe.held)
         # Nothing of the copy will happen any more.
@@ -452,10 +457,7 @@ function _run_ahead!(probe::_Bound, e::Int, dt::Float64, horizon::Float64)
         clock += k
         found && continue
         ends = a.ends[e]
-        period = _even_spacing(ends, n)
-        if isnan(period) && length(ends) > _RUN_AHEAD_ENDS
-            period = (last(ends) - first(ends)) / (length(ends) - 1)
-        end
+        period = _spacing(ends, n, tolerance)
         if !isnan(period)
             a.period[e] = period
             found, stop = true, 2 * clock
@@ -466,11 +468,29 @@ function _run_ahead!(probe::_Bound, e::Int, dt::Float64, horizon::Float64)
     found || return nothing
     for x in eachindex(probe.held)
         x == e && continue
-        period = _even_spacing(a.ends[x], n)
+        period = _spacing(a.ends[x], n, tolerance)
         isnan(period) || (a.period[x] = period)
     end
     _repeat_as_one!(probe)
     return nothing
+end
+
+"""
+    _spacing(ends::Vector{Float64}, n::Int, tolerance::Float64) -> Float64
+
+Return the long-run time between the instants `ends`: their spacing once they come evenly
+(see `_even_spacing`), or else their mean spacing once it has settled, the mean over the
+first half of them within `tolerance` of the mean over all, relative, after two rhythms of
+`n` at least; `NaN` where neither holds yet.
+"""
+function _spacing(ends::Vector{Float64}, n::Int, tolerance::Float64)
+    period = _even_spacing(ends, n)
+    isnan(period) || return period
+    m = length(ends) - 1
+    m >= 2 * (n + 1) || return NaN
+    whole = (ends[m + 1] - ends[1]) / m
+    half = (ends[m ÷ 2 + 1] - ends[1]) / (m ÷ 2)
+    return abs(whole - half) <= tolerance * whole ? whole : NaN
 end
 
 """
@@ -499,8 +519,8 @@ end
     _repeat_as_one!(probe::_Bound) -> Nothing
 
 Give the *Entries* of `probe` that repeat as one the longest time from one repetition to the
-next found among them: those of its `:restart_together` *Streams*, and the `link`ed *Entries*
-of each *Stream*.
+next found among them: those of its `:restart_together` *Streams*, and the `link`ed
+*Entries* of each *Stream*.
 """
 function _repeat_as_one!(probe::_Bound)
     period = probe.averaging.period

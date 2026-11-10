@@ -278,4 +278,18 @@ using CalvanaEngine.Workload:
         @test next_input!(wl, F, V, 3, dt) == 1    # served up to its second end, then held
         @test next_input!(wl, F, V, 3, dt) == 3
     end
+
+    @testset "a rhythm too long to come evenly is taken once its mean has settled" begin
+        # Five long repetitions, then a rhythm of seven, longer than the rhythm of two Entries
+        # the evenness test looks for: its mean, 11/7, is taken once the mean over the first
+        # half of the ends agrees with that over all of them, to within the snap.
+        spacing = CalvanaEngine.Workload._spacing
+        ends = cumsum(
+            [0.0; fill(3.0, 5); repeat([1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 3.0], 1000)]
+        )
+        @test isnan(spacing(ends[1:12], 2, 1e-3))
+        found = findfirst(k -> !isnan(spacing(ends[1:k], 2, 1e-3)), 13:length(ends))
+        @test !isnothing(found)
+        @test spacing(ends[1:(12 + found)], 2, 1e-3) ≈ 11 / 7 rtol = 2e-3
+    end
 end

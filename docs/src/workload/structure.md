@@ -438,7 +438,9 @@ other*, by `link`, a barrier or `:restart_together`, stretch each other's repeti
 waiter faster than what it waits for repeats at that one's pace, an `AnyOf` at the fastest of
 its conditions. The manager does not solve for these times. It runs a copy of the workload
 ahead from where it stands, by its own stepping, in steps of the short repetition's own
-length, and notes each *Entry*'s ends until they come evenly; ``\lambda`` is their spacing.
+length, and notes each *Entry*'s ends until they come evenly, or until their mean spacing
+over the first half of them agrees with that over all of them to within the snap; ``\lambda``
+is that spacing.
 Every *Entry* found to repeat in less than the snap is averaged, and the others go on being
 served: one that waits for an averaged *Entry* finds it repetitions ahead, so its barrier
 holds. *Entries* that wait for each other with none able to go on raise the same error from
