@@ -332,4 +332,18 @@ end
         end
         @test _ec_steps(r)[[1, 4, 5]] ≈ [1.0, 1.0, 0.4] atol = _EC_EXACT
     end
+
+    @testset "the run ends with the step its deciding end falls in, not its first end's" begin
+        # 70 ns repetitions: the 100,000th end falls on the start of step 8, the 100,001st
+        # 70 ns into it. The run was ended at that start, read from the step's first end.
+        for averaging_threshold in (1e-3, 1e-12), (n, steps) in ((100_000, 7), (100_001, 8))
+            r = _ec_run(
+                [[2e-8 => busy, 5e-8 => half]];
+                at_end=:restart,
+                until=n,
+                averaging_threshold,
+            )
+            @test r.now == steps
+        end
+    end
 end

@@ -38,6 +38,7 @@ function _averaging(::Type{T}, n::Int, threshold::Float64, goal::Int) where {T}
         zeros(n),
         zeros(n),
         zeros(n),
+        fill(-1.0, n),
         zeros(Int, n),
         threshold,
         goal,
@@ -62,7 +63,7 @@ Return the mean time, in steps, between *Entry* `e`'s ends in the step under way
 """
 @inline function _spacing(b::_Bound, e::Int)
     a = b.averaging
-    return (a.last_end[e] - b.ended_at[e]) / (b.ended[e] - a.first[e])
+    return (a.last_end[e] - a.first_at[e]) / (b.ended[e] - a.first[e])
 end
 
 """
@@ -72,8 +73,8 @@ Return whether *Entry* `e` has ended twice or more in the step under way, will s
 and its ends come less than the averaging threshold apart.
 """
 @inline function _repeats_fast(b::_Bound, e::Int)
-    b.ended_at[e] >= 0 && b.ended[e] < _FOREVER || return false
     a = b.averaging
+    a.first_at[e] >= 0 && b.ended[e] < _FOREVER || return false
     return b.ended[e] > a.first[e] && _spacing(b, e) < a.threshold
 end
 

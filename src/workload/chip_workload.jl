@@ -98,6 +98,9 @@ mutable struct _Averaging{T}
     const dt::Vector{Float64}
     "Where in a step each *Entry*'s sequence last ended, as a fraction of it."
     const last_end::Vector{Float64}
+    "Where in the step under way each *Entry*'s sequence first ended, as a fraction of it; `-1`
+    for none."
+    const first_at::Vector{Float64}
     "The ends each *Entry* had counted at its first end in the step under way."
     const first::Vector{Int}
     "The averaging threshold: a sequence repeating in less than this fraction of a step holds
@@ -176,8 +179,9 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     pace::Vector{Float64}
     "The fraction of the step under way each *Entry* has filled."
     filled::Vector{Float64}
-    "Where in the step under way each *Entry*'s sequence ended, as a fraction of it; `-1` for
-    none."
+    "Where in the step under way each *Entry* made the end that reached the number of ends the
+    run waits for, its first end under `:first` and `:last`, as a fraction of the step; `-1`
+    for none."
     ended_at::Vector{Float64}
     "Each *Entry*'s progress in its current event: the time, in s, its work would take at its
     nominal frequency."
@@ -545,8 +549,8 @@ end
 
 Step each workload of `bound` whose *Entries* include one whose values have run out, deliver
 what changed and record it; return `ends`, `(; reached, any_at_start, all_at_start)`,
-updated: whether a *Stream* reached its end at this call, and whether any, and every one, that
-did reached it at the start of the step. `bound` is a `Tuple` of them, walked unrolled, or one.
+updated: whether a *Stream* reached the number of ends the run waits for at this call, and
+whether any, and every one, that did reached it at the start of the step. `bound` is a `Tuple` of them, walked unrolled, or one.
 """
 _call!(::Tuple{}, wl::ChipWorkload, F, V, steps_left, dt, ends) = ends
 function _call!(bound::Tuple, wl::ChipWorkload, F, V, steps_left, dt, ends)

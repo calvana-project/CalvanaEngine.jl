@@ -33,7 +33,7 @@ function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
     for e in eachindex(b.held)
         written = iszero(b.held[e])
         b.writing[e] = b.fresh[e] = written
-        b.ended_at[e] = -1.0
+        b.ended_at[e] = a.first_at[e] = -1.0
         # The uncoupled path sets the rest itself, at the end of each Entry's step.
         (written && b.coupled) || continue
         b.filled[e] = 0.0
@@ -458,9 +458,10 @@ ended `_AVERAGING_ENDS` times in the step at a spacing below the averaging thres
 """
 function _end!(b::_Bound, e::Int)
     a = b.averaging
+    before = b.ended[e]
     b.ended[e] += 1
-    if b.ended_at[e] < 0
-        b.ended_at[e], a.first[e] = b.filled[e], b.ended[e]
+    if a.first_at[e] < 0
+        a.first_at[e], a.first[e] = b.filled[e], b.ended[e]
     end
     a.last_end[e] = b.filled[e]
     policy = b.at_end[b.stream[e]]
@@ -483,6 +484,10 @@ function _end!(b::_Bound, e::Int)
             b.ended[e] = _FOREVER
         end
     end
+    # The end that reaches the number of ends the run waits for is where the run may end, not
+    # the first end in the step: a step's first end can fall on its start and the deciding one
+    # later in it.
+    before < max(a.goal, 1) <= b.ended[e] && (b.ended_at[e] = b.filled[e])
     # A later repetition, or an end for good, may meet what another Entry waits for.
     b.coupled && _release!(b, b.filled[e])
     (!b.over[e] && b.ended[e] - a.first[e] >= _AVERAGING_ENDS - 1 && _repeats_fast(b, e)) &&
