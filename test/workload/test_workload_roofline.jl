@@ -99,14 +99,14 @@ end
             r = findfirst(eachindex(h.start)) do r
                 return h.start[r] <= at < h.start[r] + h.steps_held[r]
             end
-            @test h.ceq[r] ≈ share * busy.ceq + (1 - share) * quiet.ceq rtol = 3 / 2^20
+            @test h.ceq[r] ≈ share * busy.ceq + (1 - share) * quiet.ceq rtol = 1e-12
         end
     end
 
     @testset "a kernel's progress is its time at the nominal frequency, at any frequency" begin
         # At the nominal 2 GHz the kernel is bound by memory: 0.8 ms, whatever it runs at.
         for F in (0.5e9, 1e9, 4e9)
-            @test sum(rows(alone(piece, F)).progress) ≈ 8e-4 rtol = 3 / 2^20
+            @test sum(rows(alone(piece, F)).progress) ≈ 8e-4 rtol = 1e-12
         end
     end
 
@@ -209,7 +209,7 @@ end
         mixed = only(dynamic_power!(chip_power, V, F, activity_values(wl)))
         P(x) = only(dynamic_power!(zeros(1), RooflineDynamic(), [0.8], [2e9], [x]))
         with_knee(κ) = RooflineActivity(1e-9, 1e-10, 0.05, 0.02, κ, 0.5)
-        @test mixed ≈ (P(with_knee(1e11)) + P(with_knee(0.625e9))) / 2 rtol = 3 / 2^20
+        @test mixed ≈ (P(with_knee(1e11)) + P(with_knee(0.625e9))) / 2 rtol = 1e-12
         step_value = only(only(activity_values(wl)))
         @test P(combine_activities((step_value, value), (1, 0), 2e9)) ≈ mixed
     end

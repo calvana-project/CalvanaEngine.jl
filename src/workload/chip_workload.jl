@@ -115,7 +115,8 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     value::Vector{T}
     "Each *Entry*'s current *Quantum*'s requirement."
     kind::Vector{R}
-    "What is left of each *Entry*'s current *Quantum*'s requirement, in its unit."
+    "What is left of each *Entry*'s current *Quantum*, as the steps it takes at `pace`: `left`
+    times `pace` in its requirement's unit."
     left::Vector{Float64}
     "Whether each *Entry* has a current *Quantum*."
     live::Vector{Bool}
@@ -128,12 +129,17 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     waiting::Vector{Bool}
     "The *Quanta* each *Entry* has served since the start."
     served::Vector{Int}
-    "Each *Entry*'s exact time not yet given whole ticks, in s, within half a tick."
-    slack::Vector{Float64}
-    "The ticks of the step under way each *Entry* has filled."
-    filled::Vector{Int}
-    "The tick of the step under way at which each *Entry*'s sequence ended, `-1` for none."
-    ended_at::Vector{Int}
+    "The service a step gave each *Entry*'s current *Quantum* when `left` was last counted, in
+    its requirement's unit: `1` as drawn, `left` then being its amount."
+    pace::Vector{Float64}
+    "The time, in steps, each *Entry*'s next *Quantum* end is moved by: what the snap moved
+    earlier ends by, within the Quantum boundary snap."
+    carry::Vector{Float64}
+    "The fraction of the step under way each *Entry* has filled."
+    filled::Vector{Float64}
+    "Where in the step under way each *Entry*'s sequence ended, as a fraction of it; `-1` for
+    none."
+    ended_at::Vector{Float64}
     "Each *Entry*'s progress in its current event: the time, in s, its work would take at its
     nominal frequency."
     progress::Vector{Float64}
@@ -181,8 +187,9 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     const record::Bool
     "When the run ends: `:first`, `:last`, `:limit`, or a number of repetitions."
     const until::Union{Symbol,Int}
-    "The ticks a step is cut into."
-    const ticks::Int
+    "The Quantum boundary snap: how near a step boundary a *Quantum*'s end is read as on it, as
+    a fraction of a step."
+    const quantum_boundary_snap::Float64
     "The steps run since the start."
     now::Int
     "The calls since the start."
@@ -383,8 +390,9 @@ run out: the steps the simulation runs before calling again.
 **Each step's values are the mix of the *Quanta* served in it**, each weighted by its time in
 the step, through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) at the
 *Entry*'s frequency. A *Quantum* is served at its *Entry*'s frequency, and what is left of it is served at the new
-frequency after a control instant. Times are rounded to the tick, a step cut into `ticks`, and
-the rounding is carried from one *Quantum* to the next, so it never accumulates.
+frequency after a control instant. A *Quantum*'s end within the `quantum_boundary_snap` of a
+step boundary (see [`workload`](@ref)) is read as on it, and the time this moves it by is
+carried to the *Entry*'s next *Quantum*, so the error never accumulates.
 
 **At its end**, an *Entry* does what its `at_end` says, from the moment its sequence ends,
 inside the step if it ends there: it starts again, holds its last values, holds its idle
@@ -395,8 +403,8 @@ moment the last is met.
 
 Returns `0` when the run ends, as `until` says: at the first *Stream*'s end, once every *Stream*
 has reached its end, once each has a number of times, or never. A *Stream* that is not started
-again has reached every number of ends once it ends. **A repetition that takes no time**, ending
-at the tick it started, is not started again, under `:restart` or `:restart_together`: as the
+again has reached every number of ends once it ends. **A repetition that takes no time**, all
+its *Quanta* of length zero, is not started again, under `:restart` or `:restart_together`: as the
 limit of ever shorter repetitions, it has made all of them at that instant. The run ends with the step
 the deciding end falls in, or before it where the end falls at its start; the history then
 ends there too, no row holding past it.
@@ -564,7 +572,8 @@ function reset!(wl::ChipWorkload)
         fill!(b.had, false)
         fill!(b.waiting, false)
         fill!(b.served, 0)
-        fill!(b.slack, 0.0)
+        fill!(b.pace, 1.0)
+        fill!(b.carry, 0.0)
         fill!(b.open_row, 0)
         foreach(empty!, b.history)
         foreach(empty!, b.given.values)

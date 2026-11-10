@@ -236,8 +236,8 @@ end
         rows, wl = _events([0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]; quiet)
         ((n, ceq),) = rows
         @test n == 1
-        # Each piece's end is rounded to the tick, at most half a tick off: 2^-20 of a step.
-        within = 3 / 2^20
+        # Each piece is weighted by its exact time: what is left is floating-point rounding.
+        within = 1e-12
         @test ceq ≈ 0.8e-9 + 0.2e-10 rtol = within
         h = only(history(wl))
         r = findfirst(==(1), h.entry)
@@ -955,7 +955,7 @@ end
         next_input!(wl, [2e9, 1e9], V, 8, 1e-3)
         next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
         next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
-        @test first(history(wl)).ceq[end] ≈ (2 * busy.ceq + quiet.ceq) / 3 rtol = 3 / 2^20
+        @test first(history(wl)).ceq[end] ≈ (2 * busy.ceq + quiet.ceq) / 3 rtol = 1e-12
     end
 
     @testset "cycles and seconds under a changing clock: each step's exact mean, however cut" begin
@@ -999,9 +999,10 @@ end
             for r in eachindex(h.start), s in h.start[r] .+ (0:(h.steps_held[r] - 1))
                 ceq[s + 1] = h.ceq[r]
             end
-            # Each Quantum's end is rounded to the tick, 2^-20 of a step, at most half off.
-            @test maximum(abs.(ceq .- exact)) <= 3 / 2^20 * busy.ceq
-            @test sum(h.progress) ≈ progress atol = 3e-3 / 2^20
+            # Each Quantum is weighted by its exact time, and no end here falls within the
+            # snap of a step boundary: what is left is floating-point rounding.
+            @test maximum(abs.(ceq .- exact)) <= 1e-12 * busy.ceq
+            @test sum(h.progress) ≈ progress rtol = 1e-12
         end
     end
 
@@ -1259,6 +1260,103 @@ end
     end
 end
 
+@testset "time inside a step" begin
+    busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
+    heavy = CMOSActivity(2e-9, 0.0, 0.0)
+    alone(sequences, streams=[:S], clocks=[[1]]; kw...) =
+        dry_run(TraceData(sequences; idle=quiet), streams, clocks; F=[1e9], kw...)
+    function rows(r; entry=1)
+        h = only(history(r))
+        return [
+            (h.start[i], h.steps_held[i], h.state[i], h.ceq[i]) for
+            i in eachindex(h.entry) if h.entry[i] == entry
+        ]
+    end
+
+    @testset "Quanta far shorter than a step are weighted by their exact time, not lost" begin
+        # A quarter and three quarters of 2^-20 of a step: rounded to a grid of 2^-20 of a
+        # step, every busy Quantum fell between two marks, and the step read as quiet.
+        dt = 1.0
+        r = alone(
+            [[dt / 2^22 => busy, 3dt / 2^22 => quiet]];
+            dt,
+            steps=1,
+            at_end=:restart,
+            until=:limit,
+            quantum_boundary_snap=0.0,
+        )
+        ((_, _, _, ceq),) = rows(r)
+        @test ceq ≈ 0.25 * busy.ceq + 0.75 * quiet.ceq rtol = 1e-9
+    end
+
+    @testset "a Quantum cut at every call ends on its own step, not drifting off it" begin
+        # What was left of it was counted down in seconds at every call, a rounding each time:
+        # after 2 × 10^5 calls its end was a step early, and the next Quantum's first step held
+        # a sliver of it.
+        n, dt = 2 * 10^5, 1e-3
+        r = alone([[n * dt => busy, 2dt => heavy]]; dt, steps=0)
+        now = 0
+        while now < n + 2
+            now += next_input!(r, [1e9], (), 1, dt)
+        end
+        h = only(history(r))
+        last_busy = findlast(==(busy.ceq), h.ceq)
+        @test h.start[last_busy] == n - 1
+        @test (h.start[last_busy + 1], h.ceq[last_busy + 1]) == (n, heavy.ceq)
+    end
+
+    @testset "Quanta shorter than the snap do not push the run's end later" begin
+        # Each end within the snap of a step boundary is moved onto it. Without carrying that
+        # time to the next Quantum, Quanta shorter than the snap moved the run later at nearly
+        # every step boundary: 100.5 steps of them ran for 112.
+        r = alone(
+            [repeat([30e-6 => busy, 20e-6 => heavy], 2010)];
+            dt=1e-3,
+            steps=200,
+            quantum_boundary_snap=0.1,
+        )
+        @test sum(n for (_, n, state, _) in rows(r) if state === :run) == 101
+    end
+
+    @testset "an end within the snap of a step boundary holds its whole steps" begin
+        # 0.0429995 s is half a µs short of 43 steps of 1 ms: within the default snap.
+        r = alone([[0.0429995 => busy]]; dt=1e-3, steps=50)
+        @test first(rows(r)) == (0, 43, :run, busy.ceq)
+        r = alone([[0.0429995 => busy]]; dt=1e-3, steps=50, quantum_boundary_snap=1e-4)
+        @test first(rows(r))[2] == 42
+    end
+
+    @testset "a length written as a decimal holds its whole steps at a snap of 0" begin
+        # 0.043 / 0.001 is 42.99999999999999 in Float64.
+        r = alone([[0.043 => busy]]; dt=1e-3, steps=50, quantum_boundary_snap=0.0)
+        @test first(rows(r)) == (0, 43, :run, busy.ceq)
+    end
+
+    @testset "a wait at a barrier shorter than the snap is none, and the next end holds" begin
+        # Stream A reaches its barrier at half a step; Stream B's first Quantum ends 0.05 of a
+        # step later. Waited or not, A's next Quantum ends 1.2 steps after B's.
+        sequences = [
+            [Quantum(busy, Seconds(0.5e-3)), Quantum(heavy, Seconds(1.2e-3), (2 => 1,))],
+            [Quantum(quiet, Seconds(0.55e-3)), Quantum(quiet, Seconds(5e-3))],
+        ]
+        run(snap) = rows(
+            alone(
+                sequences,
+                [:A, :B],
+                [[1], [1]];
+                dt=1e-3,
+                steps=2,
+                quantum_boundary_snap=snap,
+            ),
+        )
+        mean(pairs...) = sum(w * x.ceq for (w, x) in pairs)
+        not_waited, waited = run(0.1), run(1e-3)
+        @test not_waited[1][4] ≈ mean(0.5 => busy, 0.5 => heavy)
+        @test waited[1][4] ≈ mean(0.5 => busy, 0.05 => quiet, 0.45 => heavy)
+        @test not_waited[2][4] ≈ waited[2][4] ≈ mean(0.75 => heavy, 0.25 => quiet)
+    end
+end
+
 @testset "repetitions that take no time" begin
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
     given = (; F=[1e9, 0.5e9], dt=1e-3, steps=10, nominal_frequency=[1e9, 1e9])
@@ -1270,9 +1368,10 @@ end
         # repetitions, it has made all of them at once: the run ends there, at any count.
         r = run([[0.0 => busy]], [:S], [[1]]; at_end=:restart, until=3)
         @test r.now == 0 && isempty(only(history(r)).entry)
-        # So did one shorter than a tick, a billion repetitions a step.
+        # One a billionth of a step long takes time: it repeats as asked, its three
+        # repetitions inside the first step.
         r = run([[1e-12 => busy]], [:S], [[1]]; at_end=:restart, until=3)
-        @test r.now == 0
+        @test r.now == 1
         # One that takes time repeats as asked.
         r = run([[0.0 => busy, 0.001 => quiet]], [:S], [[1]]; at_end=:restart, until=3)
         @test r.now == 3

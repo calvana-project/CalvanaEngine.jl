@@ -114,7 +114,7 @@ manager's, [`ChipWorkload`](@ref CalvanaEngine.Workload.ChipWorkload):
 
 | Done once, by the manager, for every model | Where |
 |---|---|
-| rounding each *Quantum*'s end to the step's ticks, the error carried and never accumulated | `_quantum_ticks`, `stepping.jl` |
+| reading a *Quantum*'s end within the [*Quantum boundary snap*](@ref glossary-workload) of a step boundary as on it, the time moved carried to the next *Quantum* | `_ending`, `_snapped`, `stepping.jl` |
 | mixing the *Quanta* that fall within one step into one value | `_mixed`, [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) |
 | serving each *Quantum* at its *Entry*'s frequency, and serving what is left at a new one | `_serve_alone!`, `_left_after` |
 | cutting at the end of a control interval, and resuming in the next | the `steps_left` cap, `_serve_alone!`, `_fill!` |
@@ -189,49 +189,68 @@ methods; the manager runs it unchanged. A model may give *Quanta* of several kin
 branches on it without dynamic dispatch. A model of one kind names that kind alone, so it pays
 nothing for the possibility.
 
-## Time inside a step: ticks
+## Time inside a step: the *Quantum boundary snap*
 
-The simulation's time is discrete, steps of ``\Delta t``; a *Quantum*'s end is not. The manager
-cuts each step into ``m`` **ticks** of ``\delta = \Delta t / m`` (the `ticks` keyword of
-[`workload`](@ref CalvanaEngine.Workload.workload), ``m = 2^{20}`` unless given) and rounds every
-*Quantum*'s end to a tick, carrying the rounding to the next *Quantum*. With ``\sigma`` the
-time carried, ``|\sigma| \le \delta/2``, a *Quantum* with residual ``\rho`` takes
+The simulation's time is discrete, steps of ``\Delta t``; a *Quantum*'s end is not. Within a
+step, the manager keeps instants as fractions of the step, and weights each *Quantum* by its
+exact time in the step. What is left of a *Quantum* is kept as the steps ``\rho`` it still
+takes at the pace ``p = \mu_\kappa(F)\,\Delta t`` it was last counted at, the service one step
+gives it. While the pace holds, ``\rho`` is never touched but to take whole steps off it,
 
 ```math
-T = \operatorname{round}\!\left(\frac{\rho/\mu_\kappa(F) + \sigma}{\delta}\right) \text{ ticks},
-\qquad
-\sigma \leftarrow \frac{\rho}{\mu_\kappa(F)} + \sigma - T\delta
+\rho \leftarrow \rho - h \quad \text{after a hold of } h \text{ steps},
 ```
 
-(`_quantum_ticks` and `_finish!`). Every *Quantum*'s end is therefore within half a tick of its
-exact time, and the error does not accumulate over a run: the end of the millionth *Quantum* is
-as close as the end of the first. Within a step, the arithmetic is on integers.
+which is exact in floating point. At a new pace ``p'``, from a new ``F`` or ``\Delta t``, it is
+converted once, ``\rho \leftarrow \rho\, p / p'`` (`_retimed`). A *Quantum* held over many
+calls therefore ends where it should, however often the simulation calls: counted down in
+seconds instead, with a rounding at every call, a *Quantum* of ``2 \times 10^5`` steps of
+1 ms cut at every call ends a whole step early.
 
-When a *Quantum* is cut instead, at the end of a step or of an interval, the carried time is
-folded back into its residual, ``\rho \leftarrow \rho - \mu_\kappa(F)\,(k\delta - \sigma)`` after
-``k`` ticks (`_left_after`), so the cut itself adds no error.
+**The snap.** Floating point puts an end meant to fall on a step boundary just off it:
+``0.043 / 0.001`` is ``42.99999999999999``, and ``0.1 + 0.2`` lands an ulp past ``0.3``. Read
+as it is, such an end holds 42 whole steps and mixes a sliver of the next *Quantum* into a
+43rd. The manager reads an end within ``s`` of a step boundary as on it, ``s`` the
+[*Quantum boundary snap*](@ref glossary-workload) (the `quantum_boundary_snap` keyword of
+[`workload`](@ref CalvanaEngine.Workload.workload), ``10^{-3}`` of a step unless given), and
+never less than two units in the last place of the boundary, the most a duration over a step,
+both written as decimals, can be off by. The snap applies at step boundaries only: a *Quantum*
+that ends inside a step is weighted by its exact time, however short.
 
-**Why ticks, and why ``2^{20}``.** Comparing two events within a step is then an integer
-comparison: no tolerance constant decides whether two ends coincide. Rounding each end once,
-from the time it is due, was also measured faster than keeping times in floating point. With
-``m = 2^{20}`` an end is at most ``2^{-21}`` of a step off, a relative error far below any model's
-accuracy, and an `Int` still counts up to ``2^{40}`` steps for one *Quantum*. A requirement
-longer than that is held for ever.
+**The carry.** A snapped end moves by ``\sigma``, with ``|\sigma| \le s``. That time is
+carried to the *Entry*'s next *Quantum*, which ends at ``f + \rho + \sigma`` from the step's
+start, ``f`` the fraction of the step already filled (`_ending`), so an *Entry*'s timeline is
+never more than ``s`` off, however many of its ends are snapped. The same holds at a barrier: an
+*Entry* that would wait less than ``s`` does not, and the time it skipped is carried. Without
+the carry, *Quanta* shorter than ``s`` are stretched at nearly every step boundary, and a run of
+them falls later by up to ``s`` a step: 100.5 steps of *Quanta* of 0.03 and 0.02 of a step ran
+for 112 at ``s = 0.1``.
+
+**What the snap costs.** Each snapped end moves at most ``s`` of a step of time from one
+*Quantum* to the next, beside the boundary, and nothing accumulates. At the default, a
+thousandth of a step.
+
+**Why the weights are exact.** Rounding every end to a grid of ``m`` points a step rounds each
+*Quantum*'s weight with it: a *Quantum* shorter than ``\Delta t / m`` can vanish from the mix,
+and *Quanta* of a quarter and three quarters of a grid interval read as the second alone,
+whatever ``m`` is, so no fixed ``m`` suits every workload. With exact weights, only an end close
+to a step boundary is moved, where missing it by a rounding would cost a row of the history and
+a sliver of a step.
 
 ## A step's value: the mix of its *Quanta*
 
 When several *Quanta* fall within step ``k``, the *Entry*'s value for that step is their
-combination, each weighted by the ticks it holds in the step:
+combination, each weighted by the fraction ``k_q`` of the step it holds:
 
 ```math
 \bar{x}_k = \operatorname{combine}\big(\{x_q\}, \{k_q\}, F\big), \qquad
-\sum_q k_q = m ,
+\sum_q k_q = 1 ,
 ```
 
 through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities), at the *Entry*'s
 frequency ``F``, which is constant within a step: an *Entry* runs on one clock domain, and a
 step never crosses a control instant. It defaults to the field-wise weighted mean,
-``\bar{x}_k = \sum_q (k_q/m)\, x_q``, whatever ``F``.
+``\bar{x}_k = \sum_q k_q\, x_q``, whatever ``F``.
 
 **Why the mean is right for the CMOS model.** At a fixed ``V`` and ``F``, the CMOS power
 
@@ -240,8 +259,8 @@ P(x) = V^2 \big(F\, C_\text{eq} + C_\text{off}\big) + P_\text{act}
 ```
 
 is linear in the fields ``x = (C_\text{eq}, C_\text{off}, P_\text{act})``, so the power of the
-mean is the mean of the powers, ``P(\bar{x}_k) = \sum_q (k_q/m)\, P(x_q)``. The step's energy,
-``\Delta t \cdot P(\bar{x}_k)``, is exactly the energy of its *Quanta*, to the tick. Holding one
+mean is the mean of the powers, ``P(\bar{x}_k) = \sum_q k_q\, P(x_q)``. The step's energy,
+``\Delta t \cdot P(\bar{x}_k)``, is exactly the energy of its *Quanta*. Holding one
 value per step therefore loses nothing for the thermal model, which takes one power per step.
 
 **Where the mean is wrong.** An *Activity* type with an integer field adds a method of
@@ -265,10 +284,10 @@ Each call to [`next_input!`](@ref CalvanaEngine.Workload.next_input!) writes onl
 whose values have run out, and returns the steps until the first next one does.
 
 - **A step covered by one *Quantum*.** If the current *Quantum* covers the step from its start,
-  ``T \ge m``, the *Entry* is given a **hold** of whole steps,
-  ``h_e = \min(\lfloor T/m \rfloor, L)``, where ``L`` is `steps_left`. Its work for those ``h_e``
+  its end, snapped, at ``a \ge 1`` steps, the *Entry* is given a **hold** of whole steps,
+  ``h_e = \min(\lfloor a \rfloor, L)``, where ``L`` is `steps_left`. Its work for those ``h_e``
   steps is taken off its residual at once.
-- **A step that mixes.** Otherwise the step is filled tick by tick, ending one *Quantum* and
+- **A step that mixes.** Otherwise the step is filled *Quantum* by *Quantum*, ending one and
   starting the next, and holds for ``h_e = 1``.
 - **The call returns** ``n = \min_e h_e \le L``. It then takes ``n`` off every *Entry*'s hold;
   the *Entries* left at ``0`` are the ones the next call writes.
@@ -291,9 +310,9 @@ residual at the new frequency, ``\rho/\mu_\kappa(F')``. The contract with the si
 - **`steps_left` is at least 1.** `next_input!` returns ``0`` only at the run's end.
 
 **Cut invariance.** Where the run is cut does not change it: the same values, progress and end
-come out whether the simulation stops at every step or only where the frequency changes, to the
-tick. The manager's state at a cut is its residuals and the integer step count, and both
-resume exactly.
+come out whether the simulation stops at every step or only where the frequency changes. The
+manager's state at a cut is its residuals in steps, their pace, the carried time and the integer
+step count, and all resume exactly, since a cut takes whole steps off a residual.
 
 **Why holds are paid for when written, not kept revocable.** An alternative keeps every hold
 open past the end of the interval and, at each call, takes back the holds of the *Entries*
@@ -346,7 +365,7 @@ keeps every event's.
 
 When an *Entry*'s sequence ends, which [`next_quantum!`](@ref
 CalvanaEngine.Workload.next_quantum!) signals with `nothing`, what follows is decided by its
-*Stream*'s `at_end`, **at the tick the sequence ended**, not at the next step:
+*Stream*'s `at_end`, **at the instant the sequence ended**, not at the next step:
 
 | `at_end` | the rest of the step, and after |
 |---|---|
@@ -361,13 +380,13 @@ deciding end falls in, and the history is cut there. A *Stream* that is not star
 under `:idle` or `:hold`, has reached every number of ends once it ends, so that ``n`` waits
 only for the *Streams* that repeat.
 
-**A repetition that takes no time** ends at the tick it started: every *Quantum* of length
-zero, a sequence shorter than a tick, or a model that gives nothing. Started again, it would end
+**A repetition that takes no time** ends at the instant it started: every *Quantum* of length
+zero, or a model that gives nothing. Started again, it would end
 again at once, for ever, inside one step. The manager takes the limit of ever shorter
 repetitions instead: at that instant the sequence has made all of them, so it is not started
 again, under `:restart` or `:restart_together`, and it counts as every end `until` can ask for.
-"Took time" is measured by the manager's own clock: a tick passed in the repetition, running
-or waiting. Every *Stream* has an idle value, its own
+"Took time" means any time at all, running or waiting: a repetition a billionth of a step
+long is started again, a billion times a step. Every *Stream* has an idle value, its own
 or its workload's ([`idle_activity`](@ref CalvanaEngine.Workload.idle_activity)); setup refuses
 one without, so nothing can fail mid-run for the lack of it.
 
@@ -419,7 +438,7 @@ A *Quantum* that waits is drawn when it falls due, at the end of the one before 
 starts; a model is told no frequency, so the moment changes nothing it gives. `link` holds an *Entry* back before its next *Quantum* is drawn, so that every linked *Entry*
 reaches its sequence's end together.
 
-A waiting *Entry* holds its *Stream*'s idle value and starts at the tick the last condition is
+A waiting *Entry* holds its *Stream*'s idle value and starts at the instant the last condition is
 met, inside a step if it falls there. Its hold across whole steps is that of the *Entry* it
 waits for, so that both are written again at the same call. *Entries* that wait for each other
 with none able to go on are a deadlock, and the call throws, naming them.
@@ -562,7 +581,7 @@ at replay, and needs nothing stored.
 | `src/workload/requirement.jl` | `AbstractRequirement`, `Seconds`, `Cycles`, `amount`, `service_rate` |
 | `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
-| `src/workload/stepping.jl` | the stepping: ticks, mixing, service, the account, ends, waiting |
+| `src/workload/stepping.jl` | the stepping: instants in a step, the snap and its carry, mixing, service, the account, ends, waiting |
 | `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |

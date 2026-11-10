@@ -10,7 +10,7 @@
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
              at_end=:idle, until=:last, nominal_frequency=nothing, seed=nothing,
-             record=true, ticks=2^20) -> ChipWorkload
+             record=true, quantum_boundary_snap=1e-3) -> ChipWorkload
 
 Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
@@ -49,9 +49,14 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   Left out, the seeds are drawn at random.
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
   [`next_input!`](@ref) allocates nothing.
-- **`ticks`**, the ticks a step is cut into, `2^20` unless given: each *Quantum*'s end is
-  rounded to the tick, at most half a tick off, and the rounding is carried to the next, so it
-  never accumulates.
+- **`quantum_boundary_snap`**, a fraction of a step, `1e-3` unless given: a *Quantum*'s end
+  within it of a step boundary is read as on the boundary, so that a *Quantum* meant to last
+  whole steps holds them whole, with no sliver of the next mixed into a further step; and an
+  *Entry* waiting for less than it at a barrier does not wait. The time either moves an
+  *Entry* by is carried to its next *Quantum*'s end, so its timeline is never off by more
+  than the snap, however many ends are snapped. Nothing else is rounded: each *Quantum* is
+  weighted in its step by its exact time. At `0`, a length written as a decimal is still read
+  right, `0.043` s as 43 steps of `0.001` s; from `0.5`, every end is read as on a boundary.
 
 The *Entries*:
 
@@ -140,7 +145,7 @@ function workload(
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
-    ticks::Integer=2^20,
+    quantum_boundary_snap::Real=1e-3,
 )
     names = activity_names(chip_power)
     channels = dynamic_channels(chip_power)
@@ -212,7 +217,7 @@ function workload(
         per_model(channels.clock),
         record,
         until isa Symbol ? until : Int(until),
-        Int(ticks),
+        Float64(quantum_boundary_snap),
         0,
         0,
         false,
@@ -632,9 +637,10 @@ function _bind(w, streams, setup, routes, record::Bool, at_end)
         zeros(Bool, n),
         zeros(Bool, n),
         zeros(Int, n),
+        ones(n),
         zeros(n),
-        zeros(Int, n),
-        fill(-1, n),
+        zeros(n),
+        fill(-1.0, n),
         zeros(n),
         zeros(n),
         fill(:run, n),
