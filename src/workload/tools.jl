@@ -108,6 +108,8 @@ For writing and checking a workload, and for making a trace with [`as_trace`](@r
 
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
+- `ArgumentError` where `quantum_boundary_snap` is not from `0` to `0.5`, `NaN` included,
+  naming it.
 - `DimensionMismatch` where `clocks` and `streams` differ in length.
 
 # Examples
@@ -199,7 +201,7 @@ function dry_run(
     names = Symbol[first(_named(stream)) for stream in streams]
     codes = [sort!(unique(Int.(c))) for c in clocks]
     alone = _alone(w, names, codes, streams, multiclock, at_end, nominal_frequency, seed)
-    snap = Float64(quantum_boundary_snap)
+    snap = _check_snap(quantum_boundary_snap)
     return _dry_run(w, alone, F, Float64(dt), Int(steps), until, snap)
 end
 

@@ -1332,6 +1332,27 @@ end
         @test first(rows(r)) == (0, 43, :run, busy.ceq)
     end
 
+    @testset "a snap outside 0 to 0.5, or NaN, is refused at setup, naming it" begin
+        # NaN turned the snap off without a word, its floor for decimals included.
+        chip_power, _ = _workload_power()
+        trace = TraceData([[0.001 => busy], [0.001 => busy]]; idle=quiet)
+        for snap in (-0.1, 0.6, NaN, Inf)
+            @test_throws "`quantum_boundary_snap` is a fraction of a step from 0 to 0.5; $(snap)" alone(
+                [[0.001 => busy]]; dt=1e-3, steps=1, quantum_boundary_snap=snap
+            )
+            @test_throws "`quantum_boundary_snap` is a fraction of a step from 0 to 0.5; $(snap)" workload(
+                chip_power,
+                [trace => [:COMPUTE, :MEMORY]];
+                multiclock=:duplicate,
+                quantum_boundary_snap=snap,
+            )
+        end
+        for snap in (0, 0.5)
+            @test alone([[0.001 => busy]]; dt=1e-3, steps=1, quantum_boundary_snap=snap).now ==
+                1
+        end
+    end
+
     @testset "a barrier wait shorter than the snap still holds the idle value" begin
         # Stream A works 2 µs, then waits for Stream B, whose repetition lasts 2.5 µs: A idles
         # 0.5 µs of every 2.5, a fifth of the time. Waits shorter than the snap, 1 µs here,
