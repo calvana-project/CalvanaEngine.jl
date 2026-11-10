@@ -85,7 +85,7 @@ end
 """
     dry_run(w, streams::AbstractVector, clocks::AbstractVector;
             F, dt, steps, multiclock=nothing, at_end=:idle, until=:last,
-            nominal_frequency=nothing, seed=nothing, quantum_boundary_snap=1e-3)
+            nominal_frequency=nothing, seed=nothing, averaging_threshold=1e-3)
         -> ChipWorkload
     dry_run(w, chip_power::ChipPower, streams::AbstractVector; F, dt, steps, …)
 
@@ -99,7 +99,7 @@ second on one. Given a chip's power instead, each *Stream* runs on the clock dom
 `F` holds each clock domain's frequency, in Hz, by code, held for the whole run; no voltage is
 asked for, since no power is computed and a model is told none. `streams`, each a name or a
 name and its settings, `multiclock`, `at_end`, `until`,
-`nominal_frequency`, `seed` and `quantum_boundary_snap` are as [`workload`](@ref) takes them, the run also
+`nominal_frequency`, `seed` and `averaging_threshold` are as [`workload`](@ref) takes them, the run also
 ending after `steps`.
 
 For writing and checking a workload, and for making a trace with [`as_trace`](@ref).
@@ -108,8 +108,8 @@ For writing and checking a workload, and for making a trace with [`as_trace`](@r
 
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
-- `ArgumentError` where `quantum_boundary_snap` is not from `0` to `0.5`, `NaN` included,
-  naming it.
+- `ArgumentError` where `averaging_threshold` is not above `0` and at most `1`, `NaN`
+  included, naming it.
 - `DimensionMismatch` where `clocks` and `streams` differ in length.
 
 # Examples
@@ -183,7 +183,7 @@ function dry_run(
     until=:last,
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
-    quantum_boundary_snap::Real=1e-3,
+    averaging_threshold::Real=1e-3,
 )
     length(clocks) == length(streams) || throw(
         DimensionMismatch(
@@ -201,8 +201,8 @@ function dry_run(
     names = Symbol[first(_named(stream)) for stream in streams]
     codes = [sort!(unique(Int.(c))) for c in clocks]
     alone = _alone(w, names, codes, streams, multiclock, at_end, nominal_frequency, seed)
-    snap = _check_snap(quantum_boundary_snap)
-    return _dry_run(w, alone, F, Float64(dt), Int(steps), until, snap)
+    threshold = _check_averaging_threshold(averaging_threshold)
+    return _dry_run(w, alone, F, Float64(dt), Int(steps), until, threshold)
 end
 
 function dry_run(w, chip_power::ChipPower, streams::AbstractVector; kw...)
@@ -213,22 +213,20 @@ function dry_run(w, chip_power::ChipPower, streams::AbstractVector; kw...)
 end
 
 """
-    _dry_run(w, alone::NamedTuple, F, dt::Float64, steps::Int, until, snap::Float64)
+    _dry_run(w, alone::NamedTuple, F, dt::Float64, steps::Int, until, threshold::Float64)
         -> ChipWorkload
 
 Run `w`, resolved for its *Streams* as `alone` says, in a manager of its own feeding no power
-model, for `steps` steps or until the run ends.
+model, for `steps` steps or until the run ends, averaging sequences that repeat in less than
+`threshold` of a step.
 """
-function _dry_run(w, alone, F, dt::Float64, steps::Int, until, snap::Float64)
+function _dry_run(w, alone, F, dt::Float64, steps::Int, until, threshold::Float64)
     _check_until(until)
     ends = Symbol[set.at_end for set in alone.settings]
     until = until isa Symbol ? until : Int(until)
-    bound = _bind(
-        w, alone.streams, alone.setup, (), true, ends, snap, until isa Int ? until : 0
-    )
-    wl = ChipWorkload(
-        (bound,), (), Vector{Int}[], Vector{Int}[], true, until, snap, 0, 0, false
-    )
+    goal = until isa Int ? until : 0
+    bound = _bind(w, alone.streams, alone.setup, (), true, ends, threshold, goal)
+    wl = ChipWorkload((bound,), (), Vector{Int}[], Vector{Int}[], true, until, 0, 0, false)
     run = 0
     while run < steps
         # No Channel is fed, so the voltages, read only to deliver to Channels, are none.
@@ -248,7 +246,7 @@ its *Streams*', where they share one, and none otherwise.
 
 - **By default, the *Quanta* the run was given**, each value with its requirement, as its model
   gave them in each sequence's first repetition, barriers included (see [`Quantum`](@ref)). Replayed with the run's settings,
-  frequencies, `dt` and `quantum_boundary_snap`, the trace writes the values the run wrote, at the same steps.
+  frequencies, `dt` and `averaging_threshold`, the trace writes the values the run wrote, at the same steps.
   Replayed at other frequencies, its [`Cycles`](@ref) take the time they take there. A *Stream*
   on several clock domains has one sequence, which each of its *Entries* was given at its own
   pace.

@@ -999,8 +999,8 @@ end
             for r in eachindex(h.start), s in h.start[r] .+ (0:(h.steps_held[r] - 1))
                 ceq[s + 1] = h.ceq[r]
             end
-            # Each Quantum is weighted by its exact time, and no end here falls within the
-            # snap of a step boundary: what is left is floating-point rounding.
+            # Each Quantum is weighted by its exact time, and no end here falls on a step
+            # boundary: what is left is floating-point rounding.
             @test maximum(abs.(ceq .- exact)) <= 1e-12 * busy.ceq
             @test sum(h.progress) ≈ progress rtol = 1e-12
         end
@@ -1283,7 +1283,6 @@ end
             steps=1,
             at_end=:restart,
             until=:limit,
-            quantum_boundary_snap=0.0,
         )
         ((_, _, _, ceq),) = rows(r)
         @test ceq ≈ 0.25 * busy.ceq + 0.75 * quiet.ceq rtol = 1e-9
@@ -1305,58 +1304,50 @@ end
         @test (h.start[last_busy + 1], h.ceq[last_busy + 1]) == (n, heavy.ceq)
     end
 
-    @testset "Quanta shorter than the snap do not push the run's end later" begin
-        # Each end within the snap of a step boundary is moved onto it. Without carrying that
-        # time to the next Quantum, Quanta shorter than the snap moved the run later at nearly
-        # every step boundary: 100.5 steps of them ran for 112.
-        r = alone(
-            [repeat([30e-6 => busy, 20e-6 => heavy], 2010)];
-            dt=1e-3,
-            steps=200,
-            quantum_boundary_snap=0.1,
-        )
+    @testset "Quanta far shorter than a step do not push the run's end later" begin
+        # Read as on a step boundary, an end is moved by rounding only: 100.5 steps of them
+        # end in the 101st.
+        r = alone([repeat([30e-6 => busy, 20e-6 => heavy], 2010)]; dt=1e-3, steps=200)
         @test sum(n for (_, n, state, _) in rows(r) if state === :run) == 101
     end
 
-    @testset "an end within the snap of a step boundary holds its whole steps" begin
-        # 0.0429995 s is half a µs short of 43 steps of 1 ms: within the default snap.
+    @testset "an end half a µs short of a step boundary is not moved onto it" begin
+        # 0.0429995 s: 42 whole steps, then one of 0.9995 busy and the idle value.
         r = alone([[0.0429995 => busy]]; dt=1e-3, steps=50)
-        @test first(rows(r)) == (0, 43, :run, busy.ceq)
-        r = alone([[0.0429995 => busy]]; dt=1e-3, steps=50, quantum_boundary_snap=1e-4)
-        @test first(rows(r))[2] == 42
+        @test rows(r)[1][1:2] == (0, 42)
+        @test rows(r)[2][4] ≈ 0.9995 * busy.ceq + 0.0005 * quiet.ceq rtol = 1e-9
     end
 
-    @testset "a length written as a decimal holds its whole steps at a snap of 0" begin
+    @testset "a length written as a decimal holds its whole steps" begin
         # 0.043 / 0.001 is 42.99999999999999 in Float64.
-        r = alone([[0.043 => busy]]; dt=1e-3, steps=50, quantum_boundary_snap=0.0)
+        r = alone([[0.043 => busy]]; dt=1e-3, steps=50)
         @test first(rows(r)) == (0, 43, :run, busy.ceq)
     end
 
-    @testset "a snap outside 0 to 0.5, or NaN, is refused at setup, naming it" begin
-        # NaN turned the snap off without a word, its floor for decimals included.
+    @testset "an averaging threshold not above 0 and at most 1 is refused at setup" begin
+        # At 0 a repetition too short to advance an instant never filled its step; at Inf an
+        # endless sequence would be drawn for ever when its average is taken.
         chip_power, _ = _workload_power()
         trace = TraceData([[0.001 => busy], [0.001 => busy]]; idle=quiet)
-        for snap in (-0.1, 0.6, NaN, Inf)
-            @test_throws "`quantum_boundary_snap` is a fraction of a step from 0 to 0.5; $(snap)" alone(
-                [[0.001 => busy]]; dt=1e-3, steps=1, quantum_boundary_snap=snap
+        message = "`averaging_threshold` is a fraction of a step above 0 and at most 1"
+        for threshold in (0, -0.1, 1.5, NaN, Inf)
+            @test_throws message alone(
+                [[0.001 => busy]]; dt=1e-3, steps=1, averaging_threshold=threshold
             )
-            @test_throws "`quantum_boundary_snap` is a fraction of a step from 0 to 0.5; $(snap)" workload(
+            @test_throws message workload(
                 chip_power,
                 [trace => [:COMPUTE, :MEMORY]];
                 multiclock=:duplicate,
-                quantum_boundary_snap=snap,
+                averaging_threshold=threshold,
             )
         end
-        for snap in (0, 0.5)
-            @test alone([[0.001 => busy]]; dt=1e-3, steps=1, quantum_boundary_snap=snap).now ==
-                1
-        end
+        @test alone([[0.001 => busy]]; dt=1e-3, steps=1, averaging_threshold=1).now == 1
     end
 
-    @testset "a barrier wait shorter than the snap still holds the idle value" begin
+    @testset "a short barrier wait holds the idle value" begin
         # Stream A works 2 µs, then waits for Stream B, whose repetition lasts 2.5 µs: A idles
-        # 0.5 µs of every 2.5, a fifth of the time. Waits shorter than the snap, 1 µs here,
-        # were skipped, and A showed as running the whole step.
+        # 0.5 µs of every 2.5, a fifth of the time. Waits shorter than a thousandth of a step,
+        # 1 µs here, were once skipped, and A showed as running the whole step.
         sequences = [
             [Quantum(busy, Seconds(2e-6), (2 => 1,))], [Quantum(heavy, Seconds(2.5e-6))]
         ]

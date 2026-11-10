@@ -114,7 +114,7 @@ manager's, [`ChipWorkload`](@ref CalvanaEngine.Workload.ChipWorkload):
 
 | Done once, by the manager, for every model | Where |
 |---|---|
-| reading a *Quantum*'s end within the [*Quantum boundary snap*](@ref glossary-workload) of a step boundary as on it, the time moved carried to the next *Quantum* | `_ending`, `_snapped`, `stepping.jl` |
+| reading a *Quantum*'s end within floating-point rounding of a step boundary as on it | `_ending`, `_snapped`, `stepping.jl` |
 | holding the [*Long-run average*](@ref glossary-workload) of a sequence that repeats many times a step, in place of serving every repetition | `_average!`, `_fill_mean!`, `averaging.jl` |
 | mixing the *Quanta* that fall within one step into one value | `_mixed`, [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) |
 | serving each *Quantum* at its *Entry*'s frequency, and serving what is left at a new one | `_serve_alone!`, `_left_after` |
@@ -190,7 +190,7 @@ methods; the manager runs it unchanged. A model may give *Quanta* of several kin
 branches on it without dynamic dispatch. A model of one kind names that kind alone, so it pays
 nothing for the possibility.
 
-## Time inside a step: the *Quantum boundary snap*
+## Time inside a step
 
 The simulation's time is discrete, steps of ``\Delta t``; a *Quantum*'s end is not. Within a
 step, the manager keeps instants as fractions of the step, and weights each *Quantum* by its
@@ -208,47 +208,29 @@ calls therefore ends where it should, however often the simulation calls: counte
 seconds instead, with a rounding at every call, a *Quantum* of ``2 \times 10^5`` steps of
 1 ms cut at every call ends a whole step early.
 
-**The snap.** Floating point puts an end meant to fall on a step boundary just off it:
-``0.043 / 0.001`` is ``42.99999999999999``, and ``0.1 + 0.2`` lands an ulp past ``0.3``. Read
-as it is, such an end holds 42 whole steps and mixes a sliver of the next *Quantum* into a
-43rd. The manager reads an end within ``s`` of a step boundary as on it, ``s`` the
-[*Quantum boundary snap*](@ref glossary-workload) (the `quantum_boundary_snap` keyword of
-[`workload`](@ref CalvanaEngine.Workload.workload), ``10^{-3}`` of a step unless given), and
-never less than two units in the last place of the boundary, the most a duration over a step,
-both written as decimals, can be off by. The snap applies at step boundaries only: a *Quantum*
-that ends inside a step is weighted by its exact time, however short.
+**Only rounding is absorbed.** Floating point puts an end meant to fall on a step boundary
+just off it: ``0.043 / 0.001`` is ``42.99999999999999``, and ``0.1 + 0.2`` lands an ulp past
+``0.3``. Read as it is, such an end holds 42 whole steps and mixes a sliver of the next
+*Quantum* into a 43rd. The manager reads an end within ``10^{-9}`` of a step boundary,
+relative to the boundary's distance from the step's start, as on it (`_snapped`). The figure
+is fixed, not a setting, because it does one job: it sits above the rounding of a sum of
+about a million pieces, ``10^6`` units in the last place, and below anything physical, a
+picosecond at steps of 1 ms, below one clock cycle for any ``\Delta t`` up to about 0.1 s. A
+larger figure would not save rows: an end that falls anywhere in a step lands within
+``10^{-3}`` of the boundary ahead one time in a thousand. It would move real time from one
+*Quantum* to the next, and *Quanta* about as long as the figure would leave slivers of a step
+behind.
 
-**The carry.** A snapped end moves by ``\sigma``, with ``|\sigma| \le s``. That time is
-carried to the *Entry*'s next *Quantum*, which ends at ``f + \rho + \sigma`` from the step's
-start, ``f`` the fraction of the step already filled (`_ending`), so an *Entry*'s timeline is
-never more than ``s`` off, however many of its ends are snapped. Without the carry, *Quanta* shorter than ``s`` are stretched at nearly every step boundary, and a run of
-them falls later by up to ``s`` a step: 100.5 steps of *Quanta* of 0.03 and 0.02 of a step ran
-for 112 at ``s = 0.1``.
+The time an end is moved by is not carried to the next *Quantum*: each boundary moves at most
+one end of an *Entry*, by at most ``10^{-9}`` of the time to it, so an *Entry*'s timeline is
+off by at most one step in ``10^9``. A wait at a barrier is never moved, however short: it
+holds the idle value for exactly its time.
 
-**A wait at a barrier is never snapped.** Only two instants within floating-point rounding of
-each other, ends meant to coincide that sums of decimals in a different order put a few ulps
-apart, are read as one. A wait shorter than ``s`` still holds the idle value: waits fall
-anywhere in a step, not once a boundary as ends do, so skipping them would show an *Entry* that
-works 2 µs and waits 0.5 µs, at the default ``s`` of 1 µs in steps of 1 ms, as running the
-whole step where it runs four fifths of it.
-
-**The snap is also the length under which a sequence that repeats is averaged.** One that
-starts again in less than ``s`` of a step is not served repetition by repetition: its *Entry*
-holds its [*Long-run average*](@ref glossary-workload), which differs from serving it by less
-than one repetition's worth of value a step, under the same ``s`` (see *A Stream's end, and the
-run's*, below).
-
-**What the snap costs.** Each snapped end moves at most ``s`` of a step of time from one
-*Quantum* to the next, beside the boundary, and nothing accumulates. At the default, a
-thousandth of a step.
-
-**Why the carry is kept.** Carrying the moved time costs about 47 instructions a call of
-[`next_input!`](@ref CalvanaEngine.Workload.next_input!) on the nominal chip of 64 *Tiles*,
-2.2 % of an event that writes every *Entry*, and allocates nothing (Julia 1.12.7, counted by
-the CPU's counters). That is cheap against what it prevents: without it, a workload whose
-*Quanta* are shorter than the snap runs late by up to ``s`` a step, with no error to say so.
-Where absorbing a user's poor choice would cost the hot loop dearly, the limit would be
-documented instead.
+**A sequence repeating far faster than a step is averaged**, below a threshold of its own,
+`averaging_threshold` (``10^{-3}`` of a step unless given): its *Entry* holds its
+[*Long-run average*](@ref glossary-workload), which differs from serving it by less than that
+share of the values' range in any step (see *A Stream's end, and the run's*, below). The
+threshold sets cost against accuracy, which the rounding above does not, so it is a keyword.
 
 **Why the weights are exact.** Rounding every end to a grid of ``m`` points a step rounds each
 *Quantum*'s weight with it: a *Quantum* shorter than ``\Delta t / m`` can vanish from the mix,
@@ -304,7 +286,7 @@ Each call to [`next_input!`](@ref CalvanaEngine.Workload.next_input!) writes onl
 whose values have run out, and returns the steps until the first next one does.
 
 - **A step covered by one *Quantum*.** If the current *Quantum* covers the step from its start,
-  its end, snapped, at ``a \ge 1`` steps, the *Entry* is given a **hold** of whole steps,
+  its end, read on the boundary where rounding put it just off one, at ``a \ge 1`` steps, the *Entry* is given a **hold** of whole steps,
   ``h_e = \min(\lfloor a \rfloor, L)``, where ``L`` is `steps_left`. Its work for those ``h_e``
   steps is taken off its residual at once.
 - **A step that mixes.** Otherwise the step is filled *Quantum* by *Quantum*, ending one and
@@ -412,12 +394,11 @@ one without, so nothing can fail mid-run for the lack of it.
 **A repetition far shorter than a step** would be served a great many times a step, each
 repetition at the cost of a long one: a sequence of a billionth of a step, a billion times a
 step, and one shorter than Float64 can place in the step would never fill it. Where a
-sequence starts again a second time in a step, less than the
-[*Quantum boundary snap*](@ref glossary-workload) of a step after the first (or, at a snap of
-`0`, less than the few units in the last place the snap never goes below), its *Entry* holds
-its [*Long-run average*](@ref glossary-workload) instead. With ``\lambda`` the long-run time
-from one repetition to the next, ``\tau_q`` the time of each of its *Quanta* at its frequency
-and ``T = \sum_q \tau_q``,
+sequence that starts again has ended 16 times in one step, its ends less than the
+`averaging_threshold` of a step apart, its *Entry* holds its
+[*Long-run average*](@ref glossary-workload) instead. With ``\lambda`` the time from one
+repetition to the next, ``\tau_q`` the time of each of its *Quanta* at its frequency and
+``T = \sum_q \tau_q``,
 
 ```math
 \bar{x} = \operatorname{combine}\big(\{x_q\} \cup \{x_\text{idle}\},\;
@@ -430,32 +411,26 @@ the same mix a step makes of the *Quanta* in it, taken over one repetition: what
 passes. Where `until` asks for a number of ends, the hold stops before the step that end falls
 in, which is written on its own with the end where it falls; the run ends there as it would
 have, served. The difference from serving every repetition is where in a repetition a step
-starts, less than one repetition's worth of value a step, which is less than the snap.
+starts, less than one repetition's worth of value a step, which is less than the threshold.
 
-*An *Entry* that waits for no other* repeats as often as its own *Quanta* let it,
-``\lambda = T``, and its sequence drawn once gives everything. *Entries that wait for each
-other*, by `link`, a barrier or `:restart_together`, stretch each other's repetitions: a
-waiter faster than what it waits for repeats at that one's pace, an `AnyOf` at the fastest of
-its conditions. The manager computes these times from the lengths of the *Quanta*, with
-nothing run and no model copied. Each sequence that repeated within the snap in the call,
-and each already averaged, is drawn once, as its average needs anyway; their repetitions are
-then stepped on those lengths alone, by the rules the manager waits by: a *Quantum* starts
-once the one before it has ended, its `link`ed *Entries* have served the *Quanta* before it,
-and its barrier holds, the latest of an `AllOf`, the earliest of an `AnyOf`; a
-`:restart_together` *Entry* starts again once every such *Entry* has ended. The stepping goes
-on until each *Entry*'s ends come evenly, or until their mean spacing over the first half of
-them agrees with that over all of them to within the snap; ``\lambda`` is that spacing.
-Every *Entry* found to repeat in less than the snap is averaged, and the others go on being
-served: one that waits for an averaged *Entry*, and repeats far less often, finds it
-repetitions ahead, so its barrier holds. *Entries* that wait for each other with none able to
-go on raise the same error from the computation as the run would on reaching that point.
+**``\lambda`` is read off the run itself**: the mean spacing of the *Entry*'s 16 ends in the
+step, which the manager has just served by its own rules, or the time of its own *Quanta*,
+drawn once, where that is longer. Nothing is predicted, so whatever stretches a repetition is
+already in it: a `link`, a barrier, `AllOf` and `AnyOf`, `:restart_together`. Fifteen
+spacings, rather than one, let a coupled rhythm that repeats over a few repetitions show in
+the mean. The *Quanta* drawn once are the floor: a repetition below what an instant in the
+step can resolve has ends that read as no time apart, and its waits as none. *Entries* that
+wait for each other are averaged together: when one is, every other that has ended twice in
+the step at a spacing below the threshold is averaged with it, since one held to its pace
+would run free if it read an averaged partner as always passed. One that repeats far less
+often is served on, and finds an averaged *Entry* repetitions ahead, so its barrier holds.
+*Entries* waiting for each other with none able to go on raise the same error, however short
+their repetitions.
 
 When an averaged *Entry*'s frequency or `dt` changes, it is served again from the start of its
-sequence, with every *Entry* averaged with it; where it still repeats within the snap, its
-second end averages it again, at the new pace. Where in its repetition it was is lost, once,
-which is less than the snap. The sequences are drawn, and so memory allocated, only at that moment
-and only where *Entries* may wait for each other; a call that holds an average allocates
-nothing.
+sequence, with every *Entry* averaged with it; where it still repeats below the threshold, it
+is averaged again after 16 more ends, at the new pace. Where in its repetition it was is lost,
+once, which is less than one repetition.
 
 **Why inside the step.** A *Stream* of 2.5 ms at steps of 1 ms has a third step that is half
 work and half what follows. Only a manager that knows both where the sequence ends and what
@@ -648,8 +623,8 @@ at replay, and needs nothing stored.
 | `src/workload/requirement.jl` | `AbstractRequirement`, `Seconds`, `Cycles`, `amount`, `service_rate` |
 | `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
-| `src/workload/stepping.jl` | the stepping: instants in a step, the snap and its carry, mixing, service, the account, ends, waiting |
-| `src/workload/averaging.jl` | the *Long-run average* of a sequence that repeats many times a step: finding it, timing its repetitions from the lengths of their *Quanta*, holding it, counting its ends |
+| `src/workload/stepping.jl` | the stepping: instants in a step, ends on a step boundary, mixing, service, the account, ends, waiting |
+| `src/workload/averaging.jl` | the *Long-run average* of a sequence that repeats many times a step: finding it, reading its period off the ends the run served, holding it, counting its ends |
 | `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |

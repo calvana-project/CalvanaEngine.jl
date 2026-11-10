@@ -74,8 +74,7 @@ end
 
 The *Entries* of a workload that hold the *Long-run average* of a sequence repeating many
 times a step, with what each holds and counts by, and what the manager keeps to find them:
-where each *Entry* last ended in the step, whether its last repetition was that short, and
-how long it is left alone after a repetition that was not averaged.
+where and at which count each *Entry* last ended in the step.
 """
 mutable struct _Averaging{T}
     # Behind one reference in `_Bound`, as `_Given` is, and for the same reason.
@@ -99,26 +98,17 @@ mutable struct _Averaging{T}
     const dt::Vector{Float64}
     "Where in a step each *Entry*'s sequence last ended, as a fraction of it."
     const last_end::Vector{Float64}
-    "Where in the step under way each *Entry* that waits for no other began to hold its average,
-    as a fraction of it; `-1` for none."
-    const from::Vector{Float64}
-    "Whether each *Entry*'s last repetition ended in less than the snap, both its ends in one
-    step."
-    const short::Vector{Bool}
-    "The ends each *Entry* still makes before its repetitions are timed again."
-    const skip::Vector{Int}
-    "The ends each *Entry* is left alone for after the next timing that averages nothing."
-    const backoff::Vector{Int}
-    "The *Quantum boundary snap*, a fraction of a step."
-    const snap::Float64
+    "The ends each *Entry* had counted at its first end in the step under way."
+    const first::Vector{Int}
+    "The averaging threshold: a sequence repeating in less than this fraction of a step holds
+    its *Long-run average*."
+    const threshold::Float64
     "The ends of each *Stream* the run waits for; `0` where it does not count ends."
     const goal::Int
     "The length of the step under way, in s."
     step::Float64
     "How many *Entries* hold their average."
     count::Int
-    "How many *Entries* that wait for no other began to hold their average in this step."
-    entered::Int
 end
 
 """
@@ -184,9 +174,6 @@ struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     "The service a step gave each *Entry*'s current *Quantum* when `left` was last counted, in
     its requirement's unit: `1` as drawn, `left` then being its amount."
     pace::Vector{Float64}
-    "The time, in steps, each *Entry*'s next *Quantum* end is moved by: what the snap moved
-    earlier ends by, within the Quantum boundary snap."
-    carry::Vector{Float64}
     "The fraction of the step under way each *Entry* has filled."
     filled::Vector{Float64}
     "Where in the step under way each *Entry*'s sequence ended, as a fraction of it; `-1` for
@@ -241,9 +228,6 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     const record::Bool
     "When the run ends: `:first`, `:last`, `:limit`, or a number of repetitions."
     const until::Union{Symbol,Int}
-    "The Quantum boundary snap: how near a step boundary a *Quantum*'s end is read as on it, as
-    a fraction of a step."
-    const quantum_boundary_snap::Float64
     "The steps run since the start."
     now::Int
     "The calls since the start."
@@ -444,9 +428,9 @@ run out: the steps the simulation runs before calling again.
 **Each step's values are the mix of the *Quanta* served in it**, each weighted by its time in
 the step, through [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) at the
 *Entry*'s frequency. A *Quantum* is served at its *Entry*'s frequency, and what is left of it is served at the new
-frequency after a control instant. A *Quantum*'s end within the `quantum_boundary_snap` of a
-step boundary (see [`workload`](@ref)) is read as on it, and the time this moves it by is
-carried to the *Entry*'s next *Quantum*, so the error never accumulates.
+frequency after a control instant. A *Quantum*'s end within a billionth of a step of a step
+boundary, relative to the boundary's distance, is read as on it, so that floating-point rounding
+does not cost a whole step: `0.043` s holds 43 steps of `0.001` s.
 
 **At its end**, an *Entry* does what its `at_end` says, from the moment its sequence ends,
 inside the step if it ends there: it starts again, holds its last values, holds its idle
@@ -460,9 +444,10 @@ has reached its end, once each has a number of times, or never. A *Stream* that 
 again has reached every number of ends once it ends. **A repetition that takes no time**, all
 its *Quanta* of length zero, is not started again, under `:restart` or `:restart_together`: as the
 limit of ever shorter repetitions, it has made all of them at that instant. **A sequence that
-repeats in less than the `quantum_boundary_snap` of a step**, or than the few units in the last
-place at a snap of `0`, is not served repetition by repetition: its *Entry* holds the long-run
-average of its *Quanta* and of the idle value of its waits, each by its time, makes the
+repeats in less than a thousandth of a step**, found once it has ended three times in a step,
+is not served repetition by repetition: its *Entry* holds the long-run
+average of its *Quanta* and of the idle value of its waits, each by its time, as their ends
+came in that step, makes the
 progress of that many repetitions, and counts their ends as time passes, the end `until` asks
 for falling in the step its time comes in. It is served again when its frequency or `dt`
 changes, from the start of its sequence. The run ends with the step
@@ -633,13 +618,9 @@ function reset!(wl::ChipWorkload)
         fill!(b.waiting, false)
         fill!(b.served, 0)
         fill!(b.pace, 1.0)
-        fill!(b.carry, 0.0)
         a = b.averaging
         fill!(a.on, false)
-        fill!(a.from, -1.0)
-        fill!(a.skip, 0)
-        fill!(a.backoff, 1)
-        a.count = a.entered = 0
+        a.count = 0
         fill!(b.open_row, 0)
         foreach(empty!, b.history)
         foreach(empty!, b.given.values)

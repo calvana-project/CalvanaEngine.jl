@@ -10,10 +10,16 @@
 # Each Entry's state is what is left of its current Quantum, as the steps it takes at the pace a
 # step served it at when last counted. It is converted only when that pace changes, at a new F or
 # dt, and cut by whole steps, which is exact in Float64, so it does not drift however often the
-# simulation calls. Instants inside a step are fractions of it. A Quantum's end within the
-# Quantum boundary snap of a step boundary is read as on it, and the time the snap moved it by is
-# carried to the Entry's next Quantum, so the error stays within the snap and never accumulates.
-# See `docs/src/workload/structure.md`.
+# simulation calls. Instants inside a step are fractions of it, and each Quantum is weighted by
+# its exact time. See `docs/src/workload/structure.md`.
+
+# An end within this fraction of a step boundary, relative to the boundary's distance from the
+# step's start, is on it. Lengths written as decimals and sums of many pieces land a few ulps off
+# the boundary they were meant to end on (`0.043 / 0.001` is 42.99999999999999), which would hold
+# one whole step fewer and mix a sliver of the next Quantum into another step. A billionth covers
+# the rounding of a million summed pieces and moves no value by anything a power model can see;
+# each boundary moves one end at most, so no carry is kept.
+const _TIE = 1e-9
 
 """
     _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64) -> Nothing
@@ -22,7 +28,6 @@ Write the values, holds and account of each of `b`'s *Entries* whose values have
 serving their *Quanta* through the step at their frequencies.
 """
 function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
-    snap = wl.quantum_boundary_snap
     a = b.averaging
     a.step = dt
     for e in eachindex(b.held)
@@ -39,42 +44,41 @@ function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
         iszero(a.count) || _resume_changed!(b, dt)
         # Entries that wait for each other go on in the order their events come in the step.
         while true
-            e, at = _next_event(b, dt, snap)
+            e, at = _next_event(b, dt)
             iszero(e) && break
-            b.live[e] ? _finish!(b, e, dt, snap) : _start!(b, e)
+            b.live[e] ? _finish!(b, e, dt) : _start!(b, e)
         end
         for e in eachindex(b.held)
-            b.writing[e] && _fill!(b, e, steps_left, dt, snap)
+            b.writing[e] && _fill!(b, e, steps_left, dt)
         end
         _hold_waiting!(b)
     else
         # Entries that never wait for each other are each served on their own, in one pass.
-        # While none holds its long-run average, the loop is that alone: one check a call.
-        if iszero(a.count)
-            for e in eachindex(b.held)
-                b.writing[e] && _serve_alone!(b, e, steps_left, dt, snap)
-            end
-        else
-            _serve_with_averages!(b, steps_left, dt, snap)
+        for e in eachindex(b.held)
+            b.writing[e] && _serve_alone!(b, e, steps_left, dt)
         end
-        iszero(a.entered) || _settle_entered!(b)
     end
     return nothing
 end
 
 """
-    _serve_alone!(b::_Bound, e::Int, steps_left::Int, dt::Float64, snap::Float64) -> Nothing
+    _serve_alone!(b::_Bound, e::Int, steps_left::Int, dt::Float64) -> Nothing
 
 Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no other: its
 *Quanta* in turn, then what it holds after its end; set its values, its hold and its account.
 """
-@inline function _serve_alone!(b::_Bound, e::Int, steps_left::Int, dt, snap)
+@inline function _serve_alone!(b::_Bound, e::Int, steps_left::Int, dt)
+    if b.averaging.on[e]
+        _changed(b.averaging, e, b.frequency[e], dt) ||
+            return _serve_averaged!(b, e, steps_left)
+        _resume!(b, e)
+    end
     # The Entry's state is held in locals for the call and written back once: an Entry may be
     # given several Quanta in one step, and reading and writing the manager's vectors at each
     # is what costs, not the arithmetic.
     F, nominal_F = b.frequency[e], b.nominal[e]
     value, kind, left, pace = b.value[e], b.kind[e], b.left[e], b.pace[e]
-    live, served, carry = b.live[e], b.served[e], b.carry[e]
+    live, served = b.live[e], b.served[e]
     filled, out = 0.0, value
     progress = nominal = 0.0
     while true
@@ -92,6 +96,13 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         end
         if b.over[e]
             b.value[e], b.served[e] = value, served
+            if b.averaging.on[e]
+                # It holds its Long-run average from this end on, the rest of this step too.
+                b.out[e], b.filled[e] = out, filled
+                b.progress[e], b.nominal_progress[e] = progress, nominal
+                _fill_mean!(b, e, steps_left)
+                return nothing
+            end
             out = _mixed(out, filled, _after(b, e), 1.0 - filled, F)
             b.held[e] = iszero(filled) ? _FOREVER : 1
             b.state[e] = iszero(filled) ? _after_state(b, e) : :run
@@ -99,14 +110,14 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         end
         left, pace, x = _retimed(kind, left, pace, F, dt)
         x > 0 && (b.had[e] = true)
-        at, moved = _ending(filled, x, carry, snap)
+        at = _ending(filled, x)
         if at < 1
             # It ends inside the step.
             k = at - filled
             out = _mixed(out, filled, value, k, F)
             p, q = _account(kind, F, nominal_F, k * dt)
             progress, nominal = progress + p, nominal + q
-            filled, carry = at, moved
+            filled = at
             left, live = 0.0, false
             served += 1
             continue
@@ -122,7 +133,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         end
         p, q = _account(kind, F, nominal_F, (n - filled) * dt)
         progress, nominal = progress + p, nominal + q
-        left, carry = _left_after(left, x, at, n, filled, carry, moved)
+        left = _left_after(left, x, at, n, filled)
         break
     end
     if !b.over[e]
@@ -130,27 +141,23 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         b.live[e], b.served[e] = live, served
         b.state[e] = :run
     end
-    b.out[e], b.filled[e], b.carry[e] = out, 1.0, carry
+    b.out[e], b.filled[e] = out, 1.0
     b.progress[e], b.nominal_progress[e] = progress, nominal
     return nothing
 end
 
 """
-    _next_event(b::_Bound, dt::Float64, snap::Float64) -> Tuple{Int,Float64}
+    _next_event(b::_Bound, dt::Float64) -> Tuple{Int,Float64}
 
 Return the *Entry* of `b` written in this call whose next event comes first within the step,
 and where it comes, as a fraction of the step: the end of its current *Quantum*, or the start
 of its next; `(0, 1.0)` where none comes before the step's end.
 """
-function _next_event(b::_Bound, dt::Float64, snap::Float64)
+function _next_event(b::_Bound, dt::Float64)
     first_entry, first_at = 0, 1.0
     for e in eachindex(b.held)
         (b.writing[e] && !b.waiting[e] && !b.over[e]) || continue
-        at = if b.live[e]
-            first(_ending(b.filled[e], _steps!(b, e, dt), b.carry[e], snap))
-        else
-            b.filled[e]
-        end
+        at = b.live[e] ? _ending(b.filled[e], _steps!(b, e, dt)) : b.filled[e]
         if at < first_at
             first_entry, first_at = e, at
         end
@@ -179,36 +186,26 @@ where it is not served.
 end
 
 """
-    _ending(filled::Float64, x::Float64, carry::Float64, snap::Float64) -> NTuple{2,Float64}
+    _ending(filled::Float64, x::Float64) -> Float64
 
 Return where a *Quantum* that still takes `x` steps from `filled`, a fraction of the step under
-way, ends, as an instant in steps from the step's start: its exact end, `carry` included, or
-the step boundary within `snap` of it; never before `filled`. Return also the time, in steps,
-that this moved the end by, which the *Entry*'s next *Quantum* is to carry.
+way, ends, as an instant in steps from the step's start: its exact end, or the step boundary
+it is within `_TIE` of; never before `filled`.
 """
-@inline function _ending(filled::Float64, x::Float64, carry::Float64, snap::Float64)
-    # Nothing left of it, as after an end on a step boundary or for a Quantum of no length: it
-    # ends where it stands, and the carry passes to the next Quantum untouched.
-    x > 0 || return filled, carry
-    exact = filled + x + carry
-    at = max(_snapped(exact, snap), filled)
-    return at, exact - at
+@inline function _ending(filled::Float64, x::Float64)
+    x > 0 || return filled
+    return max(_snapped(filled + x), filled)
 end
 
 """
-    _snapped(at::Float64, snap::Float64) -> Float64
+    _snapped(at::Float64) -> Float64
 
 Return `at`, an instant in steps from the start of the step under way, as the step boundary
-after the start it lies within `snap` of, or within the few units in the last place by which
-floating point can miss it; `at` itself otherwise.
+after the start it lies within `_TIE` of, relative to that boundary; `at` itself otherwise.
 """
-@inline function _snapped(at::Float64, snap::Float64)
+@inline function _snapped(at::Float64)
     r = round(at)
-    # Two units in the last place of the boundary are the most a duration over a step, both
-    # written as decimals, can be off by: `0.043 / 0.001` is 42.99999999999999, and holds 43
-    # steps whatever the snap. `4eps() * r` bounds them from above, and costs one product
-    # where `eps(r)` reads the exponent.
-    return (r >= 1 && abs(at - r) <= max(snap, 4 * eps() * r)) ? r : at
+    return (r >= 1 && abs(at - r) <= _TIE * r) ? r : at
 end
 
 """
@@ -220,26 +217,18 @@ counting.
 @inline _whole(at::Float64) = at >= _FOREVER ? _FOREVER : floor(Int, at)
 
 """
-    _left_after(left::Float64, x::Float64, at::Float64, n::Int, filled::Float64,
-                carry::Float64, moved::Float64) -> NTuple{2,Float64}
+    _left_after(left::Float64, x::Float64, at::Float64, n::Int, filled::Float64) -> Float64
 
 Return what is left of a *Quantum*, `left` steps that take `x` steps from `filled` and end at
-`at`, once served to the end of `n` steps, and the carry after it: nothing left, and the time
-its snapped end moved by, where it ends on that boundary; otherwise `n - filled` steps fewer,
-or as many as before where it is not served, and the carry as it was.
+`at`, once served to the end of `n` steps: nothing where it ends on that boundary; otherwise
+`n - filled` steps fewer, or as many as before where it is not served.
 """
 @inline function _left_after(
-    left::Float64,
-    x::Float64,
-    at::Float64,
-    n::Int,
-    filled::Float64,
-    carry::Float64,
-    moved::Float64,
+    left::Float64, x::Float64, at::Float64, n::Int, filled::Float64
 )
-    at == n && return 0.0, moved
+    at == n && return 0.0
     # Taking whole steps off is exact, so a Quantum cut at every call does not drift.
-    return isinf(x) ? left : left - (n - filled), carry
+    return isinf(x) ? left : left - (n - filled)
 end
 
 """
@@ -293,22 +282,6 @@ step, into its value for the step under way, and fill it to `at`.
 end
 
 """
-    _wait!(b::_Bound, e::Int, at::Float64) -> Nothing
-
-Have *Entry* `e` hold its idle value from where its step is filled to `at`, a fraction of the
-step; a wait within floating-point rounding is none.
-"""
-@inline function _wait!(b::_Bound, e::Int, at::Float64)
-    # Two ends meant to coincide, which sums of decimals in a different order can put a few
-    # ulps apart, are read as one. Only that is skipped: a real wait, however short, holds the
-    # idle value. Skipping every wait shorter than the snap showed an Entry with many short
-    # waits as running where it idled, since the snap acts once a boundary but waits fall
-    # anywhere in a step.
-    at - b.filled[e] > 4 * eps() && _add!(b, e, _idle(b, e), at)
-    return nothing
-end
-
-"""
     _serve!(b::_Bound, e::Int, τ::Float64) -> Nothing
 
 Count `τ` seconds of *Entry* `e`'s current *Quantum* in its account.
@@ -321,18 +294,17 @@ Count `τ` seconds of *Entry* `e`'s current *Quantum* in its account.
 end
 
 """
-    _finish!(b::_Bound, e::Int, dt::Float64, snap::Float64) -> Nothing
+    _finish!(b::_Bound, e::Int, dt::Float64) -> Nothing
 
-Serve the rest of *Entry* `e`'s current *Quantum*, which ends inside the step, carry what its
-snapped end moved by into the next, and let go every *Entry* that waited for it alone.
+Serve the rest of *Entry* `e`'s current *Quantum*, which ends inside the step, and let go every
+*Entry* that waited for it alone.
 """
-function _finish!(b::_Bound, e::Int, dt::Float64, snap::Float64)
+function _finish!(b::_Bound, e::Int, dt::Float64)
     x = _steps!(b, e, dt)
     x > 0 && (b.had[e] = true)
-    at, moved = _ending(b.filled[e], x, b.carry[e], snap)
+    at = _ending(b.filled[e], x)
     _serve!(b, e, (at - b.filled[e]) * dt)
     _add!(b, e, b.value[e], at)
-    b.carry[e] = moved
     b.left[e], b.live[e] = 0.0, false
     b.served[e] += 1
     b.waits.done[e] += 1
@@ -350,7 +322,7 @@ barrier may wait for.
 function _release!(b::_Bound, at::Float64)
     for x in eachindex(b.held)
         (b.writing[x] && b.waiting[x] && !b.over[x] && _ready(b, x)) || continue
-        _wait!(b, x, at)
+        _add!(b, x, _idle(b, x), at)
         b.waiting[x] = false
     end
     return nothing
@@ -480,17 +452,17 @@ end
 """
     _end!(b::_Bound, e::Int) -> Nothing
 
-Apply, where in the step it ends, what *Entry* `e`'s *Stream* does at its end; where it starts
-again a second time in the step within the snap of the first, have it, and the *Entries* that
-repeat with it, hold their *Long-run average* instead (see `averaging.jl`).
+Apply, where in the step it ends, what *Entry* `e`'s *Stream* does at its end; where it has
+ended `_AVERAGING_ENDS` times in the step at a spacing below the averaging threshold, have it, and the
+*Entries* that repeat as fast, hold their *Long-run average* instead (see `averaging.jl`).
 """
 function _end!(b::_Bound, e::Int)
     a = b.averaging
-    # The time since its last end is that of a repetition only where both fall in this step.
-    short = b.ended_at[e] >= 0 && b.filled[e] - a.last_end[e] < max(a.snap, 4 * eps())
-    a.last_end[e], a.short[e] = b.filled[e], short
     b.ended[e] += 1
-    b.ended_at[e] < 0 && (b.ended_at[e] = b.filled[e])
+    if b.ended_at[e] < 0
+        b.ended_at[e], a.first[e] = b.filled[e], b.ended[e]
+    end
+    a.last_end[e] = b.filled[e]
     policy = b.at_end[b.stream[e]]
     # A repetition that took no time, ending at the instant it started, would end again at once
     # if started again, for ever. As the limit of ever shorter repetitions, it has made every
@@ -513,7 +485,8 @@ function _end!(b::_Bound, e::Int)
     end
     # A later repetition, or an end for good, may meet what another Entry waits for.
     b.coupled && _release!(b, b.filled[e])
-    short && !b.over[e] && _average!(b, e)
+    (!b.over[e] && b.ended[e] - a.first[e] >= _AVERAGING_ENDS - 1 && _repeats_fast(b, e)) &&
+        _average!(b, e)
     return nothing
 end
 
@@ -542,7 +515,7 @@ function _restart_together!(b::_Bound, at::Float64)
     for e in eachindex(b.held)
         b.at_end[b.stream[e]] === :restart_together || continue
         # The idle value up to the restart belongs to the repetition that ended.
-        b.writing[e] && _wait!(b, e, at)
+        b.writing[e] && _add!(b, e, _idle(b, e), at)
         rewind!(b.workload, e)
         b.repetition[e] += 1
         b.waits.done[e] = 0
@@ -583,17 +556,17 @@ function _after_state(b::_Bound, e::Int)
 end
 
 """
-    _fill!(b::_Bound, e::Int, steps_left::Int, dt::Float64, snap::Float64) -> Nothing
+    _fill!(b::_Bound, e::Int, steps_left::Int, dt::Float64) -> Nothing
 
 Fill the rest of *Entry* `e`'s step, and set the steps its values hold: whole steps of one
 *Quantum* where one covers the step from its start, `1` for a step that mixes several.
 """
-function _fill!(b::_Bound, e::Int, steps_left::Int, dt::Float64, snap::Float64)
+function _fill!(b::_Bound, e::Int, steps_left::Int, dt::Float64)
     filled = b.filled[e]
     if b.live[e]
         # Its end is at the step's end or later: one inside the step was an event.
         x = _steps!(b, e, dt)
-        at, moved = _ending(filled, x, b.carry[e], snap)
+        at = _ending(filled, x)
         if iszero(filled)
             n = min(_whole(at), steps_left)
             b.out[e] = b.value[e]
@@ -604,7 +577,7 @@ function _fill!(b::_Bound, e::Int, steps_left::Int, dt::Float64, snap::Float64)
         end
         b.held[e] = n
         _serve!(b, e, (n - filled) * dt)
-        b.left[e], b.carry[e] = _left_after(b.left[e], x, at, n, filled, b.carry[e], moved)
+        b.left[e] = _left_after(b.left[e], x, at, n, filled)
         b.state[e] = :run
     elseif b.averaging.on[e]
         _fill_mean!(b, e, steps_left)
