@@ -21,28 +21,54 @@ using LinuxPerf
 include(joinpath(@__DIR__, "benchmarks.jl"))
 
 """
-    instructions(call) -> Int
+    instructions(call, n=1) -> Float64
 
-The instructions `call()` executes in user space, after one warm-up call, with garbage
-collection paused.
+The instructions `call()` executes in user space, a call, over a loop of `n` calls, after one
+warm-up call, with garbage collection paused.
 """
-function instructions(call)
+function instructions(call, n=1)
     call()
     GC.gc()
     # A collection during the call would add its own instructions, at a point that varies
     # between runs.
     GC.enable(false)
     try
-        stats = @pstats "instructions:u" call()
-        return round(Int, LinuxPerf.scaledcount(stats.threads[1].groups[1][1]))
+        stats = @pstats "instructions:u" for _ in 1:n
+            call()
+        end
+        return LinuxPerf.scaledcount(stats.threads[1].groups[1][1]) / n
     finally
         GC.enable(true)
     end
 end
 
-# In millions, to two decimals: the count varies between runs by under a thousandth of a
-# percent, which this hides.
+"""
+    allocations(call) -> Int
+
+The bytes `call()` allocates, after one warm-up call.
+"""
+allocations(call) = (call(); @allocated call())
+
+# A call of under a million instructions is counted over 10⁴ calls, per call: a stochastic
+# call's work depends on its draw, so one call is not typical, and the counter adds a few
+# instructions to every count. Printed per call, rounded to whole instructions.
+#
+# The least of three counts, taken in a loop rather than by `minimum` over a generator: on
+# Julia 1.12 a fold over a generator around a first call can leave the calls below it
+# unspecialised and allocating, and the count would then measure that state. The bytes a
+# call allocates are printed beside its count, so that such a state shows. The line this
+# replaces, to bring back once Julia no longer does this:
+#
+#     least = minimum(instructions(call, n) for _ in 1:3)
 for (; group, name, call) in CASES
-    millions = round(minimum(instructions(call) for _ in 1:3) / 1e6; digits=2)
-    println(rpad("$group  $name", 54), lpad("$millions M", 14))
+    n = instructions(call) < 1e6 ? 10_000 : 1
+    least = Inf
+    for _ in 1:3
+        least = min(least, instructions(call, n))
+    end
+    println(
+        rpad("$group  $name", 54),
+        lpad(round(Int, least), 14),
+        lpad("$(allocations(call)) B", 16),
+    )
 end
