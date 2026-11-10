@@ -103,6 +103,12 @@ ending after `steps`.
 
 For writing and checking a workload, and for making a trace with [`as_trace`](@ref).
 
+# Errors
+
+- `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
+  domain code. At `0` Hz a *Quantum* of cycles is not served.
+- `DimensionMismatch` where `clocks` and `streams` differ in length.
+
 # Examples
 A trace run alone for 10 steps of 1 ms, then turned into traces: of its *Quanta*, and frozen:
 ```jldoctest
@@ -182,6 +188,13 @@ function dry_run(
             "$(length(streams)) Streams are run; give each its own",
         ),
     )
+    for (c, f) in enumerate(F)
+        isfinite(f) && f >= 0 || throw(
+            ArgumentError(
+                "clock domain $(c)'s frequency is finite and 0 or more; $(f) Hz was given",
+            ),
+        )
+    end
     names = Symbol[first(_named(stream)) for stream in streams]
     codes = [sort!(unique(Int.(c))) for c in clocks]
     alone = _alone(w, names, codes, streams, multiclock, at_end, nominal_frequency, seed)

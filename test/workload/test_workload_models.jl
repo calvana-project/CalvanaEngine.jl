@@ -482,6 +482,24 @@ end
         @test_throws DimensionMismatch dry_run(trace, [:COMPUTE, :MEMORY], [[1]]; given...)
     end
 
+    @testset "dry_run refuses a frequency not finite or below 0, naming its clock" begin
+        # A frequency of NaN threw a bare InexactError during the run; one of Inf or below 0
+        # ended every Quantum of cycles at once, leaving the history no row.
+        cycles = TraceData([[busy => Cycles(2e6), quiet => Cycles(2e6)]]; idle=quiet)
+        run(f) =
+            dry_run(cycles, [:S], [[1]]; F=[f], dt=1e-4, steps=20, nominal_frequency=[2e9])
+        for f in (NaN, Inf, -1e9)
+            @test_throws ArgumentError run(f)
+        end
+        @test_throws "clock domain 1's frequency is finite and 0 or more; -1.0e9 Hz" run(
+            -1e9
+        )
+        # At 0 Hz a Quantum of cycles is held and not served; at 1 GHz the first is served in
+        # the 20 steps.
+        @test only(history(run(0.0))).progress == [0.0]
+        @test only(history(run(1e9))).progress ≈ [1e-3]
+    end
+
     @testset "a frozen trace writes the run's values at the same steps, at any frequency" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
         first_run = dry_run(trace, chip_power, [:MEMORY]; F, dt=1e-3, steps=15)
