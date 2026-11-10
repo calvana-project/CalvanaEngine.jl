@@ -230,6 +230,14 @@ for 112 at ``s = 0.1``.
 *Quantum* to the next, beside the boundary, and nothing accumulates. At the default, a
 thousandth of a step.
 
+**Why the carry is kept.** Carrying the moved time costs about 47 instructions a call of
+[`next_input!`](@ref CalvanaEngine.Workload.next_input!) on the nominal chip of 64 *Tiles*,
+2.2 % of an event that writes every *Entry*, and allocates nothing (Julia 1.12.7, counted by
+the CPU's counters). That is cheap against what it prevents: without it, a workload whose
+*Quanta* are shorter than the snap runs late by up to ``s`` a step, with no error to say so.
+Where absorbing a user's poor choice would cost the hot loop dearly, the limit would be
+documented instead.
+
 **Why the weights are exact.** Rounding every end to a grid of ``m`` points a step rounds each
 *Quantum*'s weight with it: a *Quantum* shorter than ``\Delta t / m`` can vanish from the mix,
 and *Quanta* of a quarter and three quarters of a grid interval read as the second alone,
