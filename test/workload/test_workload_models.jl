@@ -1332,28 +1332,19 @@ end
         @test first(rows(r)) == (0, 43, :run, busy.ceq)
     end
 
-    @testset "a wait at a barrier shorter than the snap is none, and the next end holds" begin
-        # Stream A reaches its barrier at half a step; Stream B's first Quantum ends 0.05 of a
-        # step later. Waited or not, A's next Quantum ends 1.2 steps after B's.
+    @testset "a barrier wait shorter than the snap still holds the idle value" begin
+        # Stream A works 2 µs, then waits for Stream B, whose repetition lasts 2.5 µs: A idles
+        # 0.5 µs of every 2.5, a fifth of the time. Waits shorter than the snap, 1 µs here,
+        # were skipped, and A showed as running the whole step.
         sequences = [
-            [Quantum(busy, Seconds(0.5e-3)), Quantum(heavy, Seconds(1.2e-3), (2 => 1,))],
-            [Quantum(quiet, Seconds(0.55e-3)), Quantum(quiet, Seconds(5e-3))],
+            [Quantum(busy, Seconds(2e-6), (2 => 1,))], [Quantum(heavy, Seconds(2.5e-6))]
         ]
-        run(snap) = rows(
-            alone(
-                sequences,
-                [:A, :B],
-                [[1], [1]];
-                dt=1e-3,
-                steps=2,
-                quantum_boundary_snap=snap,
-            ),
+        r = alone(
+            sequences, [:A, :B], [[1], [1]]; dt=1e-3, steps=3, at_end=:restart, until=:limit
         )
-        mean(pairs...) = sum(w * x.ceq for (w, x) in pairs)
-        not_waited, waited = run(0.1), run(1e-3)
-        @test not_waited[1][4] ≈ mean(0.5 => busy, 0.5 => heavy)
-        @test waited[1][4] ≈ mean(0.5 => busy, 0.05 => quiet, 0.45 => heavy)
-        @test not_waited[2][4] ≈ waited[2][4] ≈ mean(0.75 => heavy, 0.25 => quiet)
+        # The first step holds A's first wait, 2.5 µs; the second, 400 whole repetitions.
+        second = only(s for s in rows(r) if s[1] == 1)
+        @test second[4] ≈ 0.8 * busy.ceq + 0.2 * quiet.ceq rtol = 1e-12
     end
 end
 

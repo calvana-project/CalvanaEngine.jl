@@ -50,13 +50,15 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
   [`next_input!`](@ref) allocates nothing.
 - **`quantum_boundary_snap`**, a fraction of a step, `1e-3` unless given: a *Quantum*'s end
-  within it of a step boundary is read as on the boundary, so that a *Quantum* meant to last
-  whole steps holds them whole, with no sliver of the next mixed into a further step; and an
-  *Entry* waiting for less than it at a barrier does not wait. The time either moves an
-  *Entry* by is carried to its next *Quantum*'s end, so its timeline is never off by more
-  than the snap, however many ends are snapped. Nothing else is rounded: each *Quantum* is
-  weighted in its step by its exact time. At `0`, a length written as a decimal is still read
-  right, `0.043` s as 43 steps of `0.001` s; from `0.5`, every end is read as on a boundary.
+  within it before the end of the step it falls in, or within it past a step boundary the
+  *Quantum* has crossed, is read as on that boundary, so that a *Quantum* meant to last whole
+  steps holds them whole, with no sliver of the next mixed into a further step. The time this
+  moves the end by is carried to the *Entry*'s next *Quantum*, so its timeline is never off
+  by more than the snap, however many ends are snapped. Nothing else is rounded: each
+  *Quantum* is weighted in its step by its exact time, and every wait at a barrier holds the
+  idle value. At `0`, a length written as a decimal is still read right, `0.043` s as 43 steps
+  of `0.001` s. A larger snap moves more of a step's value from one *Quantum* to the next: a
+  value above the default is not recommended, except for a specific case that needs it.
 
 The *Entries*:
 

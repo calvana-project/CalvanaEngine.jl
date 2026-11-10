@@ -220,11 +220,16 @@ that ends inside a step is weighted by its exact time, however short.
 **The carry.** A snapped end moves by ``\sigma``, with ``|\sigma| \le s``. That time is
 carried to the *Entry*'s next *Quantum*, which ends at ``f + \rho + \sigma`` from the step's
 start, ``f`` the fraction of the step already filled (`_ending`), so an *Entry*'s timeline is
-never more than ``s`` off, however many of its ends are snapped. The same holds at a barrier: an
-*Entry* that would wait less than ``s`` does not, and the time it skipped is carried. Without
-the carry, *Quanta* shorter than ``s`` are stretched at nearly every step boundary, and a run of
+never more than ``s`` off, however many of its ends are snapped. Without the carry, *Quanta* shorter than ``s`` are stretched at nearly every step boundary, and a run of
 them falls later by up to ``s`` a step: 100.5 steps of *Quanta* of 0.03 and 0.02 of a step ran
 for 112 at ``s = 0.1``.
+
+**A wait at a barrier is never snapped.** Only two instants within floating-point rounding of
+each other, ends meant to coincide that sums of decimals in a different order put a few ulps
+apart, are read as one. A wait shorter than ``s`` still holds the idle value: waits fall
+anywhere in a step, not once a boundary as ends do, so skipping them would show an *Entry* that
+works 2 µs and waits 0.5 µs, at the default ``s`` of 1 µs in steps of 1 ms, as running the
+whole step where it runs four fifths of it.
 
 **What the snap costs.** Each snapped end moves at most ``s`` of a step of time from one
 *Quantum* to the next, beside the boundary, and nothing accumulates. At the default, a

@@ -37,7 +37,7 @@ function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
         while true
             e, at = _next_event(b, dt, snap)
             iszero(e) && break
-            b.live[e] ? _finish!(b, e, dt, snap) : _start!(b, e, snap)
+            b.live[e] ? _finish!(b, e, dt, snap) : _start!(b, e)
         end
         for e in eachindex(b.held)
             b.writing[e] && _fill!(b, e, steps_left, dt, snap)
@@ -72,7 +72,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
             quantum = next_quantum!(b.workload, e)
             if isnothing(quantum)
                 b.value[e], b.served[e], b.filled[e] = value, served, filled
-                _end!(b, e, snap)
+                _end!(b, e)
                 continue
             end
             value, kind, after = _parts(quantum)
@@ -283,20 +283,18 @@ step, into its value for the step under way, and fill it to `at`.
 end
 
 """
-    _wait!(b::_Bound, e::Int, at::Float64, snap::Float64) -> Nothing
+    _wait!(b::_Bound, e::Int, at::Float64) -> Nothing
 
-Have *Entry* `e` hold its idle value from where its step is filled to `at`; a wait no longer
-than `snap` is none, its time carried to the *Entry*'s next *Quantum*.
+Have *Entry* `e` hold its idle value from where its step is filled to `at`, a fraction of the
+step; a wait within floating-point rounding is none.
 """
-@inline function _wait!(b::_Bound, e::Int, at::Float64, snap::Float64)
-    w = at - b.filled[e]
-    # Two instants within the snap are read as one, as two ends meant to coincide are, which
-    # sums of decimals in a different order can put an ulp apart.
-    if w > max(snap, 2 * eps(1.0))
-        _add!(b, e, _idle(b, e), at)
-    elseif w > 0
-        b.carry[e] += w
-    end
+@inline function _wait!(b::_Bound, e::Int, at::Float64)
+    # Two ends meant to coincide, which sums of decimals in a different order can put a few
+    # ulps apart, are read as one. Only that is skipped: a real wait, however short, holds the
+    # idle value. Skipping every wait shorter than the snap showed an Entry with many short
+    # waits as running where it idled, since the snap acts once a boundary but waits fall
+    # anywhere in a step.
+    at - b.filled[e] > 4 * eps() && _add!(b, e, _idle(b, e), at)
     return nothing
 end
 
@@ -328,21 +326,21 @@ function _finish!(b::_Bound, e::Int, dt::Float64, snap::Float64)
     b.left[e], b.live[e] = 0.0, false
     b.served[e] += 1
     b.waits.done[e] += 1
-    _release!(b, at, snap)
+    _release!(b, at)
     return nothing
 end
 
 """
-    _release!(b::_Bound, at::Float64, snap::Float64) -> Nothing
+    _release!(b::_Bound, at::Float64) -> Nothing
 
 Let go, at `at`, a fraction of the step, every *Entry* of `b` written in this call that waits
 and may now go on: after a *Quantum*'s end, a sequence's end or a restart, each of which a
 barrier may wait for.
 """
-function _release!(b::_Bound, at::Float64, snap::Float64)
+function _release!(b::_Bound, at::Float64)
     for x in eachindex(b.held)
         (b.writing[x] && b.waiting[x] && !b.over[x] && _ready(b, x)) || continue
-        _wait!(b, x, at, snap)
+        _wait!(b, x, at)
         b.waiting[x] = false
     end
     return nothing
@@ -418,13 +416,13 @@ sequence, has gone on to a later repetition, or will not start again.
 end
 
 """
-    _start!(b::_Bound, e::Int, snap::Float64) -> Nothing
+    _start!(b::_Bound, e::Int) -> Nothing
 
 Start *Entry* `e`'s next *Quantum*, or have it wait: for its `link`ed *Entries* before it is
 drawn, then for its barrier; or apply what its *Stream* does at its end where its sequence
 has ended.
 """
-@inline function _start!(b::_Bound, e::Int, snap::Float64)
+@inline function _start!(b::_Bound, e::Int)
     w = b.waits
     if !w.pending[e]
         # `link` holds an Entry back before its next Quantum is drawn, so that a sequence's end
@@ -435,7 +433,7 @@ has ended.
         end
         quantum = next_quantum!(b.workload, e)
         if isnothing(quantum)
-            _end!(b, e, snap)
+            _end!(b, e)
             return nothing
         end
         value, kind, after = _parts(quantum)
@@ -467,11 +465,11 @@ was given, where `b` records its history and `e` is in its sequence's first repe
 end
 
 """
-    _end!(b::_Bound, e::Int, snap::Float64) -> Nothing
+    _end!(b::_Bound, e::Int) -> Nothing
 
 Apply, where in the step it ends, what *Entry* `e`'s *Stream* does at its end.
 """
-function _end!(b::_Bound, e::Int, snap::Float64)
+function _end!(b::_Bound, e::Int)
     b.ended[e] += 1
     b.ended_at[e] < 0 && (b.ended_at[e] = b.filled[e])
     policy = b.at_end[b.stream[e]]
@@ -486,7 +484,7 @@ function _end!(b::_Bound, e::Int, snap::Float64)
     else
         b.over[e] = true
         if policy === :restart_together
-            _restart_together!(b, b.filled[e], snap)
+            _restart_together!(b, b.filled[e])
         else
             # It will not start again, under `:idle` or `:hold` or as the limit above: it has
             # reached every end `until` can count, so that a number of ends waits only for the
@@ -495,18 +493,18 @@ function _end!(b::_Bound, e::Int, snap::Float64)
         end
     end
     # A later repetition, or an end for good, may meet what another Entry waits for.
-    b.coupled && _release!(b, b.filled[e], snap)
+    b.coupled && _release!(b, b.filled[e])
     return nothing
 end
 
 """
-    _restart_together!(b::_Bound, at::Float64, snap::Float64) -> Nothing
+    _restart_together!(b::_Bound, at::Float64) -> Nothing
 
 Start the *Entries* of `b`'s `:restart_together` *Streams* again, at `at`, a fraction of the
 step, once every one of them has ended and one at least gave something; each holds its idle
 value until then.
 """
-function _restart_together!(b::_Bound, at::Float64, snap::Float64)
+function _restart_together!(b::_Bound, at::Float64)
     any_had = false
     for e in eachindex(b.held)
         b.at_end[b.stream[e]] === :restart_together || continue
@@ -524,7 +522,7 @@ function _restart_together!(b::_Bound, at::Float64, snap::Float64)
     for e in eachindex(b.held)
         b.at_end[b.stream[e]] === :restart_together || continue
         # The idle value up to the restart belongs to the repetition that ended.
-        b.writing[e] && _wait!(b, e, at, snap)
+        b.writing[e] && _wait!(b, e, at)
         rewind!(b.workload, e)
         b.repetition[e] += 1
         b.waits.done[e] = 0
