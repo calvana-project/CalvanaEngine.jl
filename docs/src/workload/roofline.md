@@ -53,11 +53,14 @@ memory power overstates its transfer energy by ``\kappa / F - 1``.
 
 ```math
 p = V^2 \big(\min(F, \kappa)\, C_\text{eq} + (F - \min(F, \kappa))\, C_\text{wait} + C_\text{off}\big)
-    + P_\text{act} + \frac{\min(F, \kappa)}{\kappa}\, P_\text{transfer},
+    + P_\text{act} + s\, P_\text{transfer},
 ```
 
-exact for a kernel at any frequency. `RooflineKernels` sets each value's knee to its kernel's, so
-that the value and the requirement agree.
+where memory's share of the time, ``s``, is ``F / \kappa`` below the knee and ``1`` at or
+above it: exact for a kernel at any frequency. `RooflineKernels` sets each value's knee to its
+kernel's, so that the value and the requirement agree. A copy, a kernel of no operations that
+moves bytes, is a *Quantum* of `Seconds(b / B)` instead: it lasts its bytes' time whatever the
+clock, ``0`` Hz included, and its value's knee is ``0``, so memory moves data all that time.
 
 A step that holds several kernels holds the mix of their values, and the power of a mix of
 knees is not the mix of their powers: two kernels of knees 25 and 0.625 GHz, half a step each

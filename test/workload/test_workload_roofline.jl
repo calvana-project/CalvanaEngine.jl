@@ -124,6 +124,23 @@ end
         @test TraceData(w) === w.trace
     end
 
+    @testset "a copy, no operations over some bytes, lasts its bytes' time, not 0 / 0" begin
+        # 8e6 bytes at 10 GB/s: 0.8 ms at any frequency, 0 Hz included. As a Roofline of no
+        # operations its ceiling was 0, and its time 0 / 0 left NaN in the history's progress.
+        value = RooflineActivity(; ceq=1e-9, transfer=0.5)
+        copies = RooflineKernels(
+            [(ops=0.0, bytes=8e6, value)]; chip..., idle=RooflineActivity(; ceq=0.0)
+        )
+        for F in (0.0, 1e9, 4e9)
+            run = alone(copies, F)
+            @test ran(run) == 80
+            @test all(isfinite, rows(run).progress)
+        end
+        setup = (; nstreams=1, stream=[1], seed=UInt64(0))
+        q = next_quantum!(instantiate(copies, setup), 1)
+        @test q.requirement == Seconds(8e-4) && q.value.knee == 0
+    end
+
     @testset "with the core and its memory apart, each side waits for the other's kernel" begin
         # At 1 GHz, a kernel bound by the clock takes 1 ms on the core and 0.1 on memory; one
         # bound by memory 0.25 ms on the core and 0.8 on memory. Each lasts the longer side:
@@ -153,6 +170,24 @@ end
         @test dynamic_power!(zeros(1), RooflineDynamic(), [1.0], [2e9], [never]) == [2.0]
         @test dynamic_power!(zeros(1), RooflineDynamic(), [0.9], [0.0], [a]) ≈
             [0.81 * 0.05 + 0.02]
+    end
+
+    @testset "at a knee of 0, RooflineDynamic draws memory's transfer at any frequency" begin
+        # A copy's knee, 0, gave memory's share as 0 / 0, NaN, at every frequency.
+        a_copy = RooflineActivity(1e-9, 2e-10, 0.05, 0.02, 0.0, 0.5)
+        F = [0.0, 1e9, 3e9]
+        drawn = dynamic_power!(
+            zeros(3), RooflineDynamic(), fill(0.9, 3), F, fill(a_copy, 3)
+        )
+        @test drawn ≈ @. 0.81 * (F * 2e-10 + 0.05) + 0.02 + 0.5
+        # A step mixing a copy and a kernel draws the mean of their powers, at 0 Hz too, where
+        # the copy still runs and its memory still draws.
+        kernel_value = RooflineActivity(1e-9, 2e-10, 0.05, 0.02, 1.25e9, 0.5)
+        for f in (2e9, 0.0)
+            P(x) = only(dynamic_power!(zeros(1), RooflineDynamic(), [0.8], [f], [x]))
+            mixed = combine_activities((kernel_value, a_copy), (1, 1), f)
+            @test P(mixed) ≈ (P(kernel_value) + P(a_copy)) / 2
+        end
     end
 
     @testset "a step that mixes kernels of two knees draws the mean of their powers" begin

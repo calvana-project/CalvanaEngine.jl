@@ -29,8 +29,10 @@ for each one it is given. `TraceData(w)` gives the trace it replays.
 - **`idle`**, a value of the kernels' type, is what an *Entry* holds while it waits; left out,
   the workload gives none.
 
-A kernel of `0` bytes is bound by the clock at any frequency. In the `:unit` form, a kernel of
-`0` operations is served at once, its time counted in operations.
+A kernel of `0` bytes is bound by the clock at any frequency. In the `:unit` form, a copy, a
+kernel of `0` operations over `b > 0` bytes, is bound by memory at any frequency: its
+*Quantum* is `a => Seconds(b / bandwidth)` with the value's `knee` `0`, and its *Stream*
+then asks for two kinds. A kernel of `0` operations over `0` bytes is served at once.
 
 Like any trace asking for more than [`Seconds`](@ref), a roofline workload needs a nominal
 frequency for each *Entry* (see [`workload`](@ref)).
@@ -98,10 +100,17 @@ end
     _unit(kernels, per_cycle, bandwidth) -> Vector
 
 Return the one *Stream* of a roofline of `kernels` as one piece: each kernel a *Quantum* of
-[`Roofline`](@ref), its value's knee set to the kernel's.
+[`Roofline`](@ref) with its value's knee set to the kernel's, or of [`Seconds`](@ref) for a
+copy.
 """
 function _unit(kernels, per_cycle, bandwidth)
     quanta = map(kernels) do k
+        # A copy lasts its bytes' time at any frequency, which a Roofline, counted in
+        # operations, cannot hold: with none to count, its ceiling of 0 gives a time of
+        # 0 / 0.
+        if iszero(k.ops) && !iszero(k.bytes)
+            return _with_knee(k.value, 0.0) => Seconds(k.bytes / bandwidth)
+        end
         r = Roofline(k.ops, per_cycle, _ceiling(k, bandwidth))
         return _with_knee(k.value, knee(r)) => r
     end
