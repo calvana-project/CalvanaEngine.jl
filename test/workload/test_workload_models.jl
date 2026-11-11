@@ -556,6 +556,16 @@ end
         end
     end
 
+    @testset "a Stream on no clock domain is warned about, not left silent" begin
+        # It got no Entry with nothing said: its values reached no power, and a barrier on it
+        # passed at once.
+        trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
+        @test_logs (:warn, r"the Streams `:B` are on no clock domain and get no Entry") dry_run(
+            trace, [:A, :B], [[1], Int[]]; F=[1e9], dt=1e-3, steps=3
+        )
+        @test_logs dry_run(trace, [:A, :B], [[1], [1]]; F=[1e9], dt=1e-3, steps=3)
+    end
+
     @testset "dry_run refuses a step that is not finite and above 0" begin
         # A step of 0 held a 2 ms Quantum for 3 steps, one below 0 wrote negative progress,
         # NaN wrote NaN progress and Inf no row, each with nothing said.

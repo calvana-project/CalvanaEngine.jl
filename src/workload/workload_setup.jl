@@ -64,6 +64,9 @@ The *Entries*:
   the clock domains' codes, and writes one value for each.
 - **Each *Entry*'s values go to every dynamic *Channel* of its *Stream* and clock**, whatever
   their voltage domain and power model.
+- **A *Stream* on no clock domain gets no *Entry***, and is warned about, naming it: its
+  *Activity* drives no *Tile* with a dynamic power model, so nothing it gives reaches power, and
+  a barrier on it passes at once.
 
 Each workload is built by [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`,
 with the `setup` described there; how its *Entries* wait for each other is the workload's.
@@ -268,6 +271,7 @@ gives none, and its idle value.
 function _setup(w, streams, names, clocks, settings, nominal, seed)
     index = Dict(name => a for (a, name) in enumerate(names))
     entries = [(s, c) for (s, name) in enumerate(streams) for c in clocks[index[name]]]
+    _warn_no_entry(streams, entries)
     T = _written_type(w)
     return (;
         nstreams=length(streams),
@@ -281,6 +285,22 @@ function _setup(w, streams, names, clocks, settings, nominal, seed)
         multiclock=Symbol[something(set.multiclock, :duplicate) for set in settings],
         idle=T[set.idle for set in settings],
     )
+end
+
+"""
+    _warn_no_entry(streams::Vector{Symbol}, entries) -> Nothing
+
+Warn, naming them, of the *Streams* among `streams` that `entries`, each a *Stream*'s number and
+a clock domain's code, give no *Entry*.
+"""
+function _warn_no_entry(streams, entries)
+    alone = [name for (s, name) in enumerate(streams) if !any(e -> first(e) == s, entries)]
+    isempty(alone) && return nothing
+    @warn "the Streams $(join(("`:$(name)`" for name in alone), ", ")) are on no clock " *
+        "domain and get no Entry: nothing they give reaches power, and a barrier on them " *
+        "passes at once. On a chip, an Activity is on the clock domains of the Tiles it " *
+        "drives with a dynamic power model."
+    return nothing
 end
 
 """
