@@ -32,8 +32,9 @@ nominal frequency, and is `NaN` for [`Cycles`](@ref) where none is given (see
 
 Throws `ArgumentError` where a duration or an amount is negative or `NaN`, naming the *Stream*
 and the phase; where no *Stream* holds a *Quantum* and no `idle` is given, so that nothing gives
-the type of its values; and, when built for a chip, where it is given a number of *Streams*
-other than the trace's.
+the type of its values; where a *Quantum*'s barrier names a *Stream* the trace does not have,
+naming the *Quantum* and the *Stream*; and, when built for a chip, where it is given a number
+of *Streams* other than the trace's.
 
 # Examples
 A trace of one *Stream*, built for one *Entry*: its phases are its *Quanta*.
@@ -135,6 +136,7 @@ end
 function TraceData(
     streams::AbstractVector{<:AbstractVector{<:Quantum{S}}}; idle=nothing
 ) where {S<:AbstractActivity}
+    n = length(streams)
     for (l, quanta) in enumerate(streams)
         for (p, q) in enumerate(quanta)
             r = amount(q.requirement)
@@ -144,6 +146,14 @@ function TraceData(
                     "or more, or Inf",
                 ),
             )
+            for s in _named_streams(q.after)
+                1 <= s <= n || throw(
+                    ArgumentError(
+                        "Quantum $(p) of Stream $(l) of the trace waits for Stream $(s), and " *
+                        "the trace has $(n) Stream$(n == 1 ? "" : "s"); name one of its own",
+                    ),
+                )
+            end
         end
     end
     # The kinds the trace asks for, and the barriers it holds, each as one type: a trace of one
@@ -160,6 +170,15 @@ function TraceData(
         idle,
     )
 end
+
+"""
+    _named_streams(after) -> Vector{Int}
+
+Return the *Streams* a barrier `after`, or one of its conditions, names, at any depth.
+"""
+_named_streams(after::Tuple) = reduce(vcat, map(_named_streams, after); init=Int[])
+_named_streams(c::Pair) = [Int(first(c))]
+_named_streams(c::Union{AllOf,AnyOf}) = _named_streams(c.conditions)
 
 """
     TraceReplay{S,R,B}

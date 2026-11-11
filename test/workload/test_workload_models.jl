@@ -642,6 +642,16 @@ end
         )
     end
 
+    @testset "a trace whose barrier names a Stream it does not have is refused, not run" begin
+        # It was accepted, and the run failed on an index once the barrier was read.
+        waits(after) = TraceData([[Quantum(busy, Seconds(1e-3), after)], [0.001 => quiet]])
+        @test_throws "Quantum 1 of Stream 1 of the trace waits for Stream 3" waits((
+            3 => 1,
+        ))
+        @test_throws "waits for Stream 0" waits((AnyOf(2 => 1, AllOf(0 => 1)),))
+        @test waits((AnyOf(2 => 1, AllOf(1 => 1)),)) isa TraceData
+    end
+
     @testset "a barrier waits for all its conditions, or any one where it says so" begin
         # Stream 1 serves a Quantum every 1 ms, Stream 2 every 3 ms; Stream 3's one Quantum
         # waits for both to have served 1, for either, or for Stream 2 or both 1 and 2.

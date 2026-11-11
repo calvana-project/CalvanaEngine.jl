@@ -26,7 +26,9 @@ is one of:
 What a condition names:
 
 - **`s` numbers the workload's own *Streams***, in the order [`workload`](@ref) pairs them with
-  *Activities*, as a trace numbers its sequences. A model never names an *Entry* or a clock
+  *Activities*, as a trace numbers its sequences, and is one of them: a [`TraceData`](@ref)
+  refuses another when it is built, and a model of one's own that names another fails during
+  the run. A model never names an *Entry* or a clock
   domain: the manager waits for each *Entry* of `s`, on whatever clocks the chip gives it.
 - **`c` counts within a repetition.** A *Quantum* waits for the same repetition of the
   *Streams* it names as its own: a sequence that starts again waits again as the first time,
