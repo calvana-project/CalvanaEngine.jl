@@ -10,7 +10,7 @@
 """
     workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
              at_end=:idle, until=:last, nominal_frequency=nothing, seed=nothing,
-             record=true, averaging_threshold=1e-3) -> ChipWorkload
+             record=true) -> ChipWorkload
 
 Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
@@ -49,19 +49,6 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   Left out, the seeds are drawn at random.
 - **`record`**, `true` unless given, keeps a [`history`](@ref) of every event; without one,
   [`next_input!`](@ref) allocates nothing.
-- **`averaging_threshold`**, a fraction of a step above `0` and at most `1`, `1e-3` unless
-  given: a sequence that starts again and repeats in less than it, found once it has ended
-  16 times in one step, is no longer served repetition by repetition; its *Entry* holds the
-  *Long-run average* of its *Quanta* and of the idle value of its waits. A step's value then
-  differs from serving every repetition by at most this share of the range of the values,
-  across calls too where no *Entry* of its workload waits for another: one served again at a
-  new frequency or step carries on where it was. *Entries* that may wait for each other start
-  their sequences again instead, which can shift their steps by up to one repetition at the
-  new pace. A smaller threshold is more exact and costs more: just above it, a step serves up to about
-  `1 / averaging_threshold` repetitions. Note that 16 ends in one step are 15 spacings, so a
-  sequence repeating in `1/15` of a step or more is never found on its own, whatever the
-  threshold: it is averaged only together with an *Entry* that is found, in a workload whose
-  *Entries* may wait for each other.
 
 The *Entries*:
 
@@ -90,7 +77,6 @@ Throws `ArgumentError`, naming the *Streams*:
   workload does not write;
 - where a setting holds a value other than those above, a *Stream* is given a setting other
   than the three, or `until` is other than `:first`, `:last`, `:limit` or a positive integer;
-- where `averaging_threshold` is not above `0` and at most `1`, `NaN` included, naming it;
 - where a workload writes an *Activity* type with a field that is an integer, or no number,
   and adds no method of [`combine_activities`](@ref CalvanaEngine.Power.combine_activities),
   whose default averages each field, naming the type and the field.
@@ -154,7 +140,6 @@ function workload(
     nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
-    averaging_threshold::Real=1e-3,
 )
     names = activity_names(chip_power)
     channels = dynamic_channels(chip_power)
@@ -163,7 +148,6 @@ function workload(
     streams, settings = _resolve(workloads, names, clocks, multiclock, at_end)
     _feeders(streams, names)
     _check_until(until)
-    threshold = _check_averaging_threshold(averaging_threshold)
     seeds = _seeds(seed, length(workloads))
     setups = [
         _setup(w, streams[i], names, clocks, settings[i], nominal_frequency, seeds[i]) for
@@ -213,7 +197,6 @@ function workload(
             ],
             record,
             Symbol[set.at_end for set in settings[i]],
-            threshold,
             until isa Integer ? Int(until) : 0,
         ) for (i, (w, _)) in enumerate(workloads)
     )
@@ -590,25 +573,6 @@ function _check_settings(names, clocks, workloads, streams, settings)
 end
 
 """
-    _check_averaging_threshold(threshold::Real) -> Float64
-
-Return `threshold`, the `averaging_threshold`, as a `Float64`; throw `ArgumentError` where it
-is not above `0` and at most `1`, `NaN` included, naming it.
-"""
-function _check_averaging_threshold(threshold::Real)
-    # At 0 nothing is averaged, and a repetition too short to advance an instant in Float64
-    # never fills its step; at Inf an endless sequence is drawn for ever when its average is
-    # taken.
-    0 < threshold <= 1 || throw(
-        ArgumentError(
-            "`averaging_threshold` is a fraction of a step above 0 and at most 1; " *
-            "$(threshold) was given",
-        ),
-    )
-    return Float64(threshold)
-end
-
-"""
     _check_until(until) -> Nothing
 
 Throw `ArgumentError` where `until` is none of `:first`, `:last`, `:limit` and a positive
@@ -654,16 +618,14 @@ _written_type(w) = activity_type(w)
 
 """
     _bind(w, streams::Vector{Symbol}, setup::NamedTuple, routes,
-          record::Bool, at_end::Vector{Symbol}, threshold::Float64, goal::Int) -> _Bound
+          record::Bool, at_end::Vector{Symbol}, goal::Int) -> _Bound
 
 Build the workload model `w` stands for with `setup`, and return it with what each of its
 *Streams* does at its end, and the buffers, state, report, routes and history the manager
-keeps for it, for a run that averages sequences repeating in less than `threshold` of a step
-and ends once each *Stream* has ended `goal` times, `0` where it does not count ends.
+keeps for it, for a run that ends once each *Stream* has ended `goal` times, `0` where it
+does not count ends.
 """
-function _bind(
-    w, streams, setup, routes, record::Bool, at_end, threshold::Float64, goal::Int
-)
+function _bind(w, streams, setup, routes, record::Bool, at_end, goal::Int)
     built = instantiate(w, _model_setup(setup))
     T, R, B = _written_type(built), requirement_type(built), barrier_type(built)
     _check_combinable(T)
@@ -691,6 +653,7 @@ function _bind(
         setup.clock,
         collect(Float64, setup.nominal_frequency),
         at_end,
+        goal,
         T[x for x in setup.idle],
         _Waits{B}(members, linked, zeros(Bool, n), Vector{B}(undef, n), zeros(Int, n)),
         any(!isempty, linked) || :restart_together in at_end || B !== Tuple{},
@@ -720,6 +683,5 @@ function _bind(
         Tuple(routes),
         history,
         _Given{T,R,B}(record, [T[] for _ in 1:n], [R[] for _ in 1:n], [B[] for _ in 1:n]),
-        _averaging(T, n, threshold, goal),
     )
 end

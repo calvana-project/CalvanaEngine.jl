@@ -67,51 +67,6 @@ struct _Waits{B}
 end
 
 """
-    _Averaging{T}
-
-The *Entries* of a workload that hold the *Long-run average* of a sequence repeating many
-times a step, with what each holds and counts by, and what the manager keeps to find them:
-where and at which count each *Entry* last ended in the step.
-"""
-mutable struct _Averaging{T}
-    # Mutable for `step` and `count`, which change as the run goes.
-    "Whether each *Entry* holds its *Long-run average*."
-    const on::Vector{Bool}
-    "Each averaged *Entry*'s value: its *Quanta* and its idle value, mixed by their time."
-    const mean::Vector{T}
-    "Each averaged *Entry*'s long-run time from one repetition to the next, in steps."
-    const period::Vector{Float64}
-    "The progress one repetition of each averaged *Entry* makes, in s."
-    const progress::Vector{Float64}
-    "The time one repetition of each averaged *Entry* is served, in s."
-    const nominal_progress::Vector{Float64}
-    "The part of each averaged *Entry*'s repetition under way already past, from 0 to 1."
-    const phase::Vector{Float64}
-    "The repetitions each averaged *Entry* makes in the steps it holds, counted when they are over."
-    const due::Vector{Int}
-    "The frequency each averaged *Entry*'s average was taken at, in Hz."
-    const frequency::Vector{Float64}
-    "The step each averaged *Entry*'s average was taken at, in s."
-    const dt::Vector{Float64}
-    "Where in a step each *Entry*'s sequence last ended, as a fraction of it."
-    const last_end::Vector{Float64}
-    "Where in the step under way each *Entry*'s sequence first ended, as a fraction of it; `-1`
-    for none."
-    const first_at::Vector{Float64}
-    "The ends each *Entry* had counted at its first end in the step under way."
-    const first::Vector{Int}
-    "The averaging threshold: a sequence repeating in less than this fraction of a step holds
-    its *Long-run average*."
-    const threshold::Float64
-    "The ends of each *Stream* the run waits for; `0` where it does not count ends."
-    const goal::Int
-    "The length of the step under way, in s."
-    step::Float64
-    "How many *Entries* hold their average."
-    count::Int
-end
-
-"""
     _Bound{W,T,R,B,M,P,H}
 
 One workload model built for a chip, with everything the manager keeps for it: its *Streams*
@@ -137,6 +92,8 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     const nominal::Vector{Float64}
     "What each *Stream* does at its end: `:restart`, `:restart_together`, `:hold` or `:idle`."
     const at_end::Vector{Symbol}
+    "The ends of each *Stream* the run waits for; `0` where it does not count ends."
+    const goal::Int
     "Each *Stream*'s idle value."
     const idle::Vector{T}
     "What its *Entries* wait for: `link`, and the barriers of its *Quanta*."
@@ -203,8 +160,6 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     const history::H
     "The *Quanta* its *Entries* were given, kept where its history is recorded."
     const given::_Given{T,R,B}
-    "Its *Entries* that hold the *Long-run average* of a sequence repeating many times a step."
-    const averaging::_Averaging{T}
 end
 
 """
@@ -451,15 +406,7 @@ Returns `0` when the run ends, as `until` says: at the first *Stream*'s end, onc
 has reached its end, once each has a number of times, or never. A *Stream* that is not started
 again has reached every number of ends once it ends. **A repetition that takes no time**, all
 its *Quanta* of length zero, is not started again, under `:restart` or `:restart_together`: as the
-limit of ever shorter repetitions, it has made all of them at that instant. **A sequence that
-repeats in less than the `averaging_threshold` of a step** [`workload`](@ref) was given, found
-once it has ended 16 times in one step, is not served repetition by repetition: its *Entry*
-holds the *Long-run average* of its *Quanta* and of the idle value of its waits, each by its
-time, as their ends came in that step, makes the progress of that many repetitions, and
-counts their ends as time passes, the end `until` asks for falling in the step its time comes
-in. It is served again when its frequency or `dt` changes: from where it was, in a workload
-whose *Entries* never wait for each other, and from the start of its sequence otherwise.
-The run ends with the step
+limit of ever shorter repetitions, it has made all of them at that instant. The run ends with the step
 the deciding end falls in, or before it where the end falls at its start; the history then
 ends there too, no row holding past it.
 
@@ -627,9 +574,6 @@ function reset!(wl::ChipWorkload)
         fill!(b.waiting, false)
         fill!(b.served, 0)
         fill!(b.pace, 1.0)
-        a = b.averaging
-        fill!(a.on, false)
-        a.count = 0
         fill!(b.open_row, 0)
         foreach(empty!, b.history)
         foreach(empty!, b.given.values)

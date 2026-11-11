@@ -1473,26 +1473,6 @@ end
         @test first(rows(r)) == (0, 43, :run, busy.ceq)
     end
 
-    @testset "an averaging threshold not above 0 and at most 1 is refused at setup" begin
-        # At 0 a repetition too short to advance an instant never filled its step; at Inf an
-        # endless sequence would be drawn for ever when its average is taken.
-        chip_power, _ = _workload_power()
-        trace = TraceData([[0.001 => busy], [0.001 => busy]]; idle=quiet)
-        message = "`averaging_threshold` is a fraction of a step above 0 and at most 1"
-        for threshold in (0, -0.1, 1.5, NaN, Inf)
-            @test_throws message alone(
-                [[0.001 => busy]]; dt=1e-3, steps=1, averaging_threshold=threshold
-            )
-            @test_throws message workload(
-                chip_power,
-                [trace => [:COMPUTE, :MEMORY]];
-                multiclock=:duplicate,
-                averaging_threshold=threshold,
-            )
-        end
-        @test alone([[0.001 => busy]]; dt=1e-3, steps=1, averaging_threshold=1).now == 1
-    end
-
     @testset "a short barrier wait holds the idle value" begin
         # Stream A works 2 µs, then waits for Stream B, whose repetition lasts 2.5 µs: A idles
         # 0.5 µs of every 2.5, a fifth of the time. Waits shorter than a thousandth of a step,

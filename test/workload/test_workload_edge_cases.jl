@@ -11,7 +11,7 @@
 
 include("workload_setup.jl")
 
-using CalvanaEngine.Workload: Cycles, Quantum, Seconds, history, next_input!
+using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, next_input!
 
 @testset "time inside a step: edge cases" begin
     busy, half, quiet = _BUSY, _HALF, _QUIET
@@ -133,5 +133,145 @@ using CalvanaEngine.Workload: Cycles, Quantum, Seconds, history, next_input!
             next_input!(r, [F], (), 1, 1e-3)
         end
         @test _step_values(r)[[1, 4, 5]] ≈ [1.0, 1.0, 0.4] atol = _EXACT
+    end
+
+    @testset "a repetition far shorter than a step holds the mix of its Quanta" begin
+        r = _run_alone([[2e-8 => busy, 5e-8 => half]]; steps=6, restart...)
+        mean, share = (2 * 1.0 + 5 * 0.4) / 7, 7e-5
+        @test all(≈(mean; atol=share), _step_values(r))
+        # Its progress, Seconds at any clock: a step's time each step, to the same share.
+        h = only(history(r))
+        @test sum(h.progress) ≈ 6e-3 atol = share * 1e-3
+    end
+
+    @testset "the third end of a sequence a millionth of a step long ends the run in step 1" begin
+        r = _run_alone([[1e-9 => busy]]; steps=2, at_end=:restart, until=3)
+        # Its third end, 3e-6 into the first step: the run ends with that step.
+        @test r.now == 1 && only(history(r)).steps_held == [1]
+    end
+
+    @testset "the end `until` asks for falls in the step its time comes in" begin
+        # 7e-5 of a step a repetition: the 40,000th end at 2.8 steps, the 100,000th on the
+        # start of step 8, the 100,001st 70 ns into it. The run was once ended at that start,
+        # read from the step's first end.
+        for n in (3, 40_000, 100_000, 100_001)
+            r = _run_alone([[2e-8 => busy, 5e-8 => half]]; at_end=:restart, until=n)
+            @test r.now == ceil(Int, n * 7e-5 - 1e-9)
+        end
+    end
+
+    @testset "a cut at every step changes nothing" begin
+        sequences = [[2e-8 => busy, 5e-8 => half]]
+        whole = _run_alone(sequences; steps=20, restart...)
+        cut = _run_alone(sequences; steps=0, restart...)
+        for _ in 1:20
+            next_input!(cut, [1e9], (), 1, 1e-3)
+        end
+        @test _step_values(cut) ≈ _step_values(whole) atol = 7e-5
+    end
+
+    @testset "linked Entries repeat as one, the faster idling" begin
+        r = _run_alone(
+            [[busy => Cycles(30.0), half => Cycles(50.0)]];
+            streams=[:S => (multiclock=:link,)],
+            clocks=[[1, 2]],
+            F=[1e9, 0.5e9],
+            nominal_frequency=[1e9, 1e9],
+            steps=6,
+            restart...,
+        )
+        mean = (30 * 1.0 + 50 * 0.4) / 80
+        # A repetition takes 160 ns, at the slower clock: 1.6e-4 of a step.
+        @test all(≈(mean / 2; atol=1.6e-4), _step_values(r, 1))
+        @test all(≈(mean; atol=1.6e-4), _step_values(r, 2))
+    end
+
+    @testset "Entries restarting together repeat at the longest's pace" begin
+        sequences = [[2e-8 => busy], [5e-8 => busy, 3e-8 => half], [1e-8 => half]]
+        r = _run_alone(
+            sequences;
+            streams=[:A, :B, :C],
+            clocks=[[1], [1], [1]],
+            steps=6,
+            at_end=:restart_together,
+            until=:limit,
+        )
+        @test all(≈(2 / 8; atol=8e-5), _step_values(r, 1))
+        @test all(≈(0.4 / 8; atol=8e-5), _step_values(r, 3))
+    end
+
+    @testset "a waiter faster than what it waits for repeats at that one's pace" begin
+        waiter = [Quantum(busy, Seconds(1e-8), (2 => 1,)), Quantum(half, Seconds(1e-8))]
+        sequences = [waiter, [6e-8 => busy, 3e-8 => half]]
+        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=6, restart...)
+        @test all(≈(1.4 / 9; atol=9e-5), _step_values(r, 1))
+    end
+
+    @testset "a waiter slower than what it waits for runs at its own pace" begin
+        waiter = [Quantum(busy, Seconds(8e-8), (2 => 1,)), Quantum(half, Seconds(7e-8))]
+        sequences = [waiter, [2e-8 => busy, 1e-8 => half]]
+        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=6, restart...)
+        @test all(≈((8 + 7 * 0.4) / 15; atol=1.5e-4), _step_values(r, 1))
+        @test all(≈((2 + 0.4) / 3; atol=3e-5), _step_values(r, 2))
+    end
+
+    @testset "an AnyOf waits for the fastest of its conditions, an AllOf for the slowest" begin
+        for (condition, period) in ((AnyOf, 6), (AllOf, 9))
+            first_quantum = Quantum(busy, Seconds(1e-8), (condition(2 => 1, 3 => 1),))
+            waiter = [first_quantum, Quantum(half, Seconds(1e-8))]
+            sequences = [waiter, [6e-8 => busy], [9e-8 => half]]
+            r = _run_alone(
+                sequences; streams=[:A, :B, :C], clocks=[[1], [1], [1]], steps=6, restart...
+            )
+            @test all(≈(1.4 / period; atol=9e-5), _step_values(r, 1))
+        end
+    end
+
+    @testset "a long sequence waiting on a short one is served as it falls" begin
+        # Its first Quantum waits once for the short one's first, 2e-8 s; after that the
+        # short one is always repetitions ahead.
+        long = [Quantum(busy, Seconds(2.3e-3), (2 => 1,)), Quantum(half, Seconds(1.1e-3))]
+        sequences = [long, [2e-8 => busy, 1e-8 => half]]
+        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=12, restart...)
+        exact = _exact_means([2.3e-3 => 1.0, 1.1e-3 => 0.4], 12, 1e-3; t0=2e-8)
+        @test _step_values(r, 1) ≈ exact atol = _EXACT
+    end
+
+    @testset "a short waiter held by a long sequence keeps the long one's pace" begin
+        short = [Quantum(busy, Seconds(1e-8), (2 => 1,)), Quantum(half, Seconds(1e-8))]
+        sequences = [short, [2e-3 => busy, 1e-3 => half]]
+        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=9, restart...)
+        # 20 ns of value in each repetition of 3 steps.
+        @test all(≈(0.0; atol=2e-5), _step_values(r, 1))
+    end
+
+    @testset "Entries waiting for each other raise, however short" begin
+        sequences = [
+            [Quantum(busy, Seconds(1e-8), (2 => 1,))],
+            [Quantum(half, Seconds(1e-8), (1 => 1,))],
+        ]
+        @test_throws "wait for each other" _run_alone(
+            sequences; streams=[:A, :B], clocks=[[1], [1]], steps=3, at_end=:restart
+        )
+    end
+
+    @testset "a new clock serves a short repetition at its new pace" begin
+        # 80 cycles a repetition: 4 steps at 1 GHz and at 2.5 GHz are whole repetitions, so
+        # at 20 kHz the sequence starts on a step's start, a repetition then 4 steps long.
+        r = _run_alone(
+            [[busy => Cycles(30.0), half => Cycles(50.0)]];
+            steps=0,
+            nominal_frequency=[1e9],
+            restart...,
+        )
+        for F in (1e9, 2.5e9, 2e4), _ in 1:4
+            next_input!(r, [F], (), 1, 1e-3)
+        end
+        v, h = _step_values(r), only(history(r))
+        @test all(≈(0.625; atol=8e-5), v[1:8])
+        # One row a step, as the calls are: at 2.5 GHz a step makes 2.5 steps' time of
+        # progress at the nominal 1 GHz.
+        @test h.progress[6:8] ≈ fill(2.5e-3, 3) rtol = 1e-9
+        @test v[9:12] ≈ [1.0, 0.7, 0.4, 0.4] atol = _EXACT
     end
 end
