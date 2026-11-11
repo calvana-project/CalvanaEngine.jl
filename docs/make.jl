@@ -33,6 +33,8 @@ makedocs(;
             "Future features" => "description/future.md",
         ],
         "How the parts fit" => "developer.md",
+        "How the workload is built" => "workload/structure.md",
+        "The roofline" => "workload/roofline.md",
         "API" => [
             "CalvanaEngine" => "api/engine.md",
             "Description" => "api/description.md",
@@ -99,6 +101,11 @@ makedocs(;
                 "Overview" => "api/power/module.md",
                 "Internals" => "api/power/internals.md",
             ],
+            "Workload" => [
+                "Overview" => "api/workload/module.md",
+                "Internals" => "api/workload/internals.md",
+            ],
+            "Roofline" => "api/roofline.md",
             "Utilities" => "api/utilities.md",
         ],
     ],

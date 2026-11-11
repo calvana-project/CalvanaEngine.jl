@@ -14,6 +14,7 @@ Core computational engine of the Calvana family.
 | [`Catalog`](@ref CalvanaEngine.Compile.Catalog) | `compile/catalog/` | the names of a compiled chip: which *Tiles* a *Node*, a *Layer* or a *Domain* has, and back |
 | [`Thermal`](@ref CalvanaEngine.Thermal) | `thermal/` | a compiled chip's continuous thermal model, and the conductance models it is built through |
 | [`Power`](@ref CalvanaEngine.Power) | `power/` | what a power model is, a dynamic and a static model together, and the models the engine ships |
+| [`Workload`](@ref CalvanaEngine.Workload) | `workload/` | what writes the *Activity* values a chip's power reads: workload models, and the *Lanes* and *Entries* they run |
 
 The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEngine.Tree` and
 `CalvanaEngine.Description.Tree` name the same module.
@@ -43,6 +44,7 @@ include("description/Description.jl")
 include("compile/Compile.jl")
 include("thermal/Thermal.jl")
 include("power/Power.jl")
+include("workload/Workload.jl")
 
 using .Description: Description, ChipDescription
 
@@ -80,7 +82,8 @@ public Catalog,
     Stack,
     Thermal,
     Tree,
-    Vocabulary
+    Vocabulary,
+    Workload
 
 # --- what the documents are read into ---------------------------------------------------
 public ChipFloorplan, ChipStack, ChipVocabulary

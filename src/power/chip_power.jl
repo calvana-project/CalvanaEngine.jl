@@ -36,9 +36,9 @@ A chip's power, set up by [`power`](@ref) for one compiled chip: its dynamic and
 *Channels*, the maps from *Channels* to *Tiles*, its power models built for its *Channels*,
 and every buffer the step functions write into. Evaluate it with
 [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), which allocate
-nothing, and read its
-maps with [`dynamic_map`](@ref) and [`static_map`](@ref), and the trace it reads with
-[`trace_fields`](@ref).
+nothing; read its maps with [`dynamic_map`](@ref) and [`static_map`](@ref), and what its
+dynamic *Channels* are with [`dynamic_channels`](@ref) and [`activity_names`](@ref), and its
+power models, built for its *Channels*, with [`models`](@ref).
 
 Note that the step functions write into buffers it holds, and return them: a result is
 overwritten by the next call, and one `ChipPower` is not used from two threads at once.
@@ -54,12 +54,12 @@ struct ChipPower{M<:Tuple}
     dynamic_map::SparseMatrixCSC{Float64,Int}
     "*Tiles* × static *Channels*: each *Tile*'s power weight, on the *Channel* of that *Tile*."
     static_map::SparseMatrixCSC{Float64,Int}
-    "The trace's columns, by name: every field the dynamic models read, each once."
-    trace_fields::Vector{Symbol}
-    "Each dynamic *Channel*'s *Activity*, as its row of the trace."
-    activity::Vector{Int}
-    "For each model, the trace's column of each field it reads, in its own order."
-    columns::Vector{Vector{Int}}
+    "The *Activities*' names, in the order `power` was given them."
+    activity_names::Vector{Symbol}
+    "Each dynamic *Channel*'s *Activity*, voltage and clock codes, and position in `models`."
+    dynamic_channels::@NamedTuple{
+        activity::Vector{Int}, voltage::Vector{Int}, clock::Vector{Int}, model::Vector{Int}
+    }
     "Where each dynamic *Channel* takes its voltage from."
     dynamic_voltage::_Gather
     "Where each dynamic *Channel* takes its frequency from."
@@ -74,8 +74,6 @@ struct ChipPower{M<:Tuple}
     V_dynamic::Vector{Float64}
     "Each dynamic *Channel*'s frequency."
     F_dynamic::Vector{Float64}
-    "Each dynamic *Channel*'s trace values, one row per *Channel*."
-    X_dynamic::Matrix{Float64}
     "Each static *Channel*'s power, in W: what [`static_power!`](@ref) returns."
     s::Vector{Float64}
     "Each static *Channel*'s voltage."
@@ -119,13 +117,37 @@ weight where *Channel* `k` is that *Tile*'s, so that `static_map(chip_power) * s
 static_map(chip_power::ChipPower) = chip_power.static_map
 
 """
-    trace_fields(chip_power::ChipPower) -> Vector{Symbol}
+    activity_names(chip_power::ChipPower) -> Vector{Symbol}
 
-Return the names of the columns of the trace [`dynamic_power!`](@ref) is passed: every field
-the chip's dynamic models read, each once, in the order of the models' codes and then of
-each model's own fields.
+Return the names of the *Activities* [`power`](@ref) was given, in the order it was given
+them: the order of the *Activity* numbers [`dynamic_channels`](@ref) gives. Read it; do not
+modify it.
 """
-trace_fields(chip_power::ChipPower) = chip_power.trace_fields
+activity_names(chip_power::ChipPower) = chip_power.activity_names
+
+"""
+    models(chip_power::ChipPower) -> Tuple
+
+Return `chip_power`'s power models, each a [`PowerModel`](@ref) built for its *Channels*: one
+per power-model code with *Channels*, in code order, the order [`dynamic_power!`](@ref) takes
+their *Activity* values in. Read them; do not modify them.
+"""
+models(chip_power::ChipPower) = chip_power.models
+
+"""
+    dynamic_channels(chip_power::ChipPower)
+        -> @NamedTuple{activity::Vector{Int},voltage::Vector{Int},clock::Vector{Int},model::Vector{Int}}
+
+Return what each dynamic *Channel* stands for, one entry per *Channel*, in their order:
+
+- **`activity`**, the number of its *Activity*, in the order of [`activity_names`](@ref);
+- **`voltage`** and **`clock`**, its voltage and clock domain codes, `0` for none;
+- **`model`**, the position of its power model in [`models`](@ref)`(chip_power)`, which is the position
+  of its values in what [`dynamic_power!`](@ref) is given.
+
+Each model's *Channels* are consecutive. Read the vectors; do not modify them.
+"""
+dynamic_channels(chip_power::ChipPower) = chip_power.dynamic_channels
 
 """
     _each_model(f, models::Tuple) -> Nothing
@@ -141,7 +163,20 @@ function _each_model(f, models::Tuple, j::Int)
 end
 
 """
-    dynamic_power!(chip_power::ChipPower, V, F, X) -> Vector{Float64}
+    _each_model(f, models::Tuple, values::Tuple) -> Nothing
+
+Call `f(model, value, j)` for each of `models` and the element of `values` at the same
+position `j`, unrolled so that each call is to a model and a value of known types.
+"""
+_each_model(f, models::Tuple, values::Tuple) = _each_model(f, models, values, 1)
+_each_model(f, ::Tuple{}, ::Tuple{}, ::Int) = nothing
+function _each_model(f, models::Tuple, values::Tuple, j::Int)
+    f(first(models), first(values), j)
+    return _each_model(f, Base.tail(models), Base.tail(values), j + 1)
+end
+
+"""
+    dynamic_power!(chip_power::ChipPower, V, F, values::Tuple) -> Vector{Float64}
 
 Compute every dynamic *Channel*'s power, in W, and return it, in a buffer of `chip_power`
 that the next call overwrites. Allocates nothing.
@@ -149,29 +184,34 @@ that the next call overwrites. Allocates nothing.
 - **`V`** holds each voltage domain's voltage, in V, by code, as
   [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, VoltageDomain, …)` orders
   them, and **`F`** each clock domain's frequency, in Hz, likewise.
-- **`X`** holds the trace: one row per *Activity*, in the order [`power`](@ref) was given
-  them, and one column per field, in the order [`trace_fields`](@ref)`(chip_power)` names
-  them.
+- **`values`** holds the *Activity* values of each model's dynamic *Channels*: one vector per
+  model, in the order of [`models`](@ref)`(chip_power)`, each of the type
+  [`activity_type`](@ref)`(model.dynamic)` returns and as long as the model's dynamic
+  *Channels*, in their order (see [`dynamic_channels`](@ref)).
 
 A *Channel* whose *Tiles* have no voltage domain reads `0` V, and one with no clock domain
 `0` Hz.
+
+# Errors
+
+Throws `DimensionMismatch` where `values` holds a number of vectors other than the number of
+models, and `MethodError` where a model is given values of a type it does not read.
 """
-function dynamic_power!(chip_power::ChipPower, V, F, X)
-    (; p, V_dynamic, F_dynamic, X_dynamic, activity, columns, dynamic_ranges) = chip_power
+function dynamic_power!(chip_power::ChipPower, V, F, values::Tuple)
+    (; models, p, V_dynamic, F_dynamic, dynamic_ranges) = chip_power
+    # Both lengths are known from the types, so the check is decided when compiling.
+    length(values) == length(models) || throw(
+        DimensionMismatch(
+            "`values` holds $(length(values)) vectors of Activity values; the chip's power " *
+            "has $(length(models)) models, and takes one vector for each",
+        ),
+    )
     _gather!(V_dynamic, chip_power.dynamic_voltage, V)
     _gather!(F_dynamic, chip_power.dynamic_clock, F)
-    _each_model(chip_power.models) do model, j
+    _each_model(models, values) do model, a, j
         range = dynamic_ranges[j]
-        fields = columns[j]
-        for c in eachindex(fields), k in range
-            X_dynamic[k, c] = X[activity[k], fields[c]]
-        end
         dynamic_power!(
-            view(p, range),
-            model.dynamic,
-            view(V_dynamic, range),
-            view(F_dynamic, range),
-            view(X_dynamic, range, 1:length(fields)),
+            view(p, range), model.dynamic, view(V_dynamic, range), view(F_dynamic, range), a
         )
         return nothing
     end

@@ -2,15 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine.Power:
-    BoundExponentialLeakage,
+    CMOSActivity,
     CMOSDynamic,
     ExponentialLeakage,
+    ExponentialLeakageLaw,
+    NoActivity,
+    NoDynamic,
     PowerModel,
+    activity_type,
     dynamic_power!,
     instantiate,
     static_power!,
-    static_voltage!,
-    trace_fields
+    static_voltage!
 using Logging: NullLogger, with_logger
 using Random: Xoshiro
 using Test
@@ -19,8 +22,8 @@ using Test
 The leakage of `bound` for a *Channel* whose *Leaf* has *Area* `area`, at `V` and `T`, as
 its formula is written: three powers.
 """
-function _leakage_as_written(bound::BoundExponentialLeakage, area, V, T)
-    (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = bound.model
+function _leakage_as_written(bound::ExponentialLeakage, area, V, T)
+    (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = bound.law
     return icc * area * V^vexp * vbase^((V - vnom) / vstep) * tbase^((T - tnom) / tstep)
 end
 
@@ -39,7 +42,7 @@ function _leakage(
     tnom=318.0,
     tstep=20.0,
 )
-    model = ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    model = ExponentialLeakageLaw(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
     return instantiate(model, (; area))
 end
 
@@ -59,38 +62,49 @@ function _magnitude(rng)
 end
 
 @testset "power models" begin
-    @testset "a power model pairs a dynamic and a static model" begin
-        leakage = _leakage().model
+    @testset "a power model pairs a dynamic model and a static law" begin
+        leakage = _leakage().law
         model = PowerModel(CMOSDynamic(), leakage)
-        @test model isa PowerModel{CMOSDynamic,ExponentialLeakage}
+        @test model isa PowerModel{CMOSDynamic,ExponentialLeakageLaw}
         @test model.dynamic === CMOSDynamic()
         @test model.static === leakage
     end
 
-    @testset "instantiate builds a model for one chip, and leaves the model unchanged" begin
+    @testset "instantiate builds a model for one chip, and leaves its law unchanged" begin
         @test instantiate(CMOSDynamic(), (; area=[1e-6])) === CMOSDynamic()
-        leakage = _leakage().model
+        leakage = _leakage().law
         small = instantiate(leakage, (; area=[1e-6, 2e-6]))
         large = instantiate(leakage, (; area=[4e-6]))
-        @test small.model === leakage && large.model === leakage
+        @test small.law === leakage && large.law === leakage
         @test small.scale == [0.02, 0.04] && large.scale == [0.08]
-        @test leakage == _leakage().model
+        @test leakage == _leakage().law
     end
 
-    @testset "CMOSDynamic: V² (F C_eq + C_off) + P_act, one Channel per row" begin
-        @test trace_fields(CMOSDynamic()) == (:ceq, :coff, :pact)
+    @testset "each dynamic model names the Activity values it reads" begin
+        @test activity_type(CMOSDynamic()) === CMOSActivity
+        @test activity_type(NoDynamic()) === NoActivity
+        @test isbitstype(CMOSActivity) && isbitstype(NoActivity)
+    end
+
+    @testset "CMOSDynamic: V² (F C_eq + C_off) + P_act, one value per Channel" begin
         rng = Xoshiro(20261021)
         n = 50
         V, F = 0.5 .+ rand(rng, n), 1e9 .* (1 .+ rand(rng, n))
-        X = hcat(1e-9 .* rand(rng, n), 0.1 .* rand(rng, n), rand(rng, n))
+        ceq, coff, pact = 1e-9 .* rand(rng, n), 0.1 .* rand(rng, n), rand(rng, n)
         p = zeros(n)
-        @test dynamic_power!(p, CMOSDynamic(), V, F, X) === p
-        @test p ≈ (@. V^2 * (F * X[:, 1] + X[:, 2]) + X[:, 3]) rtol = 1e-14
+        @test dynamic_power!(p, CMOSDynamic(), V, F, CMOSActivity.(ceq, coff, pact)) === p
+        @test p ≈ (@. V^2 * (F * ceq + coff) + pact) rtol = 1e-14
+    end
+
+    @testset "CMOSDynamic: values of another Activity type are refused" begin
+        @test_throws MethodError dynamic_power!(
+            zeros(1), CMOSDynamic(), [0.8], [1e9], [NoActivity()]
+        )
     end
 
     @testset "CMOSDynamic: a voltage too large to square gives P_act, not NaN" begin
-        p = dynamic_power!(zeros(1), CMOSDynamic(), [1e200], [0.0], [1e-9 0.0 0.25])
-        @test p == [0.25]
+        a = [CMOSActivity(1e-9, 0.0, 0.25)]
+        @test dynamic_power!(zeros(1), CMOSDynamic(), [1e200], [0.0], a) == [0.25]
     end
 
     @testset "CMOSDynamic: no NaN over every magnitude, where F C_eq + C_off is finite" begin
@@ -98,7 +112,7 @@ end
         p = zeros(1)
         for _ in 1:2000
             V, F, ceq, coff, pact = (_magnitude(rng) for _ in 1:5)
-            dynamic_power!(p, CMOSDynamic(), [V], [F], [ceq coff pact])
+            dynamic_power!(p, CMOSDynamic(), [V], [F], [CMOSActivity(ceq, coff, pact)])
             isfinite(F * ceq + coff) && @test !isnan(only(p))
         end
     end
@@ -108,7 +122,7 @@ end
         n = 50
         for _ in 1:20
             area = 1e-6 .* (0.5 .+ rand(rng, n))
-            model = ExponentialLeakage(;
+            model = ExponentialLeakageLaw(;
                 icc=1e4 * rand(rng),
                 vexp=3 * rand(rng),
                 vbase=4 * rand(rng),
@@ -160,9 +174,9 @@ end
 
     @testset "ExponentialLeakage: a step of 0 is read as 1, with a warning" begin
         bound = @test_logs (:warn, r"`vstep` is 0") _leakage(; vstep=0)
-        @test bound.model.vstep == 1.0
+        @test bound.law.vstep == 1.0
         bound = @test_logs (:warn, r"`tstep` is 0") _leakage(; tstep=0.0)
-        @test bound.model.tstep == 1.0
+        @test bound.law.tstep == 1.0
     end
 
     @testset "ExponentialLeakage: a negative or NaN base is refused" begin
@@ -181,7 +195,7 @@ end
         for _ in 1:2000
             # A step drawn as 0 is read as 1, and warned about each time.
             model = with_logger(NullLogger()) do
-                ExponentialLeakage(;
+                ExponentialLeakageLaw(;
                     icc=either_sign(rng),
                     vexp=either_sign(rng),
                     vbase=_magnitude(rng),
@@ -205,11 +219,11 @@ end
     @testset "neither model allocates, on views into larger buffers" begin
         n = 64
         buffer, V, F, T = zeros(2n), fill(0.8, 2n), fill(1e9, 2n), fill(330.0, 2n)
-        X = fill(1e-9, 2n, 3)
+        A = fill(CMOSActivity(1e-9, 1e-10, 0.1), 2n)
         second = (n + 1):(2n)
         p, v, f, t = view(buffer, second), view(V, second), view(F, second), view(T, second)
-        x = view(X, second, :)
-        @test _allocations(dynamic_power!, p, CMOSDynamic(), v, f, x) == 0
+        a = view(A, second)
+        @test _allocations(dynamic_power!, p, CMOSDynamic(), v, f, a) == 0
         area = fill(1e-6, n)
         for bound in (_leakage(area), _leakage(area; vexp=0.0))
             @test _allocations(static_voltage!, bound, v) == 0

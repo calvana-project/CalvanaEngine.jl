@@ -251,8 +251,18 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Activity* | a named stream of values a workload supplies, such as `COMPUTE`, driving the *Leaves* of the *Nodes* it names: one row of the trace | a *Node*; a phase of a workload, which is what values the stream holds at a time |
+| *Activity* | a name, such as `COMPUTE`, for values a workload supplies, driving the *Leaves* of the *Nodes* it names; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Stream*, the sequence of its values a workload runs |
 | *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it | a *Tile*, which may take power from several *Channels* |
+
+### [Workload](@id glossary-workload)
+
+| Term | Means | Not |
+|---|---|---|
+| *Workload* | a model with its own state that gives the *Streams* it runs their *Quanta*; the manager turns them into each step's values at the frequencies and voltages the simulation runs at | a trace, which is one kind of workload |
+| *Stream* | the sequence of one *Activity*'s values a workload runs, one per *Activity*: a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Tiles* they drive; a phase, one part of the sequence |
+| *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
+| *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
+| *Long-run average* | what an *Entry* holds where its sequence starts again in less than the `averaging_threshold` of a step: its *Quanta* and the idle value of its waits, mixed by their time over one repetition, with its progress and its ends counted by the time that passes | a step's mix, which is of the *Quanta* that fall in that step; an approximation of a long sequence, which is always served *Quantum* by *Quantum* |
 
 ```@meta
 DocTestSetup = nothing

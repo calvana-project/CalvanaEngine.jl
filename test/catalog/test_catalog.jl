@@ -103,12 +103,12 @@ using Test
     end
 
     @testset "align puts values by name in the order of the codes" begin
-        models = align(
+        by_code = align(
             catalog, PowerModelType, Dict(:dram => "D", :cmos => "C", :other => "X")
         )
-        @test collect(models) == ["C", "D"]
-        @test models[1] == "C"
-        @test models.chip === chip
+        @test collect(by_code) == ["C", "D"]
+        @test by_code[1] == "C"
+        @test by_code.chip === chip
         rails = align(catalog, VoltageDomain, Dict(:VC_CORE => 0.9, :VC_IO => 1.2))
         @test collect(rails) == [0.9, 1.2, nothing]
     end

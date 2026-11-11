@@ -5,9 +5,10 @@
     AbstractDynamicModel
 
 The supertype of a dynamic power model, which turns each *Channel*'s voltage, frequency and
-trace values into its power. A model is a subtype with one method of
-[`dynamic_power!`](@ref) and one of [`trace_fields`](@ref); an instance holds the model's
-constants, if it has any. [`PowerModel`](@ref) pairs one with a static model.
+*Activity* values into its power. A model is a subtype with one method of
+[`dynamic_power!`](@ref) and one of [`activity_type`](@ref), naming the
+[`AbstractActivity`](@ref) it reads; an instance holds the model's constants, if it has any.
+[`PowerModel`](@ref) pairs one with a static model.
 
 Add the methods to the functions of this module, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
@@ -15,20 +16,28 @@ calls it.
 
 # Examples
 ```jldoctest
-julia> import CalvanaEngine.Power: dynamic_power!, trace_fields
+julia> import CalvanaEngine.Power: activity_type, dynamic_power!
 
-julia> using CalvanaEngine.Power: AbstractDynamicModel
+julia> using CalvanaEngine.Power: AbstractActivity, AbstractDynamicModel
 
 julia> struct Switching <: AbstractDynamicModel end    # p = V² F C
 
-julia> trace_fields(::Switching) = (:capacitance,);
+julia> struct SwitchingActivity <: AbstractActivity
+           capacitance::Float64
+       end
 
-julia> function dynamic_power!(p, ::Switching, V, F, X)
-           @views @. p = V^2 * F * X[:, 1]
+julia> activity_type(::Switching) = SwitchingActivity;
+
+julia> function dynamic_power!(p, ::Switching, V, F, a::AbstractVector{SwitchingActivity})
+           for k in eachindex(p, V, F, a)
+               p[k] = V[k]^2 * F[k] * a[k].capacitance
+           end
            return p
        end;
 
-julia> dynamic_power!(zeros(2), Switching(), [0.8, 1.0], [2e9, 1e9], [1e-9; 2e-9;;])
+julia> a = [SwitchingActivity(1e-9), SwitchingActivity(2e-9)];
+
+julia> dynamic_power!(zeros(2), Switching(), [0.8, 1.0], [2e9, 1e9], a)
 2-element Vector{Float64}:
  1.2800000000000002
  2.0
@@ -43,10 +52,10 @@ The supertype of a static power model, which turns each *Channel*'s voltage and 
 into power. A model is a subtype with a method of [`static_voltage!`](@ref), which takes the
 voltages when they change and computes once what depends on them alone, and one of
 [`static_power!`](@ref), which takes the temperatures at every step. A model that needs
-something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is written without it,
-and adds a method of [`instantiate`](@ref) returning its form built for one chip, which holds
-what `static_voltage!` computes and is the form both are called with. [`PowerModel`](@ref)
-pairs one with a dynamic model.
+something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is built for one chip
+by [`instantiate`](@ref) from a value that holds its formula and constants for any chip, such
+as an [`ExponentialLeakageLaw`](@ref), which is not itself a model. [`PowerModel`](@ref) pairs
+one, or the value it is built from, with a dynamic model.
 
 Add the methods to the functions of this module, by `import` or by qualifying them, as for
 [`AbstractDynamicModel`](@ref).
@@ -54,7 +63,7 @@ Add the methods to the functions of this module, by `import` or by qualifying th
 abstract type AbstractStaticModel end
 
 """
-    dynamic_power!(p, model::AbstractDynamicModel, V, F, X) -> p
+    dynamic_power!(p, model::AbstractDynamicModel, V, F, a) -> p
 
 Write into `p`, for each *Channel*, the dynamic power of one whole *Leaf* it covers, in W,
 and return `p`. A dynamic model adds a method.
@@ -64,23 +73,14 @@ whole, never for a part of it: how much of it each *Tile* of the *Leaf* takes is
 afterwards, by the simulation, and the model is not told.
 
 - **`V`** holds each *Channel*'s voltage, in V, and **`F`** its frequency, in Hz.
-- **`X`** holds each *Channel*'s trace values, one row per *Channel* and one column per
-  field, in the order [`trace_fields`](@ref)`(model)` names them.
+- **`a`** holds each *Channel*'s *Activity* values, of the type
+  [`activity_type`](@ref)`(model)` returns.
 
-`p`, `V`, `F` and the rows of `X` are as long as each other, and may be views. A method
-allocates nothing: the simulation calls it whenever a voltage, a frequency or the trace
-changes.
+`p`, `V`, `F` and `a` are as long as each other, and may be views. A method allocates
+nothing: the simulation calls it whenever a voltage, a frequency or an *Activity*'s values
+change.
 """
 function dynamic_power! end
-
-"""
-    trace_fields(model::AbstractDynamicModel) -> Tuple{Vararg{Symbol}}
-
-Return the names of the trace values `model` reads for each *Channel*, in the order of the
-columns of the `X` [`dynamic_power!`](@ref) is passed. A dynamic model adds a method; one
-that reads no trace returns `()`.
-"""
-function trace_fields end
 
 """
     static_voltage!(model::AbstractStaticModel, V) -> model
@@ -115,12 +115,13 @@ at every step.
 function static_power! end
 
 """
-    instantiate(model, channels) -> model, or its form for one chip
+    instantiate(x, channels) -> a model built for one chip
 
-Return `model` built for the *Channels* `channels` describes, the form the simulation calls:
-everything the model needs of each *Channel* from the chip, and everything it can compute
-before the first step, computed once. Called once for each model, when the *Channels* are
-numbered; `model` is not changed, and may be instantiated again for another chip.
+Return the model `x` stands for, built for the *Channels* `channels` describes: everything it
+needs of each *Channel* from the chip, and everything it can compute before the first step,
+computed once. `x` is a model, or what one is built from, such as an
+[`ExponentialLeakageLaw`](@ref). Called once for each, when the *Channels* are numbered; `x` is
+not changed, and may be instantiated again for another chip.
 
 `channels` holds one entry per *Channel*, in the order of the *Channels*:
 
@@ -134,27 +135,29 @@ instantiate(model::AbstractDynamicModel, channels) = model
 instantiate(model::AbstractStaticModel, channels) = model
 
 """
-    PowerModel(dynamic::AbstractDynamicModel, static::AbstractStaticModel)
+    PowerModel(dynamic, static)
 
 A power model: a dynamic model and a static model, evaluated together for the *Tiles* a
-*Node* naming the model covers. Read the two from the fields `dynamic` and `static`.
+*Node* naming the model covers. Read the two from the fields `dynamic` and `static`. In a
+library, each half is a model or what [`instantiate`](@ref) builds one from, such as an
+[`ExponentialLeakageLaw`](@ref); [`power`](@ref) builds both for the chip.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialLeakage, PowerModel
+julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialLeakageLaw, PowerModel
 
-julia> leakage = ExponentialLeakage(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
-                                      tbase=2.0, tnom=318.0, tstep=20.0);
+julia> law = ExponentialLeakageLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                     tbase=2.0, tnom=318.0, tstep=20.0);
 
-julia> cmos = PowerModel(CMOSDynamic(), leakage);
+julia> cmos = PowerModel(CMOSDynamic(), law);
 
-julia> cmos isa PowerModel{CMOSDynamic,ExponentialLeakage}
+julia> cmos isa PowerModel{CMOSDynamic,ExponentialLeakageLaw}
 true
 ```
 """
-struct PowerModel{D<:AbstractDynamicModel,S<:AbstractStaticModel}
-    "The dynamic model."
+struct PowerModel{D,S}
+    "The dynamic model, or what it is built from."
     dynamic::D
-    "The static model."
+    "The static model, or what it is built from."
     static::S
 end

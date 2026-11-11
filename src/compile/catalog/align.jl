@@ -63,9 +63,9 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; catalog) = compile(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, Dict(:dram => 2.5, :cmos => 1.0, :unused => 0.0));
+julia> by_code = align(catalog, PowerModelType, Dict(:dram => 2.5, :cmos => 1.0, :unused => 0.0));
 
-julia> models[1], models[2]    # cmos has code 1, dram code 2: the names sorted
+julia> by_code[1], by_code[2]    # cmos has code 1, dram code 2: the names sorted
 (1.0, 2.5)
 
 julia> align(catalog, PowerModelType, Dict(:cmos => 1.0))

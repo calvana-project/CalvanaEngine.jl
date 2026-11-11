@@ -5,17 +5,14 @@
     NoDynamic()
 
 The dynamic model of a power model that draws no dynamic power: every *Channel*'s is `0`,
-whatever its voltage, frequency and trace. It reads no trace, and [`power`](@ref) does not
-warn about *Tiles* using it that no *Activity* drives.
+whatever its voltage, frequency and *Activity*. It reads [`NoActivity`](@ref) values, and
+[`power`](@ref) does not warn about *Tiles* using it that no *Activity* drives.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: NoDynamic, dynamic_power!, trace_fields
+julia> using CalvanaEngine.Power: NoActivity, NoDynamic, dynamic_power!
 
-julia> trace_fields(NoDynamic())
-()
-
-julia> dynamic_power!(ones(2), NoDynamic(), [0.8, 0.9], [1e9, 2e9], zeros(2, 0))
+julia> dynamic_power!(ones(2), NoDynamic(), [0.8, 0.9], [1e9, 2e9], fill(NoActivity(), 2))
 2-element Vector{Float64}:
  0.0
  0.0
@@ -23,6 +20,6 @@ julia> dynamic_power!(ones(2), NoDynamic(), [0.8, 0.9], [1e9, 2e9], zeros(2, 0))
 """
 struct NoDynamic <: AbstractDynamicModel end
 
-trace_fields(::NoDynamic) = ()
+activity_type(::NoDynamic) = NoActivity
 
-dynamic_power!(p, ::NoDynamic, V, F, X) = fill!(p, 0.0)
+dynamic_power!(p, ::NoDynamic, V, F, a::AbstractVector{NoActivity}) = fill!(p, 0.0)

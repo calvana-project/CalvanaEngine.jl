@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    ExponentialLeakage(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    ExponentialLeakageLaw(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
 
-Leakage power growing exponentially with voltage and with temperature, in proportion to
-*Area*. For a *Channel* whose *Leaf* has *Area* `a`, the leakage of the whole *Leaf*, in W,
+The law of a leakage power growing exponentially with voltage and with temperature, in
+proportion to *Area*: its formula and constants, for any chip. For a *Channel* whose *Leaf* has *Area* `a`, the leakage of the whole *Leaf*, in W,
 is
 
     s = icc · a · V^vexp · vbase^((V − vnom) / vstep) · tbase^((T − tnom) / tstep),
@@ -21,11 +21,11 @@ kelvin.
 - **`tbase`**, **`tnom`** and **`tstep`**: the leakage is multiplied by `tbase` for every
   `tstep` the temperature rises above `tnom`.
 
-The constants are read from the fields of the same names, and hold for any chip:
-[`instantiate`](@ref) builds the model for one chip's *Channels*, as a
-[`BoundExponentialLeakage`](@ref), which is what [`static_voltage!`](@ref) and
-[`static_power!`](@ref) are called with. An
-`icc`, `vbase` or `tbase` of `0` makes the leakage `0` at every voltage and temperature.
+The constants are read from the fields of the same names. A law is not itself a static model:
+[`instantiate`](@ref) builds one from it for one chip's *Channels*, an
+[`ExponentialLeakage`](@ref), which is what [`static_voltage!`](@ref) and
+[`static_power!`](@ref) are called with. An `icc`, `vbase` or `tbase` of `0` makes the leakage
+`0` at every voltage and temperature.
 
 # Errors
 
@@ -34,16 +34,17 @@ reads the step as `1`, where `vstep` or `tstep` is `0`.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: ExponentialLeakage, instantiate, static_power!, static_voltage!
+julia> using CalvanaEngine.Power:
+           ExponentialLeakageLaw, instantiate, static_power!, static_voltage!
 
-julia> leakage = ExponentialLeakage(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
-                                      tbase=2.0, tnom=318.0, tstep=20.0);
+julia> law = ExponentialLeakageLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                     tbase=2.0, tnom=318.0, tstep=20.0);
 
-julia> bound = instantiate(leakage, (; area=[1e-6, 1e-6, 2e-6]));    # their Leaves' Areas
+julia> leakage = instantiate(law, (; area=[1e-6, 1e-6, 2e-6]));    # their Leaves' Areas
 
-julia> static_voltage!(bound, [0.8, 0.9, 0.8]);
+julia> static_voltage!(leakage, [0.8, 0.9, 0.8]);
 
-julia> s = static_power!(zeros(3), bound, [318.0, 318.0, 338.0]);
+julia> s = static_power!(zeros(3), leakage, [318.0, 318.0, 338.0]);
 
 julia> round.(s; digits=6)    # ×2: a voltage step; ×4: a Leaf twice as large, warmer
 3-element Vector{Float64}:
@@ -52,7 +53,7 @@ julia> round.(s; digits=6)    # ×2: a voltage step; ×4: a Leaf twice as large,
  0.064
 ```
 """
-struct ExponentialLeakage <: AbstractStaticModel
+struct ExponentialLeakageLaw
     "The leakage current per unit of *Area* at the nominal point, in A/m²."
     icc::Float64
     "The power the voltage is raised to."
@@ -71,7 +72,7 @@ struct ExponentialLeakage <: AbstractStaticModel
     tstep::Float64
 end
 
-function ExponentialLeakage(;
+function ExponentialLeakageLaw(;
     icc::Real,
     vexp::Real,
     vbase::Real,
@@ -93,23 +94,23 @@ function ExponentialLeakage(;
         @warn "`$(name)` is 0, which would divide by zero; it is read as 1"
         return 1.0
     end
-    return ExponentialLeakage(icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    return ExponentialLeakageLaw(icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
 end
 
 """
-    BoundExponentialLeakage
+    ExponentialLeakage
 
-An [`ExponentialLeakage`](@ref) built for one chip's *Channels* by [`instantiate`](@ref): the
-form [`static_voltage!`](@ref) and [`static_power!`](@ref) are called with. Read the model it
-was built from from the field `model`, and each *Channel*'s current at the nominal point,
+The static model of an [`ExponentialLeakageLaw`](@ref), built for one chip's *Channels* by
+[`instantiate`](@ref): what [`static_voltage!`](@ref) and [`static_power!`](@ref) are called
+with. Read its law from the field `law`, and each *Channel*'s current at the nominal point,
 `icc` times its *Leaf*'s *Area*, in A, from the field `scale`.
 
 Note that it is not shared between two simulations, or two threads: `static_voltage!` writes
 into it. Until `static_voltage!` is first called, `static_power!` returns `NaN`.
 """
-struct BoundExponentialLeakage <: AbstractStaticModel
-    "The model this was built from."
-    model::ExponentialLeakage
+struct ExponentialLeakage <: AbstractStaticModel
+    "The law this was built from."
+    law::ExponentialLeakageLaw
     "Each *Channel*'s current at the nominal point, `icc` times its *Leaf*'s *Area*, in A."
     scale::Vector{Float64}
     "`log(vbase) / vstep`, so that `vbase^((V - vnom) / vstep)` is one `exp`."
@@ -120,8 +121,8 @@ struct BoundExponentialLeakage <: AbstractStaticModel
     factor::Vector{Float64}
 end
 
-function instantiate(model::ExponentialLeakage, channels)
-    (; icc, vbase, vstep, tbase, tstep) = model
+function instantiate(law::ExponentialLeakageLaw, channels)
+    (; icc, vbase, vstep, tbase, tstep) = law
     # Everything the hot loop would otherwise recompute at every call is computed here, once
     # for the chip. A leakage of 0 is held as a scale of 0 and rates of 0, so that no base
     # of 0 meets `log`, and no exponent can overflow and meet the 0 as `0 * Inf`, NaN.
@@ -131,12 +132,12 @@ function instantiate(model::ExponentialLeakage, channels)
     temperature_rate = silent ? 0.0 : log(tbase) / tstep
     # NaN until the first voltage is given: forgetting it shows, where 0 W would not.
     factor = fill(NaN, length(scale))
-    return BoundExponentialLeakage(model, scale, voltage_rate, temperature_rate, factor)
+    return ExponentialLeakage(law, scale, voltage_rate, temperature_rate, factor)
 end
 
-function static_voltage!(bound::BoundExponentialLeakage, V)
-    (; scale, voltage_rate, factor) = bound
-    (; vexp, vnom) = bound.model
+function static_voltage!(leakage::ExponentialLeakage, V)
+    (; scale, voltage_rate, factor) = leakage
+    (; vexp, vnom) = leakage.law
     # The voltage's part, V^vexp · vbase^((V - vnom) / vstep), is fixed between voltage
     # changes, so it is computed here and not at every step: the step is then one `exp` per
     # Channel, with no `log`, and vectorizes. Measured over 4,096 and 262,144 Channels, the
@@ -150,12 +151,12 @@ function static_voltage!(bound::BoundExponentialLeakage, V)
     else
         @. factor = scale * exp(vexp * log(V) + voltage_rate * (V - vnom))
     end
-    return bound
+    return leakage
 end
 
-function static_power!(s, bound::BoundExponentialLeakage, T)
-    (; factor, temperature_rate) = bound
-    tnom = bound.model.tnom
+function static_power!(s, leakage::ExponentialLeakage, T)
+    (; factor, temperature_rate) = leakage
+    tnom = leakage.law.tnom
     @. s = factor * exp(temperature_rate * (T - tnom))
     return s
 end

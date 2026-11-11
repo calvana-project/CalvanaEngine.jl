@@ -1,0 +1,114 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    Workload
+
+What writes the *Activity* values a chip's power reads: workload models, and
+[`workload`](@ref), which sets up the workloads of a chip's power for a simulation to advance.
+A workload runs *Streams*, one per *Activity*; it is given one *Entry* per *Stream* and clock
+domain, and gives each a sequence of *Quanta*, which the manager turns into each step's values
+at the frequencies and voltages the simulation runs at.
+
+| File | Holds |
+|---|---|
+| `interface.jl` | [`AbstractWorkloadModel`](@ref) and the methods a model adds: [`next_quantum!`](@ref), [`requirement_type`](@ref), [`rewind!`](@ref), and optionally [`barrier_type`](@ref), [`idle_activity`](@ref) and [`default_report`](@ref), with [`AbstractWorkloadReport`](@ref); and the methods a value a model is built from adds: [`instantiate`](@ref CalvanaEngine.Power.instantiate), a function of `Power`, [`activity_type`](@ref CalvanaEngine.Power.activity_type), and optionally `idle_activity` |
+| `requirement.jl` | [`AbstractRequirement`](@ref), how much a *Quantum* asks for, [`Seconds`](@ref) and [`Cycles`](@ref), and [`amount`](@ref) and [`service_rate`](@ref) |
+| `quantum.jl` | [`Quantum`](@ref), a *Quantum* that carries what it waits for before it starts, and [`AllOf`](@ref) and [`AnyOf`](@ref), the conditions it combines |
+| `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |
+| `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
+| `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
+| `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
+| `tools.jl` | [`validate_workload_model`](@ref), which checks a model's interface, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref) and [`frozen_trace`](@ref), which turn a run into traces, of its *Quanta* and of its steps |
+| `sampling.jl` | [`ShapedGaussian`](@ref), a distribution of values within a range, gathered around its centre as tightly as asked |
+| `models/stochastic.jl` | [`SampleLibrary`](@ref), a library of samples, and [`StochasticWorkload`](@ref), the closed-loop workload model built from it for one chip, drawing its sequences at random |
+| `models/trace_replay.jl` | [`TraceData`](@ref), a sequence of *Quanta* given in advance, and [`TraceReplay`](@ref), the workload model built from it for one chip, replaying it |
+| `models/roofline/` | the roofline, an add-on built on the interface any model uses: [`Roofline`](@ref), a kind of requirement bound by the clock up to a [`knee`](@ref) and by memory above it, and [`RooflineKernels`](@ref), kernels written as a trace, as one piece or with the core and its memory apart; its power is [`RooflineDynamic`](@ref CalvanaEngine.Power.RooflineDynamic), in `Power` |
+
+Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
+name.
+"""
+module Workload
+
+# How the module is split. A workload model says only what happens: each Entry's next Quantum,
+# a value and how much work it holds, in cycles or seconds (`next_quantum!`). The manager,
+# `ChipWorkload`, owns every question of time for every model alike: rounding to the step,
+# mixing within it, serving at the frequency, cutting at control intervals, ends, barriers and
+# the account of progress. Those are functions of the Quanta alone, so written once here they
+# hold for every model, and a model is a short file. The whole design, with its formulas, is in
+# `docs/src/workload/structure.md`.
+
+using Random: Random, AbstractRNG, SamplerTrivial, Xoshiro, randn
+using ..Power:
+    AbstractActivity,
+    ChipPower,
+    PowerModel,
+    RooflineActivity,
+    activity_names,
+    activity_type,
+    combine_activities,
+    dynamic_channels,
+    models
+import ..Power: activity_type, instantiate
+using ..Utilities: _as_written
+
+include("interface.jl")
+include("requirement.jl")
+include("quantum.jl")
+include("chip_workload.jl")
+include("stepping.jl")
+include("averaging.jl")
+include("workload_setup.jl")
+include("reroute.jl")
+include("tools.jl")
+include("sampling.jl")
+include("models/trace_replay.jl")
+include("models/stochastic.jl")
+include("models/roofline/roofline.jl")
+include("models/roofline/kernels.jl")
+
+"""
+    instantiate(w, setup) -> AbstractWorkloadModel
+
+Return the workload model `w` stands for, built for the *Entries* `setup` describes. `w` is a
+workload model, or what one is built from, such as a [`TraceData`](@ref) or a
+[`SampleLibrary`](@ref). A workload model that needs nothing of the *Entries* adds no method:
+it is returned as it is.
+
+An *Entry* is a cursor to the model: a reader of one *Stream*'s sequence, which keeps its own
+position in it. `setup` holds:
+
+- **`nstreams`**, the number of *Streams* `w` runs, numbered in the order it was given them;
+- **`stream`**, each *Entry*'s *Stream* number, in the order of the *Entries*: the *Entries* of
+  one *Stream* each read its one sequence, at their own pace;
+- **`seed`**, a `UInt64` of `w`'s own, from which a workload that draws builds its generators.
+
+Nothing else of the chip reaches a model: an *Entry*'s clock, nominal frequency, how it waits
+for its *Stream*'s other *Entries* and its idle value are the manager's.
+"""
+instantiate(w::AbstractWorkloadModel, setup) = w
+
+# --- what a workload model is ---------------------------------------------------------------
+public AbstractWorkloadModel, AbstractWorkloadReport
+public next_quantum!, Quantum, AllOf, AnyOf, requirement_type, rewind!, barrier_type
+public default_report, idle_activity
+
+# --- what a Quantum asks for -------------------------------------------------------------------
+public AbstractRequirement, Seconds, Cycles, amount, service_rate
+
+# --- the stage and its manager --------------------------------------------------------------
+public workload,
+    ChipWorkload, next_input!, reset!, activity_values, report, history, entries
+public Reroute
+
+# --- writing and checking a workload ---------------------------------------------------------
+public validate_workload_model, dry_run, as_trace, frozen_trace
+
+# --- the models ------------------------------------------------------------------------------
+public TraceData, TraceReplay
+public SampleLibrary, StochasticWorkload, ShapedGaussian
+
+# --- the roofline, an add-on ------------------------------------------------------------------
+public Roofline, knee, RooflineKernels
+
+end # module Workload

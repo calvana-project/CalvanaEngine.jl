@@ -66,7 +66,7 @@ The walk through at the end of this page builds one.
 
  each step:  static_power!(chip_power, T)        ─► s, W per static Channel
  on a voltage change:  static_voltage!(chip_power, V)
- on a phase, V or F change:  dynamic_power!(chip_power, V, F, X)  ─► p, W per dynamic Channel
+ on a phase, V or F change:  dynamic_power!(chip_power, V, F, values)  ─► p, W per dynamic Channel
  once, for the thermal model:  dynamic_map(chip_power), static_map(chip_power)   Tiles × Channels
 ```
 
@@ -83,11 +83,92 @@ The walk through at the end of this page builds one.
   *Channel*** is one powered *Tile*, since static power reads its temperature.
 - **The steps allocate nothing.** `T` holds every *Tile*'s temperature by *Tile* number, the
   states and the *Boundary Tiles* together; `V` and `F` hold each domain's value by code, as
-  `align(catalog, VoltageDomain, …)` orders them; `X` holds the trace, a row per *Activity*.
+  `align(catalog, VoltageDomain, …)` orders them; `values` holds, for each model, its dynamic
+  *Channels*' *Activity* values, in the type the model reads.
+- **A dynamic model names what it reads**, with
+  [`activity_type`](@ref CalvanaEngine.Power.activity_type): `CMOSDynamic` reads
+  [`CMOSActivity`](@ref CalvanaEngine.Power.CMOSActivity) values, `C_eq`, `C_off` and `P_act`.
+  Each model is given values of its own type only, so two models whose fields share a name
+  never read each other's. [`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)
+  says which *Activity*, domains and model each dynamic *Channel* stands for.
 - **A power model is a pair**, [`PowerModel`](@ref CalvanaEngine.Power.PowerModel): a dynamic
   model and a static one, each written once and built for one chip by `instantiate`. The engine
   ships one, [`power_models`](@ref CalvanaEngine.Power.power_models)`()`, with illustrative
   constants; a caller adds their own.
+
+## From the *Activities* to their values
+
+```text
+ ChipPower ── activity_names, dynamic_channels ─┐
+ each workload, with the Streams it runs ───────┴─► workload ─► ChipWorkload   the Entries, the routes,
+                                                                               the buffers, the reports
+ each event:  next_input!(wl, F, V, steps_left, dt)   ─► the steps until the next values run out
+              dynamic_power!(chip_power, V, F, activity_values(wl))
+```
+
+- **A *Workload* runs *Streams*,** one per *Activity*: [`workload`](@ref
+  CalvanaEngine.Workload.workload) pairs each workload with the *Activities* whose values it
+  writes, by name, and refuses an *Activity* run twice or by none.
+- **An *Entry* is one *Stream* on one clock domain.** A workload's progress may follow the
+  frequency, so a *Stream* whose *Tiles* are in two clock domains has two *Entries*, and
+  `multiclock` says how they run: `:duplicate`, each at its own pace, or `:link`, waiting for
+  each other at each *Quantum*'s end, holding an idle value meanwhile.
+- **A workload model gives *Quanta*; the manager makes the steps.** A *Quantum* is one value
+  and how much it asks for, [`Seconds`](@ref CalvanaEngine.Workload.Seconds) or
+  [`Cycles`](@ref CalvanaEngine.Workload.Cycles); [`next_quantum!`](@ref
+  CalvanaEngine.Workload.next_quantum!) gives an *Entry*'s next one. Rounding to the step,
+  mixing the *Quanta* that fall within one through [`combine_activities`](@ref
+  CalvanaEngine.Power.combine_activities), serving them at the *Entry*'s frequency, cutting
+  them at control instants, waiting at the barriers a [`Quantum`](@ref
+  CalvanaEngine.Workload.Quantum) may carry, and counting the progress are the manager's,
+  written once for every model.
+- **A power model and a workload are locked by a type.** A dynamic model names the
+  [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) it reads, and the workload of
+  each *Stream* it is driven by must write it, or be wrapped in [`Reroute`](@ref
+  CalvanaEngine.Workload.Reroute), whose function converts each value at the voltage and
+  frequency of each *Channel* it reaches.
+- **Events, not steps.** [`next_input!`](@ref CalvanaEngine.Workload.next_input!) writes the
+  *Entries* whose values have run out, and returns the steps until the first next ones do, at
+  most `steps_left`, the steps to the next instant `F` or `V` may change.
+- **An *Entry*'s values reach every dynamic *Channel* of its *Stream* and clock**, whatever the
+  *Channel*'s voltage domain and power model.
+- **A *Stream*'s settings sit where it meets its workload:** `[trace => [:COMPUTE =>
+  (multiclock = :link, at_end = :restart, idle = …), :MEMORY]]`, and the keywords `multiclock`
+  and `at_end` give the default for every *Stream*. `at_end` is what a *Stream* does when its
+  sequence ends: start again (`:restart`), hold the last values (`:hold`), hold the idle value
+  (`:idle`), or idle until the workload's other such *Streams* end and start again with them
+  (`:restart_together`). `until`, for the run: at the first end (`:first`), once every
+  *Stream* has ended (`:last`) or ended a number of times, or never (`:limit`), the
+  simulation's own limit ending it. A workload only says how to go back to its start,
+  [`rewind!`](@ref CalvanaEngine.Workload.rewind!); the rest is written once, for every
+  workload.
+- **The run's result is its history,** [`history`](@ref CalvanaEngine.Workload.history): one
+  row per event and *Entry*, saying who wrote it (`state`), with the event's progress, the time
+  its work would take at the nominal frequency, and the time it was served, each *Entry*'s rows
+  covering every
+  step with no gap; what each *Entry* is, in [`entries`](@ref CalvanaEngine.Workload.entries); [`report`](@ref CalvanaEngine.Workload.report) gives the same of
+  the current event while the run goes on. With `record=false` none is kept, and the call
+  allocates nothing.
+- **A workload is written without a chip** and its model built for one by
+  `instantiate(w, setup)`, given its *Entries* in numbers; `instantiate(w, chip_power,
+  streams)` builds one by hand. What is written is not itself a model: a
+  [`TraceData`](@ref CalvanaEngine.Workload.TraceData) becomes a
+  [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay), a
+  [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) a
+  [`StochasticWorkload`](@ref CalvanaEngine.Workload.StochasticWorkload).
+  [`validate_workload_model`](@ref CalvanaEngine.Workload.validate_workload_model) checks a new one,
+  [`dry_run`](@ref CalvanaEngine.Workload.dry_run) runs one alone, and
+  [`as_trace`](@ref CalvanaEngine.Workload.as_trace) and
+  [`frozen_trace`](@ref CalvanaEngine.Workload.frozen_trace) turn a run into traces, of its
+  *Quanta* and of its steps. The engine ships
+  `TraceReplay`, which replays a sequence given in advance, as phases in seconds or as *Quanta*
+  of cycles and seconds, and `StochasticWorkload`, which draws
+  *Quanta* from a library of samples, each of so many cycles, which run faster at a higher
+  frequency, or of so many seconds, which last the same at any. An add-on,
+  [the roofline](workload/roofline.md), writes kernels bound by the clock or by memory.
+
+Why the workload is built this way, with the formulas it computes, is on its own page:
+[How the workload is built](workload/structure.md).
 
 ## Words and the values that hold them
 
@@ -111,7 +192,10 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Domain* | a typed symbol, `VoltageDomain(:VC_CORE)` or `ClockDomain(…)` | `voltage_domain(tree, node)`, `clock_domain(tree, node)` | the tree and its memberships |
 | *Tolerance* | a `Float64` | [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance)`(flat)` | declared by the *Floorplan*, or a default |
 | *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
-| *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`, a row of the trace each | the caller |
+| *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |
+| *Stream* | its *Activity*'s name, a `Symbol` | the *Streams* paired with a workload in `workload(chip_power, [w => [:COMPUTE]])`; an *Entry*'s `stream` in `entries(wl)` | the caller |
+| *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl)`; its *Stream* and clock in `entries(wl)` | `workload` |
+| *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` or `value => Seconds(t)` | what `next_quantum!(w, e)` returns | the workload model |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from

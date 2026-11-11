@@ -14,14 +14,16 @@ Everything is passed as numbers: names are turned into them beforehand, through 
   returns them for `chip`, from a library such as [`power_models`](@ref)`()`.
 - **`activities`** lists each *Activity* as its name and the *Tiles* it drives, by number:
   `[:COMPUTE => tiles(catalog, "/S0/C0"), …]`, with
-  [`tiles`](@ref CalvanaEngine.Compile.Catalog.tiles). The order is that of the trace's rows.
+  [`tiles`](@ref CalvanaEngine.Compile.Catalog.tiles). The order numbers the *Activities* in
+  [`dynamic_channels`](@ref).
 
 The *Channels*:
 
 - **A powered *Tile*** is one whose *Leaf* has a power model; a *Tile* with no *Leaf*, such as
   a heatsink's, has no *Channel*.
 - **A dynamic *Channel*** stands for every powered *Tile* driven by one *Activity* with one
-  voltage domain, one clock domain and one power model. **A static *Channel*** stands for one
+  voltage domain, one clock domain and one power model. A *Tile* whose model's dynamic part is
+  [`NoDynamic`](@ref) has none, driven or not. **A static *Channel*** stands for one
   powered *Tile*, those held at a fixed temperature included, since their power is reported.
 - **Each model's *Channels* are consecutive**, the models in the order of their codes.
 
@@ -33,7 +35,7 @@ Each model is built for its *Channels* by [`instantiate`](@ref): a static model 
 Throws `ArgumentError`:
 
 - where `models` was aligned for another compiled chip, whose codes may differ;
-- where two *Activities* share a name, since each names one row of the trace;
+- where two *Activities* share a name, since each names one stream of values;
 - where an *Activity* drives *Tiles* with no power model, naming the *Activity* and the
   *Tiles*.
 
@@ -46,7 +48,8 @@ whose model has a dynamic part other than [`NoDynamic`](@ref): they draw no dyna
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: power, power_models, dynamic_power!, trace_fields
+julia> using CalvanaEngine.Power:
+           CMOSActivity, dynamic_channels, dynamic_power!, power, power_models
 
 julia> using CalvanaEngine.Vocabulary: PowerModelType
 
@@ -78,18 +81,19 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_models());
+julia> power_models_by_code = align(catalog, PowerModelType, power_models());
 
-julia> chip_power = power(chip, models; activities=[:COMPUTE => tiles(catalog, "/CORE")])
+julia> activities = [:COMPUTE => tiles(catalog, "/CORE")];
+
+julia> chip_power = power(chip, power_models_by_code; activities)
 ChipPower: 1 dynamic and 4 static Channels, 1 power model
 
-julia> trace_fields(chip_power)
-3-element Vector{Symbol}:
- :ceq
- :coff
- :pact
+julia> dynamic_channels(chip_power)
+(activity = [1], voltage = [1], clock = [1], model = [1])
 
-julia> dynamic_power!(chip_power, [0.8], [2e9], [1e-9 0.0 0.0])    # the whole core, in W
+julia> values = ([CMOSActivity(1e-9, 0.0, 0.0)],);    # the one model's one Channel
+
+julia> dynamic_power!(chip_power, [0.8], [2e9], values)    # the whole core, in W
 1-element Vector{Float64}:
  1.2800000000000002
 ```
@@ -114,8 +118,12 @@ function power(
     _refuse_unpowered(activities, driven, powered)
 
     # The dynamic Channels: one per (model, Activity, voltage domain, clock domain), sorted in
-    # that order, so that each model's Channels are consecutive.
-    pairs = [(tile, i) for (i, tiles) in enumerate(driven) for tile in tiles]
+    # that order, so that each model's Channels are consecutive. A Tile whose model draws no
+    # dynamic power has none, driven or not: there is nothing for an Activity to give it.
+    pairs = [
+        (tile, i) for (i, tiles) in enumerate(driven) for
+        tile in tiles if !(models[model_code[tile]].dynamic isa NoDynamic)
+    ]
     key(tile, i) = (Int(model_code[tile]), i, Int(voltage[tile]), Int(clock[tile]))
     channel_keys = sort!(unique(key(tile, i) for (tile, i) in pairs))
     channel = Dict(k => j for (j, k) in enumerate(channel_keys))
@@ -146,14 +154,13 @@ function power(
             instantiate(models[code].static, (; area=leaf_area.(static_tiles[range]))),
         ) for (code, range) in zip(used, static_ranges)
     )
-    fields = Symbol[]
-    for model in built, field in trace_fields(model.dynamic)
-        field in fields || push!(fields, field)
-    end
-    column = Dict(field => c for (c, field) in enumerate(fields))
-    columns = [
-        Int[column[field] for field in trace_fields(model.dynamic)] for model in built
-    ]
+    position = Dict(code => j for (j, code) in enumerate(used))
+    dynamic_channels = (
+        activity=Int[k[2] for k in channel_keys],
+        voltage=Int[k[3] for k in channel_keys],
+        clock=Int[k[4] for k in channel_keys],
+        model=Int[position[k[1]] for k in channel_keys],
+    )
 
     K = length(channel_keys)
     with_voltage = [k for k in 1:K if !iszero(channel_keys[k][3])]
@@ -165,9 +172,8 @@ function power(
         static_ranges,
         dynamic_map,
         static_map,
-        fields,
-        Int[k[2] for k in channel_keys],
-        columns,
+        Symbol[name for (name, _) in activities],
+        dynamic_channels,
         _Gather(with_voltage, Int[channel_keys[k][3] for k in with_voltage]),
         _Gather(with_clock, Int[channel_keys[k][4] for k in with_clock]),
         _Gather(
@@ -177,7 +183,6 @@ function power(
         zeros(K),
         zeros(K),
         zeros(K),
-        zeros(K, maximum(length, columns; init=0)),
         zeros(S),
         zeros(S),
         zeros(S),
@@ -219,7 +224,7 @@ function _refuse_repeated(activities)
         ArgumentError(
             "the Activities " *
             join(("`:$(name)`" for name in repeated), ", ") *
-            " are listed more than once; each names one row of the trace, so list each " *
+            " are listed more than once; each names one stream of values, so list each " *
             "once, with every Tile it drives",
         ),
     )
