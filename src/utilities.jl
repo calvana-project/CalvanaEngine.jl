@@ -4,8 +4,7 @@
 """
     Utilities
 
-Helpers every other module of the package uses, none of them for a caller: how an error
-message shows a type or a value.
+Internal helpers shared by the package's modules. None of them is for a caller.
 """
 module Utilities
 
