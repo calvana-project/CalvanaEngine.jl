@@ -1,0 +1,9 @@
+# The JuliaFormatter every Calvana package is formatted with, locally and in CI. The version is
+# pinned exactly: a newer release can format the same code differently and fail CI on code no
+# one changed. To upgrade, change the version here, propagate it, and commit what the new
+# version reformats in the same pull request.
+[deps]
+JuliaFormatter = "98e50ef6-434e-11e9-1051-2b60c6c9e899"
+
+[compat]
+JuliaFormatter = "=2.14.11"
