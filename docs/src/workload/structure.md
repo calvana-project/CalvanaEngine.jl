@@ -49,9 +49,10 @@ Three properties shape the rest of the design:
 
 - **The workload's timing is closed-loop.** A piece of work bound by the clock takes longer at
   a lower frequency: each *Quantum* carries the law of its time, which the manager evaluates at
-  the frequency in force, so the steps cannot be computed ahead of the simulation. What the work
-  is does not depend on the run: a model is told neither the frequency nor the voltage, and a
-  decision that depends on how the run goes is the simulation's.
+  the frequency in force, so the steps cannot be computed ahead of the simulation. What a
+  model's *Quanta* are, their values and what each asks for, does not depend on the run: a model
+  is told neither the frequency nor the voltage, and a decision that depends on how the run goes
+  is the simulation's.
 - **It runs inside the simulation's loop.** Every call allocates nothing, and checks nothing that
   setup could check once.
 - **Its result is an account, not a metric.** A run keeps what was served, when and at what

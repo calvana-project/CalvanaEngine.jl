@@ -90,6 +90,7 @@ function dynamic_power!(p, ::RooflineDynamic, V, F, a::AbstractVector{RooflineAc
         # One comparison gives the busy cycles, min(F, κ), and memory's share, min(F, κ) / κ,
         # which at a knee of 0, a copy's, would be 0 / 0: memory is then busy at every
         # frequency, 0 Hz included, since a copy runs whatever the clock.
+        # `busy` equals min(F, κ) for every knee but NaN, which a value must not hold.
         below = F[k] < knee
         busy = ifelse(below, F[k], knee)
         share = ifelse(below, F[k] / knee, 1.0)
