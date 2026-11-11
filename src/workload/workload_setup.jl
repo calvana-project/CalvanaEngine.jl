@@ -306,15 +306,29 @@ function _check_combinable(T::Type)
     # means: an integer field fails only where a mean is not whole, which depends on the data,
     # so the run would stop at some step, possibly far in.
     _mixed_by_default(T) || return nothing
+    field = _unaverageable_field(T)
+    isnothing(field) && return nothing
+    name, F = field
+    return throw(
+        ArgumentError(
+            "the Activity type `$(nameof(T))` has the field `$(name)`, a `$(F)`, which " *
+            "the default `combine_activities` cannot average; add a method of " *
+            "`combine_activities` for `$(nameof(T))` saying how its values mix",
+        ),
+    )
+end
+
+"""
+    _unaverageable_field(T::Type) -> Union{Nothing,Tuple{Symbol,Type}}
+
+Return the name and type of the first field of `T` that a mean taken field by field cannot
+hold, an integer or no real number; `nothing` where every field is a real number that is
+not an integer.
+"""
+function _unaverageable_field(T::Type)
     for (name, F) in zip(fieldnames(T), fieldtypes(T))
         F <: Real && !(F <: Integer) && continue
-        throw(
-            ArgumentError(
-                "the Activity type `$(nameof(T))` has the field `$(name)`, a `$(F)`, which " *
-                "the default `combine_activities` cannot average; add a method of " *
-                "`combine_activities` for `$(nameof(T))` saying how its values mix",
-            ),
-        )
+        return (name, F)
     end
     return nothing
 end

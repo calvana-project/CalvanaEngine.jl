@@ -198,17 +198,16 @@ Throw `ArgumentError` where a field of `S`, the samples' *Activity* type, is not
 a *Quantum* blending several samples can average, an integer or no number at all, naming it.
 """
 function _check_blendable(S::Type)
-    for (name, F) in zip(fieldnames(S), fieldtypes(S))
-        F <: Real && !(F <: Integer) && continue
-        throw(
-            ArgumentError(
-                "the samples' values, of the type `$(nameof(S))`, have the field `$(name)`, a " *
-                "`$(F)`, which a Quantum blending several samples cannot average; give `mix` " *
-                "counts of 1 only, or values whose fields are real numbers, not integers",
-            ),
-        )
-    end
-    return nothing
+    field = _unaverageable_field(S)
+    isnothing(field) && return nothing
+    name, F = field
+    return throw(
+        ArgumentError(
+            "the samples' values, of the type `$(nameof(S))`, have the field `$(name)`, a " *
+            "`$(F)`, which a Quantum blending several samples cannot average; give `mix` " *
+            "counts of 1 only, or values whose fields are real numbers, not integers",
+        ),
+    )
 end
 
 """
