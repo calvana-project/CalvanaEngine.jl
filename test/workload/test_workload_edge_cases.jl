@@ -109,6 +109,29 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
         @test _step_values(r) ≈ exact atol = _EXACT
     end
 
+    @testset "a repetition too short for the step to resolve raises, not spins, naming it" begin
+        # 1e-300 s added to an instant inside a step of 1 ms leaves it where it was: started
+        # again, the repetition ended at the same instant for ever.
+        message(name) =
+            "the Stream `:$(name)` repeats in less than Float64 can resolve in a step: at " *
+            "1.0e9 Hz, in steps of 0.001 s"
+        @test_throws message(:S) _run_alone([[1e-300 => busy, 3e-300 => half]]; restart...)
+        # In a group, the Entries that wait for each other each repeat at that instant.
+        two = (; streams=[:A, :B], clocks=[[1], [1]])
+        @test_throws message(:A) _run_alone(
+            [[1e-300 => busy], [3e-300 => half]]; two..., at_end=:restart_together
+        )
+        waiter = [Quantum(busy, Seconds(1e-300), (2 => 1,))]
+        @test_throws message(:B) _run_alone([waiter, [1e-300 => half]]; two..., restart...)
+        @test_throws message(:S) _run_alone(
+            [[1e-300 => busy]];
+            streams=[:S => (multiclock=:link,)],
+            clocks=[[1, 2]],
+            F=[1e9, 1e9],
+            restart...,
+        )
+    end
+
     @testset "a repetition of no time is the limit: every end at once" begin
         @test _run_alone([[0.0 => busy]]; at_end=:restart, until=3).now == 0
     end

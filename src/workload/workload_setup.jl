@@ -81,6 +81,9 @@ Throws `ArgumentError`, naming the *Streams*:
   and adds no method of [`combine_activities`](@ref CalvanaEngine.Power.combine_activities),
   whose default averages each field, naming the type and the field.
 
+Its runs throw too: [`next_input!`](@ref) throws `ArgumentError` where a *Stream* repeats in
+less than Float64 can resolve in a step, naming it.
+
 # Examples
 A core whose one *Activity* replays a trace, set up and stepped:
 ```jldoctest
@@ -674,6 +677,7 @@ function _bind(w, streams, setup, routes, record::Bool, at_end, goal::Int)
         zeros(Int, n),
         ones(n),
         zeros(n),
+        fill(-1.0, n),
         fill(-1.0, n),
         zeros(n),
         zeros(n),

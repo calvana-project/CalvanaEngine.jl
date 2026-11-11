@@ -142,6 +142,9 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     run waits for, its first end under `:first` and `:last`, as a fraction of the step; `-1`
     for none."
     const ended_at::Vector{Float64}
+    "Where in the step under way each *Entry*'s sequence last ended, as a fraction of the step;
+    `-1` for none."
+    const last_end::Vector{Float64}
     "Each *Entry*'s progress in its current event: the time, in s, its work would take at its
     nominal frequency."
     const progress::Vector{Float64}
@@ -415,8 +418,13 @@ otherwise.
 
 # Errors
 
-Throws `ArgumentError` where *Entries* wait for each other with none able to go on, naming
-them.
+Throws `ArgumentError`:
+
+- where *Entries* wait for each other with none able to go on, naming them;
+- where a *Stream* repeats in less than Float64 can resolve in a step, `eps(1.0)` of it, about
+  2.2e-16: such a repetition takes time, yet adding it to an instant of the step leaves the
+  instant where it was, so it would end and start again there for ever. The message names the
+  *Stream*, its frequency and `dt`.
 """
 function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
     if wl.closing

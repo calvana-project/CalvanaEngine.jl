@@ -31,7 +31,7 @@ function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
     for e in eachindex(b.held)
         written = iszero(b.held[e])
         b.writing[e] = b.fresh[e] = written
-        b.ended_at[e] = -1.0
+        b.ended_at[e] = b.last_end[e] = -1.0
         # The uncoupled path sets the rest itself, at the end of each Entry's step.
         (written && b.coupled) || continue
         b.filled[e] = 0.0
@@ -42,7 +42,7 @@ function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
         while true
             e, at = _next_event(b, dt)
             iszero(e) && break
-            b.live[e] ? _finish!(b, e, dt) : _start!(b, e)
+            b.live[e] ? _finish!(b, e, dt) : _start!(b, e, dt)
         end
         for e in eachindex(b.held)
             b.writing[e] && _fill!(b, e, steps_left, dt)
@@ -77,7 +77,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
             quantum = next_quantum!(b.workload, e)
             if isnothing(quantum)
                 b.value[e], b.served[e], b.filled[e] = value, served, filled
-                _end!(b, e)
+                _end!(b, e, dt)
                 continue
             end
             value, kind, after = _parts(quantum)
@@ -382,13 +382,13 @@ sequence, has gone on to a later repetition, or will not start again.
 end
 
 """
-    _start!(b::_Bound, e::Int) -> Nothing
+    _start!(b::_Bound, e::Int, dt::Float64) -> Nothing
 
 Start *Entry* `e`'s next *Quantum*, or have it wait: for its `link`ed *Entries* before it is
 drawn, then for its barrier; or apply what its *Stream* does at its end where its sequence
 has ended.
 """
-@inline function _start!(b::_Bound, e::Int)
+@inline function _start!(b::_Bound, e::Int, dt::Float64)
     w = b.waits
     if !w.pending[e]
         # `link` holds an Entry back before its next Quantum is drawn, so that a sequence's end
@@ -399,7 +399,7 @@ has ended.
         end
         quantum = next_quantum!(b.workload, e)
         if isnothing(quantum)
-            _end!(b, e)
+            _end!(b, e, dt)
             return nothing
         end
         value, kind, after = _parts(quantum)
@@ -431,11 +431,19 @@ was given, where `b` records its history and `e` is in its sequence's first repe
 end
 
 """
-    _end!(b::_Bound, e::Int) -> Nothing
+    _end!(b::_Bound, e::Int, dt::Float64) -> Nothing
 
-Apply, where in the step it ends, what *Entry* `e`'s *Stream* does at its end.
+Apply, where in the step it ends, what *Entry* `e`'s *Stream* does at its end. Throw
+`ArgumentError` where its repetition took time and yet ended less than Float64 can resolve
+in the step after the one before it, naming its *Stream*.
 """
-function _end!(b::_Bound, e::Int)
+function _end!(b::_Bound, e::Int, dt::Float64)
+    # A repetition too short for the step to resolve is refused here, where every way of
+    # repeating ends. Its time added to the instant leaves the instant where it was, so it
+    # would end and start again at that instant for ever. Two ends are compared only within
+    # one step, since an instant is a fraction of the step it is in.
+    (b.had[e] && b.filled[e] - b.last_end[e] < eps(1.0)) && _too_short(b, e, dt)
+    b.last_end[e] = b.filled[e]
     before = b.ended[e]
     b.ended[e] += 1
     policy = b.at_end[b.stream[e]]
@@ -465,6 +473,24 @@ function _end!(b::_Bound, e::Int)
     # A later repetition, or an end for good, may meet what another Entry waits for.
     b.coupled && _release!(b, b.filled[e])
     return nothing
+end
+
+"""
+    _too_short(b::_Bound, e::Int, dt::Float64)
+
+Throw `ArgumentError` naming the *Stream* of *Entry* `e` of `b`, its frequency and `dt`: its
+sequence repeats in less than Float64 can resolve in a step of `dt`.
+"""
+@noinline function _too_short(b::_Bound, e::Int, dt::Float64)
+    return throw(
+        ArgumentError(
+            "the Stream `:$(b.streams[b.stream[e]])` repeats in less than Float64 can " *
+            "resolve in a step: at $(_as_written(b.frequency[e])) Hz, in steps of " *
+            "$(_as_written(dt)) s, a repetition ended within $(_as_written(eps(1.0))) of a " *
+            "step of the one before, and would start again there for ever; give its " *
+            "sequence more time, or the run a longer `dt`",
+        ),
+    )
 end
 
 """

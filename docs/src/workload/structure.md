@@ -385,6 +385,16 @@ again, under `:restart` or `:restart_together`, and it counts as every end `unti
 or its workload's ([`idle_activity`](@ref CalvanaEngine.Workload.idle_activity)); setup refuses
 one without, so nothing can fail mid-run for the lack of it.
 
+**A repetition shorter than Float64 can resolve in the step** is refused where it ends. It
+takes time, so it is started again, but its time added to an instant of the step leaves the
+instant where it was, as `0.3 + 1e-17` is `0.3` in Float64: it would end and start again at
+that instant for ever. Where an *Entry*'s repetition took time and ended less than
+`eps(1.0)`, about ``2.2 \times 10^{-16}``, of a step after its previous end in the same step,
+`next_input!` throws `ArgumentError` naming its *Stream*, its frequency and `dt`. Every way a
+sequence repeats, `:restart`, `:restart_together`, `link` and barriers alike, passes through
+the end of each *Entry*'s repetition, so this one check, in `_end!`, covers them all. A
+sequence that never ends, of *Quanta* that short, does not repeat and is not caught.
+
 **Why inside the step.** A *Stream* of 2.5 ms at steps of 1 ms has a third step that is half
 work and half what follows. Only a manager that knows both where the sequence ends and what
 `at_end` says can fill that step, and only if time inside a step belongs to one place.

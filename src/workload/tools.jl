@@ -122,6 +122,8 @@ For writing and checking a workload, and for making a trace with [`as_trace`](@r
 - `ArgumentError` where `dt` is not finite and above 0.
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
+- `ArgumentError` where a *Stream* repeats in less than Float64 can resolve in a step, or
+  *Entries* wait for each other with none able to go on, as [`next_input!`](@ref) throws.
 - `DimensionMismatch` where `clocks` and `streams` differ in length.
 
 # Examples
