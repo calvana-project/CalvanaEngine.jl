@@ -347,8 +347,8 @@ for work bound by the clock, ``1`` for work that is not, and in between for a mi
 
 - **The nominal frequency** is a property of each clock domain, given once at setup
   (`nominal_frequency` in [`workload`](@ref CalvanaEngine.Workload.workload)), and never the
-  frequency the run starts at. It changes no timing: only the account reads it. A workload
-  asking only for `Seconds` needs none; any other is refused at setup without one.
+  frequency the run starts at. It changes no timing: only the account reads it. Where it is
+  not given, the account still runs: `Seconds` count their time, and `Cycles` count `NaN`.
 - **Why time, and not cycles.** Within one step an *Entry* may serve a *Quantum* of cycles and
   then one of seconds; counting each as its time at the nominal frequency puts both in one unit.
   Take one step of 1 ms at 1 GHz, nominal 2 GHz: 0.5 ms serves ``5\times10^5`` cycles, which take
@@ -606,7 +606,7 @@ at replay, and needs nothing stored.
   of structs was measured faster than a struct of vectors.
 - **The loop checks nothing.** What can be wrong with a workload is refused at setup, naming the
   *Stream*: an *Activity* run twice or by none, a type mismatch, a *Stream* on two clocks with no
-  `multiclock`, a missing idle value, a missing nominal frequency. The inputs `F`, `V` and
+  `multiclock`, a missing idle value. The inputs `F`, `V` and
   `steps_left` are the simulation's to check, once, at its entry.
 - **An interface has a validator that checks the interface only.**
   [`validate_workload_model`](@ref CalvanaEngine.Workload.validate_workload_model) builds a

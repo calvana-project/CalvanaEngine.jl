@@ -269,7 +269,9 @@ for each *Entry*, the work of its current event,
 
 - **`progress`**, the time, in s, the work done would take at its nominal frequency: a
   *Quantum* of [`Cycles`](@ref) served for `τ` seconds at `F` counts `τ F / F_nominal`, one of
-  [`Seconds`](@ref) counts `τ` at any frequency;
+  [`Seconds`](@ref) counts `τ` at any frequency. Where the *Entry*'s nominal frequency is not
+  known, a *Quantum* of `Cycles` counts `NaN`, `Seconds` still `τ`, and a kind of one's own
+  what its [`service_rate`](@ref) gives at a nominal frequency of `NaN`;
 - **`nominal_progress`**, the progress the same time would make at its nominal frequency: the
   time, in s, its *Quanta* were served;
 

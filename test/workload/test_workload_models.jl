@@ -9,6 +9,7 @@ using CalvanaEngine.Workload:
     AbstractWorkloadModel,
     AllOf,
     AnyOf,
+    ChipWorkload,
     Cycles,
     Reroute,
     SampleLibrary,
@@ -1186,28 +1187,25 @@ end
         @test next_quantum!(built, 1) == (busy => Cycles(2e6))
     end
 
-    @testset "a workload of cycles with no nominal frequency is refused" begin
-        @test_throws "the Streams `:COMPUTE`, `:MEMORY` have no nominal frequency" workload(
+    @testset "a workload of cycles with no nominal frequency runs, its progress NaN" begin
+        # It was once refused at setup, though the nominal frequency changes no timing and
+        # only the account of progress reads it.
+        @test workload(
             chip_power,
             [SampleLibrary(library; idle=quiet) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
-        )
-        @test_throws "it asks for Cycles," dry_run(
-            fixed(1e6), chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=1
-        )
-        both = [library; [(value=quiet, seconds=exactly(1e-3), weight=exactly(1.0))]]
-        @test_throws "it asks for Cycles and Seconds" dry_run(
-            SampleLibrary(both; idle=quiet),
-            chip_power,
-            [:MEMORY];
-            F=[2e9, 1e9],
-            dt=1e-3,
-            steps=1,
-        )
+        ) isa ChipWorkload
+        run = dry_run(fixed(2e6), chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=4)
+        h = only(history(run))
+        @test all(isnan, h.progress) && h.nominal_progress ≈ h.steps_held .* 1e-3
+        @test all(isnan, entries(run)[1].nominal_frequency)
         waits = SampleLibrary(
             [(value=busy, seconds=exactly(1e-3), weight=exactly(1.0))]; idle=quiet
         )
-        @test dry_run(waits, chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=3).now == 3    # seconds alone need none
+        h = only(
+            history(dry_run(waits, chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=3))
+        )
+        @test all(≈(1e-3), h.progress) && h.nominal_progress == h.progress    # seconds count their time
     end
 
     @testset "a library that could ask for no cycles is refused, where it once drew for ever" begin

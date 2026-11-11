@@ -31,8 +31,8 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
   `Xoshiro` unless given: any `AbstractRNG` built from an integer seed and copied by
   `copy!`.
 
-A library any of whose samples asks for cycles needs a nominal frequency for each *Entry* (see
-[`workload`](@ref)).
+The progress of its samples of cycles is measured at each *Entry*'s nominal frequency, and is
+`NaN` where none is given (see [`workload`](@ref)).
 
 # Errors
 

@@ -24,8 +24,9 @@ one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
 - **`idle`**, a value of the trace's type, is what an *Entry* holds while it waits; left out,
   the trace gives none.
 
-A trace asking for anything but [`Seconds`](@ref) needs a nominal frequency for each *Entry*
-(see [`workload`](@ref)).
+The progress of its *Quanta* of anything but [`Seconds`](@ref) is measured at each *Entry*'s
+nominal frequency, and is `NaN` for [`Cycles`](@ref) where none is given (see
+[`workload`](@ref)).
 
 # Errors
 
