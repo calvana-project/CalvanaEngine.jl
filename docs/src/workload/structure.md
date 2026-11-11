@@ -416,9 +416,10 @@ in, which is written on its own with the end where it falls; the run ends there 
 have, served. The difference from serving every repetition is where in a repetition a step
 starts, less than one repetition's worth of value a step, which is less than the threshold.
 
-**``\lambda`` is read off the run itself**: the mean spacing of the *Entry*'s 16 ends in the
-step, which the manager has just served by its own rules, or the time of its own *Quanta*,
-drawn once, where that is longer. Nothing is predicted, so whatever stretches a repetition is
+**``\lambda`` is the time of its *Quanta*, ``T``, where no *Entry* of its workload waits for
+another**: a repetition is then its *Quanta* and nothing else. **Otherwise ``\lambda`` is read
+off the run itself**: the mean spacing of the *Entry*'s 16 ends in the step, which the
+manager has just served by its own rules, or ``T`` where that is longer. Nothing is predicted, so whatever stretches a repetition is
 already in it: a `link`, a barrier, `AllOf` and `AnyOf`, `:restart_together`. Fifteen
 spacings, rather than one, let a coupled rhythm that repeats over a few repetitions show in
 the mean. The *Quanta* drawn once are the floor: a repetition below what an instant in the
@@ -430,10 +431,17 @@ often is served on, and finds an averaged *Entry* repetitions ahead, so its barr
 *Entries* waiting for each other with none able to go on raise the same error, however short
 their repetitions.
 
-When an averaged *Entry*'s frequency or `dt` changes, it is served again from the start of its
-sequence, with every *Entry* averaged with it; where it still repeats below the threshold, it
-is averaged again after 16 more ends, at the new pace. Where in its repetition it was is lost,
-once, which is less than one repetition.
+When an averaged *Entry*'s frequency or `dt` changes, it is served again; where it still
+repeats below the threshold, it is averaged again after 16 more ends, at the new pace.
+**Where no *Entry* of its workload waits for another, it carries on where it was**, as a run
+serving every repetition would: the time of its repetition under way, the fraction of
+``\lambda`` the average has counted, is walked through its *Quanta* timed at the frequency and
+`dt` the average was taken at, and the *Quantum* that time ends in goes on, what is left of
+it served at the new pace (`_place!`). Its steps then agree with that run's to rounding,
+however long a repetition is at the new pace. ***Entries* that may wait for each other** start
+again from the start of their sequences, every *Entry* averaged with them too, and where in
+their repetitions they were is lost: their steps can then be shifted by up to one
+repetition at the new pace, which at a much lower frequency is many steps.
 
 **Why inside the step.** A *Stream* of 2.5 ms at steps of 1 ms has a third step that is half
 work and half what follows. Only a manager that knows both where the sequence ends and what

@@ -457,7 +457,8 @@ once it has ended 16 times in one step, is not served repetition by repetition: 
 holds the *Long-run average* of its *Quanta* and of the idle value of its waits, each by its
 time, as their ends came in that step, makes the progress of that many repetitions, and
 counts their ends as time passes, the end `until` asks for falling in the step its time comes
-in. It is served again when its frequency or `dt` changes, from the start of its sequence.
+in. It is served again when its frequency or `dt` changes: from where it was, in a workload
+whose *Entries* never wait for each other, and from the start of its sequence otherwise.
 The run ends with the step
 the deciding end falls in, or before it where the end falls at its start; the history then
 ends there too, no row holding past it.

@@ -226,6 +226,42 @@ using CalvanaEngine.Workload:
         @test rows(wl, 1) == 12
     end
 
+    @testset "an Entry alone resumes where it was, at a new frequency or step" begin
+        # 80 cycles a repetition, about 8e-5 of a step at 1 GHz: averaged within the first
+        # step. At 10 kHz, or in steps of 10 ns, a repetition is about 8 steps long, so
+        # where in it the Entry was shows for steps. It was served again from its sequence's
+        # start, its steps up to a repetition off those of a run that serves every
+        # repetition, which is what it is compared with here. Each interval of 3 steps ends
+        # inside a Quantum, away from a step boundary at the next pace: there, the two runs'
+        # rounding, about 1e-13 of a step at 1 GHz and 1e5 times that at 10 kHz, could put
+        # one end on either side of it.
+        sequences = [[busy => Cycles(30.0), half => Cycles(50.0)]]
+        settings = (; nominal_frequency=[1e9], restart...)
+        compare(calls; kw...) = (
+            _run_in_calls(sequences, calls; settings..., kw...),
+            _run_in_calls(sequences, calls; averaging_threshold=1e-12, settings..., kw...),
+        )
+        cases = [
+            "a new frequency" => [(1.0031234e9, dt, 3), (1e4, dt, 12)],
+            "a new step" => [(1.003e9, dt, 3), (1.003e9, 1e-8, 30)],
+            # Three steps holding 37,612 repetitions and a hundredth, then 99 hundredths.
+            "a phase near 0" => [(80 * 37_612.01 / 3e-3, dt, 3), (1e4, dt, 12)],
+            "a phase near 1" => [(80 * 37_612.99 / 3e-3, dt, 3), (1e4, dt, 12)],
+        ]
+        for (name, calls) in cases
+            averaged, served = compare(calls)
+            @test only(averaged.bound).averaging.on == [false]
+            @test _same_rows(
+                _rows_from(averaged, 3), _rows_from(served, 3); atol=_EXACT, dt
+            )
+            @test only(averaged.bound).ended == only(served.bound).ended
+        end
+        # 12,500 repetitions a step at 1 GHz: the 37,500th end falls on the boundary of the
+        # control interval, and ends the run there, as served.
+        averaged, served = compare([(1e9, dt, 3), (1e4, dt, 12)]; until=37_500)
+        @test averaged.now == served.now == 3
+    end
+
     @testset "the value does not jump where averaging starts" begin
         # Repetitions of 0.9 and 1.1 thousandths of a step: averaged, then served.
         under, over = (

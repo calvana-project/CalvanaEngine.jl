@@ -134,16 +134,21 @@ end
 """
     _enter!(b::_Bound, e::Int) -> Nothing
 
-Have *Entry* `e` hold its *Long-run average* from where its step is filled, for a sequence
-that starts again as often as its ends in the step came, or as often as its own *Quanta*
-allow where that is longer; or, where its sequence takes the averaging threshold or more,
-or no time at all, leave it to be served from its sequence's start.
+Have *Entry* `e` hold its *Long-run average* from where its step is filled, at the start
+of a repetition, for a sequence that starts again as its own *Quanta* allow where no
+*Entry* of its workload waits for another, and otherwise as often as its ends in the step
+came, or as its own *Quanta* allow where that is longer; or, where its sequence takes the
+averaging threshold or more, or no time at all, leave it to be served from its sequence's
+start.
 """
 function _enter!(b::_Bound, e::Int)
     a = b.averaging
     dt = a.step
     (; span, mean, progress, nominal_progress) = _sequence(b, e, dt)
-    period = max(_spacing(b, e), span)
+    # Where nothing waits, a repetition is its Quanta and nothing else, so their time is its
+    # period exactly; the spacing of its ends would carry their rounding, and placing it
+    # again at its phase (`_place!`) needs the period its Quanta add up to.
+    period = b.coupled ? max(_spacing(b, e), span) : span
     _restart!(b, e)
     0 < period < a.threshold || return nothing
     F = b.frequency[e]
@@ -176,8 +181,11 @@ end
 """
     _resume!(b::_Bound, e::Int) -> Nothing
 
-Have *Entry* `e`, averaged, be served again, from the start of its sequence: where in its
-repetition it was is lost, its repetitions and ends counted so far are kept.
+Have *Entry* `e`, averaged, be served again, its repetitions and ends counted so far kept.
+Where no *Entry* of its workload waits for another, it carries on where its *Long-run
+average* has it, inside the *Quantum* its phase falls in, as a run serving every repetition
+would; otherwise it starts again from the start of its sequence, and where in its
+repetition it was is lost.
 """
 @noinline function _resume!(b::_Bound, e::Int)
     a = b.averaging
@@ -185,7 +193,42 @@ repetition it was is lost, its repetitions and ends counted so far are kept.
     a.count -= 1
     b.repetition[e] = min(b.repetition[e] + a.due[e], _FOREVER - 1)
     b.over[e] = false
+    b.coupled ? _restart!(b, e) : _place!(b, e)
+    return nothing
+end
+
+"""
+    _place!(b::_Bound, e::Int) -> Nothing
+
+Put averaged *Entry* `e`, which waits for no other, where its *Long-run average* has it:
+its sequence served from the start for its phase of a repetition, timed at the frequency and
+step its average was taken at, the *Quantum* that time ends in under way, with what is left
+of it counted at that pace, which the next step converts to its own. Where the time ends on
+a *Quantum*'s end, no *Quantum* is under way and the next is drawn when it is served.
+"""
+function _place!(b::_Bound, e::Int)
+    a = b.averaging
+    F, dt = a.frequency[e], a.dt[e]
+    # The period of an Entry that waits for no other is its Quanta's time, added in the order
+    # added here, so a phase of 1 lands on the sequence's end and never past it.
+    target = a.phase[e] * a.period[e]
     _restart!(b, e)
+    at, done = 0.0, 0
+    while at < target
+        quantum = next_quantum!(b.workload, e)
+        isnothing(quantum) && break
+        value, kind, _ = _parts(quantum)
+        _, pace, x = _retimed(kind, amount(kind), 1.0, F, dt)
+        b.value[e], b.kind[e] = value, kind
+        if at + x > target
+            b.left[e], b.pace[e], b.live[e] = at + x - target, pace, true
+            break
+        end
+        at += x
+        done += 1
+    end
+    b.waits.done[e] = done
+    b.had[e] = target > 0
     return nothing
 end
 

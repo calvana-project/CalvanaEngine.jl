@@ -53,8 +53,11 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   given: a sequence that starts again and repeats in less than it, found once it has ended
   16 times in one step, is no longer served repetition by repetition; its *Entry* holds the
   *Long-run average* of its *Quanta* and of the idle value of its waits. A step's value then
-  differs from serving every repetition by at most this share of the range of the values. A
-  smaller threshold is more exact and costs more: just above it, a step serves up to about
+  differs from serving every repetition by at most this share of the range of the values,
+  across calls too where no *Entry* of its workload waits for another: one served again at a
+  new frequency or step carries on where it was. *Entries* that may wait for each other start
+  their sequences again instead, which can shift their steps by up to one repetition at the
+  new pace. A smaller threshold is more exact and costs more: just above it, a step serves up to about
   `1 / averaging_threshold` repetitions. Note that 16 ends in one step are 15 spacings, so a
   sequence repeating in `1/15` of a step or more is never found on its own, whatever the
   threshold: it is averaged only together with an *Entry* that is found, in a workload whose
