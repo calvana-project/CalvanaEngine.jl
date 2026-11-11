@@ -17,14 +17,16 @@ YAML = "0.4"
 julia = "1.12"
 Aqua = "0.8"
 JET = "0.10, 0.11, 0.12"
+ParallelTestRunner = "2.10"
 Random = "1"
 Test = "1"
 
 [extras]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
+ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Aqua", "JET", "Random", "Test"]
+test = ["Aqua", "JET", "ParallelTestRunner", "Random", "Test"]
