@@ -540,6 +540,28 @@ end
         @test_throws "the Stream `:COMPUTE` runs on 2 clock domains" frozen_trace(run, 1e-3)
     end
 
+    @testset "a frozen trace refuses a step that is not finite and above 0" begin
+        # A step of 0 or Inf once gave phases of 0 s or Inf s with nothing said, and one below 0
+        # or NaN a message about a phase's duration rather than the step.
+        run = dry_run(
+            TraceData([[0.002 => busy]]; idle=quiet), [:S], [[1]]; F=[1e9], dt=1e-3, steps=3
+        )
+        for dt in (0.0, -1e-3, NaN, Inf)
+            @test_throws "`dt`, the run's step, is $(dt) s" frozen_trace(run, dt)
+        end
+    end
+
+    @testset "dry_run refuses a step that is not finite and above 0" begin
+        # A step of 0 held a 2 ms Quantum for 3 steps, one below 0 wrote negative progress,
+        # NaN wrote NaN progress and Inf no row, each with nothing said.
+        trace = TraceData([[0.002 => busy]]; idle=quiet)
+        for dt in (0.0, -1e-3, NaN, Inf)
+            @test_throws "`dt`, the run's step, is $(dt) s" dry_run(
+                trace, [:S], [[1]]; F=[1e9], dt, steps=3
+            )
+        end
+    end
+
     @testset "a trace of its Quanta replays a run on two clocks, one sequence for both" begin
         # Once, `as_trace` wrote each Entry's run in seconds, and a Stream on two clocks came
         # out as two sequences, which its one Stream could not replay.

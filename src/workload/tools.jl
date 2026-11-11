@@ -107,6 +107,7 @@ For writing and checking a workload, and for making a trace with [`as_trace`](@r
 
 # Errors
 
+- `ArgumentError` where `dt` is not finite and above 0.
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
 - `ArgumentError` where `averaging_threshold` is not above `0` and at most `1`, `NaN`
@@ -192,6 +193,7 @@ function dry_run(
             "$(length(streams)) Streams are run; give each its own",
         ),
     )
+    _check_step(dt)
     for (c, f) in enumerate(F)
         isfinite(f) && f >= 0 || throw(
             ArgumentError(
@@ -291,6 +293,7 @@ between calls, the phases' durations are wrong.
 Throws `ArgumentError`:
 
 - where `wl` was built with `record=false`, and so holds no history;
+- where `dt` is not finite and above 0;
 - where a *Stream* runs on more than one clock domain, naming it: its *Entries* ran each at its
   own pace, and one sequence in seconds cannot replay them all.
 
@@ -298,7 +301,23 @@ See [`dry_run`](@ref) for an example.
 """
 function frozen_trace(wl::ChipWorkload, dt::Real)
     _check_recorded(wl)
+    _check_step(dt)
     return map(b -> _as_frozen_trace(b, Float64(dt)), wl.bound)
+end
+
+"""
+    _check_step(dt::Real) -> Nothing
+
+Throw `ArgumentError` where `dt`, a run's step, is not finite and above 0, naming it.
+"""
+function _check_step(dt::Real)
+    isfinite(dt) && dt > 0 || throw(
+        ArgumentError(
+            "`dt`, the run's step, is $(dt) s; give the step the run was made with, finite " *
+            "and above 0",
+        ),
+    )
+    return nothing
 end
 
 """
