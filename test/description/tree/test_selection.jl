@@ -273,6 +273,9 @@ end
     @test_throws "attribute `power_model` takes a `PowerModel`" Selection(
         "**"; attributes=Dict(:power_model => Class(:core))
     )
+    @test_throws "got `:core` of type `Class`" Selection(
+        "**"; attributes=Dict(:power_model => Class(:core))
+    )
     @test_throws "in a selection: unknown attribute `colour`" Selection(
         "**"; attributes=Dict(:colour => :red)
     )

@@ -14,6 +14,9 @@ it by name.
 """
 module Vocabulary
 
+# Imported to add a method for *Typed symbols*, below.
+import ...Utilities: _as_written
+
 # `public` here covers two audiences: names a user calls, and names sibling modules call
 # across the boundary. `resolve!`, `validate_attribute!` and `attribute_type` are the second
 # kind; do not treat them as part of the user surface when changing them.
@@ -368,8 +371,8 @@ function validate_attribute!(
             ArgumentError(
                 _in(
                     context,
-                    "attribute `$(key)` expects a value of type `$(kind)`, got" *
-                    " `$(repr(value))` of type `$(typeof(value))`",
+                    "attribute `$(key)` expects a value of type `$(_as_written(kind))`, got" *
+                    " `$(_as_written(value))` of type `$(_as_written(typeof(value)))`",
                 ),
             ),
         )
@@ -421,5 +424,9 @@ Return `names` for an error message, comma-separated and each written `:name`, o
 `none` when there are no names.
 """
 _render(names) = isempty(names) ? "none" : join(("`:$(n)`" for n in names), ", ")
+
+# A *Typed symbol* is written by its name, `:core`, rather than as the `Class(:core)` it is
+# held as.
+_as_written(value::AbstractTypedSymbol) = ":$(value.name)"
 
 end # module Vocabulary

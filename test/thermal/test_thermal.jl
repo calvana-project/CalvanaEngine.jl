@@ -293,7 +293,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
     end
 
     @testset "a negative conductance is refused, naming the Tiles" begin
-        @test_throws "`lateral_conductance` returned -1.0 W/K between Tiles 1 and 2" thermal(
+        @test_throws "`lateral_conductance` returned -1.0 W/K between Tiles 1 and 2 for `_Insulating()`" thermal(
             chip; conductance=_Insulating()
         )
     end

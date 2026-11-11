@@ -139,14 +139,14 @@ function validate_conductance_model(model::AbstractConductanceModel)
     )
         hasmethod(f, Tuple{typeof(model),map(typeof, args)...}) || throw(
             ArgumentError(
-                "`$(typeof(model))` has no method of `$(name)`; add one as " *
-                "`CalvanaEngine.Thermal.Conductance.$(name)(model::$(typeof(model)), …)`",
+                "`$(_as_written(typeof(model)))` has no method of `$(name)`; add one as " *
+                "`CalvanaEngine.Thermal.Conductance.$(name)(model::$(_as_written(typeof(model))), …)`",
             ),
         )
         g = f(model, args...)
         (g isa Float64 && isfinite(g) && g > 0) || throw(
             ArgumentError(
-                "`$(name)` returned $(repr(g)) W/K for `$(repr(model))` on $(case); a " *
+                "`$(name)` returned $(repr(g)) W/K for `$(_as_written(model))` on $(case); a " *
                 "conductance must be finite and positive",
             ),
         )

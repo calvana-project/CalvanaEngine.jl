@@ -45,6 +45,7 @@ using ..Vocabulary:
     attribute_type,
     resolve!,
     validate_attribute!
+using ...Utilities: _as_written
 
 # --- the tree ---------------------------------------------------------------------------
 public ChipTree, Node, add_node!, set_attribute!, validate_tree

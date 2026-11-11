@@ -494,8 +494,8 @@ function _attribute_value(key::Symbol, value)
     value isa Union{Symbol,AbstractString} && return T(Symbol(value))
     return throw(
         ArgumentError(
-            "in a selection: attribute `$(key)` takes a `$(T)` or a name, got" *
-            " `$(repr(value))` of type `$(typeof(value))`",
+            "in a selection: attribute `$(key)` takes a `$(_as_written(T))` or a name, got" *
+            " `$(_as_written(value))` of type `$(_as_written(typeof(value)))`",
         ),
     )
 end
@@ -534,14 +534,6 @@ Base.:(==)(a::SelectionUnion, b::SelectionUnion) = a.parts == b.parts
 function Base.hash(selection::SelectionUnion, h::UInt)
     return hash(selection.parts, hash(:SelectionUnion, h))
 end
-
-"""
-    _as_written(value) -> String
-
-Return an *Attribute* value as a caller writes it: a *Typed symbol* by its name, `:core`,
-rather than as the `Class(:core)` it is held as.
-"""
-_as_written(value) = value isa AbstractTypedSymbol ? ":$(value.name)" : repr(value)
 
 # Shown as the keyword form that builds it, so what the REPL prints can be pasted back, and
 # the pattern and conditions it is held as stay out of view.

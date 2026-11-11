@@ -21,6 +21,7 @@ as `CalvanaEngine.Thermal.Conductance.OneDimensional`, or import it by name.
 module Conductance
 
 using ...Geometry: Coincident, X_AXIS
+using ...Utilities: _as_written
 
 include("interface.jl")
 include("models/one_dimensional.jl")

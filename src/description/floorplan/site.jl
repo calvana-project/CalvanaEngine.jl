@@ -156,7 +156,9 @@ _site_region(::Nothing, ::AbstractString) = nothing
 _site_region(region::Union{AARect,AARegion}, ::AbstractString) = AARegion(region)
 function _site_region(region, field::AbstractString)
     return throw(
-        ArgumentError("`$(field)` takes a rectangle or a region, got $(typeof(region))")
+        ArgumentError(
+            "`$(field)` takes a rectangle or a region, got $(_as_written(typeof(region)))"
+        ),
     )
 end
 

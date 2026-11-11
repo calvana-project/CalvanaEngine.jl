@@ -30,6 +30,7 @@ include("conductance/Conductance.jl")
 
 using .Conductance:
     AbstractConductanceModel, PathToBoundary, lateral_conductance, vertical_conductance
+using ..Utilities: _as_written
 
 include("model/model_arguments.jl")
 include("model/thermal_model.jl")

@@ -276,7 +276,8 @@ function domain_of(
         T === ClockDomain ||
         throw(
             ArgumentError(
-                "`$(T)` is not a domain type; a tile's domain is a VoltageDomain or a ClockDomain",
+                "`$(_as_written(T))` is not a domain type; a tile's domain is a VoltageDomain or a" *
+                " ClockDomain",
             ),
         )
     table = _codes(catalog, T)

@@ -95,6 +95,7 @@ makedocs(;
                 "Overview" => "api/conductance/module.md",
                 "Internals" => "api/conductance/internals.md",
             ],
+            "Utilities" => "api/utilities.md",
         ],
     ],
 )

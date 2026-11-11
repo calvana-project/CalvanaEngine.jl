@@ -145,7 +145,7 @@ end
     @testset "validates values against the built-in type" begin
         declare!(vocabulary, Class, :core)
         @test validate_attribute!(vocabulary, :class, Class(:core)) == Class(:core)
-        @test_throws "expects a value of type `$(Class)`" validate_attribute!(
+        @test_throws "expects a value of type `Class`" validate_attribute!(
             vocabulary, :class, :core
         )
     end

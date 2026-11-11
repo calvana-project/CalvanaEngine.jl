@@ -26,6 +26,9 @@ using Test
         @test footprint(Site(; footprint=_box(0, 0, 3, 5))) == _box(0, 0, 3, 5)
         @test _declared_extent(Site(; extent=AARect(0, 0, 3, 5))) == _box(0, 0, 3, 5)
         @test_throws ArgumentError Site(; footprint=(0, 0, 3, 5))
+        @test_throws "takes a rectangle or a region, got Point" Site(;
+            footprint=Point(1, 2)
+        )
     end
 
     @testset "an origin is a point or a pair" begin
