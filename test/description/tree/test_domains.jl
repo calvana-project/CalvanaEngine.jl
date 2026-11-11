@@ -79,6 +79,11 @@ end
         )
         @test_throws "defined are `:VC2`" domain_members(tree, VoltageDomain, :VC3)
     end
+
+    @testset "a type that is not a domain is named as the caller writes it" begin
+        node = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
+        @test_throws "`Class` is not a domain type" domain_of(tree, Class, node)
+    end
 end
 
 @testset "per-node override" begin

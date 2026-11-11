@@ -109,7 +109,7 @@ function _conductance_matrix(model::AbstractConductanceModel, chip::CompiledChip
         (isfinite(g) && g >= 0) || throw(
             ArgumentError(
                 "`$(method)` returned $(g) W/K between Tiles $(edge.a) and $(edge.b) for " *
-                "`$(repr(model))`; a conductance must be finite and not negative",
+                "`$(_model_as_written(model))`; a conductance must be finite and not negative",
             ),
         )
         iszero(g) && return nothing

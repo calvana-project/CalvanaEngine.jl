@@ -368,8 +368,8 @@ function validate_attribute!(
             ArgumentError(
                 _in(
                     context,
-                    "attribute `$(key)` expects a value of type `$(kind)`, got" *
-                    " `$(repr(value))` of type `$(typeof(value))`",
+                    "attribute `$(key)` expects a value of type `$(nameof(kind))`, got" *
+                    " `$(_as_written(value))` of type `$(nameof(typeof(value)))`",
                 ),
             ),
         )
@@ -421,5 +421,13 @@ Return `names` for an error message, comma-separated and each written `:name`, o
 `none` when there are no names.
 """
 _render(names) = isempty(names) ? "none" : join(("`:$(n)`" for n in names), ", ")
+
+"""
+    _as_written(value) -> String
+
+Return an *Attribute* value as a caller writes it: a *Typed symbol* by its name, `:core`,
+rather than as the `Class(:core)` it is held as.
+"""
+_as_written(value) = value isa AbstractTypedSymbol ? ":$(value.name)" : repr(value)
 
 end # module Vocabulary

@@ -161,6 +161,12 @@ end
         )
     end
 
+    @testset "a wrongly typed value is shown as the caller writes it" begin
+        @test_throws "got `:cmos` of type `PowerModel`" set_attribute!(
+            tree, top, :class, PowerModel(:cmos)
+        )
+    end
+
     @testset "an undeclared value is rejected under a strict vocabulary" begin
         # The reach `strict` gains from every attribute value being a declared symbol: a typo
         # in a power model is caught exactly as a typo in a voltage domain is.

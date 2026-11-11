@@ -97,7 +97,7 @@ using Test
         @test clock_domain(catalog, 1) == ClockDomain(:CLK)
         @test domain_of(catalog, VoltageDomain, 7) === nothing
         @test_throws BoundsError leafpath(catalog, 9)
-        @test_throws "is not a domain type" domain_of(catalog, PowerModel, 1)
+        @test_throws "`PowerModel` is not a domain type" domain_of(catalog, PowerModel, 1)
     end
 
     @testset "align puts values by name in the order of the codes" begin

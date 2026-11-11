@@ -45,6 +45,9 @@ using ..Vocabulary:
     attribute_type,
     resolve!,
     validate_attribute!
+# Internal, but shared: `Vocabulary` and `Tree` both show a caller's *Attribute* value in
+# their messages, and must show it the same way.
+using ..Vocabulary: _as_written
 
 # --- the tree ---------------------------------------------------------------------------
 public ChipTree, Node, add_node!, set_attribute!, validate_tree

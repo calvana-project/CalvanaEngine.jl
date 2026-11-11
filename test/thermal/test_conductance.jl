@@ -75,7 +75,7 @@ end
     end
 
     @testset "a conductance that is not a Float64 is refused" begin
-        @test_throws "`lateral_conductance` returned 1 W/K" validate_conductance_model(
+        @test_throws "`lateral_conductance` returned 1 W/K for `_Counting()`" validate_conductance_model(
             _Counting()
         )
     end

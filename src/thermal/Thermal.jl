@@ -30,6 +30,9 @@ include("conductance/Conductance.jl")
 
 using .Conductance:
     AbstractConductanceModel, PathToBoundary, lateral_conductance, vertical_conductance
+# Internal, but shared: the conductance checks here and in `Conductance` show a model the
+# same way in their messages.
+using .Conductance: _model_as_written
 
 include("model/model_arguments.jl")
 include("model/thermal_model.jl")
