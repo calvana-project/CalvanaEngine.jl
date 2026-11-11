@@ -139,28 +139,17 @@ function validate_conductance_model(model::AbstractConductanceModel)
     )
         hasmethod(f, Tuple{typeof(model),map(typeof, args)...}) || throw(
             ArgumentError(
-                "`$(nameof(typeof(model)))` has no method of `$(name)`; add one as " *
-                "`CalvanaEngine.Thermal.Conductance.$(name)(model::$(nameof(typeof(model))), …)`",
+                "`$(_as_written(typeof(model)))` has no method of `$(name)`; add one as " *
+                "`CalvanaEngine.Thermal.Conductance.$(name)(model::$(_as_written(typeof(model))), …)`",
             ),
         )
         g = f(model, args...)
         (g isa Float64 && isfinite(g) && g > 0) || throw(
             ArgumentError(
-                "`$(name)` returned $(repr(g)) W/K for `$(_model_as_written(model))` on $(case); a " *
+                "`$(name)` returned $(repr(g)) W/K for `$(_as_written(model))` on $(case); a " *
                 "conductance must be finite and positive",
             ),
         )
     end
     return model
 end
-
-# Julia prints a type's full path unless its name is visible from the `:module` of the
-# context, `Main` by default, so a message would depend on the caller's imports. The type's
-# own module always sees the name.
-"""
-    _model_as_written(model) -> String
-
-Return `model` as a caller writes it, such as `Scaled(-1.0)`: its type by its short name,
-whatever the caller has imported, and its fields.
-"""
-_model_as_written(model) = repr(model; context=:module => parentmodule(typeof(model)))

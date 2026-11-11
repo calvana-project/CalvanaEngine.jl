@@ -494,8 +494,8 @@ function _attribute_value(key::Symbol, value)
     value isa Union{Symbol,AbstractString} && return T(Symbol(value))
     return throw(
         ArgumentError(
-            "in a selection: attribute `$(key)` takes a `$(nameof(T))` or a name, got" *
-            " `$(_as_written(value))` of type `$(nameof(typeof(value)))`",
+            "in a selection: attribute `$(key)` takes a `$(_as_written(T))` or a name, got" *
+            " `$(_as_written(value))` of type `$(_as_written(typeof(value)))`",
         ),
     )
 end

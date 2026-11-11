@@ -36,6 +36,7 @@ using CalvanaEngine.Tree: select, resolved_attribute
 """
 module CalvanaEngine
 
+include("utilities.jl")
 include("geometry/Geometry.jl")
 include("description/Description.jl")
 include("compile/Compile.jl")

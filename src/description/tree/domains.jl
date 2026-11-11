@@ -30,7 +30,7 @@ _domain_table(tree::ChipTree, ::Type{ClockDomain}) = tree.clock_domains
 function _domain_table(::ChipTree, ::Type{T}) where {T<:AbstractTypedSymbol}
     return throw(
         ArgumentError(
-            "`$(nameof(T))` is not a domain type; membership is defined for `VoltageDomain` and" *
+            "`$(_as_written(T))` is not a domain type; membership is defined for `VoltageDomain` and" *
             " `ClockDomain` only",
         ),
     )
@@ -205,7 +205,7 @@ function domain_of(tree::ChipTree, ::Type{T}, node::Node) where {T<:AbstractType
         value isa T || throw(
             ArgumentError(
                 "attribute `$(key)` on `$(_display(node))` holds `$(_as_written(value))` of" *
-                " type `$(nameof(typeof(value)))`, but a $(nameof(T)) was expected",
+                " type `$(_as_written(typeof(value)))`, but a $(_as_written(T)) was expected",
             ),
         )
         # No warning here: a query runs on every REPL call and once per tile at compile, so a

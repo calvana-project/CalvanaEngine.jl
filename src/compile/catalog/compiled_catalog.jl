@@ -276,7 +276,7 @@ function domain_of(
         T === ClockDomain ||
         throw(
             ArgumentError(
-                "`$(nameof(T))` is not a domain type; a tile's domain is a VoltageDomain or a" *
+                "`$(_as_written(T))` is not a domain type; a tile's domain is a VoltageDomain or a" *
                 " ClockDomain",
             ),
         )

@@ -24,6 +24,7 @@ using ...Description.Tree: Node
 using ...Description.Vocabulary:
     AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain
 import ...Description.Tree: clock_domain, domain_of, voltage_domain
+using ...Utilities: _as_written
 
 include("compiled_catalog.jl")
 include("align.jl")

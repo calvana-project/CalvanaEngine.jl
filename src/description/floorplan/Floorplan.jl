@@ -49,6 +49,7 @@ using ...Geometry:
     translate,
     width
 using ..Paths: NodePath
+using ...Utilities: _as_written
 
 include("subdivision.jl")
 include("site.jl")
