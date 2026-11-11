@@ -20,6 +20,7 @@ using CalvanaEngine.Workload:
     activity_values,
     amount,
     as_trace,
+    frozen_trace,
     dry_run,
     entries,
     history,
@@ -513,7 +514,7 @@ end
     @testset "a frozen trace writes the run's values at the same steps, at any frequency" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
         first_run = dry_run(trace, chip_power, [:MEMORY]; F, dt=1e-3, steps=15)
-        (replay,) = as_trace(first_run; frozen=true, dt=1e-3)
+        (replay,) = frozen_trace(first_run, 1e-3)
         a = only(history(first_run))
         for F2 in (F, [0.5e9, 0.7e9])
             b = only(
@@ -525,7 +526,7 @@ end
         end
     end
 
-    @testset "a frozen trace needs dt, and refuses a Stream on two clocks" begin
+    @testset "a frozen trace refuses a Stream on two clocks" begin
         trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
         run = dry_run(
             trace,
@@ -536,10 +537,7 @@ end
             steps=3,
             multiclock=:duplicate,
         )
-        @test_throws "a frozen trace needs `dt`" as_trace(run; frozen=true)
-        @test_throws "the Stream `:COMPUTE` runs on 2 clock domains" as_trace(
-            run; frozen=true, dt=1e-3
-        )
+        @test_throws "the Stream `:COMPUTE` runs on 2 clock domains" frozen_trace(run, 1e-3)
     end
 
     @testset "a trace of its Quanta replays a run on two clocks, one sequence for both" begin
@@ -789,12 +787,13 @@ end
         end
     end
 
-    @testset "as_trace refuses a run that kept no history" begin
+    @testset "as_trace and frozen_trace refuse a run that kept no history" begin
         trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
         wl = workload(
             chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
         @test_throws "built with `record=false`" as_trace(wl)
+        @test_throws "built with `record=false`" frozen_trace(wl, 1e-3)
     end
 end
 

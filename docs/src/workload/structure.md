@@ -567,21 +567,25 @@ event and *Entry*. Its columns are `event`, `entry`, `state`, `repetition`, `sta
 
 ## A run as a trace
 
-[`as_trace`](@ref CalvanaEngine.Workload.as_trace) turns a recorded run into a
-[`TraceData`](@ref CalvanaEngine.Workload.TraceData), in one of two forms.
+A recorded run becomes a [`TraceData`](@ref CalvanaEngine.Workload.TraceData) in one of two
+forms, each with a function of its own, since one stretches and shrinks with the clock and the
+other does not.
 
-- **The *Quanta* the run was given** (the default). While recording, the manager logs each
+- **The *Quanta* the run was given**, [`as_trace`](@ref CalvanaEngine.Workload.as_trace). While recording, the manager logs each
   *Quantum* as the model gave it, in each sequence's first repetition, since a rewind gives the
   same sequence again, with its barrier where it has one. The trace holds one sequence per
   *Stream*, its requirements and barriers as given, so a trace with `Cycles` is closed-loop. Replayed with the run's settings and
   frequencies, it writes the same steps (cut invariance). Replayed at other frequencies, its
   cycles are retimed, as the model's own would be, wherever the model's *Quanta* do not depend on
   the frequency.
-- **The steps the run wrote** (`frozen = true`): one phase of `Seconds` per history row, the
-  run's frequencies built into its timing, and its mixed steps, waits and ends into its values.
-  It replays the run exactly at any frequency, open-loop, with no frequency schedule needed.
+- **The steps the run wrote**, [`frozen_trace`](@ref CalvanaEngine.Workload.frozen_trace),
+  given the run's step `dt`: one phase of `Seconds` per history row, the run's frequencies
+  built into its timing, and its mixed steps, waits and ends into its values. It replays the
+  run exactly at any frequency, open-loop, with no frequency schedule needed. The history keeps
+  its rows in steps, so `dt` is taken as the step of every call; a run whose step changed
+  between calls needs each call's step, which the history does not hold.
 
-**Why the *Quanta* are the default.** A trace in requirements holds strictly more than one in
+**Why the *Quanta* are the general form.** A trace in requirements holds strictly more than one in
 seconds. Replayed closed-loop, it is retimed at any `F`. Replayed at a fixed `F`, it is the
 open-loop trace of that `F`. A trace in seconds cannot be turned back into cycles: the history
 gives a row's split only through its `progress` and `nominal_progress` and the row's `F`, which
@@ -594,7 +598,7 @@ ms]` at 2 GHz and `[2 ms, 2 ms]` at 1 GHz, and no one sequence in seconds replay
 
 - `as_trace` refuses a *Stream* whose *Entries* were given different *Quanta*, as a model that
   reads the frequency gives them.
-- A frozen trace refuses a *Stream* on more than one clock domain.
+- `frozen_trace` refuses a *Stream* on more than one clock domain.
 
 **Barriers travel with their *Quanta*.** They name the trace's own *Streams*, so a trace replays
 its barriers on any clocks its *Streams* are given. `link` is a *Stream* setting, given again

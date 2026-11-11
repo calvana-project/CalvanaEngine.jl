@@ -158,7 +158,9 @@ The walk through at the end of this page builds one.
   [`StochasticWorkload`](@ref CalvanaEngine.Workload.StochasticWorkload).
   [`validate_workload_model`](@ref CalvanaEngine.Workload.validate_workload_model) checks a new one,
   [`dry_run`](@ref CalvanaEngine.Workload.dry_run) runs one alone, and
-  [`as_trace`](@ref CalvanaEngine.Workload.as_trace) turns a run into traces. The engine ships
+  [`as_trace`](@ref CalvanaEngine.Workload.as_trace) and
+  [`frozen_trace`](@ref CalvanaEngine.Workload.frozen_trace) turn a run into traces, of its
+  *Quanta* and of its steps. The engine ships
   `TraceReplay`, which replays a sequence given in advance, as phases in seconds or as *Quanta*
   of cycles and seconds, and `StochasticWorkload`, which draws
   *Quanta* from a library of samples, each of so many cycles, which run faster at a higher
