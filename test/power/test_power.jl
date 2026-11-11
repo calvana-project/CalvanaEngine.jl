@@ -247,6 +247,22 @@ end
         @test combined[1].ceq ≈ 3.25e-10 && combined[1].pact ≈ 0.075    # each field's mean
     end
 
+    @testset "weighted_field_mean of two values is the stochastic blend it replaced, bit for bit" begin
+        # The blend SampleLibrary's model computed itself for a Quantum of two samples, before
+        # it called weighted_field_mean, which must give the same Quanta from the same seed.
+        fields(x) = ntuple(i -> Float64(getfield(x, i)), Val(fieldcount(typeof(x))))
+        blend(a, b, wa, wb) =
+            CMOSActivity(((fields(a) .* wa .+ fields(b) .* wb) .* inv(wa + wb))...)
+        rng = Xoshiro(7)
+        same = map(1:1000) do _
+            a, b = CMOSActivity(rand(rng, 3)...), CMOSActivity(rand(rng, 3)...)
+            wa, wb = 1e6 * rand(rng), 1e6 * rand(rng)
+            CalvanaEngine.Power.weighted_field_mean((a, b), (wa, wb)) ===
+            blend(a, b, wa, wb)
+        end
+        @test all(same)
+    end
+
     @testset "two models whose fields share a name each read their own values" begin
         # CORE_2 switches under a model reading only `ceq`, as CMOSActivity's first field is
         # named; COMPUTE's two Channels then belong to two models and take two values.

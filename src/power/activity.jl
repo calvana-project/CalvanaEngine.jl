@@ -85,16 +85,24 @@ Capped(6.5625e-10, 2.0e9)
 function combine_activities(values::Tuple, weights::Tuple, ::Real)
     # Typed loosely, so that a type's own method, written `values::Tuple{Vararg{T}}`, is more
     # specific than this one rather than ambiguous with it.
-    return _field_mean(values, weights)
+    return weighted_field_mean(values, weights)
 end
 
 """
-    _field_mean(values::Tuple, weights::Tuple) -> AbstractActivity
+    weighted_field_mean(values::Tuple, weights::Tuple) -> S
 
-Return the value of the type of `values` whose every field is the mean of theirs, weighted by
-`weights`.
+Return a value of the same type as `values`, each field the weighted mean of that field in
+`values`. The default [`combine_activities`](@ref) uses it. Allocates nothing.
+
+# Examples
+```jldoctest
+julia> a, b = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
+
+julia> weighted_field_mean((a, b), (1, 3))
+CMOSActivity(3.25e-10, 0.0, 0.07500000000000001)
+```
 """
-function _field_mean(
+function weighted_field_mean(
     values::Tuple{S,Vararg{S,N}}, weights::Tuple{Real,Vararg{Real,N}}
 ) where {N,S<:AbstractActivity}
     # At least one value: the signature says so, and leaves no type parameter unbound.

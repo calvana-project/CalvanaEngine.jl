@@ -115,6 +115,7 @@ using CalvanaEngine.Stack:
 using CalvanaEngine.Description: ChipDescription
 using CalvanaEngine.Format:
     emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
+using CalvanaEngine.Power: CMOSActivity, weighted_field_mean
 ```
 
 ```@index

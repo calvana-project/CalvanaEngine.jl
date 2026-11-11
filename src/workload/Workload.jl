@@ -48,7 +48,8 @@ using ..Power:
     activity_type,
     combine_activities,
     dynamic_channels,
-    models
+    models,
+    weighted_field_mean
 import ..Power: activity_type, instantiate
 using ..Utilities: _as_written
 
