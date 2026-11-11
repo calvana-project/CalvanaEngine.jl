@@ -31,23 +31,20 @@ value with no fields.
 struct NoActivity <: AbstractActivity end
 
 """
-    combine_activities(values::Tuple, weights::Tuple) -> AbstractActivity
     combine_activities(values::Tuple, weights::Tuple, F::Real) -> AbstractActivity
 
-Return one *Activity* value standing for `values` held together, each for its share of
-`weights`: the value of a step that holds several, each weighted by the time it holds in the
-step. The values, one or more, are of one type; the weights are not negative and sum to more
-than `0`.
+Return one *Activity* value standing for `values` held together at the frequency `F`, in Hz,
+each for its share of `weights`: the value of a step that holds several, each weighted by the
+time it holds in the step, which a workload's step asks for at its *Entry*'s frequency. The
+values, one or more, are of one type; the weights are not negative and sum to more than `0`.
 
-- **Without `F`**, an *Activity* type is combined field by field: each field of the result is
-  the weighted mean of the values' fields, which needs every field to be a real number and the
-  type to be built from its fields in order. A type whose values do not combine so, such as one
-  with an integer field, adds a method.
-- **With `F`**, the frequency in Hz at which the values are held, the values are combined for
-  that frequency only. A workload's step calls this form, at its *Entry*'s frequency. Without a
-  method of its own, a type is combined as without `F`. A type whose power is not linear in its
-  fields at a given frequency adds a method, whose result's power at `F` is the weighted mean
-  of the values' powers at `F`.
+- **By default**, a type is combined field by field, whatever `F`: each field of the result is
+  the weighted mean of the values' fields, which needs every field to be a real number that is
+  not an integer, and the type to be built from its fields in order. A workload whose type is
+  not so is refused when it is set up.
+- **A type adds a method** where its values do not combine so: one with an integer field, or
+  one whose power is not linear in its fields at a given frequency, whose result's power at `F`
+  is then the weighted mean of the values' powers at `F`.
 
 Note that a step combines its values two at a time, in the order it holds them, so a result
 must combine again with further values as the values it stands for would.
@@ -58,7 +55,7 @@ julia> using CalvanaEngine.Power: CMOSActivity, combine_activities
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 
-julia> combine_activities((busy, quiet), (0.25, 0.75))    # a quarter busy, the rest quiet
+julia> combine_activities((busy, quiet), (0.25, 0.75), 2e9)    # a quarter busy, the rest quiet
 CMOSActivity(3.25e-10, 0.0, 0.07500000000000001)
 ```
 
@@ -85,7 +82,19 @@ julia> combine_activities((Capped(1e-9, 25e9), Capped(1e-9, 0.625e9)), (1, 1), 2
 Capped(6.5625e-10, 2.0e9)
 ```
 """
-function combine_activities(
+function combine_activities(values::Tuple, weights::Tuple, ::Real)
+    # Typed loosely, so that a type's own method, written `values::Tuple{Vararg{T}}`, is more
+    # specific than this one rather than ambiguous with it.
+    return _field_mean(values, weights)
+end
+
+"""
+    _field_mean(values::Tuple, weights::Tuple) -> AbstractActivity
+
+Return the value of the type of `values` whose every field is the mean of theirs, weighted by
+`weights`.
+"""
+function _field_mean(
     values::Tuple{S,Vararg{S,N}}, weights::Tuple{Real,Vararg{Real,N}}
 ) where {N,S<:AbstractActivity}
     # At least one value: the signature says so, and leaves no type parameter unbound.
@@ -112,11 +121,7 @@ function combine_activities(
 end
 
 function combine_activities(
-    ::Tuple{NoActivity,Vararg{NoActivity,N}}, ::Tuple{Real,Vararg{Real,N}}
+    ::Tuple{NoActivity,Vararg{NoActivity,N}}, ::Tuple{Real,Vararg{Real,N}}, ::Real
 ) where {N}
     return NoActivity()
-end
-
-function combine_activities(values::Tuple, weights::Tuple, ::Real)
-    return combine_activities(values, weights)
 end

@@ -534,8 +534,9 @@ each *Entry*'s position, generators and buffers. This is the engine's rule for e
 work is done once, at setup.
 
 **The stochastic model.** Each *Quantum* blends a number of samples drawn from `mix`, chosen by
-weights drawn afresh at each *Quantum*. Its value is their combination, weighted by the amount
-each asks for, and its requirement is their sum. A *Quantum* is of its first sample's kind, and
+weights drawn afresh at each *Quantum*. Its value is the mean of each of their fields, weighted
+by the amount each asks for, which is the model's own rule and not the step's mix,
+`combine_activities`; its requirement is their sum. A *Quantum* is of its first sample's kind, and
 blends samples of that kind only, so its amount is in one unit. The amounts and weights are
 drawn from distributions: any value `d` that answers `rand(rng, d)`, and, for an amount, also
 `minimum(d)`, which the constructor reads once to require every draw above 0, so that a draw is

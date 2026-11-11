@@ -72,6 +72,22 @@ struct _Boxed <: CalvanaEngine.Power.AbstractActivity
     levels::Vector{Float64}
 end
 
+"""An *Activity* value of one power level, which the default mix cannot average."""
+struct _Level <: CalvanaEngine.Power.AbstractActivity
+    level::Int
+end
+
+"""The same, with a mix of its own: the level held longest."""
+struct _OwnLevel <: CalvanaEngine.Power.AbstractActivity
+    level::Int
+end
+
+function CalvanaEngine.Power.combine_activities(
+    v::Tuple{Vararg{_OwnLevel}}, w::Tuple, ::Real
+)
+    return v[argmax(w)]
+end
+
 """A distribution that always draws `x`."""
 struct _Exactly
     x::Float64
@@ -554,6 +570,33 @@ end
         for dt in (0.0, -1e-3, NaN, Inf)
             @test_throws "`dt`, the run's step, is $(dt) s" frozen_trace(run, dt)
         end
+    end
+
+    @testset "an Activity type the default mix cannot average is refused at setup" begin
+        # A step mixing Level(1) and Level(2) threw InexactError at that step of the run, and a
+        # mix averaging to a whole level did not, so the failure hung on the data.
+        trace = TraceData([[0.0015 => _Level(1), 0.001 => _Level(2)]]; idle=_Level(0))
+        @test_throws "the Activity type `_Level` has the field `level`, a `Int64`" dry_run(
+            trace, [:S], [[1]]; F=[1e9], dt=1e-3, steps=3
+        )
+        own = TraceData(
+            [[0.0015 => _OwnLevel(1), 0.001 => _OwnLevel(2)]]; idle=_OwnLevel(0)
+        )
+        h = only(history(dry_run(own, [:S], [[1]]; F=[1e9], dt=1e-3, steps=3)))
+        @test h.level[2] == 1    # the step held 1 for 0.5 ms and 2 for 0.5 ms: argmax gives 1
+    end
+
+    @testset "a library that may blend refuses values it cannot average" begin
+        # Such values passed, and a Quantum blending two threw InexactError when drawn, as a
+        # type with its own `combine_activities` did, the blend not being the step's mix.
+        samples = [
+            (value=_OwnLevel(1), cycles=_Exactly(1e6), weight=_Exactly(1.0)),
+            (value=_OwnLevel(2), cycles=_Exactly(2e6), weight=_Exactly(1.0)),
+        ]
+        @test_throws "have the field `level`, a `Int64`, which a Quantum blending" SampleLibrary(
+            samples; mix=[1 => 0.5, 2 => 0.5]
+        )
+        @test SampleLibrary(samples; mix=[1 => 1.0, 2 => 0.0]) isa SampleLibrary
     end
 
     @testset "a Stream on no clock domain is warned about, not left silent" begin

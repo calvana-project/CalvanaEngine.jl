@@ -63,7 +63,10 @@ Throws `ArgumentError`:
 - where the samples' `cycles` and `seconds` are not all of one type, or their weights not all
   of one;
 - where `mix` is empty, gives a count below 1 or a probability not finite and 0 or more, or
-  probabilities summing to 0, or where `length` is below 1.
+  probabilities summing to 0, or where `length` is below 1;
+- where `mix` may blend several samples and a field of their values is an integer or no
+  number: a *Quantum*'s value is the mean of each field of its samples, weighted by what each
+  asks for.
 
 # Examples
 Work bound by the clock, and work bound by memory, which a lower clock does not slow:
@@ -164,6 +167,7 @@ function SampleLibrary(
     _check_one_type("`cycles` and `seconds`", amounts)
     _check_one_type("weights", weights)
     S = typeof(first(samples).value)
+    any(count >= 2 && p > 0 for (count, p) in mix) && _check_blendable(S)
     in_cycles = Bool[haskey(sample, :cycles) for sample in samples]
     # What its Quanta ask for, as a type: a library of one kind asks for that kind alone, so
     # that the manager serving it carries no second kind.
@@ -185,6 +189,26 @@ function SampleLibrary(
         idle,
         isnothing(seed) ? nothing : UInt64(seed),
     )
+end
+
+"""
+    _check_blendable(S::Type) -> Nothing
+
+Throw `ArgumentError` where a field of `S`, the samples' *Activity* type, is not a real number
+a *Quantum* blending several samples can average, an integer or no number at all, naming it.
+"""
+function _check_blendable(S::Type)
+    for (name, F) in zip(fieldnames(S), fieldtypes(S))
+        F <: Real && !(F <: Integer) && continue
+        throw(
+            ArgumentError(
+                "the samples' values, of the type `$(nameof(S))`, have the field `$(name)`, a " *
+                "`$(F)`, which a Quantum blending several samples cannot average; give `mix` " *
+                "counts of 1 only, or values whose fields are real numbers, not integers",
+            ),
+        )
+    end
+    return nothing
 end
 
 """
@@ -277,9 +301,8 @@ The closed-loop workload model drawing each *Stream*'s sequence at random from a
 [`SampleLibrary`](@ref), built for one chip's *Entries* by
 [`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s *Stream*, its
 generator, and the *Quanta* it has drawn. Each *Quantum* blends as many samples as `mix` draws,
-chosen by their weights, the first of either kind and the others of its kind, its value theirs
-weighted by what each asks for, through
-[`combine_activities`](@ref CalvanaEngine.Power.combine_activities): it asks for their
+chosen by their weights, the first of either kind and the others of its kind, its value the
+mean of each of their fields, weighted by what each asks for: it asks for their
 [`Cycles`](@ref), so that it runs faster at a higher frequency and at 0 Hz makes no progress,
 or their [`Seconds`](@ref), which last the same at any. Its [`requirement_type`](@ref) is
 `Cycles` or `Seconds` where every sample asks for that kind, `Union{Cycles,Seconds}` where its
@@ -372,10 +395,23 @@ function _draw!(w::StochasticWorkload{S,L,W,R,K}, e::Int) where {S,L,W,R,K}
     for _ in 2:count
         i = _choose(w.scores, in_cycles, kind, sum_kind, rng)
         x = rand(rng, amounts[i])
-        blend = combine_activities((blend, values[i]), (total, x))
+        blend = _blend(blend, values[i], Float64(total), Float64(x))
         total += x
     end
     return blend => _requirement(K, kind, total)
+end
+
+"""
+    _blend(a::S, b::S, wa::Float64, wb::Float64) -> S
+
+Return the value of a *Quantum* blending the samples' values `a` and `b`, weighted by what each
+asks for, `wa` and `wb`: the weighted mean of each field.
+"""
+@inline function _blend(a::S, b::S, wa::Float64, wb::Float64) where {S}
+    # The model's own rule for merging samples into one Quantum, apart from the step's mix,
+    # `combine_activities`, which is the manager's and may depend on the frequency.
+    fields(x) = ntuple(i -> Float64(getfield(x, i)), Val(fieldcount(S)))
+    return S(((fields(a) .* wa .+ fields(b) .* wb) .* inv(wa + wb))...)
 end
 
 """

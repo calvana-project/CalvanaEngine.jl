@@ -239,10 +239,12 @@ end
 
     @testset "a type with no combination of its own is combined alike at any frequency" begin
         busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-        mean = CalvanaEngine.Power.combine_activities((busy, quiet), (1, 3))
-        for F in (0.0, 1e9, 3e9)
-            @test CalvanaEngine.Power.combine_activities((busy, quiet), (1, 3), F) === mean
-        end
+        combined = [
+            CalvanaEngine.Power.combine_activities((busy, quiet), (1, 3), F) for
+            F in (0.0, 1e9, 3e9)
+        ]
+        @test allequal(combined)
+        @test combined[1].ceq ≈ 3.25e-10 && combined[1].pact ≈ 0.075    # each field's mean
     end
 
     @testset "two models whose fields share a name each read their own values" begin

@@ -84,7 +84,10 @@ Throws `ArgumentError`, naming the *Streams*:
   workload does not write;
 - where a setting holds a value other than those above, a *Stream* is given a setting other
   than the three, or `until` is other than `:first`, `:last`, `:limit` or a positive integer;
-- where `averaging_threshold` is not above `0` and at most `1`, `NaN` included, naming it.
+- where `averaging_threshold` is not above `0` and at most `1`, `NaN` included, naming it;
+- where a workload writes an *Activity* type with a field that is an integer, or no number,
+  and adds no method of [`combine_activities`](@ref CalvanaEngine.Power.combine_activities),
+  whose default averages each field, naming the type and the field.
 
 # Examples
 A core whose one *Activity* replays a trace, set up and stepped:
@@ -285,6 +288,45 @@ function _setup(w, streams, names, clocks, settings, nominal, seed)
         multiclock=Symbol[something(set.multiclock, :duplicate) for set in settings],
         idle=T[set.idle for set in settings],
     )
+end
+
+"""
+    _check_combinable(T::Type) -> Nothing
+
+Throw `ArgumentError` where the values of the *Activity* type `T` are mixed by the default
+[`combine_activities`](@ref CalvanaEngine.Power.combine_activities), which averages each field,
+and a field of `T` is not a real number it can average, an integer or no number at all, naming
+the field.
+"""
+function _check_combinable(T::Type)
+    # A step mixing values averages each field in Float64 and builds a value of T from the
+    # means: an integer field fails only where a mean is not whole, which depends on the data,
+    # so the run would stop at some step, possibly far in.
+    _mixed_by_default(T) || return nothing
+    for (name, F) in zip(fieldnames(T), fieldtypes(T))
+        F <: Real && !(F <: Integer) && continue
+        throw(
+            ArgumentError(
+                "the Activity type `$(nameof(T))` has the field `$(name)`, a `$(F)`, which " *
+                "the default `combine_activities` cannot average; add a method of " *
+                "`combine_activities` for `$(nameof(T))` saying how its values mix",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    _mixed_by_default(T::Type) -> Bool
+
+Return whether a step mixes values of the *Activity* type `T` with the default
+[`combine_activities`](@ref CalvanaEngine.Power.combine_activities), `T` having no method of its
+own.
+"""
+function _mixed_by_default(T::Type)
+    called = Tuple{Tuple{T,T},Tuple{Float64,Float64},Float64}
+    return which(combine_activities, called) ===
+           which(combine_activities, Tuple{Tuple,Tuple,Real})
 end
 
 """
@@ -601,6 +643,7 @@ function _bind(
 )
     built = instantiate(w, _model_setup(setup))
     T, R, B = _written_type(built), requirement_type(built), barrier_type(built)
+    _check_combinable(T)
     n = length(setup.stream)
     members = [findall(==(s), setup.stream) for s in 1:(setup.nstreams)]
     linked = [

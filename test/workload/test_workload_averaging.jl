@@ -43,7 +43,7 @@ using CalvanaEngine.Workload:
         trace = TraceData([[2e-8 => busy, 5e-8 => half]]; idle=quiet)
         run = averaged(trace, [:S], [[1]]; at_end=:restart, until=:limit)
         values, progress = per_step(run, 1, 6)
-        mean = combine_activities((busy, half), (2e-8, 5e-8)).ceq
+        mean = combine_activities((busy, half), (2e-8, 5e-8), 1e9).ceq
         @test all(≈(mean; rtol=1e-12), values[2:end])
         @test all(≈(dt; rtol=1e-12), progress[2:end])
         # The first step, served to its third end: within a repetition's share of it, 7e-5.
@@ -101,7 +101,7 @@ using CalvanaEngine.Workload:
             until=:limit,
             nominal_frequency=[1e9, 1e9],
         )
-        mean = combine_activities((busy, half), (30, 50)).ceq
+        mean = combine_activities((busy, half), (30, 50), 1e9).ceq
         fast, _ = per_step(run, 1, 6)
         slow, _ = per_step(run, 2, 6)
         # The Entry at 1 GHz runs half the time of the one at 0.5 GHz, and idles the rest.
