@@ -18,7 +18,7 @@ DocMeta.setdocmeta!(
     quote
         using CalvanaEngine
         using CalvanaEngine.Vocabulary:
-            ChipVocabulary, Class, ClockDomain, PowerModel, VoltageDomain, declare!
+            ChipVocabulary, Class, ClockDomain, PowerModelType, VoltageDomain, declare!
         using CalvanaEngine.Paths: NodePath
         using CalvanaEngine.Tree:
             NodeKind,
@@ -103,6 +103,8 @@ DocMeta.setdocmeta!(
             neighbors,
             nstates,
             ntiles,
+            power_weight,
+            power_weights,
             region,
             regions,
             validate_chip,

@@ -72,6 +72,10 @@ using Test
         @test index.nstates == 9
     end
 
+    @testset "each Tile's share of its Leaf's power, a fixed Leaf's included" begin
+        @test index.power_weights == [1.0; fill(0.25, 4); zeros(4); 1.0]
+    end
+
     @testset "every node's tiles are one range in each block, either possibly empty" begin
         tiles(path) = index.node_tiles[NodePath(path)]
         @test tiles("/S0") == (1:5, 10:10)
@@ -119,6 +123,9 @@ using Test
         @test three_d.node_tiles[NodePath("/CORE")] == (1:5, 8:7)
         @test three_d.layer_tiles == Dict(:LID => 6:6, :SINK => 7:7)
         @test three_d.nstates == 7
+        # CORE covers 16 on each die: a quarter of 16 is 4 of the Leaf's 32 on DIE_0, and
+        # the whole of DIE_1's is 16 of 32.
+        @test three_d.power_weights == [fill(0.125, 4); 0.5; 0.0; 0.0]
     end
 
     @testset "a layer of infinite capacity without footprints comes last" begin
@@ -229,7 +236,7 @@ using Test
     @testset "each tile's names are codes into the declared names, sorted" begin
         @test coded.voltage_domains.names == VoltageDomain.([:VC_CORE, :VC_IO, :VC_SPARE])
         @test coded.clock_domains.names == [ClockDomain(:CLK)]
-        @test coded.power_models.names == PowerModel.([:cmos, :dram])
+        @test coded.power_models.names == PowerModelType.([:cmos, :dram])
         @test coded.classes.names == Class.([:core, :memory])
         @test eltype(coded.voltage_domains.codes) == Int32
     end

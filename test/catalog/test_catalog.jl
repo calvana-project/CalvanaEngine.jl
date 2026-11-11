@@ -73,7 +73,7 @@ using Test
         @test tiles(catalog, VoltageDomain(:VC_CORE)) == [1, 2, 3, 4, 5]
         @test tiles(catalog, VoltageDomain(:VC_IO)) == [6]
         @test tiles(catalog, ClockDomain(:CLK)) == [1, 2, 3, 4, 5, 6]
-        @test tiles(catalog, PowerModel(:dram)) == [6]
+        @test tiles(catalog, PowerModelType(:dram)) == [6]
         @test tiles(catalog, Class(:core)) == [1, 2, 3, 4, 5]
         @test isempty(tiles(catalog, VoltageDomain(:VC_SPARE)))
     end
@@ -97,11 +97,15 @@ using Test
         @test clock_domain(catalog, 1) == ClockDomain(:CLK)
         @test domain_of(catalog, VoltageDomain, 7) === nothing
         @test_throws BoundsError leafpath(catalog, 9)
-        @test_throws "`PowerModel` is not a domain type" domain_of(catalog, PowerModel, 1)
+        @test_throws "`PowerModelType` is not a domain type" domain_of(
+            catalog, PowerModelType, 1
+        )
     end
 
     @testset "align puts values by name in the order of the codes" begin
-        models = align(catalog, PowerModel, Dict(:dram => "D", :cmos => "C", :other => "X"))
+        models = align(
+            catalog, PowerModelType, Dict(:dram => "D", :cmos => "C", :other => "X")
+        )
         @test collect(models) == ["C", "D"]
         @test models[1] == "C"
         @test models.chip === chip
@@ -110,8 +114,8 @@ using Test
     end
 
     @testset "align refuses a name some tile has and the values lack" begin
-        @test_throws "no value for the PowerModel `:dram`, which tiles of this chip have" align(
-            catalog, PowerModel, Dict(:cmos => "C")
+        @test_throws "no value for the PowerModelType `:dram`, which tiles of this chip have" align(
+            catalog, PowerModelType, Dict(:cmos => "C")
         )
     end
 

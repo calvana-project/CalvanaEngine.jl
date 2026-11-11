@@ -7,12 +7,15 @@
 Every *Tile* of a chip, by number: what each is, and which numbers each name has. The table
 from names to *Tile* numbers and back, as `LinearIndices` is from positions to indices.
 
-The first three fields hold one entry per *Tile*, by its number:
+The first four fields hold one entry per *Tile*, by its number:
 
 - **`layers`** holds each *Tile*'s *Layer*.
 - **`leaves`** holds each *Tile*'s *Leaf*, or `nothing` for a *Tile* of a *Layer* without
   *Footprints*, which its *Layer* names.
 - **`regions`** holds each *Tile*'s *Region*, in the global *Frame*.
+- **`power_weights`** holds each *Tile*'s share of its *Leaf*'s power: its *Area* over the
+  *Area* of all its *Leaf*'s *Tiles*, so that each *Leaf*'s weights sum to `1`; `0` for a
+  *Tile* with no *Leaf*.
 - **`nstates`** is the number of *Tiles* whose temperature evolves, those of finite
   capacity, numbered first. The *Tiles* after it have infinite capacity and a fixed
   temperature. A thermal model that keeps them in its state matrix gives them rows of
@@ -38,6 +41,8 @@ struct TileIndices
     leaves::Vector{Union{Nothing,NodePath}}
     "Each *Tile*'s *Region*, in the global *Frame*, by *Tile* number."
     regions::Vector{AARegion}
+    "Each *Tile*'s share of its *Leaf*'s power, by *Tile* number; `0` for none."
+    power_weights::Vector{Float64}
     "The number of *Tiles* whose temperature evolves, numbered first."
     nstates::Int
     "Each *Node*'s *Tiles*, by *Path*: its range among the first `nstates`, then among the rest."
@@ -49,7 +54,7 @@ struct TileIndices
     "Each *Tile*'s clock domain, as a code."
     clock_domains::TileCodes{ClockDomain}
     "Each *Tile*'s power model, as a code."
-    power_models::TileCodes{PowerModel}
+    power_models::TileCodes{PowerModelType}
     "Each *Tile*'s class, as a code."
     classes::TileCodes{Class}
 end
@@ -59,7 +64,8 @@ end
                  leaf_order=_tree_order, layer_order=_elevation_order) -> TileIndices
 
 Number the cells [`_split`](@ref) returns, one *Tile* per cell, code each *Tile*'s voltage
-domain, clock domain, power model and class, and return them as a [`TileIndices`](@ref).
+domain, clock domain, power model and class, weigh its share of its *Leaf*'s power, and
+return them as a [`TileIndices`](@ref).
 
 The *Tiles* of finite capacity are numbered first, then those of infinite capacity, a
 *Leaf*'s included; each block in the same order:
@@ -131,14 +137,61 @@ function _index_tiles(
         layers,
         leaves,
         regions,
+        _power_weights(leaves, regions),
         nstates,
         node_tiles,
         layer_tiles,
         _code_tiles(VoltageDomain, leaves, nodes, tree),
         _code_tiles(ClockDomain, leaves, nodes, tree),
-        _code_tiles(PowerModel, leaves, nodes, tree),
+        _code_tiles(PowerModelType, leaves, nodes, tree),
         _code_tiles(Class, leaves, nodes, tree),
     )
+end
+
+"""
+    _power_weights(leaves, regions) -> Vector{Float64}
+
+Return each *Tile*'s share of its *Leaf*'s power, by *Tile* number: its *Area* over the *Area*
+of all the *Tiles* `leaves` gives the same *Leaf*, on every *Layer*, so that each *Leaf*'s
+shares sum to `1`; `0.0` for a *Tile* with no *Leaf*, which draws no power.
+"""
+function _power_weights(leaves::Vector{Union{Nothing,NodePath}}, regions::Vector{AARegion})
+    # This is where a Tile is last known with its Leaf, so the share is fixed here, by area
+    # for now; a spread that is not uniform over a Leaf changes only the numbers made here.
+    total = Dict{NodePath,Float64}()
+    for (leaf, region) in zip(leaves, regions)
+        leaf === nothing && continue
+        total[leaf] = get(total, leaf, 0.0) + area(region)
+    end
+    return [
+        leaf === nothing ? 0.0 : area(region) / total[leaf] for
+        (leaf, region) in zip(leaves, regions)
+    ]
+end
+
+"""
+    _warn_no_voltage(indices::TileIndices) -> Nothing
+
+Log a warning naming the *Leaves* that have a power model and no voltage domain, whose power
+would be computed at 0 V; nothing where there are none.
+"""
+function _warn_no_voltage(indices::TileIndices)
+    # A Leaf's power model and voltage domain are both facts of the description, so this is
+    # reported here, where the Leaf is still known by name, and not by the stage that
+    # computes power, which sees Tiles only.
+    model, voltage = indices.power_models.codes, indices.voltage_domains.codes
+    found = sort!(
+        unique(
+            string(something(indices.leaves[t])) for
+            t in eachindex(model) if !iszero(model[t]) && iszero(voltage[t])
+        ),
+    )
+    isempty(found) && return nothing
+    shown = join(("`$(leaf)`" for leaf in first(found, 5)), ", ")
+    length(found) > 5 && (shown *= " and $(length(found) - 5) more")
+    @warn "$(shown) have a power model and no voltage domain; their power will be computed " *
+        "at 0 V"
+    return nothing
 end
 
 """
@@ -183,7 +236,7 @@ function _resolved(
     return domain_of(tree, T, node)
 end
 
-function _resolved(::ChipTree, ::Type{PowerModel}, node::Node)
+function _resolved(::ChipTree, ::Type{PowerModelType}, node::Node)
     return resolved_attribute(node, :power_model, nothing)
 end
 _resolved(::ChipTree, ::Type{Class}, node::Node) = resolved_attribute(node, :class, nothing)

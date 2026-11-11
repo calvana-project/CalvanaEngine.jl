@@ -24,7 +24,7 @@ Base.IndexStyle(::Type{<:Aligned}) = IndexLinear()
 
 Put `values`, keyed by name, in the order of the codes of names of type `T` in the chip of
 `catalog`, so that entry `k` is the value of the name with code `k`. `T` is the kind of
-name: `PowerModel`, `VoltageDomain`, `ClockDomain` or `Class`, since one name may be
+name: `PowerModelType`, `VoltageDomain`, `ClockDomain` or `Class`, since one name may be
 declared as two kinds.
 
 The result reads as a vector and holds, in the field `chip`, the chip of `catalog`. Names in
@@ -39,14 +39,16 @@ not.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {power_models: [cmos, dram]}
+       vocabulary: {voltage_domains: [VDD], power_models: [cmos, dram]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
-       tree: [{block: CORE, power_model: cmos}, {block: HBM, power_model: dram}]
+       tree:
+         - {block: CORE, voltage_domain: VDD, power_model: cmos}
+         - {block: HBM, voltage_domain: VDD, power_model: dram}
        \"\"\");
 
 julia> floorplan = parse_floorplan(\"\"\"
@@ -61,13 +63,13 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; catalog) = compile(description, floorplan);
 
-julia> models = align(catalog, PowerModel, Dict(:dram => 2.5, :cmos => 1.0, :unused => 0.0));
+julia> models = align(catalog, PowerModelType, Dict(:dram => 2.5, :cmos => 1.0, :unused => 0.0));
 
 julia> models[1], models[2]    # cmos has code 1, dram code 2: the names sorted
 (1.0, 2.5)
 
-julia> align(catalog, PowerModel, Dict(:cmos => 1.0))
-ERROR: ArgumentError: no value for the PowerModel `:dram`, which tiles of this chip have; the values given name `:cmos`
+julia> align(catalog, PowerModelType, Dict(:cmos => 1.0))
+ERROR: ArgumentError: no value for the PowerModelType `:dram`, which tiles of this chip have; the values given name `:cmos`
 [...]
 ```
 """

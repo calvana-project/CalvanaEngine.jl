@@ -34,14 +34,14 @@ The same tree, built in Julia:
 
 ```julia
 using CalvanaEngine
-using CalvanaEngine.Vocabulary: ChipVocabulary, PowerModel, declare!
+using CalvanaEngine.Vocabulary: ChipVocabulary, PowerModelType, declare!
 using CalvanaEngine.Tree: add_node!
 
 vocabulary = ChipVocabulary()
-declare!(vocabulary, PowerModel, :cmos_7nm)
+declare!(vocabulary, PowerModelType, :cmos_7nm)
 tree = ChipTree(vocabulary)
 socket = add_node!(tree, "", :SOCKET_0, :socket;
-                   attributes=Dict(:power_model => PowerModel(:cmos_7nm)))
+                   attributes=Dict(:power_model => PowerModelType(:cmos_7nm)))
 add_node!(tree, socket, :CCD_0, :chiplet)
 ```
 
@@ -151,7 +151,7 @@ Attribute keys are **not declarable**. The engine defines them, and the type eac
 | `voltage_domain` | `VoltageDomain` | the rail this node is on |
 | `clock_domain` | `ClockDomain` | the clock this node is on |
 | `class` | `Class` | what the node is: core, cache, phy |
-| `power_model` | `PowerModel` | the power model the node is evaluated with |
+| `power_model` | `PowerModelType` | the power model the node is evaluated with |
 
 So a misspelled key is an **error**, naming every key there is, rather than a line silently
 ignored: `powr_model` is refused. It is also what tells the reader how to read a value: a bare
@@ -165,7 +165,7 @@ There are no bare numbers and no free words among the values. **Every attribute 
 could pass.
 
 ```text
-power_model: cmsos      # refused: undeclared PowerModel `:cmsos`
+power_model: cmsos      # refused: undeclared PowerModelType `:cmsos`
 ```
 
 ### Inheritance

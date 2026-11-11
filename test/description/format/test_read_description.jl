@@ -79,12 +79,12 @@ clock_domains:
         top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
         @test resolved_attribute(top, :class) === Class(:core)
         @test resolved_attribute(top, :clock_domain) === ClockDomain(:CD1)
-        @test resolved_attribute(top, :power_model) === PowerModel(:cmos)
+        @test resolved_attribute(top, :power_model) === PowerModelType(:cmos)
     end
 
     @testset "inheritance survives the file" begin
         top = resolve_node(tree, "SOCKET_1/COMPUTE/West_Compute/TOP_ROW")
-        @test resolved_attribute(top, :power_model) === PowerModel(:cmos)
+        @test resolved_attribute(top, :power_model) === PowerModelType(:cmos)
         @test !haskey(own_attributes(top), :power_model)
     end
 
@@ -226,7 +226,7 @@ overrides:
           S0/CORE_0: {power_model: sram}
         """)
         @test resolved_attribute(resolve_node(tree, "S0/CORE_0"), :power_model) ===
-            PowerModel(:sram)
+            PowerModelType(:sram)
     end
 
     @testset "a path naming nothing fails clearly" begin
@@ -386,7 +386,7 @@ end
     end
 
     @testset "an undeclared attribute value is caught under strict" begin
-        @test_throws "undeclared PowerModel `:cmsos`" _parse_tree("""
+        @test_throws "undeclared PowerModelType `:cmsos`" _parse_tree("""
         vocabulary:
           power_models: [cmos]
         tree:
@@ -515,7 +515,7 @@ end
     )
     @test declared_symbols(tree.vocabulary, Class) == [:core]
     @test resolved_attribute(resolve_node(tree, "SOCKET_1"), :power_model) ==
-        PowerModel(:cmos)
+        PowerModelType(:cmos)
 end
 
 # Tests below are named for the defect they pin, so a failure reads as "that bug is back"
@@ -584,7 +584,7 @@ end
     @test declared_symbols(tree.vocabulary, VoltageDomain) == [:VC]
     @test declared_symbols(tree.vocabulary, ClockDomain) == [:CD]
     @test declared_symbols(tree.vocabulary, Class) == [:core]
-    @test declared_symbols(tree.vocabulary, PowerModel) == [:cmos]
+    @test declared_symbols(tree.vocabulary, PowerModelType) == [:cmos]
 end
 
 @testset "a misspelled domain-rule key was reported as a missing `path`" begin

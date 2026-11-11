@@ -95,11 +95,11 @@ end
 
 @testset "attributes and inheritance" begin
     vocabulary = ChipVocabulary()
-    declare!(vocabulary, PowerModel, :cmos)
-    declare!(vocabulary, PowerModel, :finfet)
+    declare!(vocabulary, PowerModelType, :cmos)
+    declare!(vocabulary, PowerModelType, :finfet)
     tree = ChipTree(vocabulary)
     socket = add_node!(
-        tree, "", :SOCKET_1, :socket; attributes=Dict(:power_model => PowerModel(:cmos))
+        tree, "", :SOCKET_1, :socket; attributes=Dict(:power_model => PowerModelType(:cmos))
     )
     chiplet = add_node!(tree, socket, :COMPUTE, :chiplet)
     component = add_node!(tree, chiplet, :West_Compute, :component)
@@ -109,27 +109,28 @@ end
         component,
         :BOT_ROW,
         :block;
-        attributes=Dict(:power_model => PowerModel(:finfet)),
+        attributes=Dict(:power_model => PowerModelType(:finfet)),
     )
 
     @testset "resolves from an ancestor" begin
-        @test resolved_attribute(top, :power_model) === PowerModel(:cmos)
-        @test resolved_attribute(component, :power_model) === PowerModel(:cmos)
+        @test resolved_attribute(top, :power_model) === PowerModelType(:cmos)
+        @test resolved_attribute(component, :power_model) === PowerModelType(:cmos)
         @test hasattribute(top, :power_model)
     end
 
     @testset "a deeper node overrides" begin
-        @test resolved_attribute(bot, :power_model) === PowerModel(:finfet)
-        @test resolved_attribute(top, :power_model) === PowerModel(:cmos)    # the sibling is unaffected
+        @test resolved_attribute(bot, :power_model) === PowerModelType(:finfet)
+        @test resolved_attribute(top, :power_model) === PowerModelType(:cmos)    # the sibling is unaffected
         @test own_attributes(top) == Dict{Symbol,Any}()
-        @test own_attributes(bot) == Dict{Symbol,Any}(:power_model => PowerModel(:finfet))
+        @test own_attributes(bot) ==
+            Dict{Symbol,Any}(:power_model => PowerModelType(:finfet))
     end
 
     @testset "setting on a descendant overrides later" begin
-        declare!(vocabulary, PowerModel, :sram)
-        set_attribute!(tree, top, :power_model, PowerModel(:sram))
-        @test resolved_attribute(top, :power_model) === PowerModel(:sram)
-        @test resolved_attribute(component, :power_model) === PowerModel(:cmos)
+        declare!(vocabulary, PowerModelType, :sram)
+        set_attribute!(tree, top, :power_model, PowerModelType(:sram))
+        @test resolved_attribute(top, :power_model) === PowerModelType(:sram)
+        @test resolved_attribute(component, :power_model) === PowerModelType(:cmos)
     end
 
     @testset "an unset attribute names the node and the key" begin
@@ -143,10 +144,10 @@ end
 
     @testset "an unknown attribute key is rejected at the node" begin
         @test_throws "at `/SOCKET_1/COMPUTE/West_Compute/TOP_ROW`" set_attribute!(
-            tree, top, :powr_model, PowerModel(:cmos)
+            tree, top, :powr_model, PowerModelType(:cmos)
         )
         @test_throws "unknown attribute `powr_model`" set_attribute!(
-            tree, top, :powr_model, PowerModel(:cmos)
+            tree, top, :powr_model, PowerModelType(:cmos)
         )
     end
 
@@ -157,21 +158,21 @@ end
         # A symbol of the wrong kind is the mistake this catches: the type is what tells a
         # power model from a class, since both are a bare name in the file.
         @test_throws "expects a value of type `Class`" set_attribute!(
-            tree, top, :class, PowerModel(:cmos)
+            tree, top, :class, PowerModelType(:cmos)
         )
     end
 
     @testset "a wrongly typed value is shown as the caller writes it" begin
-        @test_throws "got `:cmos` of type `PowerModel`" set_attribute!(
-            tree, top, :class, PowerModel(:cmos)
+        @test_throws "got `:cmos` of type `PowerModelType`" set_attribute!(
+            tree, top, :class, PowerModelType(:cmos)
         )
     end
 
     @testset "an undeclared value is rejected under a strict vocabulary" begin
         # The reach `strict` gains from every attribute value being a declared symbol: a typo
         # in a power model is caught exactly as a typo in a voltage domain is.
-        @test_throws "undeclared PowerModel `:cmsos`" set_attribute!(
-            tree, top, :power_model, PowerModel(:cmsos)
+        @test_throws "undeclared PowerModelType `:cmsos`" set_attribute!(
+            tree, top, :power_model, PowerModelType(:cmsos)
         )
     end
 end
@@ -245,13 +246,13 @@ end
 @testset "attribute keys mixing `String` and `Symbol` threw a `MethodError` while sorting" begin
     vocabulary = ChipVocabulary()
     declare!(vocabulary, Class, :core)
-    declare!(vocabulary, PowerModel, :cmos)
+    declare!(vocabulary, PowerModelType, :cmos)
     tree = ChipTree(vocabulary)
     socket = add_node!(tree, "", :S0, :socket)
-    mixed = Dict{Any,Any}(:class => Class(:core), "power_model" => PowerModel(:cmos))
+    mixed = Dict{Any,Any}(:class => Class(:core), "power_model" => PowerModelType(:cmos))
     node = add_node!(tree, socket, :C0, :chiplet; attributes=mixed)
     @test own_attributes(node) ==
-        Dict{Symbol,Any}(:class => Class(:core), :power_model => PowerModel(:cmos))
+        Dict{Symbol,Any}(:class => Class(:core), :power_model => PowerModelType(:cmos))
 end
 
 @testset "one key given as both `:class` and `\"class\"` was set twice, the last silently winning" begin

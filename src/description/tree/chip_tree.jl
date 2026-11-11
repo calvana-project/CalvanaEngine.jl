@@ -440,16 +440,16 @@ with one, `default` is returned instead and nothing is thrown.
 ```jldoctest
 julia> vocabulary = ChipVocabulary();
 
-julia> declare!(vocabulary, PowerModel, :cmos);
+julia> declare!(vocabulary, PowerModelType, :cmos);
 
 julia> tree = ChipTree(vocabulary);
 
-julia> socket = add_node!(tree, "", :SOCKET_1, :socket; attributes=Dict(:power_model => PowerModel(:cmos)));
+julia> socket = add_node!(tree, "", :SOCKET_1, :socket; attributes=Dict(:power_model => PowerModelType(:cmos)));
 
 julia> block = add_node!(tree, socket, :CORE_0, :block);
 
 julia> resolved_attribute(block, :power_model)
-PowerModel(:cmos)
+PowerModelType(:cmos)
 ```
 
 See also [`own_attributes`](@ref).

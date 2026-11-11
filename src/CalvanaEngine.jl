@@ -13,6 +13,7 @@ Core computational engine of the Calvana family.
 | [`Compile`](@ref CalvanaEngine.Compile) | `compile/` | the two documents turned into numbered *Tiles*: [`compile`](@ref CalvanaEngine.Compile.compile) and what it returns |
 | [`Catalog`](@ref CalvanaEngine.Compile.Catalog) | `compile/catalog/` | the names of a compiled chip: which *Tiles* a *Node*, a *Layer* or a *Domain* has, and back |
 | [`Thermal`](@ref CalvanaEngine.Thermal) | `thermal/` | a compiled chip's continuous thermal model, and the conductance models it is built through |
+| [`Power`](@ref CalvanaEngine.Power) | `power/` | what a power model is, a dynamic and a static model together, and the models the engine ships |
 
 The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEngine.Tree` and
 `CalvanaEngine.Description.Tree` name the same module.
@@ -41,6 +42,7 @@ include("geometry/Geometry.jl")
 include("description/Description.jl")
 include("compile/Compile.jl")
 include("thermal/Thermal.jl")
+include("power/Power.jl")
 
 using .Description: Description, ChipDescription
 
@@ -74,6 +76,7 @@ public Catalog,
     Geometry,
     Grammar,
     Paths,
+    Power,
     Stack,
     Thermal,
     Tree,

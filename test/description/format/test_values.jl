@@ -21,7 +21,7 @@ _round_trip(T, value) = _read(T, _parse_yaml("value: $(_emit(value))\n")["value"
         for path in (NodePath("/S0/C0"), NodePath("C0"), NodePath("/"))
             @test _round_trip(NodePath, path) == path
         end
-        for name in (Class(:core), VoltageDomain(:NO), PowerModel(:true_))
+        for name in (Class(:core), VoltageDomain(:NO), PowerModelType(:true_))
             @test _round_trip(typeof(name), name) == name
         end
         @test _round_trip(Point, Point(6, 1.5)) == Point(6, 1.5)

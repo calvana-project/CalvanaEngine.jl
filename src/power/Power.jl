@@ -1,0 +1,52 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    Power
+
+A chip's power: what a power model is, the models the engine ships, and [`power`](@ref),
+which sets up a compiled chip's power for a simulation to evaluate at every step. A power
+model is the assembly of a dynamic model, which turns voltages, frequencies and trace values
+into power, and a static model, which turns voltages and temperatures into power; each
+computes one value per *Channel*, in place, and allocates nothing.
+
+| File | Holds |
+|---|---|
+| `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`trace_fields`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
+| `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic |
+| `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power |
+| `models/exponential_leakage.jl` | [`ExponentialLeakage`](@ref), leakage exponential in voltage and temperature, and [`BoundExponentialLeakage`](@ref), its form for one chip |
+| `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
+| `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
+| `power_setup.jl` | [`power`](@ref), which numbers the *Channels* and builds a `ChipPower` |
+
+Nothing here is exported: qualify a name as `CalvanaEngine.Power.PowerModel`, or import it by
+name.
+"""
+module Power
+
+using SparseArrays: SparseMatrixCSC, sparse
+using ..Geometry: area
+using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
+using ..Compile: CompiledChip, codes, metres_per_unit, ntiles, power_weights, region
+
+include("interface.jl")
+include("models/cmos_dynamic.jl")
+include("models/no_dynamic.jl")
+include("models/exponential_leakage.jl")
+include("library.jl")
+include("chip_power.jl")
+include("power_setup.jl")
+
+# --- what a model is ------------------------------------------------------------------------
+public AbstractDynamicModel, AbstractStaticModel, PowerModel
+public dynamic_power!, static_voltage!, static_power!, trace_fields, instantiate
+
+# --- the models -----------------------------------------------------------------------------
+public CMOSDynamic, NoDynamic, ExponentialLeakage, BoundExponentialLeakage
+public power_models, add_power_model!
+
+# --- the stage and its steps ------------------------------------------------------------------
+public power, ChipPower, dynamic_map, static_map
+
+end # module Power

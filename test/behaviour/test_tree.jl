@@ -37,7 +37,7 @@ using CalvanaEngine.Vocabulary:
     ATTRIBUTE_TYPES,
     Class,
     ClockDomain,
-    PowerModel,
+    PowerModelType,
     VoltageDomain,
     attribute_keys,
     attribute_type,
@@ -679,7 +679,7 @@ voltage_domains:
             tree, socket, :B1, :block; attributes=Dict(:class => Class(:cache))
         )
         @test_throws ArgumentError add_node!(
-            tree, socket, :B1, :block; attributes=Dict(:powr_model => PowerModel(:x))
+            tree, socket, :B1, :block; attributes=Dict(:powr_model => PowerModelType(:x))
         )
         @test_throws ArgumentError add_node!(tree, socket, :B1, :blok)
         @test_throws ArgumentError add_node!(tree, socket, :B0, :block)
@@ -691,7 +691,7 @@ voltage_domains:
     @testset "attributes given to add_node! land on the new node alone" begin
         vocabulary = ChipVocabulary()
         declare!(vocabulary, Class, :core)
-        declare!(vocabulary, PowerModel, :cmos)
+        declare!(vocabulary, PowerModelType, :cmos)
         tree = ChipTree(vocabulary)
         socket = add_node!(tree, "", :S0, :socket)
         block = add_node!(
@@ -699,20 +699,23 @@ voltage_domains:
             socket,
             :B0,
             :block;
-            attributes=Dict(:class => Class(:core), :power_model => PowerModel(:cmos)),
+            attributes=Dict(:class => Class(:core), :power_model => PowerModelType(:cmos)),
         )
-        @test own_attributes(block) ==
-            Dict{Symbol,Any}(:class => Class(:core), :power_model => PowerModel(:cmos))
+        @test own_attributes(block) == Dict{Symbol,Any}(
+            :class => Class(:core), :power_model => PowerModelType(:cmos)
+        )
         @test isempty(own_attributes(socket))
         by_string = add_node!(
             tree, socket, :B1, :block; attributes=Dict("class" => Class(:core))
         )
         @test own_attributes(by_string) == Dict{Symbol,Any}(:class => Class(:core))
         # Each key goes through `Symbol`, so a mix of strings and symbols is one key set.
-        mixed = Dict{Any,Any}(:class => Class(:core), "power_model" => PowerModel(:cmos))
+        mixed = Dict{Any,Any}(
+            :class => Class(:core), "power_model" => PowerModelType(:cmos)
+        )
         @test try
             own_attributes(add_node!(tree, socket, :B2, :block; attributes=mixed)) ==
-            Dict{Symbol,Any}(:class => Class(:core), :power_model => PowerModel(:cmos))
+            Dict{Symbol,Any}(:class => Class(:core), :power_model => PowerModelType(:cmos))
         catch
             false
         end
@@ -784,7 +787,7 @@ voltage_domains:
                   - block: B0
                     power_model: cmsos
             """))
-        @test mentions(doc_msg, "PowerModel", "cmsos", "cmos_7nm", "sram_7nm", "/S0/B0")
+        @test mentions(doc_msg, "PowerModelType", "cmsos", "cmos_7nm", "sram_7nm", "/S0/B0")
     end
 
     @testset "a non-strict vocabulary declares a name at first use, warning once" begin
@@ -818,8 +821,8 @@ voltage_domains:
         @test ATTRIBUTE_TYPES[:voltage_domain] == VoltageDomain
         @test ATTRIBUTE_TYPES[:clock_domain] == ClockDomain
         @test ATTRIBUTE_TYPES[:class] == Class
-        @test ATTRIBUTE_TYPES[:power_model] == PowerModel
-        @test attribute_type(:power_model) == PowerModel
+        @test ATTRIBUTE_TYPES[:power_model] == PowerModelType
+        @test attribute_type(:power_model) == PowerModelType
         @test isattribute(:class)
         @test !isattribute(:powr_model)
         msg = errmsg(() -> attribute_type(:powr_model))
@@ -848,7 +851,9 @@ voltage_domains:
 
         tree = ChipTree(ChipVocabulary())
         socket = add_node!(tree, "", :S0, :socket)
-        set_msg = errmsg(() -> set_attribute!(tree, socket, :powr_model, PowerModel(:x)))
+        set_msg = errmsg(
+            () -> set_attribute!(tree, socket, :powr_model, PowerModelType(:x))
+        )
         @test mentions(set_msg, "/S0", "powr_model", "power_model")
     end
 
@@ -870,7 +875,7 @@ voltage_domains:
             :voltage_domain => VoltageDomain(:VC2),
             :clock_domain => ClockDomain(:CD1),
             :class => Class(:core),
-            :power_model => PowerModel(:cmos_7nm),
+            :power_model => PowerModelType(:cmos_7nm),
         )
     end
 
@@ -906,9 +911,9 @@ voltage_domains:
         l3 = resolve_node(tree, "SOCKET_0/CCD_0/CORE_CLUSTER_W/L3_SLICE_0")
         core = resolve_node(tree, "SOCKET_0/CCD_0/CORE_CLUSTER_W/CORE_0")
         fabric = resolve_node(tree, "SOCKET_0/IOD/UNCORE/FABRIC")
-        @test resolved_attribute(core, :power_model) == PowerModel(:cmos_7nm)
-        @test resolved_attribute(l3, :power_model) == PowerModel(:sram_7nm)
-        @test resolved_attribute(fabric, :power_model) == PowerModel(:cmos_12nm)
+        @test resolved_attribute(core, :power_model) == PowerModelType(:cmos_7nm)
+        @test resolved_attribute(l3, :power_model) == PowerModelType(:sram_7nm)
+        @test resolved_attribute(fabric, :power_model) == PowerModelType(:cmos_12nm)
         @test hasattribute(core, :power_model)
         @test !haskey(own_attributes(core), :power_model)
         @test own_attributes(core) == Dict{Symbol,Any}(:class => Class(:core))
@@ -943,20 +948,21 @@ voltage_domains:
 
     @testset "setting an attribute replaces the own value and overrides it below" begin
         vocabulary = ChipVocabulary()
-        declare!(vocabulary, PowerModel, :cmos)
-        declare!(vocabulary, PowerModel, :sram)
+        declare!(vocabulary, PowerModelType, :cmos)
+        declare!(vocabulary, PowerModelType, :sram)
         tree = ChipTree(vocabulary)
         socket = add_node!(
-            tree, "", :S0, :socket; attributes=Dict(:power_model => PowerModel(:cmos))
+            tree, "", :S0, :socket; attributes=Dict(:power_model => PowerModelType(:cmos))
         )
         chiplet = add_node!(tree, socket, :C0, :chiplet)
         block = add_node!(tree, chiplet, :B0, :block)
-        @test set_attribute!(tree, "S0/C0", :power_model, PowerModel(:sram)) ==
-            PowerModel(:sram)
-        @test resolved_attribute(block, :power_model) == PowerModel(:sram)
-        @test resolved_attribute(socket, :power_model) == PowerModel(:cmos)
-        set_attribute!(tree, NodePath("/S0"), :power_model, PowerModel(:sram))
-        @test own_attributes(socket) == Dict{Symbol,Any}(:power_model => PowerModel(:sram))
+        @test set_attribute!(tree, "S0/C0", :power_model, PowerModelType(:sram)) ==
+            PowerModelType(:sram)
+        @test resolved_attribute(block, :power_model) == PowerModelType(:sram)
+        @test resolved_attribute(socket, :power_model) == PowerModelType(:cmos)
+        set_attribute!(tree, NodePath("/S0"), :power_model, PowerModelType(:sram))
+        @test own_attributes(socket) ==
+            Dict{Symbol,Any}(:power_model => PowerModelType(:sram))
     end
 
     # ------------------------------------------------------------------ selection
@@ -1620,7 +1626,7 @@ voltage_domains:
     @testset "an empty document reads as no nodes, default kinds and nothing declared" begin
         description = parse_config("")
         @test isempty(descendants(description.tree))
-        for T in (VoltageDomain, ClockDomain, Class, PowerModel)
+        for T in (VoltageDomain, ClockDomain, Class, PowerModelType)
             @test isempty(declared_symbols(description.vocabulary, T))
         end
         @test occursin(
@@ -1763,14 +1769,14 @@ voltage_domains:
 
     @testset "a tree built in Julia equals the same tree read from a document" begin
         vocabulary = ChipVocabulary()
-        declare!(vocabulary, PowerModel, :cmos_7nm)
+        declare!(vocabulary, PowerModelType, :cmos_7nm)
         tree = ChipTree(vocabulary)
         socket = add_node!(
             tree,
             "",
             :SOCKET_0,
             :socket;
-            attributes=Dict(:power_model => PowerModel(:cmos_7nm)),
+            attributes=Dict(:power_model => PowerModelType(:cmos_7nm)),
         )
         add_node!(tree, socket, :CCD_0, :chiplet)
         from_document = parse_config("""
@@ -2043,7 +2049,7 @@ voltage_domains:
             @test voltage_domain(tree, node) == typed(VoltageDomain, volt)
             @test clock_domain(tree, node) == typed(ClockDomain, clock)
             @test resolved_attribute(node, :power_model, nothing) ==
-                typed(PowerModel, model)
+                typed(PowerModelType, model)
             @test resolved_attribute(node, :class, nothing) == typed(Class, class)
         end
     end

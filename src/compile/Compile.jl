@@ -55,7 +55,7 @@ using ..Description.Tree:
     tryresolve_node,
     validate_tree
 using ..Description.Vocabulary:
-    AbstractTypedSymbol, Class, ClockDomain, PowerModel, VoltageDomain, declared_symbols
+    AbstractTypedSymbol, Class, ClockDomain, PowerModelType, VoltageDomain, declared_symbols
 
 include("link/link.jl")
 include("link/invariants.jl")
@@ -87,6 +87,8 @@ and `catalog`, a [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.Compiled
   together, lowest *Layer* first; then the *Layers* without *Footprints*, lowest first.
 - **Each *Tile* carries its *Leaf*'s voltage domain, clock domain, power model and class**,
   as the tree resolves them.
+- **Each *Tile* takes a share of its *Leaf*'s power in proportion to its *Area***, the
+  shares of a *Leaf*'s *Tiles* summing to `1`; a *Tile* with no *Leaf* takes none.
 - **Each *Tile*'s multiplier on vertical conduction is the mean of its *Layer*'s vertical
   coupling over the *Tile*, weighted by area**, `1` where no *Region* covers it.
 
@@ -105,6 +107,9 @@ Once those pass and the *Tiles* are found, throws an `ArgumentError` of the same
 rows of [`lateral`](@ref) and [`vertical`](@ref): heat has no way out of them, so they have
 no steady state. A chip with no *Tile* at a fixed temperature at all is not refused, but
 logs a warning.
+
+Logs a warning, too, naming the *Leaves* that have a power model and no voltage domain: their
+power will be computed at 0 V.
 
 # Examples
 ```jldoctest
@@ -154,6 +159,7 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
     _link(description, flat)
     # number
     indices = _index_tiles(_split(flat), description.tree, description.stack)
+    _warn_no_voltage(indices)
     # build
     chip = _compiled_chip(indices, description.stack, flat)
     _check_reach(chip, indices, flat.adjacency_distance)
@@ -164,7 +170,9 @@ end
 public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
-public CompiledChip, nstates, ntiles, region, regions, lateral, vertical
+public CompiledChip, nstates, ntiles, region, regions, power_weight, power_weights
+public codes, layer, layer_properties, vertical_coupling, interface, metres_per_unit
+public lateral, vertical
 
 # --- the graphs over the tiles ----------------------------------------------------------
 public TileGraph, edges, neighbors
