@@ -33,30 +33,41 @@ Throws `ArgumentError` naming what failed. A method that throws on the inputs ma
 through this function unchanged.
 """
 function validate_workload_model(w, nstreams::Integer=1)
-    fail(message) = throw(ArgumentError("`$(typeof(w))`: $(message)"))
+    fail(message) = throw(ArgumentError("`$(_as_written(typeof(w)))`: $(message)"))
     hasmethod(activity_type, Tuple{typeof(w)}) ||
         fail("add a method of `CalvanaEngine.Power.activity_type`")
     T = _written_type(w)
-    (T <: AbstractActivity && isbitstype(T)) ||
-        fail("its values, $(T), are not an AbstractActivity of concrete, inline fields")
+    (T <: AbstractActivity && isbitstype(T)) || fail(
+        "its values, $(_as_written(T)), are not an AbstractActivity of concrete, inline " *
+        "fields",
+    )
     idle = idle_activity(w)
-    (isnothing(idle) || idle isa T) ||
-        fail("`idle_activity` gave a $(typeof(idle)), not a $(T) or `nothing`")
+    (isnothing(idle) || idle isa T) || fail(
+        "`idle_activity` gave a $(_as_written(typeof(idle))), not a $(_as_written(T)) or " *
+        "`nothing`",
+    )
     setup = (; nstreams=Int(nstreams), stream=repeat(1:nstreams; inner=2), seed=UInt64(1))
     built = instantiate(w, setup)
-    built isa AbstractWorkloadModel ||
-        fail("`instantiate` returned a $(typeof(built)), not an AbstractWorkloadModel")
-    _written_type(built) === T ||
-        fail("the model built writes $(_written_type(built)), where it was given $(T)")
+    built isa AbstractWorkloadModel || fail(
+        "`instantiate` returned a $(_as_written(typeof(built))), not an " *
+        "AbstractWorkloadModel",
+    )
+    _written_type(built) === T || fail(
+        "the model built writes $(_as_written(_written_type(built))), where it was given " *
+        "$(_as_written(T))",
+    )
     hasmethod(requirement_type, Tuple{typeof(built)}) ||
         fail("add a method of `requirement_type`")
     R = requirement_type(built)
     (R isa Type && R <: AbstractRequirement && (isbitstype(R) || Base.isbitsunion(R))) ||
-        fail("its requirements, $(R), are not an AbstractRequirement stored inline")
+        fail(
+            "its requirements, $(_as_written(R)), are not an AbstractRequirement stored " *
+            "inline",
+        )
     B = barrier_type(built)
     (B isa Type && _is_barrier(B) && (isbitstype(B) || Base.isbitsunion(B))) || fail(
-        "its barriers, $(B), are not tuples of conditions, `Pair{Int,Int}`, `AllOf` or " *
-        "`AnyOf`, stored inline",
+        "its barriers, $(_as_written(B)), are not tuples of conditions, `Pair{Int,Int}`, " *
+        "`AllOf` or `AnyOf`, stored inline",
     )
     for e in 1:(2 * nstreams)
         quantum = next_quantum!(built, e)
@@ -70,14 +81,17 @@ function validate_workload_model(w, nstreams::Integer=1)
                 quantum.after isa B
             )
         given || fail(
-            "`next_quantum!` gave $(repr(quantum)), not a Quantum of $(T), $(R) and $(B), " *
-            "a $(T) => $(R) where $(B) admits `()`, or `nothing`",
+            "`next_quantum!` gave $(_as_written(quantum)), not a Quantum of " *
+            "$(_as_written(T)), $(_as_written(R)) and $(_as_written(B)), a " *
+            "$(_as_written(T)) => $(_as_written(R)) where $(_as_written(B)) admits `()`, " *
+            "or `nothing`",
         )
     end
     rewind!(built, 1) === built || fail("`rewind!` did not return the model")
     report = default_report(built)
     (isnothing(report) || report isa AbstractWorkloadReport) || fail(
-        "`default_report` gave a $(typeof(report)), not an AbstractWorkloadReport or `nothing`",
+        "`default_report` gave a $(_as_written(typeof(report))), not an " *
+        "AbstractWorkloadReport or `nothing`",
     )
     return w
 end

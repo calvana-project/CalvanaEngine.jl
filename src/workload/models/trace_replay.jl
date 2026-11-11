@@ -209,8 +209,8 @@ function _check_inline(role::String, T::Type, expected::String)
         Base.isbitsunion(T) ||
         throw(
             ArgumentError(
-                "the trace's $(role) are of the type $(T), which is not stored inline; give " *
-                "$(expected)",
+                "the trace's $(role) are of the type $(_as_written(T)), which is not " *
+                "stored inline; give $(expected)",
             ),
         )
     return nothing

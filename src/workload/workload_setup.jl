@@ -470,8 +470,9 @@ _named(stream::Pair{Symbol,<:NamedTuple}) = stream
 function _named(stream)
     return throw(
         ArgumentError(
-            "a Stream is given as $(repr(stream)); give its name, such as `:COMPUTE`, or its " *
-            "name and settings, such as `:COMPUTE => (at_end = :restart,)`",
+            "a Stream is given as $(_as_written(stream)); give its name, such as " *
+            "`:COMPUTE`, or its name and settings, such as " *
+            "`:COMPUTE => (at_end = :restart,)`",
         ),
     )
 end
@@ -512,7 +513,9 @@ function _check_value(setting::Symbol, value, accepted::Tuple, whose::String)
     any(a -> a === value, accepted) && return nothing
     listing = join((repr(a) for a in accepted if !isnothing(a)), ", ")
     return throw(
-        ArgumentError("$(whose) `$(setting)` is $(repr(value)); give one of $(listing)")
+        ArgumentError(
+            "$(whose) `$(setting)` is $(_as_written(value)); give one of $(listing)"
+        ),
     )
 end
 
@@ -597,8 +600,8 @@ function _check_until(until)
         (until isa Integer && until > 0)
     ) || throw(
         ArgumentError(
-            "`until` is $(repr(until)); give `:first`, `:last`, `:limit`, or a number of " *
-            "repetitions",
+            "`until` is $(_as_written(until)); give `:first`, `:last`, `:limit`, or a " *
+            "number of repetitions",
         ),
     )
     return nothing

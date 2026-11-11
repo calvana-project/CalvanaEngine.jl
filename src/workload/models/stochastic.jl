@@ -272,8 +272,8 @@ function _check_distribution(i::Int, key::Symbol, d)
     (d isa Tuple || d isa AbstractArray) || return nothing
     return throw(
         ArgumentError(
-            "sample $(i)'s `$(key)` is $(repr(d)), which `rand` draws an element of; give a " *
-            "distribution, such as `ShapedGaussian(m, shape, D)`",
+            "sample $(i)'s `$(key)` is $(_as_written(d)), which `rand` draws an element " *
+            "of; give a distribution, such as `ShapedGaussian(m, shape, D)`",
         ),
     )
 end

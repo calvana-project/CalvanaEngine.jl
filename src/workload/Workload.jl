@@ -50,6 +50,7 @@ using ..Power:
     dynamic_channels,
     models
 import ..Power: activity_type, instantiate
+using ..Utilities: _as_written
 
 include("interface.jl")
 include("requirement.jl")
