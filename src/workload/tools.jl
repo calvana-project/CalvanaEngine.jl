@@ -367,7 +367,10 @@ function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
             Quantum{T,R,B}(values[q], requirements[q], afters[q]) for q in eachindex(values)
         ]
     end
-    return TraceData(sequences; idle=_shared_idle(b))
+    # Typed by the Quanta given, not by what the model could give, so that a replay carries no
+    # kind or barrier the run never used.
+    kinds, barriers = _types_present(sequences)
+    return TraceData{T,kinds,barriers}(sequences; idle=_shared_idle(b))
 end
 
 """

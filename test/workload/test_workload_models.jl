@@ -662,6 +662,45 @@ end
         )
     end
 
+    @testset "a trace's type follows its Quanta's type, and is narrowed only from untyped input" begin
+        # The types were once read off the values whatever the input, so that no trace's type
+        # was known before it was built.
+        typed = [[Quantum(busy, Seconds(1e-3)), Quantum(busy, Seconds(2e-3))]]
+        @test @inferred(TraceData(typed)) isa TraceData{CMOSActivity,Seconds,Tuple{}}
+        @test @inferred(TraceData([[0.001 => busy]])) isa
+            TraceData{CMOSActivity,Seconds,Tuple{}}
+        U = Quantum{CMOSActivity,Union{Cycles,Seconds},Tuple{}}
+        @test TraceData([U[U(busy, Seconds(1e-3), ())]]) isa
+            TraceData{CMOSActivity,Union{Cycles,Seconds},Tuple{}}    # as declared
+        @test TraceData([[busy => Seconds(1e-3), busy => Cycles(1e6)]]) isa
+            TraceData{CMOSActivity,Union{Cycles,Seconds},Tuple{}}
+        @test TraceData([[busy => Seconds(1e-3)], [0.001 => quiet]]) isa
+            TraceData{CMOSActivity,Seconds,Tuple{}}
+        @test TraceData{CMOSActivity,Union{Cycles,Seconds},Tuple{}}([[
+            busy => Cycles(1e6)
+        ]]) isa TraceData{CMOSActivity,Union{Cycles,Seconds},Tuple{}}
+        @test TraceData(Vector{Any}[]; idle=quiet) isa
+            TraceData{CMOSActivity,Seconds,Tuple{}}
+    end
+
+    @testset "a trace whose kinds or barriers are not stored inline is refused, not run" begin
+        # Kept as declared, an abstract kind fails the run on an undefined reference.
+        A = Quantum{CMOSActivity,AbstractRequirement,Tuple{}}
+        @test_throws "requirements are of the type AbstractRequirement" TraceData([
+            A[A(busy, Seconds(1e-3), ())]
+        ])
+        @test_throws "barriers are of the type Tuple" TraceData{CMOSActivity,Seconds,Tuple}([[
+            busy => Seconds(1e-3)
+        ]])
+    end
+
+    @testset "as_trace types its trace by the Quanta given, not by what the model could give" begin
+        U = Quantum{CMOSActivity,Union{Cycles,Seconds},Tuple{}}
+        declared = TraceData([U[U(busy, Seconds(1e-3), ())]]; idle=quiet)
+        run = dry_run(declared, [:S], [[1]]; F=[1e9], dt=1e-3, steps=2)
+        @test only(as_trace(run)) isa TraceData{CMOSActivity,Seconds,Tuple{}}
+    end
+
     @testset "a trace whose barrier names a Stream it does not have is refused, not run" begin
         # It was accepted, and the run failed on an index once the barrier was read.
         waits(after) = TraceData([[Quantum(busy, Seconds(1e-3), after)], [0.001 => quiet]])
