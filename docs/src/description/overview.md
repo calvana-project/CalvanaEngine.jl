@@ -262,7 +262,6 @@ Words these pages use for what compile makes of a *Description*.
 | *Stream* | the sequence of one *Activity*'s values a workload runs, one per *Activity*: a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Tiles* they drive; a phase, one part of the sequence |
 | *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 | *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
-| *Long-run average* | what an *Entry* holds where its sequence starts again in less than the `averaging_threshold` of a step: its *Quanta* and the idle value of its waits, mixed by their time over one repetition, with its progress and its ends counted by the time that passes | a step's mix, which is of the *Quanta* that fall in that step; an approximation of a long sequence, which is always served *Quantum* by *Quantum* |
 
 ```@meta
 DocTestSetup = nothing

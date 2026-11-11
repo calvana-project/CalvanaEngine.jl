@@ -15,7 +15,6 @@ Pages = [
     "workload/quantum.jl",
     "workload/chip_workload.jl",
     "workload/stepping.jl",
-    "workload/averaging.jl",
     "workload/workload_setup.jl",
     "workload/reroute.jl",
     "workload/tools.jl",

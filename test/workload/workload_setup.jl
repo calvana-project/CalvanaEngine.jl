@@ -27,6 +27,7 @@ using CalvanaEngine.Workload:
     ChipWorkload,
     Seconds,
     activity_values,
+    dry_run,
     entries,
     history,
     next_input!,
@@ -174,4 +175,52 @@ function _workload_power(lite=CMOSDynamic())
     ]
     power_models_by_code = align(catalog, PowerModelType, library)
     return power(chip, power_models_by_code; activities), catalog
+end
+
+# Three values whose `ceq` reads as a share of the range: busy 1, half 0.4, quiet 0. A step's
+# value, read through `ceq`, is then the mix of what it held.
+const _BUSY, _HALF, _QUIET = CMOSActivity(1.0, 0.0, 0.0),
+CMOSActivity(0.4, 0.0, 0.0),
+CMOSActivity(0.0, 0.0, 0.0)
+
+# A step's value checked exactly: to a millionth of the range, below any power model's
+# accuracy and above floating-point rounding, so that a correct implementation passes and a
+# lost or misplaced piece fails.
+const _EXACT = 1e-6
+
+"""Run `sequences` alone, one clock domain each unless `clocks` says, the quiet value idle."""
+function _run_alone(
+    sequences; streams=[:S], clocks=[[1]], F=[1e9], dt=1e-3, steps=50, kw...
+)
+    trace = TraceData(sequences; idle=_QUIET)
+    return dry_run(trace, streams, clocks; F, dt, steps, kw...)
+end
+
+"""Each step's value of `entry`, as `ceq`, over the steps the run took."""
+function _step_values(run, entry=1)
+    h = only(history(run))
+    v = fill(NaN, run.now)
+    for r in eachindex(h.entry), s in h.start[r] .+ (0:(h.steps_held[r] - 1))
+        h.entry[r] == entry && s < run.now && (v[s + 1] = h.ceq[r])
+    end
+    return v
+end
+
+"""
+The exact mean over each of `n` steps of `dt` of `pieces`, `duration => ceq`, repeated for
+ever from `t0`, `0` before it.
+"""
+function _exact_means(pieces, n, dt; t0=0.0)
+    period = sum(first, pieces)
+    return map(1:n) do k
+        a, b = (k - 1) * dt, k * dt
+        s, total = t0 + max(0, floor((a - t0) / period)) * period, 0.0
+        while s < b
+            for (d, v) in pieces
+                total += max(0.0, min(b, s + d) - max(a, s)) * v
+                s += d
+            end
+        end
+        return total / dt
+    end
 end

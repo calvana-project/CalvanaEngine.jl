@@ -198,17 +198,16 @@ Throw `ArgumentError` where a field of `S`, the samples' *Activity* type, is not
 a *Quantum* blending several samples can average, an integer or no number at all, naming it.
 """
 function _check_blendable(S::Type)
-    for (name, F) in zip(fieldnames(S), fieldtypes(S))
-        F <: Real && !(F <: Integer) && continue
-        throw(
-            ArgumentError(
-                "the samples' values, of the type `$(nameof(S))`, have the field `$(name)`, a " *
-                "`$(F)`, which a Quantum blending several samples cannot average; give `mix` " *
-                "counts of 1 only, or values whose fields are real numbers, not integers",
-            ),
-        )
-    end
-    return nothing
+    field = _unaverageable_field(S)
+    isnothing(field) && return nothing
+    name, F = field
+    return throw(
+        ArgumentError(
+            "the samples' values, of the type `$(nameof(S))`, have the field `$(name)`, a " *
+            "`$(F)`, which a Quantum blending several samples cannot average; give `mix` " *
+            "counts of 1 only, or values whose fields are real numbers, not integers",
+        ),
+    )
 end
 
 """
@@ -395,23 +394,12 @@ function _draw!(w::StochasticWorkload{S,L,W,R,K}, e::Int) where {S,L,W,R,K}
     for _ in 2:count
         i = _choose(w.scores, in_cycles, kind, sum_kind, rng)
         x = rand(rng, amounts[i])
-        blend = _blend(blend, values[i], Float64(total), Float64(x))
+        # The model's own rule for merging samples into one Quantum, apart from the step's mix,
+        # `combine_activities`, which is the manager's and may depend on the frequency.
+        blend = weighted_field_mean((blend, values[i]), (total, x))
         total += x
     end
     return blend => _requirement(K, kind, total)
-end
-
-"""
-    _blend(a::S, b::S, wa::Float64, wb::Float64) -> S
-
-Return the value of a *Quantum* blending the samples' values `a` and `b`, weighted by what each
-asks for, `wa` and `wb`: the weighted mean of each field.
-"""
-@inline function _blend(a::S, b::S, wa::Float64, wb::Float64) where {S}
-    # The model's own rule for merging samples into one Quantum, apart from the step's mix,
-    # `combine_activities`, which is the manager's and may depend on the frequency.
-    fields(x) = ntuple(i -> Float64(getfield(x, i)), Val(fieldcount(S)))
-    return S(((fields(a) .* wa .+ fields(b) .* wb) .* inv(wa + wb))...)
 end
 
 """

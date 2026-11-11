@@ -116,7 +116,6 @@ manager's, [`ChipWorkload`](@ref CalvanaEngine.Workload.ChipWorkload):
 | Done once, by the manager, for every model | Where |
 |---|---|
 | reading a *Quantum*'s end within floating-point rounding of a step boundary as on it | `_ending`, `_snapped`, `stepping.jl` |
-| holding the [*Long-run average*](@ref glossary-workload) of a sequence that repeats many times a step, in place of serving every repetition | `_average!`, `_fill_mean!`, `averaging.jl` |
 | mixing the *Quanta* that fall within one step into one value | `_mixed`, [`combine_activities`](@ref CalvanaEngine.Power.combine_activities) |
 | serving each *Quantum* at its *Entry*'s frequency, and serving what is left at a new one | `_serve_alone!`, `_left_after` |
 | cutting at the end of a control interval, and resuming in the next | the `steps_left` cap, `_serve_alone!`, `_fill!` |
@@ -226,12 +225,6 @@ The time an end is moved by is not carried to the next *Quantum*: each boundary 
 one end of an *Entry*, by at most ``10^{-9}`` of the time to it, so an *Entry*'s timeline is
 off by at most one step in ``10^9``. A wait at a barrier is never moved, however short: it
 holds the idle value for exactly its time.
-
-**A sequence repeating far faster than a step is averaged**, below a threshold of its own,
-`averaging_threshold` (``10^{-3}`` of a step unless given): its *Entry* holds its
-[*Long-run average*](@ref glossary-workload), which differs from serving it by less than that
-share of the values' range in any step (see *A Stream's end, and the run's*, below). The
-threshold sets cost against accuracy, which the rounding above does not, so it is a keyword.
 
 **Why the weights are exact.** Rounding every end to a grid of ``m`` points a step rounds each
 *Quantum*'s weight with it: a *Quantum* shorter than ``\Delta t / m`` can vanish from the mix,
@@ -392,46 +385,15 @@ again, under `:restart` or `:restart_together`, and it counts as every end `unti
 or its workload's ([`idle_activity`](@ref CalvanaEngine.Workload.idle_activity)); setup refuses
 one without, so nothing can fail mid-run for the lack of it.
 
-**A repetition far shorter than a step** would be served a great many times a step, each
-repetition at the cost of a long one: a sequence of a billionth of a step, a billion times a
-step, and one shorter than Float64 can place in the step would never fill it. Where a
-sequence that starts again has ended 16 times in one step, its ends less than the
-`averaging_threshold` of a step apart, its *Entry* holds its
-[*Long-run average*](@ref glossary-workload) instead. With ``\lambda`` the time from one
-repetition to the next, ``\tau_q`` the time of each of its *Quanta* at its frequency and
-``T = \sum_q \tau_q``,
-
-```math
-\bar{x} = \operatorname{combine}\big(\{x_q\} \cup \{x_\text{idle}\},\;
-\{\tau_q\} \cup \{\lambda - T\},\; F\big),
-```
-
-the same mix a step makes of the *Quanta* in it, taken over one repetition: what is not its
-*Quanta* is its waits, which hold its idle value. Its progress is one repetition's every
-``\lambda``, and its ends and its repetition are counted at ``1/\lambda`` by the time that
-passes. Where `until` asks for a number of ends, the hold stops before the step that end falls
-in, which is written on its own with the end where it falls; the run ends there as it would
-have, served. The difference from serving every repetition is where in a repetition a step
-starts, less than one repetition's worth of value a step, which is less than the threshold.
-
-**``\lambda`` is read off the run itself**: the mean spacing of the *Entry*'s 16 ends in the
-step, which the manager has just served by its own rules, or the time of its own *Quanta*,
-drawn once, where that is longer. Nothing is predicted, so whatever stretches a repetition is
-already in it: a `link`, a barrier, `AllOf` and `AnyOf`, `:restart_together`. Fifteen
-spacings, rather than one, let a coupled rhythm that repeats over a few repetitions show in
-the mean. The *Quanta* drawn once are the floor: a repetition below what an instant in the
-step can resolve has ends that read as no time apart, and its waits as none. *Entries* that
-wait for each other are averaged together: when one is, every other that has ended twice in
-the step at a spacing below the threshold is averaged with it, since one held to its pace
-would run free if it read an averaged partner as always passed. One that repeats far less
-often is served on, and finds an averaged *Entry* repetitions ahead, so its barrier holds.
-*Entries* waiting for each other with none able to go on raise the same error, however short
-their repetitions.
-
-When an averaged *Entry*'s frequency or `dt` changes, it is served again from the start of its
-sequence, with every *Entry* averaged with it; where it still repeats below the threshold, it
-is averaged again after 16 more ends, at the new pace. Where in its repetition it was is lost,
-once, which is less than one repetition.
+**A repetition shorter than Float64 can resolve in the step** is refused where it ends. It
+takes time, so it is started again, but its time added to an instant of the step leaves the
+instant where it was, as `0.3 + 1e-17` is `0.3` in Float64: it would end and start again at
+that instant for ever. Where an *Entry*'s repetition took time and ended less than
+`eps(1.0)`, about ``2.2 \times 10^{-16}``, of a step after its previous end in the same step,
+`next_input!` throws `ArgumentError` naming its *Stream*, its frequency and `dt`. Every way a
+sequence repeats, `:restart`, `:restart_together`, `link` and barriers alike, passes through
+the end of each *Entry*'s repetition, so this one check, in `_end!`, covers them all. A
+sequence that never ends, of *Quanta* that short, does not repeat and is not caught.
 
 **Why inside the step.** A *Stream* of 2.5 ms at steps of 1 ms has a third step that is half
 work and half what follows. Only a manager that knows both where the sequence ends and what
@@ -632,7 +594,6 @@ at replay, and needs nothing stored.
 | `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
 | `src/workload/stepping.jl` | the stepping: instants in a step, ends on a step boundary, mixing, service, the account, ends, waiting |
-| `src/workload/averaging.jl` | the *Long-run average* of a sequence that repeats many times a step: finding it, reading its period off the ends the run served, holding it, counting its ends |
 | `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |

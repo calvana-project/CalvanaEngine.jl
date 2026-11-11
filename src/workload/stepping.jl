@@ -28,25 +28,21 @@ Write the values, holds and account of each of `b`'s *Entries* whose values have
 serving their *Quanta* through the step at their frequencies.
 """
 function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
-    a = b.averaging
-    a.step = dt
     for e in eachindex(b.held)
         written = iszero(b.held[e])
         b.writing[e] = b.fresh[e] = written
-        b.ended_at[e] = a.first_at[e] = -1.0
+        b.ended_at[e] = b.last_end[e] = -1.0
         # The uncoupled path sets the rest itself, at the end of each Entry's step.
         (written && b.coupled) || continue
         b.filled[e] = 0.0
         b.progress[e] = b.nominal_progress[e] = 0.0
     end
     if b.coupled
-        # A frequency or a step that changed puts the averaged Entries back to being served.
-        iszero(a.count) || _resume_changed!(b, dt)
         # Entries that wait for each other go on in the order their events come in the step.
         while true
             e, at = _next_event(b, dt)
             iszero(e) && break
-            b.live[e] ? _finish!(b, e, dt) : _start!(b, e)
+            b.live[e] ? _finish!(b, e, dt) : _start!(b, e, dt)
         end
         for e in eachindex(b.held)
             b.writing[e] && _fill!(b, e, steps_left, dt)
@@ -68,11 +64,6 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
 *Quanta* in turn, then what it holds after its end; set its values, its hold and its account.
 """
 @inline function _serve_alone!(b::_Bound, e::Int, steps_left::Int, dt)
-    if b.averaging.on[e]
-        _changed(b.averaging, e, b.frequency[e], dt) ||
-            return _serve_averaged!(b, e, steps_left)
-        _resume!(b, e)
-    end
     # The Entry's state is held in locals for the call and written back once: an Entry may be
     # given several Quanta in one step, and reading and writing the manager's vectors at each
     # is what costs, not the arithmetic.
@@ -86,7 +77,7 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
             quantum = next_quantum!(b.workload, e)
             if isnothing(quantum)
                 b.value[e], b.served[e], b.filled[e] = value, served, filled
-                _end!(b, e)
+                _end!(b, e, dt)
                 continue
             end
             value, kind, after = _parts(quantum)
@@ -96,13 +87,6 @@ Serve *Entry* `e` through the step on its own, as an *Entry* that waits for no o
         end
         if b.over[e]
             b.value[e], b.served[e] = value, served
-            if b.averaging.on[e]
-                # It holds its Long-run average from this end on, the rest of this step too.
-                b.out[e], b.filled[e] = out, filled
-                b.progress[e], b.nominal_progress[e] = progress, nominal
-                _fill_mean!(b, e, steps_left)
-                return nothing
-            end
             out = _mixed(out, filled, _after(b, e), 1.0 - filled, F)
             b.held[e] = iszero(filled) ? _FOREVER : 1
             b.state[e] = iszero(filled) ? _after_state(b, e) : :run
@@ -393,21 +377,18 @@ sequence, has gone on to a later repetition, or will not start again.
     # An Entry that will not start again has done all it ever will, as `until` reads it:
     # waiting on it for more could only wait for ever.
     b.ended[k] >= _FOREVER && return true
-    # An averaged Entry repeats many times a step: whatever waits for it and is not averaged
-    # with it repeats far less often, and finds it repetitions ahead.
-    b.averaging.on[k] && return true
     r, rk = b.repetition[e], b.repetition[k]
     return rk > r || (rk == r && b.waits.done[k] >= c)
 end
 
 """
-    _start!(b::_Bound, e::Int) -> Nothing
+    _start!(b::_Bound, e::Int, dt::Float64) -> Nothing
 
 Start *Entry* `e`'s next *Quantum*, or have it wait: for its `link`ed *Entries* before it is
 drawn, then for its barrier; or apply what its *Stream* does at its end where its sequence
 has ended.
 """
-@inline function _start!(b::_Bound, e::Int)
+@inline function _start!(b::_Bound, e::Int, dt::Float64)
     w = b.waits
     if !w.pending[e]
         # `link` holds an Entry back before its next Quantum is drawn, so that a sequence's end
@@ -418,7 +399,7 @@ has ended.
         end
         quantum = next_quantum!(b.workload, e)
         if isnothing(quantum)
-            _end!(b, e)
+            _end!(b, e, dt)
             return nothing
         end
         value, kind, after = _parts(quantum)
@@ -450,20 +431,21 @@ was given, where `b` records its history and `e` is in its sequence's first repe
 end
 
 """
-    _end!(b::_Bound, e::Int) -> Nothing
+    _end!(b::_Bound, e::Int, dt::Float64) -> Nothing
 
-Apply, where in the step it ends, what *Entry* `e`'s *Stream* does at its end; where it has
-ended `_AVERAGING_ENDS` times in the step at a spacing below the averaging threshold, have it, and the
-*Entries* that repeat as fast, hold their *Long-run average* instead (see `averaging.jl`).
+Apply, where in the step it ends, what *Entry* `e`'s *Stream* does at its end. Throw
+`ArgumentError` where its repetition took time and yet ended less than Float64 can resolve
+in the step after the one before it, naming its *Stream*.
 """
-function _end!(b::_Bound, e::Int)
-    a = b.averaging
+function _end!(b::_Bound, e::Int, dt::Float64)
+    # A repetition too short for the step to resolve is refused here, where every way of
+    # repeating ends. Its time added to the instant leaves the instant where it was, so it
+    # would end and start again at that instant for ever. Two ends are compared only within
+    # one step, since an instant is a fraction of the step it is in.
+    (b.had[e] && b.filled[e] - b.last_end[e] < eps(1.0)) && _too_short(b, e, dt)
+    b.last_end[e] = b.filled[e]
     before = b.ended[e]
     b.ended[e] += 1
-    if a.first_at[e] < 0
-        a.first_at[e], a.first[e] = b.filled[e], b.ended[e]
-    end
-    a.last_end[e] = b.filled[e]
     policy = b.at_end[b.stream[e]]
     # A repetition that took no time, ending at the instant it started, would end again at once
     # if started again, for ever. As the limit of ever shorter repetitions, it has made every
@@ -487,12 +469,28 @@ function _end!(b::_Bound, e::Int)
     # The end that reaches the number of ends the run waits for is where the run may end, not
     # the first end in the step: a step's first end can fall on its start and the deciding one
     # later in it.
-    before < max(a.goal, 1) <= b.ended[e] && (b.ended_at[e] = b.filled[e])
+    before < max(b.goal, 1) <= b.ended[e] && (b.ended_at[e] = b.filled[e])
     # A later repetition, or an end for good, may meet what another Entry waits for.
     b.coupled && _release!(b, b.filled[e])
-    (!b.over[e] && b.ended[e] - a.first[e] >= _AVERAGING_ENDS - 1 && _repeats_fast(b, e)) &&
-        _average!(b, e)
     return nothing
+end
+
+"""
+    _too_short(b::_Bound, e::Int, dt::Float64)
+
+Throw `ArgumentError` naming the *Stream* of *Entry* `e` of `b`, its frequency and `dt`: its
+sequence repeats in less than Float64 can resolve in a step of `dt`.
+"""
+@noinline function _too_short(b::_Bound, e::Int, dt::Float64)
+    return throw(
+        ArgumentError(
+            "the Stream `:$(b.streams[b.stream[e]])` repeats in less than Float64 can " *
+            "resolve in a step: at $(_as_written(b.frequency[e])) Hz, in steps of " *
+            "$(_as_written(dt)) s, a repetition ended within $(_as_written(eps(1.0))) of a " *
+            "step of the one before, and would start again there for ever; give its " *
+            "sequence more time, or the run a longer `dt`",
+        ),
+    )
 end
 
 """
@@ -539,11 +537,10 @@ _idle(b::_Bound, e::Int) = b.idle[b.stream[e]]
 """
     _after(b::_Bound, e::Int) -> value
 
-Return what *Entry* `e` holds after its sequence's end: its *Long-run average* where it holds
-one, its last value under `:hold` where it had one, its idle value otherwise.
+Return what *Entry* `e` holds after its sequence's end: its last value under `:hold` where it
+had one, its idle value otherwise.
 """
 function _after(b::_Bound, e::Int)
-    b.averaging.on[e] && return b.averaging.mean[e]
     b.at_end[b.stream[e]] === :hold && b.served[e] > 0 && return b.value[e]
     return _idle(b, e)
 end
@@ -584,8 +581,6 @@ function _fill!(b::_Bound, e::Int, steps_left::Int, dt::Float64)
         _serve!(b, e, (n - filled) * dt)
         b.left[e] = _left_after(b.left[e], x, at, n, filled)
         b.state[e] = :run
-    elseif b.averaging.on[e]
-        _fill_mean!(b, e, steps_left)
     else
         # Ended or waiting: what it holds fills the step. Held for ever where it has ended
         # from the step's start; where it waits, for as long as what it waits for, below.

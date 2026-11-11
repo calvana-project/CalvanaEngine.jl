@@ -48,7 +48,8 @@ using ..Power:
     activity_type,
     combine_activities,
     dynamic_channels,
-    models
+    models,
+    weighted_field_mean
 import ..Power: activity_type, instantiate
 using ..Utilities: _as_written
 
@@ -57,7 +58,6 @@ include("requirement.jl")
 include("quantum.jl")
 include("chip_workload.jl")
 include("stepping.jl")
-include("averaging.jl")
 include("workload_setup.jl")
 include("reroute.jl")
 include("tools.jl")

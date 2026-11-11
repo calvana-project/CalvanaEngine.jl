@@ -12,7 +12,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 
 | File | Holds |
 |---|---|
-| `activity.jl` | [`AbstractActivity`](@ref), the values a dynamic model reads and a workload writes, [`activity_type`](@ref), which names a model's, [`NoActivity`](@ref), and [`combine_activities`](@ref), which combines several into one step's |
+| `activity.jl` | [`AbstractActivity`](@ref), the values a dynamic model reads and a workload writes, [`activity_type`](@ref), which names a model's, [`NoActivity`](@ref), [`combine_activities`](@ref), which combines several into one step's, and [`weighted_field_mean`](@ref), the mean field by field that it combines by default |
 | `interface.jl` | the two families, [`AbstractDynamicModel`](@ref) and [`AbstractStaticModel`](@ref), the methods each model adds, [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), [`instantiate`](@ref), which builds a model for one chip, and [`PowerModel`](@ref), one model of each family |
 | `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic, and [`CMOSActivity`](@ref), what it reads |
 | `models/roofline_dynamic.jl` | [`RooflineDynamic`](@ref), the switching power of hardware bound by its clock up to a knee and by memory above it, and [`RooflineActivity`](@ref), what it reads |
@@ -43,7 +43,7 @@ include("chip_power.jl")
 include("power_setup.jl")
 
 # --- the Activity values ---------------------------------------------------------------------
-public AbstractActivity, activity_type, NoActivity, combine_activities
+public AbstractActivity, activity_type, NoActivity, combine_activities, weighted_field_mean
 
 # --- what a model is ------------------------------------------------------------------------
 public AbstractDynamicModel, AbstractStaticModel, PowerModel
