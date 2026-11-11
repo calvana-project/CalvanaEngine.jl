@@ -43,8 +43,8 @@ Throws `ArgumentError`:
 - where a duration or an amount is negative or `NaN`, naming the *Stream* and the phase;
 - where no *Stream* holds a *Quantum* and no `idle` is given, so that nothing gives the type
   of its values;
-- where `R` or `B` is not stored inline, a concrete type or a `Union` of them, such as an
-  abstract kind;
+- where `S`, `R` or `B` is not stored inline, a concrete type of inline fields or a `Union`
+  of them, such as an abstract kind or a value holding a `Vector`;
 - where a *Quantum*'s barrier names a *Stream* the trace does not have, naming the *Quantum*
   and the *Stream*;
 - when built for a chip, where it is given a number of *Streams* other than the trace's.
@@ -87,8 +87,9 @@ end
 function TraceData{S,R,B}(
     streams::AbstractVector{<:AbstractVector}; idle=nothing
 ) where {S<:AbstractActivity,R<:AbstractRequirement,B<:Tuple}
-    _check_inline("requirements", R, "concrete kinds, or a Union of them")
-    _check_inline("barriers", B, "concrete conditions, or a Union of them")
+    _check_inline("values", S, "values of an Activity type of concrete, inline fields")
+    _check_inline("requirements", R, "Quanta of concrete kinds, or a Union of them")
+    _check_inline("barriers", B, "Quanta of concrete conditions, or a Union of them")
     quanta = [[_quantum(x) for x in sequence] for sequence in streams]
     n = length(quanta)
     for (l, sequence) in enumerate(quanta)
@@ -198,18 +199,18 @@ end
     _check_inline(role::String, T::Type, expected::String) -> Nothing
 
 Throw `ArgumentError` where `T`, the type of a trace's `role`, is not stored inline, a
-concrete type or a `Union` of them, naming it and what is `expected`.
+concrete type or a `Union` of them, naming it and saying what to give instead, `expected`.
 """
 function _check_inline(role::String, T::Type, expected::String)
-    # The manager keeps each Entry's requirement and barrier in buffers it creates
-    # uninitialised, which only a type stored inline can be read from; an abstract one fails
-    # there with an undefined reference.
+    # The manager keeps each Entry's value, requirement and barrier in buffers it creates
+    # uninitialised, which only a type stored inline can be read from; an abstract one, or one
+    # holding a reference, fails there with an undefined reference.
     isbitstype(T) ||
         Base.isbitsunion(T) ||
         throw(
             ArgumentError(
                 "the trace's $(role) are of the type $(T), which is not stored inline; give " *
-                "Quanta of $(expected)",
+                "$(expected)",
             ),
         )
     return nothing

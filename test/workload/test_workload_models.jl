@@ -67,6 +67,11 @@ CalvanaEngine.Workload.requirement_type(::_Empty) = Seconds
 CalvanaEngine.Workload.rewind!(w::_Empty, e::Int) = w
 CalvanaEngine.Workload.next_quantum!(::_Empty, e::Int) = nothing
 
+"""An *Activity* value holding a reference, which no buffer of the manager can store inline."""
+struct _Boxed <: CalvanaEngine.Power.AbstractActivity
+    levels::Vector{Float64}
+end
+
 """A distribution that always draws `x`."""
 struct _Exactly
     x::Float64
@@ -683,7 +688,7 @@ end
             TraceData{CMOSActivity,Seconds,Tuple{}}
     end
 
-    @testset "a trace whose kinds or barriers are not stored inline is refused, not run" begin
+    @testset "a trace whose values, kinds or barriers are not stored inline is refused, not run" begin
         # Kept as declared, an abstract kind fails the run on an undefined reference.
         A = Quantum{CMOSActivity,AbstractRequirement,Tuple{}}
         @test_throws "requirements are of the type AbstractRequirement" TraceData([
@@ -692,6 +697,7 @@ end
         @test_throws "barriers are of the type Tuple" TraceData{CMOSActivity,Seconds,Tuple}([[
             busy => Seconds(1e-3)
         ]])
+        @test_throws "values are of the type _Boxed" TraceData([[0.001 => _Boxed([1.0])]])
     end
 
     @testset "as_trace types its trace by the Quanta given, not by what the model could give" begin
