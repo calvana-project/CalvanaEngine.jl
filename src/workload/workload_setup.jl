@@ -208,7 +208,7 @@ function workload(
         (j, model) in enumerate(power_models)
     )
     per_model(codes) = [codes[channels.model .== j] for j in eachindex(power_models)]
-    return ChipWorkload(
+    wl = ChipWorkload(
         bound,
         values,
         per_model(channels.voltage),
@@ -219,6 +219,8 @@ function workload(
         0,
         false,
     )
+    _each_bound(b -> _deliver_idle!(wl.values, b.routes, b), wl.bound)
+    return wl
 end
 
 """
@@ -649,6 +651,12 @@ function _bind(w, streams, setup, routes, record::Bool, at_end, goal::Int)
         nominal_progress=Float64[],
         (name => fieldtype(T, name)[] for name in fieldnames(T))...,
     )
+    idle = T[x for x in setup.idle]
+    # Each Entry's values start as its Stream's idle value, so that a value of any type, stored
+    # inline or not, can be read before the Entry is first written.
+    idles() = T[idle[setup.stream[e]] for e in 1:n]
+    # Read only while an Entry's next Quantum is pending, which writes it first.
+    afters = Vector{B}(undef, n)
     return _Bound(
         built,
         streams,
@@ -657,17 +665,17 @@ function _bind(w, streams, setup, routes, record::Bool, at_end, goal::Int)
         collect(Float64, setup.nominal_frequency),
         at_end,
         goal,
-        T[x for x in setup.idle],
-        _Waits{B}(members, linked, zeros(Bool, n), Vector{B}(undef, n), zeros(Int, n)),
+        idle,
+        _Waits{B}(members, linked, zeros(Bool, n), afters, zeros(Int, n)),
         any(!isempty, linked) || :restart_together in at_end || B !== Tuple{},
-        Vector{T}(undef, n),
+        idles(),
         zeros(Int, n),
         zeros(Bool, n),
         zeros(Bool, n),
         zeros(Int, n),
         ones(Int, n),
         zeros(n),
-        Vector{T}(undef, n),
+        idles(),
         Vector{R}(undef, n),
         zeros(n),
         zeros(Bool, n),

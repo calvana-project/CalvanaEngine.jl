@@ -318,6 +318,22 @@ function _fan_out!(values::Tuple, routes::Tuple, b, wl, V, F, j)
 end
 
 """
+    _deliver_idle!(values::Tuple, routes::Tuple, b::_Bound) -> Nothing
+
+Write, for each power model in turn, to each dynamic *Channel* `b` feeds, the idle value of the
+*Entry* feeding it, as its route delivers it at `0` V and `0` Hz, as to a *Channel* with no
+domain.
+"""
+_deliver_idle!(::Tuple{}, ::Tuple{}, b) = nothing
+function _deliver_idle!(values::Tuple, routes::Tuple, b)
+    a, route = first(values), first(routes)
+    for (e, c) in zip(route.entries, route.channels)
+        a[c] = route.deliver(_idle(b, e), 0.0, 0.0)
+    end
+    return _deliver_idle!(Base.tail(values), Base.tail(routes), b)
+end
+
+"""
     _record!(b::_Bound, wl::ChipWorkload) -> Nothing
 
 Add a row to `b`'s history for each of its *Entries* written in the call under way, closing the
@@ -566,7 +582,8 @@ end
 
 Restart every workload of `wl` from its beginning, rewinding each of its *Entries*, clear its
 history and its repetitions, and return it; the next [`next_input!`](@ref) writes every
-*Entry*. Allocates nothing.
+*Entry*. Each *Entry*'s values, and those its power models' *Channels* read, start again as
+its *Stream*'s idle value, as when `wl` was set up. Allocates nothing.
 """
 function reset!(wl::ChipWorkload)
     _each_bound(wl.bound) do b
@@ -589,6 +606,10 @@ function reset!(wl::ChipWorkload)
         foreach(empty!, b.given.afters)
         fill!(b.waits.pending, false)
         fill!(b.waits.done, 0)
+        for e in eachindex(b.held)
+            b.out[e] = b.value[e] = _idle(b, e)
+        end
+        _deliver_idle!(wl.values, b.routes, b)
         return nothing
     end
     wl.now, wl.events, wl.closing = 0, 0, false

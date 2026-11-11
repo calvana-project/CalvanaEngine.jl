@@ -13,14 +13,13 @@ right is for the model's tests.
 Checked:
 
 - [`activity_type`](@ref CalvanaEngine.Power.activity_type) names an
-  [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) of concrete, inline fields,
-  the same for `w` and for the model built from it, and [`idle_activity`](@ref) gives one of
+  [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) of one concrete type, the same for `w` and for the model built from it, and [`idle_activity`](@ref) gives one of
   that type or `nothing`;
 - [`instantiate`](@ref CalvanaEngine.Power.instantiate) returns an
   [`AbstractWorkloadModel`](@ref), whose [`requirement_type`](@ref) is an
   [`AbstractRequirement`](@ref) stored inline, or a small `Union` of them;
 - its [`barrier_type`](@ref) is a `Tuple` of conditions, `Pair{Int,Int}`, [`AllOf`](@ref) or
-  [`AnyOf`](@ref), stored inline, or a small `Union` of them;
+  [`AnyOf`](@ref), or a small `Union` of them;
 - [`next_quantum!`](@ref) returns, for each *Entry*, `nothing`, a value of that type paired
   with a requirement of that type where the barrier type admits `()`, or a
   [`Quantum`](@ref) of the three types;
@@ -37,10 +36,8 @@ function validate_workload_model(w, nstreams::Integer=1)
     hasmethod(activity_type, Tuple{typeof(w)}) ||
         fail("add a method of `CalvanaEngine.Power.activity_type`")
     T = _written_type(w)
-    (T <: AbstractActivity && isbitstype(T)) || fail(
-        "its values, $(_as_written(T)), are not an AbstractActivity of concrete, inline " *
-        "fields",
-    )
+    (T <: AbstractActivity && isconcretetype(T)) ||
+        fail("its values, $(_as_written(T)), are not of one concrete AbstractActivity type")
     idle = idle_activity(w)
     (isnothing(idle) || idle isa T) || fail(
         "`idle_activity` gave a $(_as_written(typeof(idle))), not a $(_as_written(T)) or " *
@@ -65,9 +62,9 @@ function validate_workload_model(w, nstreams::Integer=1)
             "inline",
         )
     B = barrier_type(built)
-    (B isa Type && _is_barrier(B) && (isbitstype(B) || Base.isbitsunion(B))) || fail(
+    (B isa Type && _is_barrier(B)) || fail(
         "its barriers, $(_as_written(B)), are not tuples of conditions, `Pair{Int,Int}`, " *
-        "`AllOf` or `AnyOf`, stored inline",
+        "`AllOf` or `AnyOf`",
     )
     for e in 1:(2 * nstreams)
         quantum = next_quantum!(built, e)

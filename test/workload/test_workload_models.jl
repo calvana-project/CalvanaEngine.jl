@@ -68,7 +68,7 @@ CalvanaEngine.Workload.requirement_type(::_Empty) = Seconds
 CalvanaEngine.Workload.rewind!(w::_Empty, e::Int) = w
 CalvanaEngine.Workload.next_quantum!(::_Empty, e::Int) = nothing
 
-"""An *Activity* value holding a reference, which no buffer of the manager can store inline."""
+"""An *Activity* value holding a reference, not stored inline."""
 struct _Boxed <: CalvanaEngine.Power.AbstractActivity
     levels::Vector{Float64}
 end
@@ -87,6 +87,40 @@ function CalvanaEngine.Power.combine_activities(
     v::Tuple{Vararg{_OwnLevel}}, w::Tuple, ::Real
 )
     return v[argmax(w)]
+end
+
+"""An *Activity* value holding a reference, a `String`, with a mix of its own."""
+struct _Tagged <: CalvanaEngine.Power.AbstractActivity
+    ceq::Float64
+    tag::String
+end
+
+"""The value held longest, the first of those held as long."""
+function CalvanaEngine.Power.combine_activities(v::Tuple{Vararg{_Tagged}}, w::Tuple, ::Real)
+    return v[argmax(w)]
+end
+
+"""
+A workload model of `_Tagged` values: three *Quanta* a sequence, `q1` to `q3`, of 1.5 ms each
+on *Stream* 1 and 3 ms each on *Stream* 2.
+"""
+struct _TaggedSteps <: AbstractWorkloadModel
+    done::Vector{Int}
+    stream::Vector{Int}
+end
+
+_TaggedSteps() = _TaggedSteps(Int[], Int[])
+CalvanaEngine.Power.activity_type(::_TaggedSteps) = _Tagged
+CalvanaEngine.Workload.idle_activity(::_TaggedSteps) = _Tagged(0.0, "idle")
+CalvanaEngine.Workload.requirement_type(::_TaggedSteps) = Seconds
+function CalvanaEngine.Power.instantiate(::_TaggedSteps, setup)
+    return _TaggedSteps(zeros(Int, length(setup.stream)), collect(setup.stream))
+end
+CalvanaEngine.Workload.rewind!(w::_TaggedSteps, e::Int) = (w.done[e]=0; w)
+function CalvanaEngine.Workload.next_quantum!(w::_TaggedSteps, e::Int)
+    w.done[e] < 3 || return nothing
+    q = w.done[e] += 1
+    return _Tagged(Float64(q), "q$(q)") => Seconds(1.5e-3 * w.stream[e])
 end
 
 """A distribution that always draws `x`."""
@@ -742,16 +776,64 @@ end
             TraceData{CMOSActivity,Seconds,Tuple{}}
     end
 
-    @testset "a trace whose values, kinds or barriers are not stored inline is refused, not run" begin
-        # Kept as declared, an abstract kind fails the run on an undefined reference.
+    @testset "a trace refuses a kind not stored inline, and keeps values and barriers not so" begin
+        # Kept as declared, an abstract kind fails the run on an undefined reference: an Entry
+        # that waits for no other reads its kind before its first Quantum is drawn.
         A = Quantum{CMOSActivity,AbstractRequirement,Tuple{}}
         @test_throws "requirements are of the type AbstractRequirement" TraceData([
             A[A(busy, Seconds(1e-3), ())]
         ])
-        @test_throws "barriers are of the type Tuple" TraceData{CMOSActivity,Seconds,Tuple}([[
-            busy => Seconds(1e-3)
-        ]])
-        @test_throws "values are of the type _Boxed" TraceData([[0.001 => _Boxed([1.0])]])
+        # Values and barriers start from values every Entry has, or are read only once
+        # written, so any type of them is kept.
+        @test TraceData{CMOSActivity,Seconds,Tuple}([[busy => Seconds(1e-3)]]) isa
+            TraceData{CMOSActivity,Seconds,Tuple}
+        @test TraceData([[0.001 => _Boxed([1.0])]]) isa TraceData{_Boxed}
+        @test_throws "values are of the type AbstractActivity, which is not concrete" TraceData{
+            CalvanaEngine.Power.AbstractActivity,Seconds,Tuple{}
+        }([[busy => Seconds(1e-3)]])
+    end
+
+    @testset "values holding a reference run alone and restarting together, not undefined" begin
+        # An Entry that waits for no other read its value before it was first written, which
+        # failed on an undefined reference for a type not stored inline.
+        tags(run) = begin
+            h = only(history(run))
+            [
+                h.tag[r] for r in eachindex(h.entry) for
+                _ in 1:h.steps_held[r] if h.entry[r] == 1
+            ]
+        end
+        run = dry_run(_TaggedSteps(), [:A, :B], [[1], [1]]; F=[1e9], dt=1e-3, steps=12)
+        # 1.5 ms Quanta: each step holds the Quantum it holds longest, the first of two halves.
+        @test run.now == 9
+        @test tags(run)[1:6] == ["q1", "q1", "q2", "q3", "q3", "idle"]
+        together = dry_run(
+            _TaggedSteps(),
+            [:A, :B],
+            [[1], [1]];
+            F=[1e9],
+            dt=1e-3,
+            steps=12,
+            at_end=:restart_together,
+            until=:limit,
+        )
+        # The first Stream idles from 4.5 ms until the second ends at 9 ms, then starts again.
+        @test tags(together)[1:12] == [
+            "q1", "q1", "q2", "q3", "q3", "idle", "idle", "idle", "idle", "q1", "q1", "q2"
+        ]
+    end
+
+    @testset "the values the power models read start as the idle values, and again at reset!" begin
+        # They were left undefined until the first call, and kept the last values after reset!.
+        chip_power, _ = _workload_power()
+        idle = CMOSActivity(1e-11, 0.0, 0.05)
+        trace = TraceData([[0.002 => busy], [0.002 => busy]]; idle)
+        wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
+        @test all(v -> all(==(idle), v), activity_values(wl))
+        next_input!(wl, [1e9, 1e9], [0.8, 0.9], 1, 1e-3)
+        @test all(v -> all(==(busy), v), activity_values(wl))
+        reset!(wl)
+        @test all(v -> all(==(idle), v), activity_values(wl))
     end
 
     @testset "as_trace types its trace by the Quanta given, not by what the model could give" begin
