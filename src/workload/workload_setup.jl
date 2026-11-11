@@ -55,7 +55,10 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   *Long-run average* of its *Quanta* and of the idle value of its waits. A step's value then
   differs from serving every repetition by at most this share of the range of the values. A
   smaller threshold is more exact and costs more: just above it, a step serves up to about
-  `1 / averaging_threshold` repetitions.
+  `1 / averaging_threshold` repetitions. Note that 16 ends in one step are 15 spacings, so a
+  sequence repeating in `1/15` of a step or more is never found on its own, whatever the
+  threshold: it is averaged only together with an *Entry* that is found, in a workload whose
+  *Entries* may wait for each other.
 
 The *Entries*:
 

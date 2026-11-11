@@ -452,13 +452,13 @@ has reached its end, once each has a number of times, or never. A *Stream* that 
 again has reached every number of ends once it ends. **A repetition that takes no time**, all
 its *Quanta* of length zero, is not started again, under `:restart` or `:restart_together`: as the
 limit of ever shorter repetitions, it has made all of them at that instant. **A sequence that
-repeats in less than a thousandth of a step**, found once it has ended three times in a step,
-is not served repetition by repetition: its *Entry* holds the long-run
-average of its *Quanta* and of the idle value of its waits, each by its time, as their ends
-came in that step, makes the
-progress of that many repetitions, and counts their ends as time passes, the end `until` asks
-for falling in the step its time comes in. It is served again when its frequency or `dt`
-changes, from the start of its sequence. The run ends with the step
+repeats in less than the `averaging_threshold` of a step** [`workload`](@ref) was given, found
+once it has ended 16 times in one step, is not served repetition by repetition: its *Entry*
+holds the *Long-run average* of its *Quanta* and of the idle value of its waits, each by its
+time, as their ends came in that step, makes the progress of that many repetitions, and
+counts their ends as time passes, the end `until` asks for falling in the step its time comes
+in. It is served again when its frequency or `dt` changes, from the start of its sequence.
+The run ends with the step
 the deciding end falls in, or before it where the end falls at its start; the history then
 ends there too, no row holding past it.
 

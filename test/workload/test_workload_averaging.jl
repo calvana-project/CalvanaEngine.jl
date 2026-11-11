@@ -47,7 +47,7 @@ using CalvanaEngine.Workload:
         mean = combine_activities((busy, half), (2e-8, 5e-8), 1e9).ceq
         @test all(≈(mean; rtol=1e-12), values[2:end])
         @test all(≈(dt; rtol=1e-12), progress[2:end])
-        # The first step, served to its third end: within a repetition's share of it, 7e-5.
+        # The first step, served to its 16th end: within a repetition's share of it, 7e-5.
         @test values[1] ≈ mean atol = 7e-5
         # One row for the step it was found in, one holding the rest.
         @test only(history(run)).steps_held == [1, 5]
@@ -223,7 +223,7 @@ using CalvanaEngine.Workload:
         @test all(only(wl.bound).averaging.on)
         reset!(wl)
         @test !any(only(wl.bound).averaging.on)
-        @test next_input!(wl, F, V, 3, dt) == 1    # served up to its third end, then held
+        @test next_input!(wl, F, V, 3, dt) == 1    # served up to its 16th end, then held
         @test next_input!(wl, F, V, 3, dt) == 3
     end
 end

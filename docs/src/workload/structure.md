@@ -397,7 +397,9 @@ repetition at the cost of a long one: a sequence of a billionth of a step, a bil
 step, and one shorter than Float64 can place in the step would never fill it. Where a
 sequence that starts again has ended 16 times in one step, its ends less than the
 `averaging_threshold` of a step apart, its *Entry* holds its
-[*Long-run average*](@ref glossary-workload) instead. With ``\lambda`` the time from one
+[*Long-run average*](@ref glossary-workload) instead. Sixteen ends in one step are fifteen
+spacings, so a sequence that repeats in ``1/15`` of a step or more is never found on its own,
+whatever the threshold: it is averaged only with an *Entry* that is found (below). With ``\lambda`` the time from one
 repetition to the next, ``\tau_q`` the time of each of its *Quanta* at its frequency and
 ``T = \sum_q \tau_q``,
 
