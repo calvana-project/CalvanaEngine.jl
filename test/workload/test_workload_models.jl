@@ -79,6 +79,15 @@ struct _Unbounded end
 
 Random.rand(::AbstractRNG, ::Random.SamplerTrivial{_Unbounded}) = 1.0
 
+"""A distribution above `low` with no bound above, drawing through a plain method of `rand`."""
+struct _Above
+    low::Float64
+end
+
+Random.rand(rng::AbstractRNG, d::_Above) = d.low + rand(rng)
+Base.minimum(d::_Above) = d.low
+Base.maximum(::_Above) = Inf
+
 """A workload model whose *Quanta* alternate between two values and requirements."""
 struct _Alternating{A,B} <: AbstractWorkloadModel
     first::Pair{CMOSActivity,A}
@@ -1216,6 +1225,18 @@ end
         )
         @test_throws "can be NaN" SampleLibrary(never(_Exactly(NaN)))
         @test_throws "has no method of `minimum`" SampleLibrary(never(_Unbounded()))
+    end
+
+    @testset "a weight needs only `rand`, an amount also a finite `minimum` and `maximum`" begin
+        w = SampleLibrary([(value=busy, cycles=exactly(2e6), weight=_Unbounded())])
+        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        @test next_quantum!(built, 1) == (busy => Cycles(2e6))
+        w = SampleLibrary([(value=busy, cycles=exactly(2e6), weight=_Above(1.0))])
+        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        @test next_quantum!(built, 1) == (busy => Cycles(2e6))
+        @test_throws "can be Inf" SampleLibrary([(
+            value=busy, cycles=_Above(1e6), weight=exactly(1.0)
+        )])
     end
 
     @testset "a sample of both kinds, of neither, or of a missing field, refused" begin

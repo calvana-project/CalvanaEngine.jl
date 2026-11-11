@@ -535,10 +535,12 @@ work is done once, at setup.
 **The stochastic model.** Each *Quantum* blends a number of samples drawn from `mix`, chosen by
 weights drawn afresh at each *Quantum*. Its value is their combination, weighted by the amount
 each asks for, and its requirement is their sum. A *Quantum* is of its first sample's kind, and
-blends samples of that kind only, so its amount is in one unit. The amounts are drawn from any
-distribution `rand(rng, d)` accepts, such as [`ShapedGaussian`](@ref
-CalvanaEngine.Workload.ShapedGaussian) or one from Distributions.jl. Every draw must be above 0,
-which the constructor checks through `minimum(d)`, so a draw is never repeated. A library's
+blends samples of that kind only, so its amount is in one unit. The amounts and weights are
+drawn from distributions: any value `d` that answers `rand(rng, d)`, and, for an amount, also
+`minimum(d)`, which the constructor reads once to require every draw above 0, so that a draw is
+never repeated. [`ShapedGaussian`](@ref CalvanaEngine.Workload.ShapedGaussian) and the
+univariate distributions of [Distributions.jl](https://github.com/JuliaStats/Distributions.jl)
+answer both; [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) lists the interface. A library's
 requirement type is the union of the kinds its samples ask for: only a library that mixes kinds
 carries the union.
 

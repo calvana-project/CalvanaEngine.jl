@@ -15,9 +15,7 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
   faster at a higher clock, or seconds, which last the same at any, drawn from `d`; and its
   weight, a score drawn from `g` at each *Quantum*, which decides how likely it is to be
   chosen, a draw below 0 read as 0. Where every draw is 0, or any is `NaN`, the *Quantum*
-  chooses among the samples uniformly. A distribution is anything `rand(rng, d)` draws a
-  number from, such as a [`ShapedGaussian`](@ref); `d` gives the least value it draws as
-  `minimum(d)`, and may give the most as `maximum(d)`.
+  chooses among the samples uniformly. `d` and `g` are distributions, below.
 - **`mix`** gives how many samples one *Quantum* blends, and the probability of each count:
   `[1 => 0.8, 2 => 0.2]`. A *Quantum* is of its first sample's kind, cycles or seconds, and
   blends samples of that kind only: its value is theirs weighted by what each asks for, and
@@ -33,6 +31,22 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
 
 The progress of its samples of cycles is measured at each *Entry*'s nominal frequency, and is
 `NaN` where none is given (see [`workload`](@ref)).
+
+# Distributions
+
+A sample's `cycles`, `seconds` and `weight` are each a distribution: a value `d` that answers
+
+- **`rand(rng, d)`**, one real number drawn with the generator `rng`, at each *Quantum*;
+- **`minimum(d)`**, for `cycles` and `seconds`, the least value `d` draws, which the
+  constructor reads once and requires to be finite and above 0, so that every *Quantum* lasts
+  some time; Base's `minimum` of a collection does not count;
+- **`maximum(d)`**, optional, the most it draws, required to be finite where `d` gives it.
+
+[`ShapedGaussian`](@ref) answers all three, as does every univariate distribution of
+[Distributions.jl](https://github.com/JuliaStats/Distributions.jl). One whose values reach 0
+or below, such as a `Normal` or a `LogNormal`, is given a floor, `truncated(d; lower = ε)`,
+which also sets how short a *Quantum* can be. A type of one's own adds a method of
+`Random.rand` and one of `Base.minimum`, as in the last example below.
 
 # Errors
 
@@ -72,6 +86,30 @@ true
 
 julia> SampleLibrary([(value = compute, cycles = ShapedGaussian(1e6, 0.5, 2e6), weight = ShapedGaussian(1.0, 0.0, 0.0))])
 ERROR: ArgumentError: sample 1's `cycles` can be -1.0e6, the least its distribution draws; a Quantum lasts some time, so give one whose `minimum` is above 0, such as a ShapedGaussian(m, shape, D) with m − |D| > 0
+```
+A distribution of one's own, uniform between two bounds:
+```jldoctest
+julia> using CalvanaEngine.Power: CMOSActivity
+
+julia> using CalvanaEngine.Workload: SampleLibrary, validate_workload_model
+
+julia> import Random
+
+julia> struct Between
+           low::Float64
+           high::Float64
+       end
+
+julia> Random.rand(rng::Random.AbstractRNG, d::Between) = d.low + (d.high - d.low) * rand(rng);
+
+julia> Base.minimum(d::Between) = d.low;
+
+julia> w = SampleLibrary([
+           (value = CMOSActivity(1e-9, 0.0, 0.0), cycles = Between(1e6, 3e6), weight = Between(0.5, 1.5)),
+       ]);
+
+julia> validate_workload_model(w) === w
+true
 ```
 """
 struct SampleLibrary{S<:AbstractActivity,L,W,R<:AbstractRNG,K}
