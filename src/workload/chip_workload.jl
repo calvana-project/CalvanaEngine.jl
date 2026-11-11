@@ -35,17 +35,15 @@ The *Quanta* a workload's *Entries* were given, kept for [`as_trace`](@ref) wher
 recorded: each *Entry*'s values, requirements and barriers, in its sequence's first
 repetition.
 """
-mutable struct _Given{T,R,B}
-    # Mutable so that `_Bound` holds it as one reference: every field of `_Bound` adds
-    # instructions to every call, about 15 each, measured, whether or not the call reads it.
+struct _Given{T,R,B}
     "Whether its workload's history is recorded, and with it the *Quanta* given."
-    const record::Bool
+    record::Bool
     "Each *Entry*'s *Quanta*'s values, as given."
-    const values::Vector{Vector{T}}
+    values::Vector{Vector{T}}
     "Each *Entry*'s *Quanta*'s requirements, as given."
-    const requirements::Vector{Vector{R}}
+    requirements::Vector{Vector{R}}
     "Each *Entry*'s *Quanta*'s barriers, as given."
-    const afters::Vector{Vector{B}}
+    afters::Vector{Vector{B}}
 end
 
 """
@@ -55,18 +53,17 @@ What a workload's *Entries* wait for, read only where they may wait: each *Strea
 *Entries*, those that are `link`ed, and each *Entry*'s next *Quantum* drawn and held back by
 its barrier, with the *Quanta* each has served in its current repetition.
 """
-mutable struct _Waits{B}
-    # Behind one reference in `_Bound`, as `_Given` is, and for the same reason.
+struct _Waits{B}
     "Each *Stream*'s *Entries*."
-    const members::Vector{Vector{Int}}
+    members::Vector{Vector{Int}}
     "The *Entries* of each *Stream* that wait for each other, `link`ed; empty where they do not."
-    const linked::Vector{Vector{Int}}
+    linked::Vector{Vector{Int}}
     "Whether each *Entry* has drawn its next *Quantum*, which waits for its barrier to start."
-    const pending::Vector{Bool}
+    pending::Vector{Bool}
     "The barrier of each *Entry*'s *Quantum* pending."
-    const after::Vector{B}
+    after::Vector{B}
     "The *Quanta* each *Entry* has served in its sequence's current repetition."
-    const done::Vector{Int}
+    done::Vector{Int}
 end
 
 """
@@ -77,7 +74,7 @@ times a step, with what each holds and counts by, and what the manager keeps to 
 where and at which count each *Entry* last ended in the step.
 """
 mutable struct _Averaging{T}
-    # Behind one reference in `_Bound`, as `_Given` is, and for the same reason.
+    # Mutable for `step` and `count`, which change as the run goes.
     "Whether each *Entry* holds its *Long-run average*."
     const on::Vector{Bool}
     "Each averaged *Entry*'s value: its *Quanta* and its idle value, mixed by their time."
@@ -122,87 +119,92 @@ and *Entries*, what each *Stream* does at its end, its buffers, the state of eac
 current *Quantum*, the account of progress, the model's own report, its routes to the power
 models, and its history.
 """
-struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
+mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
+    # Mutable, though no field is ever replaced, so that each is one reference. The manager
+    # holds its workloads in a tuple and walks it at every call, and an immutable struct of
+    # this many fields stored there is copied whole on the way: measured, about 15
+    # instructions a field, and a steady event fell from 2,331 to 1,675 instructions a call
+    # once this was made a reference.
     "The workload model, built for its *Entries*."
-    workload::W
+    const workload::W
     "Its *Streams*' names, in the order it numbers them."
-    streams::Vector{Symbol}
+    const streams::Vector{Symbol}
     "Each *Entry*'s *Stream*, by its number in `streams`."
-    stream::Vector{Int}
+    const stream::Vector{Int}
     "Each *Entry*'s clock domain code, `0` for none."
-    clock::Vector{Int}
+    const clock::Vector{Int}
     "Each *Entry*'s nominal frequency, in Hz; `NaN` where it is not known."
-    nominal::Vector{Float64}
+    const nominal::Vector{Float64}
     "What each *Stream* does at its end: `:restart`, `:restart_together`, `:hold` or `:idle`."
-    at_end::Vector{Symbol}
+    const at_end::Vector{Symbol}
     "Each *Stream*'s idle value."
-    idle::Vector{T}
+    const idle::Vector{T}
     "What its *Entries* wait for: `link`, and the barriers of its *Quanta*."
-    waits::_Waits{B}
+    const waits::_Waits{B}
     "Whether any of its *Entries* may wait for another: `link`ed, under `:restart_together`, or
     held back by a barrier its model's *Quanta* may carry (see [`barrier_type`](@ref))."
-    coupled::Bool
+    const coupled::Bool
     "Each *Entry*'s current values."
-    out::Vector{T}
+    const out::Vector{T}
     "Each *Entry*'s steps still held."
-    held::Vector{Int}
+    const held::Vector{Int}
     "Whether each *Entry*'s values changed at the latest call, for delivery."
-    fresh::Vector{Bool}
+    const fresh::Vector{Bool}
     "Whether each *Entry* is written in the call under way."
-    writing::Vector{Bool}
+    const writing::Vector{Bool}
     "How many times each *Entry* has reached its end."
-    ended::Vector{Int}
+    const ended::Vector{Int}
     "Each *Entry*'s repetition of its *Stream*'s sequence, from 1."
-    repetition::Vector{Int}
+    const repetition::Vector{Int}
     "Each *Entry*'s frequency, in Hz, gathered at each call."
-    frequency::Vector{Float64}
+    const frequency::Vector{Float64}
     "Each *Entry*'s current *Quantum*'s value, or the last one's."
-    value::Vector{T}
+    const value::Vector{T}
     "Each *Entry*'s current *Quantum*'s requirement."
-    kind::Vector{R}
+    const kind::Vector{R}
     "What is left of each *Entry*'s current *Quantum*, as the steps it takes at `pace`: `left`
     times `pace` in its requirement's unit."
-    left::Vector{Float64}
+    const left::Vector{Float64}
     "Whether each *Entry* has a current *Quantum*."
-    live::Vector{Bool}
+    const live::Vector{Bool}
     "Whether each *Entry*'s sequence has ended and it holds what its `at_end` gives."
-    over::Vector{Bool}
+    const over::Vector{Bool}
     "Whether time has passed in each *Entry*'s current repetition, running or waiting: a
     repetition that ends where it started took none."
-    had::Vector{Bool}
+    const had::Vector{Bool}
     "Whether each *Entry* waits: for what its next *Quantum* waits for, or to restart together."
-    waiting::Vector{Bool}
+    const waiting::Vector{Bool}
     "The *Quanta* each *Entry* has served since the start."
-    served::Vector{Int}
+    const served::Vector{Int}
     "The service a step gave each *Entry*'s current *Quantum* when `left` was last counted, in
     its requirement's unit: `1` as drawn, `left` then being its amount."
-    pace::Vector{Float64}
+    const pace::Vector{Float64}
     "The fraction of the step under way each *Entry* has filled."
-    filled::Vector{Float64}
+    const filled::Vector{Float64}
     "Where in the step under way each *Entry* made the end that reached the number of ends the
     run waits for, its first end under `:first` and `:last`, as a fraction of the step; `-1`
     for none."
-    ended_at::Vector{Float64}
+    const ended_at::Vector{Float64}
     "Each *Entry*'s progress in its current event: the time, in s, its work would take at its
     nominal frequency."
-    progress::Vector{Float64}
+    const progress::Vector{Float64}
     "Each *Entry*'s progress in the same time at its nominal frequency: the time, in s, it was
     served."
-    nominal_progress::Vector{Float64}
+    const nominal_progress::Vector{Float64}
     "Who wrote each *Entry*'s values in its current event: `:run`, `:hold`, `:idle` or `:wait`."
-    state::Vector{Symbol}
+    const state::Vector{Symbol}
     "Each *Entry*'s row of the history still open, holding until it is written again; `0` for none."
-    open_row::Vector{Int}
+    const open_row::Vector{Int}
     "The model's own report, or `nothing`."
-    report::M
+    const report::M
     "Its routes, one per power model, in the order of the chip's power models."
-    routes::P
+    const routes::P
     "Its history, one row per (event, *Entry*)."
-    history::H
+    const history::H
     "The *Quanta* its *Entries* were given, kept where its history is recorded."
-    given::_Given{T,R,B}
+    const given::_Given{T,R,B}
     "Its *Entries* that hold the *Long-run average* of a sequence repeating many times a step."
-    averaging::_Averaging{T}
+    const averaging::_Averaging{T}
 end
 
 """
