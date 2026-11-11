@@ -327,7 +327,7 @@ using CalvanaEngine.Floorplan: Subdivision
             result = @test_logs(
                 (:warn, r"CORE_0"),
                 (:warn, r"CORE_1"),
-                match_mode = :any,
+                match_mode=:any,
                 validate_chip(chip, floorplan),
             )
             @test result === nothing
