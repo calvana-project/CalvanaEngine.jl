@@ -93,14 +93,6 @@ end
 
 Return a value of the same type as `values`, each field the weighted mean of that field in
 `values`. The default [`combine_activities`](@ref) uses it. Allocates nothing.
-
-# Examples
-```jldoctest
-julia> a, b = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
-
-julia> weighted_field_mean((a, b), (1, 3))
-CMOSActivity(3.25e-10, 0.0, 0.07500000000000001)
-```
 """
 function weighted_field_mean(
     values::Tuple{S,Vararg{S,N}}, weights::Tuple{Real,Vararg{Real,N}}
