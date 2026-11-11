@@ -1,9 +1,32 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+using CalvanaEngine: parse_floorplan
+using CalvanaEngine.Compile: compile
+using CalvanaEngine.Catalog: align, tiles
 using CalvanaEngine.Power:
-    RooflineActivity, RooflineDynamic, combine_activities, power_models
-using CalvanaEngine.Workload: Roofline, RooflineKernels, knee, validate_workload_model
+    CMOSActivity,
+    RooflineActivity,
+    RooflineDynamic,
+    combine_activities,
+    dynamic_power!,
+    instantiate,
+    power,
+    power_models
+using CalvanaEngine.Workload:
+    Roofline,
+    RooflineKernels,
+    Seconds,
+    TraceData,
+    activity_values,
+    as_trace,
+    dry_run,
+    history,
+    knee,
+    next_input!,
+    next_quantum!,
+    validate_workload_model,
+    workload
 
 """
 Return the power of a roofline chip, whose voltage and clock domains are `VA`, `VB` and `CA`,

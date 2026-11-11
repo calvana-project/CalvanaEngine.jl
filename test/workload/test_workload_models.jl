@@ -1,7 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Uses the chip, `_workload_power` and `_Switch` of `test_workload.jl`, which runs first.
+# Uses the chip, `_workload_power` and `_Switch` of `workload_setup.jl`.
+include("workload_setup.jl")
 
 using CalvanaEngine.Power: CMOSActivity, dynamic_power!, instantiate
 using CalvanaEngine.Workload:
