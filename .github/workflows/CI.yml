@@ -85,8 +85,10 @@ jobs:
           version: '1.12'
       - name: License headers
         run: .ci/check-headers.sh
+      # The formatter version is pinned in `.ci/format/Project.toml`, so a new JuliaFormatter
+      # release cannot fail this check on code that did not change.
       - name: Format check
         run: >
-          julia -e 'using Pkg; Pkg.add("JuliaFormatter");
+          julia --project=.ci/format -e 'using Pkg; Pkg.instantiate();
           using JuliaFormatter;
           exit(format(".", overwrite=false) ? 0 : 1)'
