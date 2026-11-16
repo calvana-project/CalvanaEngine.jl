@@ -8,6 +8,7 @@ using CalvanaEngine.Power:
     ExponentialLeakageLaw,
     NoActivity,
     NoDynamic,
+    NoStatic,
     PowerModel,
     activity_type,
     dynamic_power!,
@@ -84,6 +85,15 @@ end
         @test activity_type(CMOSDynamic()) === CMOSActivity
         @test activity_type(NoDynamic()) === NoActivity
         @test isbitstype(CMOSActivity) && isbitstype(NoActivity)
+    end
+
+    @testset "NoStatic: every Channel's static power is 0, at any voltage and temperature" begin
+        model = NoStatic()
+        @test static_voltage!(model, [0.5, 1.2]) === model
+        s = ones(3)
+        @test static_power!(s, model, [250.0, 330.0, 400.0]) === s
+        @test s == zeros(3)
+        @test instantiate(model, (; area=[1e-6, 2e-6, 3e-6])) === model
     end
 
     @testset "CMOSDynamic: V² (F C_eq + C_off) + P_act, one value per Channel" begin

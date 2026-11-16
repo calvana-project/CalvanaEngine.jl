@@ -20,6 +20,7 @@ using CalvanaEngine.Power:
     ExponentialLeakageLaw,
     NoActivity,
     NoDynamic,
+    NoStatic,
     PowerModel,
     RooflineActivity,
     RooflineDynamic,
@@ -210,6 +211,9 @@ function cases(c::Chip)
             let p = zeros(4), v = fill(0.8, 4), f = fill(2e9, 4), a = fill(NoActivity(), 4)
                 () -> dynamic_power!(p, NoDynamic(), v, f, a)
             end,
+        "static_power!, NoStatic" => let s = zeros(4), t = fill(330.0, 4)
+            () -> static_power!(s, NoStatic(), t)
+        end,
         "static_voltage!, ExponentialLeakage" => let v = fill(0.8, n)
             () -> static_voltage!(static, v)
         end,

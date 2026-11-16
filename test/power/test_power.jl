@@ -15,6 +15,7 @@ using CalvanaEngine.Power:
     ExponentialLeakageLaw,
     NoActivity,
     NoDynamic,
+    NoStatic,
     PowerModel,
     activity_names,
     activity_type,
@@ -211,6 +212,22 @@ end
         whole = sum(V[1]^2 * (F[1] * X[i, 1] + X[i, 2]) + X[i, 3] for i in 1:3)
         @test sum(by_tile[core_0]) ≈ whole rtol = 1e-12
         @test all(≈(whole / 4; rtol=1e-12), by_tile[core_0])
+    end
+
+    @testset "a Tile whose model draws no static power gets no static Channel, and reads 0" begin
+        quiet_library = Dict(
+            :cmos => PowerModel(CMOSDynamic(), _test_leakage(2e4)),
+            :dram => PowerModel(NoDynamic(), NoStatic()),
+        )
+        quiet = power(chip, align(catalog, PowerModelType, quiet_library); activities)
+        board = tiles(catalog, "/S0/BOARD")
+        @test isempty(intersect(quiet.tile, board))
+        @test quiet.static_ranges[1] == chip_power.static_ranges[1]
+        @test isempty(quiet.static_ranges[2])
+        @test length(models(quiet)) == 2
+        by_tile = static_map(quiet) * static_power!(static_voltage!(quiet, V), T)
+        @test iszero(by_tile[board])
+        @test all(>(0), by_tile[tiles(catalog, "/S0/CORE_0")])
     end
 
     @testset "static power per Tile through the map, against each Tile by hand" begin

@@ -25,6 +25,8 @@ The *Channels*:
   voltage domain, one clock domain and one power model. A *Tile* whose model's dynamic part is
   [`NoDynamic`](@ref) has none, driven or not. **A static *Channel*** stands for one
   powered *Tile*, those held at a fixed temperature included, since their power is reported.
+  A *Tile* whose model's static part is [`NoStatic`](@ref) has none.
+- **A *Tile* with no *Channel* of a kind** reads `0` of that kind of power through its map.
 - **Each model's *Channels* are consecutive**, the models in the order of their codes.
 
 Each model is built for its *Channels* by [`instantiate`](@ref): a static model is given the
@@ -135,12 +137,18 @@ function power(
         length(channel_keys),
     )
 
-    # The static Channels: one per powered Tile, by model, then by Tile.
-    static_tiles = sort!(findall(powered); by=t -> (model_code[t], t))
+    # The static Channels: one per powered Tile, by model, then by Tile. A Tile whose model
+    # draws no static power has none, as for the dynamic Channels: its row of the map is
+    # empty, which reads as 0.
+    static_tiles = sort!(
+        [t for t in findall(powered) if !(models[model_code[t]].static isa NoStatic)];
+        by=t -> (model_code[t], t),
+    )
     S = length(static_tiles)
     static_map = sparse(static_tiles, 1:S, weights[static_tiles], N, S)
 
-    used = sort!(unique(Int.(model_code[static_tiles])))
+    # Every model a Tile names, those with Channels of one kind only included.
+    used = sort!(unique(Int.(model_code[powered])))
     dynamic_ranges = [_range(k -> first(k) == code, channel_keys) for code in used]
     static_ranges = [_range(t -> model_code[t] == code, static_tiles) for code in used]
     _warn(chip, powered, driven, models)
