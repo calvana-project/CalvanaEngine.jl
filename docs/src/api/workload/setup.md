@@ -1,0 +1,23 @@
+```@meta
+CurrentModule = CalvanaEngine
+```
+
+# Workload — internals of the setup
+
+The internal helpers that run once, when [`workload`](@ref CalvanaEngine.Workload.workload)
+builds a workload: how its inputs are checked and what it refuses, how the *Entries* are built
+and routed to the power models' *Channels*, the tools that run a workload by hand, and the
+helpers of the models the engine ships.
+
+```@autodocs
+Modules = [Main.CalvanaEngine.Workload]
+Public = false
+Pages = [
+    "workload/workload_setup.jl",
+    "workload/reroute.jl",
+    "workload/quantum.jl",
+    "workload/tools.jl",
+    "workload/models/trace_replay.jl",
+    "workload/models/stochastic.jl",
+]
+```

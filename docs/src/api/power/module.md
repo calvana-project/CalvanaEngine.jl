@@ -14,3 +14,9 @@ Modules = [Main.CalvanaEngine.Power]
 Private = false
 Filter = t -> !(nameof(t) in (:RooflineActivity, :RooflineDynamic))
 ```
+
+## Index
+
+```@index
+Modules = [Main.CalvanaEngine.Power]
+```

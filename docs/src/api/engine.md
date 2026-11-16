@@ -9,3 +9,9 @@ The examples run after the `using` lines of [Running the examples](@ref running-
 ```@autodocs
 Modules = [Main.CalvanaEngine]
 ```
+
+## Index
+
+```@index
+Modules = [Main.CalvanaEngine]
+```
