@@ -87,8 +87,8 @@ include("workload_setup.jl")
         library = SampleLibrary(
             [(
                 value=busy,
-                cycles=ShapedGaussian(3e6, 0.3, 2e6),
-                weight=ShapedGaussian(1, 0, 0),
+                cycles=ShapedGaussian(; mean=3e6, bound=2e6, tightness=0.3),
+                weight=ShapedGaussian(; mean=1, bound=0, tightness=0),
             )];
             length=4,
             idle=quiet,

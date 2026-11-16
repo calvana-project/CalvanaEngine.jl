@@ -77,9 +77,11 @@ julia> using CalvanaEngine.Workload: SampleLibrary, ShapedGaussian, validate_wor
 
 julia> compute, memory = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(2e-10, 0.0, 0.1);
 
+julia> around(mean, bound) = ShapedGaussian(; mean, bound, tightness=0.5);
+
 julia> samples = [
-           (value = compute, cycles = ShapedGaussian(2e6, 0.5, 1e6), weight = ShapedGaussian(2.0, 0.5, 1.0)),
-           (value = memory, seconds = ShapedGaussian(4e-4, 0.5, 2e-4), weight = ShapedGaussian(1.0, 0.5, 0.5)),
+           (value = compute, cycles = around(2e6, 1e6), weight = around(2.0, 1.0)),
+           (value = memory, seconds = around(4e-4, 2e-4), weight = around(1.0, 0.5)),
        ];
 
 julia> w = SampleLibrary(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
@@ -87,8 +89,8 @@ julia> w = SampleLibrary(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
 julia> validate_workload_model(w) === w
 true
 
-julia> SampleLibrary([(value = compute, cycles = ShapedGaussian(1e6, 0.5, 2e6), weight = ShapedGaussian(1.0, 0.0, 0.0))])
-ERROR: ArgumentError: sample 1's `cycles` can be -1.0e6, the least its distribution draws; a Quantum lasts some time, so give one whose `minimum` is above 0, such as a ShapedGaussian(m, shape, D) with m − |D| > 0
+julia> SampleLibrary([(value = compute, cycles = around(1e6, 2e6), weight = around(1.0, 0.0))])
+ERROR: ArgumentError: sample 1's `cycles` can be -1.0e6, the least its distribution draws; a Quantum lasts some time, so give one whose `minimum` is above 0, such as a ShapedGaussian with mean − |bound| > 0
 ```
 A distribution of one's own, uniform between two bounds:
 ```jldoctest
@@ -245,7 +247,7 @@ function _check_sample(i::Int, sample::NamedTuple)
         ArgumentError(
             "sample $(i)'s `$(key)` can be $(least), the least its distribution draws; a " *
             "Quantum lasts some time, so give one whose `minimum` is above 0, such as a " *
-            "ShapedGaussian(m, shape, D) with m − |D| > 0",
+            "ShapedGaussian with mean − |bound| > 0",
         ),
     )
     # A distribution need not say the most it draws; where it does, that is checked too.
@@ -272,7 +274,7 @@ function _check_distribution(i::Int, key::Symbol, d)
     return throw(
         ArgumentError(
             "sample $(i)'s `$(key)` is $(_as_written(d)), which `rand` draws an element " *
-            "of; give a distribution, such as `ShapedGaussian(m, shape, D)`",
+            "of; give a distribution, such as a `ShapedGaussian`",
         ),
     )
 end

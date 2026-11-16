@@ -162,13 +162,21 @@ end
 Samples of `SampleLibrary`, one of each of `kinds`, `:cycles` or `:seconds`.
 """
 function samples(kinds...)
-    weight = ShapedGaussian(1.0, 0.5, 1.0)
+    weight = ShapedGaussian(; mean=1.0, bound=1.0, tightness=0.5)
     return map(enumerate(kinds)) do (i, kind)
         value = isodd(i) ? BUSY : QUIET
         if kind === :cycles
-            (value=value, cycles=ShapedGaussian(2e6, 0.3, 1.5e6), weight=weight)
+            (
+                value=value,
+                cycles=ShapedGaussian(; mean=2e6, bound=1.5e6, tightness=0.3),
+                weight=weight,
+            )
         else
-            (value=value, seconds=ShapedGaussian(5e-4, 0.3, 3e-4), weight=weight)
+            (
+                value=value,
+                seconds=ShapedGaussian(; mean=5e-4, bound=3e-4, tightness=0.3),
+                weight=weight,
+            )
         end
     end
 end

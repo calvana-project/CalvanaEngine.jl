@@ -142,18 +142,18 @@ function stochastic_workload(chip_power)
     samples = [
         (
             value=CMOSActivity(1e-9, 0.01, 0.1),
-            cycles=ShapedGaussian(2e6, 0.3, 1.5e6),
-            weight=ShapedGaussian(2.0, 0.5, 1.0),
+            cycles=ShapedGaussian(; mean=2e6, bound=1.5e6, tightness=0.3),
+            weight=ShapedGaussian(; mean=2.0, bound=1.0, tightness=0.5),
         ),
         (
             value=CMOSActivity(5e-10, 0.02, 0.05),
-            cycles=ShapedGaussian(1e6, 0.3, 8e5),
-            weight=ShapedGaussian(1.0, 0.5, 1.0),
+            cycles=ShapedGaussian(; mean=1e6, bound=8e5, tightness=0.3),
+            weight=ShapedGaussian(; mean=1.0, bound=1.0, tightness=0.5),
         ),
         (
             value=CMOSActivity(2e-10, 0.0, 0.01),
-            cycles=ShapedGaussian(5e5, 0.3, 3e5),
-            weight=ShapedGaussian(1.0, 0.5, 1.0),
+            cycles=ShapedGaussian(; mean=5e5, bound=3e5, tightness=0.3),
+            weight=ShapedGaussian(; mean=1.0, bound=1.0, tightness=0.5),
         ),
     ]
     w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2], idle=CMOSActivity(0.0, 0.0, 0.0))

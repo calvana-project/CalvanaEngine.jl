@@ -662,13 +662,13 @@ end
             [
                 (
                     value=busy,
-                    cycles=ShapedGaussian(2e6, 0.3, 1e6),
-                    weight=ShapedGaussian(2, 0.5, 1),
+                    cycles=ShapedGaussian(; mean=2e6, bound=1e6, tightness=0.3),
+                    weight=ShapedGaussian(; mean=2, bound=1, tightness=0.5),
                 ),
                 (
                     value=quiet,
-                    seconds=ShapedGaussian(1e-3, 0.3, 5e-4),
-                    weight=ShapedGaussian(1, 0.5, 0.5),
+                    seconds=ShapedGaussian(; mean=1e-3, bound=5e-4, tightness=0.3),
+                    weight=ShapedGaussian(; mean=1, bound=0.5, tightness=0.5),
                 ),
             ];
             mix=[1 => 0.7, 2 => 0.3],
@@ -1002,29 +1002,39 @@ end
 
 @testset "ShapedGaussian" begin
     rng = Xoshiro(20261023)
-    draws(shape) = [rand(rng, ShapedGaussian(10.0, shape, 2.0)) for _ in 1:20_000]
-    @testset "no value leaves m ± D, at any shape; minimum and maximum say so" begin
-        @test all(shape -> all(v -> 8 <= v <= 12, draws(shape)), (0.0, 0.3, 0.7, 1.0))
-        d = ShapedGaussian(10.0, 0.5, -2.0)
+    draws(t) =
+        [rand(rng, ShapedGaussian(; mean=10.0, bound=2.0, tightness=t)) for _ in 1:20_000]
+    @testset "no value leaves mean ± bound, at any tightness; minimum and maximum say so" begin
+        @test all(t -> all(v -> 8 <= v <= 12, draws(t)), (0.0, 0.3, 0.7, 1.0))
+        d = ShapedGaussian(; mean=10.0, bound=-2.0, tightness=0.5)
         @test minimum(d) == 8.0 && maximum(d) == 12.0
     end
-    @testset "shape gathers the values: the spread falls as shape grows" begin
+    @testset "tightness gathers the values: the spread falls as tightness grows" begin
         # The formula once divided by the spread it had multiplied by, so shape changed nothing.
         spread(x) = sqrt(sum(abs2, x .- sum(x) / length(x)) / length(x))
-        spreads = [spread(draws(shape)) for shape in (0.0, 0.5, 1.0)]
+        spreads = [spread(draws(t)) for t in (0.0, 0.5, 1.0)]
         @test spreads[1] > spreads[2] > spreads[3]
         @test spreads[3] < spreads[1] / 20
     end
-    @testset "D = 0 gives m; a seeded generator repeats the values" begin
-        @test rand(Xoshiro(1), ShapedGaussian(3.0, 0.5, 0.0)) == 3.0
-        @test rand(Xoshiro(5), ShapedGaussian(0.0, 0.2, 1.0)) ==
-            rand(Xoshiro(5), ShapedGaussian(0.0, 0.2, 1.0))
+    @testset "bound = 0 gives mean; a seeded generator repeats the values" begin
+        @test rand(Xoshiro(1), ShapedGaussian(; mean=3.0, bound=0.0, tightness=0.5)) == 3.0
+        d = ShapedGaussian(; mean=0.0, bound=1.0, tightness=0.2)
+        @test rand(Xoshiro(5), d) == rand(Xoshiro(5), d)
     end
-    @testset "a NaN shape or D is refused, where it once drew for ever" begin
-        @test_throws "`shape` and `D` are NaN and 1.0" ShapedGaussian(1.0, NaN, 1.0)
-        @test_throws "`shape` and `D` are 0.5 and NaN" ShapedGaussian(1.0, 0.5, NaN)
+    @testset "a NaN tightness or bound is refused, where it once drew for ever" begin
+        @test_throws "are 1.0, 1.0 and NaN" ShapedGaussian(;
+            mean=1.0, bound=1.0, tightness=NaN
+        )
+        @test_throws "are 1.0, NaN and 0.5" ShapedGaussian(;
+            mean=1.0, bound=NaN, tightness=0.5
+        )
         # A NaN m was accepted, and its draws, all NaN, made every choice of a library uniform.
-        @test_throws "`m` is NaN" ShapedGaussian(NaN, 0.5, 1.0)
+        @test_throws "are NaN, 1.0 and 0.5" ShapedGaussian(;
+            mean=NaN, bound=1.0, tightness=0.5
+        )
+    end
+    @testset "by keywords only: the positional form is gone" begin
+        @test_throws MethodError ShapedGaussian(10.0, 0.5, 2.0)
     end
 end
 
@@ -1033,7 +1043,7 @@ end
     chip_power, catalog = _workload_power()
     V = [0.8, 0.9]
     nominal = [2e9, 2e9]
-    exactly(x) = ShapedGaussian(x, 0.0, 0.0)
+    exactly(x) = ShapedGaussian(; mean=x, bound=0.0, tightness=0.0)
     # One sample of exactly `cycles` cycles: every event alike.
     fixed(cycles; kw...) = SampleLibrary(
         [(value=busy, cycles=exactly(cycles), weight=exactly(1.0))]; idle=quiet, kw...
@@ -1041,13 +1051,13 @@ end
     library = [
         (
             value=busy,
-            cycles=ShapedGaussian(2e6, 0.3, 1.5e6),
-            weight=ShapedGaussian(2, 0.5, 1),
+            cycles=ShapedGaussian(; mean=2e6, bound=1.5e6, tightness=0.3),
+            weight=ShapedGaussian(; mean=2, bound=1, tightness=0.5),
         ),
         (
             value=quiet,
-            cycles=ShapedGaussian(1e6, 0.3, 8e5),
-            weight=ShapedGaussian(1, 0.5, 1),
+            cycles=ShapedGaussian(; mean=1e6, bound=8e5, tightness=0.3),
+            weight=ShapedGaussian(; mean=1, bound=1, tightness=0.5),
         ),
     ]
     rows(h, e) = [
@@ -1126,7 +1136,9 @@ end
         # A sample of m = Inf cycles was accepted and stalled its Stream on one draw for the
         # whole run; a mix probability of Inf normalised to NaN and blended at random.
         quanta(d) = [(value=busy, cycles=d, weight=exactly(1.0))]
-        @test_throws "can be Inf" SampleLibrary(quanta(ShapedGaussian(Inf, 0.5, 1e6)))
+        @test_throws "can be Inf" SampleLibrary(
+            quanta(ShapedGaussian(; mean=Inf, bound=1e6, tightness=0.5))
+        )
         @test_throws "can be Inf" SampleLibrary(quanta(_Exactly(Inf)))
         two = [
             quanta(exactly(1e6));
@@ -1185,13 +1197,13 @@ end
             [
                 (
                     value=busy,
-                    cycles=ShapedGaussian(3e6, 0.3, 2e6),
-                    weight=ShapedGaussian(2, 0.5, 1),
+                    cycles=ShapedGaussian(; mean=3e6, bound=2e6, tightness=0.3),
+                    weight=ShapedGaussian(; mean=2, bound=1, tightness=0.5),
                 ),
                 (
                     value=quiet,
-                    seconds=ShapedGaussian(1.2e-3, 0.3, 9e-4),
-                    weight=ShapedGaussian(1, 0.5, 0.5),
+                    seconds=ShapedGaussian(; mean=1.2e-3, bound=9e-4, tightness=0.3),
+                    weight=ShapedGaussian(; mean=1, bound=0.5, tightness=0.5),
                 ),
             ];
             mix=[1 => 0.7, 2 => 0.3],
@@ -1433,7 +1445,7 @@ end
         never(d) = [(value=busy, cycles=d, weight=exactly(1.0))]
         @test_throws "sample 1's `cycles` can be 0.0" SampleLibrary(never(exactly(0.0)))
         @test_throws "can be -500000.0" SampleLibrary(
-            never(ShapedGaussian(1e6, 0.5, 1.5e6))
+            never(ShapedGaussian(; mean=1e6, bound=1.5e6, tightness=0.5))
         )
         @test_throws "can be NaN" SampleLibrary(never(_Exactly(NaN)))
         @test_throws "has no method of `minimum`" SampleLibrary(never(_Unbounded()))
