@@ -103,7 +103,10 @@ makedocs(;
             ],
             "Workload" => [
                 "Overview" => "api/workload/module.md",
-                "Internals" => "api/workload/internals.md",
+                "Writing a model" => "api/workload/interface.md",
+                "The shipped models" => "api/workload/models.md",
+                "Internals: setup" => "api/workload/setup.md",
+                "Internals: the step" => "api/workload/stepping.md",
             ],
             "Roofline" => "api/roofline.md",
             "Utilities" => "api/utilities.md",

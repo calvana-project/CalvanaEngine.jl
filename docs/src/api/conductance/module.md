@@ -13,3 +13,9 @@ The examples run after the `using` lines of [Running the examples](@ref running-
 Modules = [Main.CalvanaEngine.Thermal.Conductance]
 Private = false
 ```
+
+## Index
+
+```@index
+Modules = [Main.CalvanaEngine.Thermal.Conductance]
+```

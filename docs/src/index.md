@@ -6,8 +6,8 @@ CurrentModule = CalvanaEngine
 
 Documentation for [CalvanaEngine](https://github.com/calvana-project/CalvanaEngine.jl).
 
-The API reference is split by module, mirroring `src/`. Every documented name in the package
-is listed below.
+The API reference is split by module, mirroring `src/`. Each module's overview page ends with an
+index of its names; the search box finds any name.
 
 ## [Running the examples](@id running-the-examples)
 
@@ -117,5 +117,3 @@ using CalvanaEngine.Format:
     emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
 ```
 
-```@index
-```
