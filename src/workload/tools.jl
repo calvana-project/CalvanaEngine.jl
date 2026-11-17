@@ -94,7 +94,8 @@ function validate_workload_model(w, nstreams::Integer=1)
 end
 
 """
-    dry_run(chip::CompiledChip, models::AbstractVector, workloads::AbstractVector{<:Pair};
+    dry_run(chip::CompiledChip, power_models::AbstractVector,
+            workloads::AbstractVector{<:Pair};
             F, dt, steps, multiclock=nothing, at_end=:idle, until=:last, seed=nothing)
         -> ChipWorkload
     dry_run(w, streams::AbstractVector, clocks::AbstractVector; F, dt, steps,
@@ -105,9 +106,9 @@ Run workloads with no power computed, for `steps` steps of `dt` s or until the r
 `until` says, and return the run as a [`ChipWorkload`](@ref) holding its [`history`](@ref).
 
 - **On a chip**, every workload of `workloads` runs as [`workload`](@ref) sets it up with
-  `chip` and `models`, and `until` counts across all of them: [`workload`](@ref) without the
-  power. Each *Stream* runs on the clock domains of its *Activity*'s dynamic *Channels*, and
-  each *Entry*'s nominal frequency is its clock domain's.
+  `chip` and `power_models`, and `until` counts across all of them: [`workload`](@ref)
+  without the power. Each *Stream* runs on the clock domains of its *Activity*'s dynamic
+  *Channels*, and each *Entry*'s nominal frequency is its clock domain's.
 - **With no chip**, the one workload `w` runs its *Streams* `streams`, each a code or a code
   and its settings, `1 => (at_end = :restart,)`, as `workload` is given them once aligned;
   `clocks` gives each the clock domain codes it runs on, at its place, so `[[1, 2], [1]]`
@@ -203,7 +204,7 @@ julia> amount.(only(only(frozen_trace(run, 1e-3)).requirements))    # its steps
 """
 function dry_run(
     chip::CompiledChip,
-    models::AbstractVector,
+    power_models::AbstractVector,
     workloads::AbstractVector{<:Pair};
     F,
     dt::Real,
@@ -217,13 +218,20 @@ function dry_run(
     _check_frequencies(F)
     _check_until(until)
     (; streams, settings, setups) = _prepare(
-        chip, models, workloads, multiclock, at_end, seed
+        chip, power_models, workloads, multiclock, at_end, seed
     )
+    built = _built(workloads, setups)
     goal = until isa Integer ? Int(until) : 0
     bound = Tuple(
         _bind(
-            w, streams[i], setups[i], (), true, Symbol[s.at_end for s in settings[i]], goal
-        ) for (i, (w, _)) in enumerate(workloads)
+            model,
+            streams[i],
+            setups[i],
+            (),
+            true,
+            Symbol[s.at_end for s in settings[i]],
+            goal,
+        ) for (i, model) in enumerate(built)
     )
     return _dry_run(bound, F, Float64(dt), Int(steps), until)
 end
@@ -260,7 +268,8 @@ function dry_run(
     alone = _alone(w, streams, by_code, multiclock, at_end, nominal_frequency, seed)
     goal = until isa Integer ? Int(until) : 0
     ends = Symbol[set.at_end for set in alone.settings]
-    bound = _bind(w, alone.streams, alone.setup, (), true, ends, goal)
+    model = only(_built([w => streams], [alone.setup]))
+    bound = _bind(model, alone.streams, alone.setup, (), true, ends, goal)
     return _dry_run((bound,), F, Float64(dt), Int(steps), until)
 end
 

@@ -209,9 +209,9 @@ function _dry_run_on(fixture, pairs; kw...)
     return dry_run(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
 end
 
-"""The one workload of `pair`, *Streams* by name, built by hand for `fixture`'s chip."""
-function _instantiate_on(fixture, pair::Pair; kw...)
-    return instantiate(fixture.chip, fixture.models, _streams(fixture, [pair]); kw...)
+"""The workloads `pairs`, *Streams* by name, built by hand for `fixture`'s chip."""
+function _instantiate_on(fixture, pairs; kw...)
+    return instantiate(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
 end
 
 # Three values whose `ceq` reads as a share of the range: busy 1, half 0.4, quiet 0. A step's

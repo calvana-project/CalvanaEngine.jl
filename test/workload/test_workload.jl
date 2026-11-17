@@ -298,15 +298,16 @@ include("workload_setup.jl")
         )
     end
 
-    @testset "a workload built by hand is the one the stage builds, given the same seed" begin
-        steady = _Steady(busy, [5, 5], 10)
-        by_hand = _instantiate_on(fixture, steady => [:COMPUTE, :MEMORY]; seed=7)
-        staged = _workload_on(
-            fixture, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, seed=7
-        )
-        @test by_hand.setup == only(staged.bound).workload.setup
+    @testset "workloads built by hand are those the stage builds, given the same seed" begin
+        compute, memory = _Steady(busy, [5], 10), _Steady(quiet, [3], 10)
+        pairs = [compute => [:COMPUTE], memory => [:MEMORY]]
+        by_hand = _instantiate_on(fixture, pairs; seed=7)
+        staged = _workload_on(fixture, pairs; multiclock=:duplicate, seed=7)
+        @test by_hand isa Tuple{_SteadyBuilt,_SteadyBuilt}    # one model each, in order
+        @test [m.setup for m in by_hand] == [b.workload.setup for b in staged.bound]
+        @test [m.model for m in by_hand] == [compute, memory]
         # By hand, a workload need not run every Stream.
-        @test _instantiate_on(fixture, steady => [:MEMORY]).setup.stream == [1]
+        @test only(_instantiate_on(fixture, [compute => [:MEMORY]])).setup.stream == [1]
     end
 
     @testset "a model is told its Entries' Streams and its seed, and nothing of the chip" begin

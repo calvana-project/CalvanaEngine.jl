@@ -8,16 +8,17 @@
 # `docs/src/workload/structure.md`.
 
 """
-    workload(chip::CompiledChip, models::AbstractVector, workloads::AbstractVector{<:Pair};
+    workload(chip::CompiledChip, power_models::AbstractVector,
+             workloads::AbstractVector{<:Pair};
              multiclock=nothing, at_end=:idle, until=:last, seed=nothing, record=true)
         -> ChipWorkload
 
 Set up the workloads that write the *Activity* values of `chip`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
 [`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!) to read from the [`power`](@ref
-CalvanaEngine.Power.power)`(chip, models)` sets up.
+CalvanaEngine.Power.power)`(chip, power_models)` sets up.
 
-- **`models`** is what `power` takes: the power models by code, as
+- **`power_models`** is what `power` takes: the power models by code, as
   [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
   returns them.
 - **`workloads`** pairs each workload with the *Streams* it runs, each with its settings
@@ -69,14 +70,15 @@ The *Entries*:
 - **An *Activity* no workload runs** is accepted where it drives no dynamic *Channel*, such
   as one no *Leaf* runs; one that drives some is refused.
 
-Each workload is built by [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`,
-with the `setup` described there; how its *Entries* wait for each other is the workload's.
+Each workload is built as [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(chip,
+power_models, workloads; seed)` builds it, by `instantiate(w, setup)` with the `setup`
+described there; how its *Entries* wait for each other is the manager's.
 
 # Errors
 
 Throws `ArgumentError`, naming the *Streams* by code:
 
-- where `models` or `workloads` were aligned for another compiled chip;
+- where `power_models` or `workloads` were aligned for another compiled chip;
 - where an *Activity* drives dynamic *Channels* and no workload runs it;
 - where a power model a *Stream* drives reads *Activity* values of a type its workload does
   not write, naming both types;
@@ -152,7 +154,7 @@ julia> dynamic_power!(chip_power, [0.8], [2e9], activity_values(wl_manager))    
 """
 function workload(
     chip::CompiledChip,
-    models::AbstractVector,
+    power_models::AbstractVector,
     workloads::AbstractVector{<:Pair};
     # The run-wide settings are keywords, and a scenario's arrive as a NamedTuple splatted
     # into them. A settings type of its own would be the better form if several stages came
@@ -165,10 +167,12 @@ function workload(
 )
     _check_until(until)
     (; streams, settings, setups, channels) = _prepare(
-        chip, models, workloads, multiclock, at_end, seed
+        chip, power_models, workloads, multiclock, at_end, seed
     )
     _refuse_unfed(streams, channels)
-    power_models = [models[code] for code in used_codes(chip, PowerModelType)]
+    built = _built(workloads, setups)
+    # The power models in the order `power` holds them, which the values are laid out in.
+    by_position = [power_models[code] for code in used_codes(chip, PowerModelType)]
 
     # Each dynamic Channel is fed by the Entry of its Stream and clock, through a delivery its
     # model accepts; the Channels are numbered within each model.
@@ -177,17 +181,17 @@ function workload(
         (i, setup) in enumerate(setups) for e in eachindex(setup.stream)
     )
     offset = [
-        something(findfirst(==(j), channels.model), 1) - 1 for j in eachindex(power_models)
+        something(findfirst(==(j), channels.model), 1) - 1 for j in eachindex(by_position)
     ]
-    feeds = [[Tuple{Int,Int}[] for _ in power_models] for _ in workloads]
+    feeds = [[Tuple{Int,Int}[] for _ in by_position] for _ in workloads]
     problems = String[]
     for k in eachindex(channels.activity)
         code, j = channels.activity[k], channels.model[k]
         i, e = entry_of[(code, channels.clock[k])]
-        reads = activity_type(power_models[j].dynamic)
+        reads = activity_type(by_position[j].dynamic)
         if isnothing(_delivery(workloads[i].first, reads))
             message =
-                "the Stream $(code) drives $(nameof(typeof(power_models[j].dynamic))), " *
+                "the Stream $(code) drives $(nameof(typeof(by_position[j].dynamic))), " *
                 "which reads $(nameof(reads)); its workload writes " *
                 "$(nameof(_written_type(workloads[i].first)))"
             message in problems || push!(problems, message)
@@ -204,12 +208,12 @@ function workload(
 
     bound = Tuple(
         _bind(
-            w,
+            built[i],
             streams[i],
             setups[i],
             [
                 _Route(first.(feeds[i][j]), last.(feeds[i][j]), _route_delivery(w, model))
-                for (j, model) in enumerate(power_models)
+                for (j, model) in enumerate(by_position)
             ],
             record,
             Symbol[set.at_end for set in settings[i]],
@@ -218,9 +222,9 @@ function workload(
     )
     values = Tuple(
         Vector{activity_type(model.dynamic)}(undef, count(==(j), channels.model)) for
-        (j, model) in enumerate(power_models)
+        (j, model) in enumerate(by_position)
     )
-    per_model(codes) = [codes[channels.model .== j] for j in eachindex(power_models)]
+    per_model(codes) = [codes[channels.model .== j] for j in eachindex(by_position)]
     wl = ChipWorkload(
         bound,
         values,
@@ -237,17 +241,18 @@ function workload(
 end
 
 """
-    _prepare(chip::CompiledChip, models::AbstractVector, workloads::AbstractVector{<:Pair},
+    _prepare(chip::CompiledChip, power_models::AbstractVector,
+             workloads::AbstractVector{<:Pair},
              multiclock, at_end, seed) -> NamedTuple
 
 Resolve and check the *Streams* of `workloads` on `chip`, as [`workload`](@ref) does before
 it routes them to `power`'s *Channels*, and return `(; streams, settings, setups,
 channels)`: each workload's *Streams*, by code, their resolved settings, what each workload
-is built with, and the dynamic *Channels* of `chip` under `models`.
+is built with, and the dynamic *Channels* of `chip` under `power_models`.
 """
-function _prepare(chip, models, workloads, multiclock, at_end, seed)
+function _prepare(chip, power_models, workloads, multiclock, at_end, seed)
     _refuse_other_chip(chip, workloads)
-    channels = dynamic_channels(chip, models)
+    channels = dynamic_channels(chip, power_models)
     clocks = _clocks(channels, size(activity_map(chip), 2))
     streams, settings = _resolve(workloads, clocks, multiclock, at_end)
     seeds = _seeds(seed, length(workloads))
@@ -278,34 +283,41 @@ function _refuse_other_chip(chip::CompiledChip, workloads::AbstractVector)
 end
 
 """
-    instantiate(chip::CompiledChip, models::AbstractVector,
-    workloads::AbstractVector{<:Pair}; seed=nothing)
+    instantiate(chip::CompiledChip, power_models::AbstractVector,
+                workloads::AbstractVector{<:Pair}; seed=nothing) -> Tuple
 
-Return the one workload of `workloads` built for the *Entries* of its *Streams* on `chip`,
-as [`workload`](@ref) builds it: `workloads` is as `workload` takes it, holding one pair;
-the `setup` is derived from the chip, with `seed` as `workload` takes it, then given to
-`instantiate(w, setup)`. For building a workload by hand, such as in a test or an example;
-given the same `seed`, it is the workload `workload(chip, models, workloads; seed)` builds.
+Return every workload of `workloads` built for the *Entries* of its *Streams* on `chip`, a
+workload model each, in the order of `workloads`: the models [`workload`](@ref) steps.
+`power_models` and `workloads` are as `workload` takes them; each workload is given the
+`setup` derived from the chip, with `seed` as `workload` takes it, through
+`instantiate(w, setup)`. Given the same `seed`, the models are those
+`workload(chip, power_models, workloads; seed)` builds. For building workloads by hand, such
+as in a test or while writing a model: `only(instantiate(…))` for one.
 
-Throws `ArgumentError` as `workload` does, except that an *Activity* `workloads` leaves out
-is not refused, and where `workloads` holds more than one pair.
+Throws `ArgumentError` as `workload` does, except that no *Activity* needs a workload.
 """
 function instantiate(
     chip::CompiledChip,
-    models::AbstractVector,
+    power_models::AbstractVector,
     workloads::AbstractVector{<:Pair};
     seed::Union{Nothing,Integer}=nothing,
 )
-    length(workloads) == 1 || throw(
-        ArgumentError(
-            "`instantiate` builds one workload, and $(length(workloads)) were given; " *
-            "build each on its own, or set them all up with `workload`",
-        ),
-    )
-    # How the Entries run, end and are counted is the manager's, and the model is told none of
+    # How the Entries run, end and are counted is the manager's, and a model is told none of
     # it: any `multiclock` lets a Stream on several clocks through to be built.
-    (; setups) = _prepare(chip, models, workloads, :duplicate, :idle, seed)
-    return instantiate(first(only(workloads)), _model_setup(only(setups)))
+    (; setups) = _prepare(chip, power_models, workloads, :duplicate, :idle, seed)
+    return _built(workloads, setups)
+end
+
+"""
+    _built(workloads, setups) -> Tuple
+
+Return each workload of `workloads` built by `instantiate(w, setup)` for the `setup` at its
+place in `setups`, as a model told only its *Entries*' *Streams* and its seed.
+"""
+function _built(workloads, setups)
+    return Tuple(
+        instantiate(w, _model_setup(setup)) for ((w, _), setup) in zip(workloads, setups)
+    )
 end
 
 """
@@ -680,16 +692,14 @@ Return the type of the values `w` writes into its *Entries*.
 _written_type(w) = activity_type(w)
 
 """
-    _bind(w, streams::Vector{Symbol}, setup::NamedTuple, routes,
+    _bind(built, streams::Vector{Int}, setup::NamedTuple, routes,
           record::Bool, at_end::Vector{Symbol}, goal::Int) -> _Bound
 
-Build the workload model `w` stands for with `setup`, and return it with what each of its
-*Streams* does at its end, and the buffers, state, report, routes and history the manager
-keeps for it, for a run that ends once each *Stream* has ended `goal` times, `0` where it
-does not count ends.
+Return the workload model `built`, built for `setup`, with what each of its *Streams* does
+at its end, and the buffers, state, report, routes and history the manager keeps for it, for
+a run that ends once each *Stream* has ended `goal` times, `0` where it does not count ends.
 """
-function _bind(w, streams, setup, routes, record::Bool, at_end, goal::Int)
-    built = instantiate(w, _model_setup(setup))
+function _bind(built, streams, setup, routes, record::Bool, at_end, goal::Int)
     T, R, B = _written_type(built), requirement_type(built), barrier_type(built)
     _check_combinable(T)
     n = length(setup.stream)
