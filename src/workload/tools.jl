@@ -94,7 +94,7 @@ function validate_workload_model(w, nstreams::Integer=1)
 end
 
 """
-    dry_run(chip::CompiledChip, power_models::AbstractVector,
+    dry_run(chip::CompiledChip, power_models_by_code::AbstractVector,
             workloads::AbstractVector{<:Pair};
             F, dt, steps, multiclock=nothing, at_end=:idle, until=:last, seed=nothing)
         -> ChipWorkload
@@ -106,9 +106,10 @@ Run workloads with no power computed, for `steps` steps of `dt` s or until the r
 `until` says, and return the run as a [`ChipWorkload`](@ref) holding its [`history`](@ref).
 
 - **On a chip**, every workload of `workloads` runs as [`workload`](@ref) sets it up with
-  `chip` and `power_models`, and `until` counts across all of them: [`workload`](@ref)
-  without the power. Each *Stream* runs on the clock domains of its *Activity*'s dynamic
-  *Channels*, and each *Entry*'s nominal frequency is its clock domain's.
+  `chip` and `power_models_by_code`, and `until` counts across all of them:
+  [`workload`](@ref) without the power. Each *Stream* runs on the clock domains of its
+  *Activity*'s dynamic *Channels*, and each *Entry*'s nominal frequency is its clock
+  domain's.
 - **With no chip**, the one workload `w` runs its *Streams* `streams`, each a code or a code
   and its settings, `1 => (at_end = :restart,)`, as `workload` is given them once aligned;
   `clocks` gives each the clock domain codes it runs on, at its place, so `[[1, 2], [1]]`
@@ -204,7 +205,7 @@ julia> amount.(only(only(frozen_trace(run, 1e-3)).requirements))    # its steps
 """
 function dry_run(
     chip::CompiledChip,
-    power_models::AbstractVector,
+    power_models_by_code::AbstractVector,
     workloads::AbstractVector{<:Pair};
     F,
     dt::Real,
@@ -218,7 +219,7 @@ function dry_run(
     _check_frequencies(F)
     _check_until(until)
     (; streams, settings, setups) = _prepare(
-        chip, power_models, workloads, multiclock, at_end, seed
+        chip, power_models_by_code, workloads, multiclock, at_end, seed
     )
     built = _built(workloads, setups)
     goal = until isa Integer ? Int(until) : 0

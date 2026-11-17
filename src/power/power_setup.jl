@@ -16,9 +16,9 @@ are the chip's: those its *Leaves* run, as the chip document gives them.
 
 The *Channels*:
 
-- **A dynamic *Channel*** is one of the chip's *Drives* ([`drives`](@ref
-  CalvanaEngine.Compile.drives)) whose power model has a dynamic part other than
-  [`NoDynamic`](@ref): the *Tiles* one *Activity* drives within one voltage domain, one
+- **A dynamic *Channel*** is one of the chip's *Drives*
+  ([`drives`](@ref CalvanaEngine.Compile.drives)) whose power model has a dynamic part other
+  than [`NoDynamic`](@ref): the *Tiles* one *Activity* drives within one voltage domain, one
   clock domain and one power model. **A static *Channel*** stands for one *Tile* with a
   power model, those held at a fixed temperature included, since their power is reported. A
   *Tile* whose model's static part is [`NoStatic`](@ref) has none.

@@ -125,11 +125,11 @@ Base.IndexStyle(::Type{AlignedStreams}) = IndexLinear()
         -> AlignedStreams
 
 Give the *Streams* of `workloads`, each workload paired with the *Streams* it runs by name,
-by their *Activities*' codes in the chip of `catalog`, for [`workload`](@ref
-CalvanaEngine.Workload.workload) and the tools that take a chip. A *Stream* is a name,
-`:COMPUTE`, or a name and its settings, `:COMPUTE => (at_end = :restart,)`; each keeps its
-form and its place, its name replaced by its code. The result holds, in the field `chip`,
-the chip of `catalog`.
+by their *Activities*' codes in the chip of `catalog`, for
+[`workload`](@ref CalvanaEngine.Workload.workload) and the tools that take a chip. A
+*Stream* is a name, `:COMPUTE`, or a name and its settings, `:COMPUTE => (at_end =
+:restart,)`; each keeps its form and its place, its name replaced by its code. The result
+holds, in the field `chip`, the chip of `catalog`.
 
 # Errors
 
