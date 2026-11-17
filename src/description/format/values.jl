@@ -86,6 +86,33 @@ function _read(::Type{T}, value, context::AbstractString) where {T<:AbstractType
 end
 _emit(name::AbstractTypedSymbol) = _emit(name.name)
 
+# A list of Activities is written bare where it replaces what a Node inherits, and as
+# `{add: [...]}` where it adds to it; a single name stands for a list of one.
+function _read(::Type{ActivityList}, value, context::AbstractString)
+    add = Grammar.LIST.add
+    if value isa AbstractDict
+        _check_keys(value, Grammar.LIST, context, "key")
+        haskey(value, String(add)) ||
+            throw(ArgumentError("$(context) is a mapping with no `$(add)`; write a list"))
+        names = _read_names(value[String(add)], "$(context).$(add)")
+        return ActivityList(names; add=true, context)
+    end
+    return ActivityList(_read_names(value, context); context)
+end
+function _emit(list::ActivityList)
+    return list.add ? "{$(Grammar.LIST.add): $(_emit(list.names))}" : _emit(list.names)
+end
+
+"""
+    _read_names(value, context::AbstractString) -> Vector{Symbol}
+
+Return the names `value` holds: a list of names, or one name standing for a list of one.
+"""
+function _read_names(value, context::AbstractString)
+    value isa AbstractVector || return [_read(Symbol, value, context)]
+    return Symbol[_read(Symbol, name, "$(context)[$(i)]") for (i, name) in enumerate(value)]
+end
+
 # A subdivision is not a declared name: the engine defines them, and building one checks it.
 function _read(::Type{Subdivision}, value, context::AbstractString)
     name = _read(Symbol, value, context)

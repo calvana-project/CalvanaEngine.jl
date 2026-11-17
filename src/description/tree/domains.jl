@@ -124,7 +124,19 @@ Throws `ArgumentError`:
 function domain_members(
     tree::ChipTree, ::Type{T}, name::Symbol
 ) where {T<:AbstractTypedSymbol}
-    table = _domain_table(tree, T)
+    return _rule_members(tree, _domain_table(tree, T), T, name, :define_domain!)
+end
+
+"""
+    _rule_members(tree, table, T, name::Symbol, definer::Symbol) -> Vector{Node}
+
+Return the *Nodes* the membership rule `name` in `table`, of type `T`, selects, in tree
+pre-order. Throws `ArgumentError` naming the rules defined where `name` is none, and naming
+`name` where it selects nothing and did not set `allow_empty`, pointing to `definer`.
+"""
+function _rule_members(
+    tree::ChipTree, table::AbstractDict, ::Type{T}, name::Symbol, definer::Symbol
+) where {T}
     definition = get(table, name, nothing)
     if definition === nothing
         throw(
@@ -148,7 +160,7 @@ function domain_members(
                 "the $(nameof(T)) `:$(name)` selects no node with" *
                 " `$(_describe(definition.selection))`; if that is intended, write" *
                 " `$(Grammar.DOMAIN.allow_empty): true` in its definition, or pass" *
-                " `allow_empty=true` to `define_domain!`",
+                " `allow_empty=true` to `$(definer)`",
             ),
         )
     return members
@@ -494,8 +506,8 @@ Check every *Domain* definition and every *Node* of `tree`, and return `tree`.
 Throws `ArgumentError` on the first problem: a definition whose *Selection* matches no
 *Node* and did not set `allow_empty`, or a *Node* claimed by two definitions of the same
 *Domain* type with no *Attribute* to settle it. Voltage *Domains* are checked first, then
-clock *Domains*, then power models, and definitions in name order within each, so the same
-tree always fails on the same problem.
+clock *Domains*, then power models, then the *Activities*' rules, and definitions in name
+order within each, so the same tree always fails on the same problem.
 
 It also warns about every *Node* whose *Domain* *Attribute* disagrees with the *Domains* its
 membership selects, once per *Node* and *Domain* type on every call, unless the tree's
@@ -512,6 +524,9 @@ function validate_tree(tree::ChipTree)
             domain_of(tree, T, node)
             tree.vocabulary.warn_conflicts && _warn_domain_conflict(tree, T, node)
         end
+    end
+    for name in sort!(collect(keys(tree.activities)))
+        activity_members(tree, name)
     end
     return tree
 end

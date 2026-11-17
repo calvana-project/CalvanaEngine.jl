@@ -38,7 +38,8 @@ module Grammar
 # the file to it.
 
 # --- the chip document ------------------------------------------------------------------
-public DOCUMENT, VOCABULARY, MATERIAL, STACK_LAYER, INTERFACE, NODE, DOMAIN, SELECTION, ROOT
+public DOCUMENT, VOCABULARY, MATERIAL, STACK_LAYER, INTERFACE, NODE, DOMAIN, LIST, SELECTION
+public ROOT
 
 # --- the floorplan document -------------------------------------------------------------
 public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, COUPLING, SITE, PLACEMENT
@@ -60,6 +61,7 @@ const DOCUMENT = (
     voltage_domains=:voltage_domains,
     clock_domains=:clock_domains,
     power_models=:power_models,
+    activities=:activities,
     tree=:tree,
     overrides=:overrides,
 )
@@ -81,6 +83,7 @@ const VOCABULARY = (
     clock_domains=DOCUMENT.clock_domains,
     classes=:classes,
     power_models=DOCUMENT.power_models,
+    activities=DOCUMENT.activities,
 )
 
 """
@@ -134,6 +137,14 @@ The keys of a *Domain* definition, by role: its *Selection* entries, and whether
 match no *Node*.
 """
 const DOMAIN = (matching=:matching, allow_empty=:allow_empty)
+
+"""
+    LIST
+
+The key of an *Attribute* list written as a mapping, by role: `add`, whose list adds to what
+the *Node* inherits; a list written bare replaces it.
+"""
+const LIST = (add=:add,)
 
 """
     SELECTION
@@ -250,6 +261,7 @@ const RESERVED_WORDS = Set{Symbol}(
         INTERFACE,
         NODE,
         DOMAIN,
+        LIST,
         SELECTION,
         (ROOT,),
         _RESERVED_FLOORPLAN_WORDS,

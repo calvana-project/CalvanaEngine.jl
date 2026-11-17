@@ -62,7 +62,9 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
     @testset "a domain's properties are written before its rule, or alone" begin
         written = emit_config(description)
         @test occursin("  VC2:\n    nominal: 0.75\n  VC3:\n    nominal: 0.9\n", written)
-        @test occursin("power_models:\n  cmos:\n    file: models/cmos.yaml\ntree:", written)
+        @test occursin(
+            "power_models:\n  cmos:\n    file: models/cmos.yaml\nactivities:", written
+        )
     end
 
     @testset "writing is deterministic" begin

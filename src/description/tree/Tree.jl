@@ -40,10 +40,13 @@ using ..Vocabulary
 using ..Vocabulary:
     AbstractTypedSymbol,
     ChipVocabulary,
+    ActivityList,
+    ActivityName,
     ClockDomain,
     PowerModelType,
     VoltageDomain,
     attribute_type,
+    name_type,
     resolve!,
     validate_attribute!
 using ...Utilities: _as_written
@@ -77,6 +80,9 @@ public DomainDefinition,
 # --- domain properties ------------------------------------------------------------------
 public domain_properties, domain_property, set_domain_property!
 
+# --- activities -------------------------------------------------------------------------
+public define_activity!, activity_members, activities
+
 """
     AbstractSelection
 
@@ -96,5 +102,6 @@ include("kinds.jl")
 include("selection.jl")
 include("chip_tree.jl")
 include("domains.jl")
+include("activities.jl")
 
 end # module Tree

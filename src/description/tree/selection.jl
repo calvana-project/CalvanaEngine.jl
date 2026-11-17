@@ -427,7 +427,9 @@ selects the blocks under `COMPUTE` whose *Class* is `core`.
 - **`kind`** is a `Symbol` or a [`NodeKind`](@ref); `nothing` adds no condition.
 - **`attributes`** maps an *Attribute* key to the value it must resolve to, so an inherited
   value counts. A `Symbol` or a string is converted to the *Typed symbol* the key takes, so
-  `:class => :core` means `Class(:core)`.
+  `:class => :core` means `Class(:core)`. A list such as `activity` takes one name and
+  means "contains": `:activity => :COMPUTE` selects a *Node* whose `activity` *Attribute*,
+  with what it inherits, includes `COMPUTE`; membership is not read.
 - **Order** of the conditions from the keyword form is the *Kind* first, then the
   *Attributes* sorted by key, which keeps `==` independent of how `attributes` iterates.
 - **`|`** joins two *Selections* into one that matches a *Node* either matches.
@@ -482,14 +484,15 @@ end
 """
     _attribute_value(key::Symbol, value) -> AbstractTypedSymbol
 
-Return `value` as the *Typed symbol* *Attribute* `key` takes: unchanged if it already is
-one, and converted if it is a `Symbol` or a string naming one.
+Return `value` as the *Typed symbol* *Attribute* `key` takes, or for a list such as
+`activity`, the *Typed symbol* of its names: unchanged if it already is one, and converted
+if it is a `Symbol` or a string naming one.
 
 Throws `ArgumentError` naming the key and the type it takes for any other value, and for a
 key that is not an *Attribute*.
 """
 function _attribute_value(key::Symbol, value)
-    T = attribute_type(key; context="in a selection")
+    T = name_type(attribute_type(key; context="in a selection"))
     value isa T && return value
     value isa Union{Symbol,AbstractString} && return T(Symbol(value))
     return throw(

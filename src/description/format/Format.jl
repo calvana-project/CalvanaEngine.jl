@@ -96,6 +96,8 @@ using YAML: YAML
 using ..Grammar
 using ..Vocabulary:
     AbstractTypedSymbol,
+    ActivityList,
+    ActivityName,
     Class,
     ClockDomain,
     ChipVocabulary,
@@ -113,6 +115,7 @@ using ..Tree:
     Node,
     Selection,
     add_node!,
+    define_activity!,
     define_domain!,
     domain_properties,
     domain_property,
@@ -148,17 +151,21 @@ const _DECLARED = (
     voltage_domains=VoltageDomain,
     clock_domains=ClockDomain,
     classes=Class,
+    activities=ActivityName,
     power_models=PowerModelType,
 )
 
 """
-    _DOMAIN_TYPES
+    _MEMBERSHIP_TYPES
 
-The *Domain* type each *Domain* section of a *Chip document* defines, by the role of the
-section in `Grammar.DOCUMENT`.
+The type of the names each membership section of a *Chip document* defines, by the role of
+the section in `Grammar.DOCUMENT`: the three *Domain* types, and the *Activities*.
 """
-const _DOMAIN_TYPES = (
-    voltage_domains=VoltageDomain, clock_domains=ClockDomain, power_models=PowerModelType
+const _MEMBERSHIP_TYPES = (
+    voltage_domains=VoltageDomain,
+    clock_domains=ClockDomain,
+    power_models=PowerModelType,
+    activities=ActivityName,
 )
 
 include("yaml.jl")

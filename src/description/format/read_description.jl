@@ -104,9 +104,9 @@ function _read_description(document::AbstractDict, warn_conflicts::Union{Nothing
         _read_node!(tree, tree.root, entry)
     end
     _read_overrides!(tree, get(document, String(sections.overrides), nothing))
-    for (role, T) in pairs(_DOMAIN_TYPES)
+    for (role, T) in pairs(_MEMBERSHIP_TYPES)
         word = sections[role]
-        _read_domains!(tree, T, get(document, String(word), nothing), word)
+        _read_memberships!(tree, T, get(document, String(word), nothing), word)
     end
     validate_tree(tree)
     stack = ChipStack()
@@ -276,13 +276,42 @@ _read_property(::Val{:nominal}, value, context) = Float64(_read(Real, value, con
 _read_property(::Val{:file}, value, context) = _read(String, value, context)
 
 """
-    _read_domains!(tree::ChipTree, ::Type{T}, section, word::Symbol) -> Nothing
+    _rule_properties(T) -> Tuple{Vararg{Symbol}}
 
-Define every *Domain* of type `T` that `section`, the section called `word`, names, in
-sorted name order, and give each the properties its body writes.
+Return the properties a membership section's body may write for a name of type `T`: a
+*Domain*'s, and none for an *Activity*.
+"""
+_rule_properties(::Type{T}) where {T<:AbstractTypedSymbol} = domain_properties(T)
+_rule_properties(::Type{ActivityName}) = ()
 
-A *Domain*'s body is the whole rule, `matching:`, an `allow_empty:` defaulting to `false`
-and the properties [`domain_properties`](@ref)`(T)` names, such as `nominal:`; or one
+"""
+    _define_rule!(tree::ChipTree, T, name::Symbol, selection, allow_empty::Bool)
+
+Store the membership rule `name` of type `T`: a *Domain*'s through `define_domain!`, an
+*Activity*'s through `define_activity!`.
+"""
+function _define_rule!(
+    tree::ChipTree, ::Type{T}, name::Symbol, selection, allow_empty::Bool
+) where {T}
+    define_domain!(tree, T, name, selection; allow_empty)
+    return nothing
+end
+function _define_rule!(
+    tree::ChipTree, ::Type{ActivityName}, name::Symbol, selection, allow_empty::Bool
+)
+    define_activity!(tree, name, selection; allow_empty)
+    return nothing
+end
+
+"""
+    _read_memberships!(tree::ChipTree, ::Type{T}, section, word::Symbol) -> Nothing
+
+Define every *Domain* of type `T`, or every *Activity* where `T` is `ActivityName`, that
+`section`, the section called `word`, names, in sorted name order, and give each the
+properties its body writes.
+
+A body is the whole rule, `matching:`, an `allow_empty:` defaulting to `false` and the
+properties [`_rule_properties`](@ref)`(T)` names, such as `nominal:`; or one
 *Selection* entry alone: a *Path* string, or a mapping carrying `path:`. A rule that writes
 properties and no `matching:` defines no membership: the *Domain* reaches its *Nodes* by
 *Attribute*. A `section` of `nothing` defines nothing. The *Domain*'s name is resolved as it
@@ -299,7 +328,7 @@ Throws `ArgumentError` if:
 - `allow_empty` is not a boolean, a `nominal` not a number, a `file` not a plain string;
 - a body yields no *Selection*.
 """
-function _read_domains!(
+function _read_memberships!(
     tree::ChipTree, ::Type{T}, section, word::Symbol
 ) where {T<:AbstractTypedSymbol}
     section === nothing && return nothing
@@ -326,7 +355,7 @@ function _read_domains!(
         elseif body isa AbstractDict
             # A mapping with no `path:` is the rule; checking it against the rule keys is what
             # names a misspelled one, rather than reporting a missing `path`.
-            properties = domain_properties(T)
+            properties = _rule_properties(T)
             _check_keys(body, (rule..., properties...), "`$(context)`", "key")
             haskey(body, String(rule.allow_empty)) &&
                 !haskey(body, String(rule.matching)) &&
@@ -357,7 +386,7 @@ function _read_domains!(
             selection_entries = get(body, String(rule.matching), [])
         end
         selection = _read_selection(tree, selection_entries, context)
-        define_domain!(tree, T, Symbol(name), selection; allow_empty=allow_empty)
+        _define_rule!(tree, T, Symbol(name), selection, allow_empty)
     end
     return nothing
 end

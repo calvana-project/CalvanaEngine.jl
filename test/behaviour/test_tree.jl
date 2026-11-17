@@ -509,8 +509,8 @@ voltage_domains:
 
     @testset "the reserved words are the ones the chip document spends on structure" begin
         expected =
-            "allow_empty, below, classes, clock_domains, conductivity, contains, " *
-            "datum, density, face, from, interface, kind, kinds, layer, matching, " *
+            "activities, add, allow_empty, below, classes, clock_domains, conductivity, " *
+            "contains, datum, density, face, from, interface, kind, kinds, layer, matching, " *
             "material, materials, on, overrides, path, power_models, root, " *
             "specific_heat, stack, strict, templates, thickness, " *
             "tree, vocabulary, voltage_domains, warn_conflicts, with"
@@ -817,7 +817,8 @@ voltage_domains:
     # ------------------------------------------------------------------ attributes
 
     @testset "the engine owns the attribute keys and the type each value takes" begin
-        @test attribute_keys() == [:class, :clock_domain, :power_model, :voltage_domain]
+        @test attribute_keys() ==
+            [:activity, :class, :clock_domain, :power_model, :voltage_domain]
         @test ATTRIBUTE_TYPES[:voltage_domain] == VoltageDomain
         @test ATTRIBUTE_TYPES[:clock_domain] == ClockDomain
         @test ATTRIBUTE_TYPES[:class] == Class
@@ -1822,6 +1823,7 @@ voltage_domains:
               clock_domains: []
               classes: []
               power_models: [cmos, sram]
+              activities: []
             materials:
               silicon: {conductivity: 150, density: 2330, specific_heat: 700}
             stack:
@@ -1834,6 +1836,8 @@ voltage_domains:
             clock_domains:
               {}
             power_models:
+              {}
+            activities:
               {}
             tree:
               - socket: S0
