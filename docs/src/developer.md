@@ -189,7 +189,7 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Material* | `Material` | `description.stack.materials[:silicon]` | the author |
 | *Node*, *Leaf* | `Node`; a *Leaf* is one for which `isleaf(node)` holds | `description.tree`, then `resolve_node(tree, path)` | the author |
 | *Path* | `NodePath` | `site.path`, or `NodePath("/S0/CORE_0")` | the author |
-| *Domain* | a typed symbol, `VoltageDomain(:VC_CORE)` or `ClockDomain(…)` | `voltage_domain(tree, node)`, `clock_domain(tree, node)` | the tree and its memberships |
+| *Domain* | a typed symbol, `VoltageDomain(:VC_CORE)`, `ClockDomain(…)` or `PowerModelType(…)` | `voltage_domain(tree, node)`, `clock_domain(tree, node)`, `power_model(tree, node)` | the tree and its memberships |
 | *Tolerance* | a `Float64` | [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance)`(flat)` | declared by the *Floorplan*, or a default |
 | *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
 | *Activity* | its name and its *Tiles*, a `Pair{Symbol,Vector{Int}}` | the `activities` passed to `power`; its values, an `AbstractActivity` per dynamic *Channel* | the caller |

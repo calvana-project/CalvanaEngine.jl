@@ -194,8 +194,9 @@ ruling out.
 | *Attribute* | one of the engine's fixed keys, set on a *Node* with a *Typed symbol* as its value | anything a document can declare |
 | *Own* and *Resolved* | set on the *Node* itself; inherited from the nearest ancestor that sets it | interchangeable: `own_attributes` and `resolved_attribute` ask different questions |
 | *Selection* | a path pattern and conditions, naming a set of *Nodes* | the nodes it matches, which are its members |
-| *Domain* | a voltage or a clock rail a *Node* is on | any set cut across the tree, which is a *Membership set* |
-| *Membership set* | a set of *Nodes* named by *Selection*, with a per-node override and a precedence rule | a *Domain*, which is one instance of it |
+| *Domain* | a property every *Leaf* carries, one value of each kind, by *Attribute* or by membership: its voltage rail, its clock, its power model | any set cut across the tree, which is a *Membership set*; an *Activity*, of which a *Leaf* may run several or none |
+| *Membership set* | a set of *Nodes* named by *Selection*, with a per-node override and a precedence rule | a *Domain* or an *Activity*, which are instances of it |
+| *Property* | a fact about a *Domain* itself, kept with its name: a rail's or a clock's `nominal` value, a power model's `file` | its members, which membership decides |
 
 ### [The plane](@id glossary-plane)
 
@@ -251,7 +252,7 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Activity* | a name, such as `COMPUTE`, for values a workload supplies, driving the *Leaves* of the *Nodes* it names; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Stream*, the sequence of its values a workload runs |
+| *Activity* | a name, such as `COMPUTE`, for an input of the power models: the chip document gives it to *Leaves*, by the `activity` *Attribute* or by membership, and a workload supplies its values; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Domain*, since a *Leaf* may run several *Activities* or none; a *Stream*, the same name seen from the workload's side |
 | *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it | a *Tile*, which may take power from several *Channels* |
 
 ### [Workload](@id glossary-workload)
@@ -259,7 +260,7 @@ Words these pages use for what compile makes of a *Description*.
 | Term | Means | Not |
 |---|---|---|
 | *Workload* | a model with its own state that gives the *Streams* it runs their *Quanta*; the manager turns them into each step's values at the frequencies and voltages the simulation runs at | a trace, which is one kind of workload |
-| *Stream* | the sequence of one *Activity*'s values a workload runs, one per *Activity*: a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Tiles* they drive; a phase, one part of the sequence |
+| *Stream* | the sequence of values feeding one *Activity*, one per *Activity*: the *Activity*'s name seen from the workload's side, where the chip's side says which *Leaves* it drives; a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Leaves* they drive; a phase, one part of the sequence |
 | *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 | *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
 
