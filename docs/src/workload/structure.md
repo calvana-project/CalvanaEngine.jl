@@ -68,9 +68,10 @@ Three properties shape the rest of the design:
 ```
 
 - A **[*Stream*](@ref glossary-workload)** is the sequence of values one *Activity* is given.
-  A workload runs one or more *Streams*; [`workload`](@ref CalvanaEngine.Workload.workload)
-  pairs each workload with the *Activities* it runs, by name, and refuses an *Activity* run by
-  two workloads or by none.
+  A workload runs one or more *Streams*. A caller pairs each workload with the *Activities* it
+  runs, by name; `align(catalog, ActivityName, pairs)` turns them into the *Activities*' codes,
+  refusing a name listed twice, and [`workload`](@ref CalvanaEngine.Workload.workload) refuses
+  an *Activity* that drives dynamic *Channels* and no workload runs.
 - An **[*Entry*](@ref glossary-workload)** is one *Stream* on one clock domain. The *Tiles* an
   *Activity* drives may sit in several clock domains, and work bound by the clock progresses at
   each domain's own rate: the same *Stream* is at different points of its sequence on two
@@ -78,8 +79,16 @@ Three properties shape the rest of the design:
   *Entries* of one *Stream* relate. With `:duplicate`, each runs the sequence at its own pace.
   With `:link`, they wait for each other at the end of each *Quantum*, the faster holding an
   idle value meanwhile.
-- A **dynamic [*Channel*](@ref glossary-power)** is split by *Activity*, voltage domain, clock
-  domain and power model ([`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)). An
+- **A *Stream* with no *Entry* is never asked for a *Quantum*.** Its *Activity* drives no
+  dynamic *Channel*, as one no *Leaf* runs, so it has no clock domain, and its model is built
+  with no cursor on it. Whatever a model does to make a *Quantum*, reading a trace or drawing
+  through a costly formula, never runs for it; feeding it costs only the manager's walk over
+  its workload at each call.
+- A **dynamic [*Channel*](@ref glossary-power)** is one of the chip's
+  [*Drives*](@ref glossary-compile), split by *Activity*, voltage domain, clock domain and power
+  model, whose power model draws dynamic power
+  ([`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)). `power` and `workload`
+  both read the layout from the chip and the power models, so the two agree on it. An
   *Entry* ``(s, c)`` feeds every dynamic *Channel* of its *Activity* on clock ``c``, whatever its
   voltage domain and power model. The voltage does not split an *Entry*, because nothing in the
   workload's progress depends on it.
@@ -339,8 +348,9 @@ progress** is the time it was served. For `Cycles` a piece counts ``\tau F / \ha
 `Seconds` ``\tau`` at any frequency. Their ratio is the speed relative to nominal: ``F/\hat{F}``
 for work bound by the clock, ``1`` for work that is not, and in between for a mix.
 
-- **The nominal frequency** is a property of each clock domain, given once at setup
-  (`nominal_frequency` in [`workload`](@ref CalvanaEngine.Workload.workload)), and never the
+- **The nominal frequency** is a property of each clock domain, written once in the chip
+  document (`clock_domains: {CLK: {nominal: 2.0e9}}`, read as
+  [`nominal`](@ref CalvanaEngine.Compile.nominal)`(chip, ClockDomain)`), and never the
   frequency the run starts at. It changes no timing: only the account reads it. Where it is
   not given, the account still runs: `Seconds` count their time, and `Cycles` count `NaN`.
 - **Why time, and not cycles.** Within one step an *Entry* may serve a *Quantum* of cycles and
@@ -474,9 +484,10 @@ two are the same type, and refuses it otherwise, naming both.
 
 A caller writes a workload without a chip: a [`TraceData`](@ref CalvanaEngine.Workload.TraceData),
 phases in seconds per *Stream*, or a [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary),
-samples to draw from. Neither is itself a model. [`workload`](@ref
-CalvanaEngine.Workload.workload) builds each into the model for one chip's *Entries*, by
-[`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`. It passes `setup`, which
+samples to draw from. Neither is itself a model.
+[`instantiate`](@ref CalvanaEngine.Power.instantiate)`(chip, power_models_by_code, workloads)`
+builds each into the model for one chip's *Entries*, by `instantiate(w, setup)`, and
+[`workload`](@ref CalvanaEngine.Workload.workload) steps the models it builds. It passes `setup`, which
 holds the number of *Streams*, each *Entry*'s *Stream* and a seed, and nothing else: to a model
 an *Entry* is a cursor, a reader of one *Stream*'s sequence that keeps its own position in it.
 Its clock, nominal frequency, how it waits for its *Stream*'s other *Entries* and its idle value

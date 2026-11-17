@@ -254,15 +254,15 @@ Words these pages use for what compile makes of a *Description*.
 | Term | Means | Not |
 |---|---|---|
 | *Activity* | a name, such as `COMPUTE`, for an input of the power models: the chip document gives it to *Leaves*, by the `activity` *Attribute* or by membership, and a workload supplies its values; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Domain*, since a *Leaf* may run several *Activities* or none; a *Stream*, the same name seen from the workload's side |
-| *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it | a *Tile*, which may take power from several *Channels* |
+| *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it. A dynamic *Channel* is a *Drive* whose power model draws dynamic power | a *Tile*, which may take power from several *Channels*; a *Drive*, which is the chip's whatever its power model |
 
 ### [Workload](@id glossary-workload)
 
 | Term | Means | Not |
 |---|---|---|
 | *Workload* | a model with its own state that gives the *Streams* it runs their *Quanta*; the manager turns them into each step's values at the frequencies and voltages the simulation runs at | a trace, which is one kind of workload |
-| *Stream* | the sequence of values feeding one *Activity*, one per *Activity*: the *Activity*'s name seen from the workload's side, where the chip's side says which *Leaves* it drives; a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Leaves* they drive; a phase, one part of the sequence |
-| *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
+| *Stream* | the sequence of values feeding one *Activity*, one per *Activity*: the *Activity* seen from the workload's side, where the chip's side says which *Leaves* it drives; a trace's column, or what a stochastic model draws. A caller names it; the stages take it by its *Activity*'s code | an *Activity*, which names the values and the *Leaves* they drive; a phase, one part of the sequence |
+| *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one, and one whose *Activity* drives no dynamic *Channel* has none | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 | *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
 
 ```@meta

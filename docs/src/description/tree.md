@@ -431,6 +431,9 @@ power_models:
   anything else is refused, naming the domain and the value.
 - **In Julia**, `set_domain_property!(tree, ClockDomain, :CLK_CORE; nominal=2e9)` sets them,
   and `domain_property(tree, ClockDomain, :CLK_CORE, :nominal)` reads one back.
+- **Compile carries the nominal values** to the compiled chip, by code, `NaN` where none is
+  given: [`nominal`](@ref CalvanaEngine.Compile.nominal)`(chip, ClockDomain)` holds each clock's
+  nominal frequency in the order `F` is passed, and the workload measures progress at it.
 
 ## Activities
 
@@ -481,6 +484,11 @@ membership never does.
   includes `IO`. Membership is not read, so no rule depends on another.
 
 In Julia, `activities(tree, node)` returns what a node runs, both sources together.
+
+Compile records which *Tiles* run each *Activity*,
+[`activity_map`](@ref CalvanaEngine.Compile.activity_map)`(chip)`, one column per declared
+*Activity* in sorted order, and warns of one declared that no *Leaf* runs. The catalog answers
+by name: `tiles(catalog, ActivityName(:COMPUTE))` and `activities(catalog, tile)`.
 
 ## Classes
 

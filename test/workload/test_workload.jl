@@ -3,6 +3,17 @@
 
 include("workload_setup.jl")
 
+"""A workload model that fails if it is ever asked for a *Quantum*."""
+struct _Never <: CalvanaEngine.Workload.AbstractWorkloadModel end
+
+CalvanaEngine.Power.activity_type(::_Never) = CMOSActivity
+CalvanaEngine.Workload.idle_activity(::_Never) = CMOSActivity(0.0, 0.0, 0.0)
+CalvanaEngine.Workload.requirement_type(::_Never) = Seconds
+CalvanaEngine.Workload.rewind!(w::_Never, ::Int) = w
+function CalvanaEngine.Workload.next_quantum!(::_Never, e::Int)
+    return error("a Quantum was asked of Entry $(e)")
+end
+
 @testset "workload" begin
     fixture = _workload_power()
     (; chip_power, catalog) = fixture
@@ -201,17 +212,15 @@ include("workload_setup.jl")
         @test only(entries(wl)).stream == [1, 1, 2]
     end
 
-    @testset "a workload with no Entry holds nothing back, nor the run's end" begin
-        # Its reductions over no Entry once threw at the first call.
+    @testset "a Stream with no Entry is never asked for a Quantum, and holds nothing back" begin
+        # A workload with no Entry once threw at the first call, its reductions over its
+        # Entries taken over none. `_Never` fails if it is asked for anything.
         document = replace(
             _WORKLOAD_CHIP,
             "activities: [COMPUTE, MEMORY]" => "activities: [COMPUTE, MEMORY, SPARE]",
         )
         spare = @test_logs (:warn, r"`:SPARE`") _workload_power(; document)
-        pairs = [
-            _Steady(busy, [5, 5], 2) => [:COMPUTE, :MEMORY],
-            _Steady(busy, [1], 2) => [:SPARE],
-        ]
+        pairs = [_Steady(busy, [5, 5], 2) => [:COMPUTE, :MEMORY], _Never() => [:SPARE]]
         wl = @test_logs (:warn, r"the Streams 3 are on no clock domain") _workload_on(
             spare, pairs; multiclock=:duplicate
         )
