@@ -294,8 +294,8 @@ warning otherwise.
 Throws `ArgumentError` if:
 
 - `section` is not a mapping;
-- a rule carries a key that is neither a rule key nor a property of `T`, or writes a rule
-  key beside `path:`;
+- a rule carries a key that is neither a rule key nor a property of `T`, writes a rule key
+  beside `path:`, or writes `allow_empty:` with no `matching:`;
 - `allow_empty` is not a boolean, a `nominal` not a number, a `file` not a plain string;
 - a body yields no *Selection*.
 """
@@ -328,6 +328,15 @@ function _read_domains!(
             # names a misspelled one, rather than reporting a missing `path`.
             properties = domain_properties(T)
             _check_keys(body, (rule..., properties...), "`$(context)`", "key")
+            haskey(body, String(rule.allow_empty)) &&
+                !haskey(body, String(rule.matching)) &&
+                throw(
+                    ArgumentError(
+                        "`$(context)` writes `$(rule.allow_empty)` and no " *
+                        "`$(rule.matching)`; `$(rule.allow_empty)` belongs to a " *
+                        "`$(rule.matching)` rule, and `$(name)` has none",
+                    ),
+                )
             given = [key for key in properties if haskey(body, String(key))]
             if !isempty(given)
                 values = NamedTuple(

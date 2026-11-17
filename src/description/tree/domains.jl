@@ -368,8 +368,8 @@ A name's properties are kept apart from its membership: a *Domain* given to its 
 *Attribute* alone, with no membership rule, carries them too.
 
 `properties` are those [`domain_properties`](@ref)`(T)` names, every one of them:
-`nominal`, a number, for a voltage or a clock *Domain*; `file`, a path, for a power model.
-A *Domain* given none has no properties, and its nominal value is unknown.
+`nominal`, a finite number above `0`, for a voltage or a clock *Domain*; `file`, a path, for
+a power model. A *Domain* given none has no properties, and its nominal value is unknown.
 
 `name` is resolved against the tree's *Vocabulary*, as [`define_domain!`](@ref) resolves
 it: a strict *Vocabulary* throws `ArgumentError` for an undeclared name, and a non-strict
@@ -381,6 +381,7 @@ Throws `ArgumentError`, storing nothing:
 
 - naming the *Domain* types if `T` is none of them;
 - naming the properties of `T` where one is missing or another is given;
+- naming the *Domain* and the value where a `nominal` is not finite and above `0`;
 - for an undeclared `name` under a strict *Vocabulary*.
 
 # Examples
@@ -418,13 +419,37 @@ function set_domain_property!(
             (isempty(given) ? "none" : join(("`$(k)`" for k in given), ", ")),
         ),
     )
-    # Built field by field in the declared order, and converted before the name is resolved,
-    # so that a value of the wrong type leaves a non-strict vocabulary as it was.
+    # Built field by field in the declared order, converted and checked before the name is
+    # resolved, so that a value refused leaves a non-strict vocabulary as it was.
     value = valtype(table)(map(key -> properties[key], expected))
+    for key in expected
+        _check_property(Val(key), T, name, value[key])
+    end
     resolve!(tree.vocabulary, T, name)
     table[name] = value
     return value
 end
+
+"""
+    _check_property(::Val{key}, T, name::Symbol, value) -> Nothing
+
+Throw `ArgumentError` where `value` cannot be the property `key` of the *Domain* `name` of
+type `T`, naming both. Each property has a method of its own.
+"""
+function _check_property(::Val{:nominal}, ::Type{T}, name::Symbol, value) where {T}
+    isfinite(value) && value > 0 && return nothing
+    unit = T === VoltageDomain ? "V" : "Hz"
+    return throw(
+        ArgumentError(
+            "the nominal value of the $(nameof(T)) `:$(name)` is $(value); give a finite " *
+            "number above 0, in $(unit), or none where it is unknown",
+        ),
+    )
+end
+
+# A parameter file is checked where it is read, which is where a missing or unreadable file
+# can be told apart; nothing about the path alone is wrong.
+_check_property(::Val{:file}, ::Type, ::Symbol, value) = nothing
 
 """
     domain_property(tree, T, name::Symbol, key::Symbol)

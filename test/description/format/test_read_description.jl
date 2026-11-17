@@ -160,6 +160,17 @@ clock_domains:
             document("clock_domains: {CLK: {nominal: fast}}")
         )
         @test_throws "not a name" _parse_tree(document("power_models: {cmos: {file: 7}}"))
+        @test_throws "the nominal value of the ClockDomain `:CLK` is -2.0e9" _parse_tree(
+            document("clock_domains: {CLK: {nominal: -2e9}}")
+        )
+    end
+
+    @testset "allow_empty with no matching rule is refused: it belongs to the rule" begin
+        refused = "`clock_domains.CLK` writes `allow_empty` and no `matching`"
+        @test_throws refused _parse_tree("""
+            vocabulary: {clock_domains: [CLK]}
+            clock_domains: {CLK: {nominal: 2e9, allow_empty: true}}
+            """)
     end
 
     @testset "the empty document is a tree with no nodes" begin

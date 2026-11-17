@@ -431,6 +431,22 @@ end
         @test_throws "`file` is not one" domain_property(tree, ClockDomain, :CD1, :file)
     end
 
+    @testset "a nominal value not finite and above 0 is refused, naming the domain" begin
+        tree = _domain_tree()
+        for bad in (0.0, -0.8, Inf, NaN)
+            refused = "the nominal value of the VoltageDomain `:VC2` is $(bad)"
+            @test_throws refused set_domain_property!(
+                tree, VoltageDomain, :VC2; nominal=bad
+            )
+        end
+        @test_throws "in Hz" set_domain_property!(tree, ClockDomain, :CD1; nominal=-1)
+        @test isempty(tree.voltage_properties) && isempty(tree.clock_properties)
+        # Refused before the name is resolved: a non-strict vocabulary declares nothing.
+        loose = _domain_tree(; strict=false)
+        @test_throws "nominal" set_domain_property!(loose, VoltageDomain, :VC9; nominal=0)
+        @test !CalvanaEngine.Vocabulary.isdeclared(loose.vocabulary, VoltageDomain, :VC9)
+    end
+
     @testset "the name is resolved against the vocabulary, as for membership" begin
         @test_throws "VoltageDomain" set_domain_property!(
             _domain_tree(), VoltageDomain, :VC9; nominal=0.8

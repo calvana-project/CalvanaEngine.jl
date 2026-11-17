@@ -121,6 +121,9 @@ _emit(flag::Bool) = string(flag)
 
 # `Bool` is refused before `Real`, which it would otherwise pass: `true` reaching a
 # coordinate as a 1 is a number the document never wrote.
+# YAML.jl reads a whole number too large for an `Int64`, such as `100000000000000000000`,
+# as an overflow error before it reaches here, where `1e20` reads as a `Float64`. The writer
+# never writes one: it writes a whole number as an integer only up to `maxintfloat()`.
 function _read(::Type{Real}, value, context::AbstractString)
     value isa Bool &&
         throw(ArgumentError("$(context) is the boolean `$(value)`, not a number"))
