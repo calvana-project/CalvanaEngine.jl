@@ -114,12 +114,15 @@ using ..Tree:
     Selection,
     add_node!,
     define_domain!,
+    domain_properties,
+    domain_property,
     kind_names,
     own_attributes,
     parts,
     resolve_kind,
     resolve_node,
     set_attribute!,
+    set_domain_property!,
     validate_tree
 using ..Floorplan:
     ChipFloorplan, Site, Subdivision, footprint, haspath, template, validate_floorplan

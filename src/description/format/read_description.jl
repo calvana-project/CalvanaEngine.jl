@@ -267,23 +267,36 @@ end
 # --- domains ----------------------------------------------------------------------------
 
 """
+    _read_property(::Val{key}, value, context::AbstractString)
+
+Return `value` read as the *Domain* property `key`: `nominal` a number, as `Float64`, and
+`file` a plain string.
+"""
+_read_property(::Val{:nominal}, value, context) = Float64(_read(Real, value, context))
+_read_property(::Val{:file}, value, context) = _read(String, value, context)
+
+"""
     _read_domains!(tree::ChipTree, ::Type{T}, section, word::Symbol) -> Nothing
 
 Define every *Domain* of type `T` that `section`, the section called `word`, names, in
-sorted name order.
+sorted name order, and give each the properties its body writes.
 
-A *Domain*'s body is the whole rule, `matching:` and an `allow_empty:` defaulting to
-`false`, or one *Selection* entry alone: a *Path* string, or a mapping carrying `path:`. A
-`section` of `nothing` defines nothing. The *Domain*'s name is resolved as it is defined:
-undeclared, it is refused under a strict *Vocabulary* and declared with a warning otherwise.
+A *Domain*'s body is the whole rule, `matching:`, an `allow_empty:` defaulting to `false`
+and the properties [`domain_properties`](@ref)`(T)` names, such as `nominal:`; or one
+*Selection* entry alone: a *Path* string, or a mapping carrying `path:`. A rule that writes
+properties and no `matching:` defines no membership: the *Domain* reaches its *Nodes* by
+*Attribute*. A `section` of `nothing` defines nothing. The *Domain*'s name is resolved as it
+is defined: undeclared, it is refused under a strict *Vocabulary* and declared with a
+warning otherwise.
 
 # Errors
 
 Throws `ArgumentError` if:
 
 - `section` is not a mapping;
-- a rule carries a key that is not a rule key, or writes a rule key beside `path:`;
-- `allow_empty` is not a boolean;
+- a rule carries a key that is neither a rule key nor a property of `T`, or writes a rule
+  key beside `path:`;
+- `allow_empty` is not a boolean, a `nominal` not a number, a `file` not a plain string;
 - a body yields no *Selection*.
 """
 function _read_domains!(
@@ -313,7 +326,20 @@ function _read_domains!(
         elseif body isa AbstractDict
             # A mapping with no `path:` is the rule; checking it against the rule keys is what
             # names a misspelled one, rather than reporting a missing `path`.
-            _check_keys(body, rule, "`$(context)`", "key")
+            properties = domain_properties(T)
+            _check_keys(body, (rule..., properties...), "`$(context)`", "key")
+            given = [key for key in properties if haskey(body, String(key))]
+            if !isempty(given)
+                values = NamedTuple(
+                    key =>
+                        _read_property(Val(key), body[String(key)], "`$(context).$(key)`")
+                    for key in given
+                )
+                set_domain_property!(tree, T, Symbol(name); values...)
+                # Properties alone define no membership: the Domain reaches its Nodes by
+                # attribute.
+                haskey(body, String(rule.matching)) || continue
+            end
             allow_empty = _read(
                 Bool,
                 get(body, String(rule.allow_empty), false),

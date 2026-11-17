@@ -74,6 +74,9 @@ public DomainDefinition,
     clock_domain,
     power_model
 
+# --- domain properties ------------------------------------------------------------------
+public domain_properties, domain_property, set_domain_property!
+
 """
     AbstractSelection
 
