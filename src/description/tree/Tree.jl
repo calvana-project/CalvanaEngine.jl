@@ -41,6 +41,7 @@ using ..Vocabulary:
     AbstractTypedSymbol,
     ChipVocabulary,
     ClockDomain,
+    PowerModelType,
     VoltageDomain,
     attribute_type,
     resolve!,
@@ -64,7 +65,14 @@ public Selection, parts, select, matches, descendants, isroot, isleaf
 
 # --- domains ----------------------------------------------------------------------------
 public DomainDefinition,
-    define_domain!, domain_of, domain_members, voltage_domain, clock_domain
+    DOMAIN_TYPES,
+    DOMAIN_ATTRIBUTES,
+    define_domain!,
+    domain_of,
+    domain_members,
+    voltage_domain,
+    clock_domain,
+    power_model
 
 """
     AbstractSelection

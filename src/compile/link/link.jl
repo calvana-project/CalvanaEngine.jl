@@ -14,7 +14,11 @@ uses is looked up in `description`:
 - every *Layer* of the *Floorplan* is a *Layer* of the *Stack*, and every *Layer* of the
   *Stack* has an entry in the *Floorplan*;
 - every *Path* names a *Node* of the tree, and a *Site* with a *Footprint* names a *Leaf*;
-- every *Leaf* has a *Footprint* on some *Layer*.
+- every *Leaf* has a *Footprint* on some *Layer*;
+- every *Leaf* has a value of every *Domain* type, a voltage domain, a clock domain and a
+  power model, by *Attribute* or by membership: a *Leaf* is a heat source, and a part that
+  dissipates nothing belongs to the *Floorplan* alone. A *Leaf* with no clock, such as an
+  analog block, is put in a clock domain of its own, given a frequency like any other.
 
 Once all of these pass, the rules of the *Floorplan* that need every *Site* of a *Layer* in
 view, with coordinates compared within its
@@ -52,6 +56,7 @@ was probably meant for.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
        stack:
@@ -59,6 +64,9 @@ julia> description = parse_config(\"\"\"
            material: silicon
            thickness: 0.7
            datum: true
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree:
          - socket: S0
            contains:
@@ -131,6 +139,7 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
         end
     end
     _check_placed!(problems, tree, flat, unnamed)
+    _check_domains!(problems, tree)
     # The rules below read ancestry from the Paths, so a wrong name would make them report
     # problems that follow from it rather than from the geometry.
     if isempty(problems)
@@ -140,6 +149,29 @@ function _link(description::ChipDescription, flat::FlatFloorplan)
     end
     isempty(problems) || _throw_problems(problems)
     return linked
+end
+
+"""
+    _check_domains!(problems, tree::ChipTree)
+
+Record in `problems` every *Leaf* of `tree` with no value of some *Domain* type.
+"""
+function _check_domains!(problems::Vector{_Problem}, tree::ChipTree)
+    # Each kind in words, from its attribute key: `voltage_domain` reads "voltage domain".
+    word(T) = replace(String(DOMAIN_ATTRIBUTES[T]), "_" => " ")
+    kinds = join(word.(DOMAIN_TYPES), ", ")
+    for node in descendants(tree)
+        isleaf(node) || continue
+        lacking = [word(T) for T in DOMAIN_TYPES if domain_of(tree, T, node) === nothing]
+        isempty(lacking) && continue
+        path = string(NodePath(node))
+        message =
+            "`$(path)` has no $(join(lacking, " and no ")); every leaf is a heat source " *
+            "and carries one of each kind of domain ($(kinds)), by attribute or by " *
+            "membership. A part that dissipates nothing belongs to the floorplan alone"
+        push!(problems, ("", path, message))
+    end
+    return problems
 end
 
 """

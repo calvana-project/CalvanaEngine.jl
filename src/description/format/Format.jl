@@ -154,7 +154,9 @@ const _DECLARED = (
 The *Domain* type each *Domain* section of a *Chip document* defines, by the role of the
 section in `Grammar.DOCUMENT`.
 """
-const _DOMAIN_TYPES = (voltage_domains=VoltageDomain, clock_domains=ClockDomain)
+const _DOMAIN_TYPES = (
+    voltage_domains=VoltageDomain, clock_domains=ClockDomain, power_models=PowerModelType
+)
 
 include("yaml.jl")
 include("values.jl")

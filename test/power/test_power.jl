@@ -32,9 +32,9 @@ using CalvanaEngine.Power:
 using Random: Xoshiro
 using Test
 
-# Three cores on a die, CORE_0 cut in four, CORE_2 on its own voltage domain; a pad with no
-# power model; a heatsink of no Leaf; and a board drawn over the whole ambient, a Leaf held at
-# a fixed temperature, whose memory model draws no dynamic power.
+# Three cores on a die, CORE_0 cut in four, CORE_2 on its own voltage domain; a heatsink of
+# no Leaf; and a board drawn over the whole ambient, a Leaf held at a fixed temperature,
+# whose memory model draws no dynamic power.
 const _POWER_CHIP = """
     vocabulary:
       voltage_domains: [VA, VB]
@@ -54,8 +54,7 @@ const _POWER_CHIP = """
           - {block: CORE_0, voltage_domain: VA, clock_domain: CLK, power_model: cmos}
           - {block: CORE_1, voltage_domain: VA, clock_domain: CLK, power_model: cmos}
           - {block: CORE_2, voltage_domain: VB, clock_domain: CLK, power_model: cmos}
-          - {block: PAD}
-          - {block: BOARD, voltage_domain: VA, power_model: dram}
+          - {block: BOARD, voltage_domain: VA, clock_domain: CLK, power_model: dram}
     """
 
 const _POWER_FLOORPLAN = """
@@ -70,7 +69,6 @@ const _POWER_FLOORPLAN = """
           - {path: /S0/CORE_0, footprint: [0, 0, 4, 4], subdivision: grid_2x2}
           - {path: /S0/CORE_1, footprint: [4, 0, 8, 4]}
           - {path: /S0/CORE_2, footprint: [8, 0, 12, 4]}
-          - {path: /S0/PAD, footprint: [12, 0, 16, 4]}
     """
 
 # The Activities log's example: core 1 and 2 on one operating point, core 3 on another.
@@ -175,7 +173,7 @@ end
         powered = reduce(vcat, [tiles(catalog, "/S0/$(leaf)") for leaf in cores])
         @test sort(chip_power.tile) == sort(powered)
         @test any(>(nstates(chip)), chip_power.tile)
-        for none in (tiles(catalog, :SINK)..., tiles(catalog, "/S0/PAD")...)
+        for none in tiles(catalog, :SINK)
             @test iszero(sum(static_map(chip_power)[none, :]))
             @test iszero(sum(dynamic_map(chip_power)[none, :]))
         end
@@ -321,33 +319,14 @@ end
         )
     end
 
-    @testset "compile warns, by name, of a Leaf with a power model and no voltage domain" begin
-        # Each variant gets names of its own: assigning `chip` here would change the outer one.
+    @testset "compile refuses a Leaf with a power model and no voltage domain" begin
         document = replace(_POWER_CHIP, "voltage_domain: VB, " => "")
-        variant = @test_logs (:warn, r"`/S0/CORE_2` have a power model and no voltage") (_power_compile(
-            document
-        ))
-        quiet = @test_logs power(
-            variant.chip,
-            align(variant.catalog, PowerModelType, library);
-            activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
-        )
-        s = static_power!(static_voltage!(quiet, V), T)
-        core_2 = findfirst(==(only(tiles(variant.catalog, "/S0/CORE_2"))), quiet.tile)
-        @test s[core_2] == 0.0
+        @test_throws "`/S0/CORE_2` has no voltage domain" _power_compile(document)
     end
 
-    @testset "a driven Tile with no clock domain is warned about, and reads 0 Hz" begin
+    @testset "compile refuses a Leaf with a power model and no clock domain" begin
         document = replace(_POWER_CHIP, "VB, clock_domain: CLK, " => "VB, ")
-        variant = _power_compile(document)
-        core_2 = only(tiles(variant.catalog, "/S0/CORE_2"))
-        quiet = @test_logs (:warn, Regex("Tiles $(core_2) are driven but have no clock")) power(
-            variant.chip,
-            align(variant.catalog, PowerModelType, library);
-            activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
-        )
-        p = dynamic_power!(quiet, V, F, _values(quiet, zeros(3, 3) .+ [1e-9 0.0 0.0]))
-        @test count(iszero, p) == 1
+        @test_throws "`/S0/CORE_2` has no clock domain" _power_compile(document)
     end
 
     @testset "Tiles with a dynamic model and no Activity are warned about, by number" begin
@@ -361,9 +340,9 @@ end
     end
 
     @testset "an Activity driving Tiles with no power model is refused, naming both" begin
-        pad = only(tiles(catalog, "/S0/PAD"))
-        leak = [:COMPUTE => tiles(catalog, "/S0/CORE_0"), :LEAK => [pad]]
-        @test_throws "the Activity `:LEAK` drives Tiles $(pad), which have no power" power(
+        sink = first(tiles(catalog, :SINK))
+        leak = [:COMPUTE => tiles(catalog, "/S0/CORE_0"), :LEAK => [sink]]
+        @test_throws "the Activity `:LEAK` drives Tiles $(sink), which have no power" power(
             chip, power_models_by_code; activities=leak
         )
     end
@@ -380,13 +359,13 @@ end
 
     @testset "the shipped library, added to directly or through the API" begin
         shipped = power_models()
-        @test sort!(collect(keys(shipped))) == [:default, :roofline]
+        @test sort!(collect(keys(shipped))) == [:default, :none, :roofline]
         shipped[:cmos] = library[:cmos]
         @test (@test_logs add_power_model!(shipped, :dram, library[:dram])) === shipped
         @test_logs (:warn, r"`:dram` replaces") add_power_model!(
             shipped, :dram, library[:dram]
         )
-        @test sort!(collect(keys(shipped))) == [:cmos, :default, :dram, :roofline]
+        @test sort!(collect(keys(shipped))) == [:cmos, :default, :dram, :none, :roofline]
         @test power(chip, align(catalog, PowerModelType, shipped); activities) isa ChipPower
     end
 

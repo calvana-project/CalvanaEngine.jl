@@ -39,13 +39,17 @@ not.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {voltage_domains: [VDD], power_models: [cmos, dram]}
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [cmos, dram]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
        tree:
          - {block: CORE, voltage_domain: VDD, power_model: cmos}
          - {block: HBM, voltage_domain: VDD, power_model: dram}

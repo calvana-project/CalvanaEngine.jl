@@ -23,7 +23,7 @@ using ...Description.Paths: NodePath
 using ...Description.Tree: Node
 using ...Description.Vocabulary:
     AbstractTypedSymbol, Class, ClockDomain, PowerModelType, VoltageDomain
-import ...Description.Tree: clock_domain, domain_of, voltage_domain
+import ...Description.Tree: clock_domain, domain_of, power_model, voltage_domain
 using ...Utilities: _as_written
 
 include("compiled_catalog.jl")

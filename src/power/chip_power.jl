@@ -189,9 +189,6 @@ that the next call overwrites. Allocates nothing.
   [`activity_type`](@ref)`(model.dynamic)` returns and as long as the model's dynamic
   *Channels*, in their order (see [`dynamic_channels`](@ref)).
 
-A *Channel* whose *Tiles* have no voltage domain reads `0` V, and one with no clock domain
-`0` Hz.
-
 # Errors
 
 Throws `DimensionMismatch` where `values` holds a number of vectors other than the number of
@@ -226,7 +223,6 @@ for [`dynamic_power!`](@ref), and let each static model compute once what depend
 Call it before the first [`static_power!`](@ref), and again whenever a voltage changes; until
 it is first called, `static_power!` returns `NaN`. Allocates nothing.
 
-A *Channel* whose *Tile* has no voltage domain reads `0` V.
 """
 function static_voltage!(chip_power::ChipPower, V)
     (; V_static, static_ranges) = chip_power

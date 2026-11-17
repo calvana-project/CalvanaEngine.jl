@@ -18,8 +18,8 @@ The output is fully expanded: every section appears, in a fixed order, with defa
 out.
 
 - **Sections** are `vocabulary:`, `materials:`, `stack:`, `voltage_domains:`,
-  `clock_domains:`, `tree:` and `overrides:`, always in that order. An empty one is written
-  as `[]` or `{}`, never omitted.
+  `clock_domains:`, `power_models:`, `tree:` and `overrides:`, always in that order. An
+  empty one is written as `[]` or `{}`, never omitted.
 - **Vocabulary** lists both flags, the *Kinds* and every declared symbol, whether or not the
   source set them.
 - **Materials** are sorted by name, one line each.
@@ -83,6 +83,8 @@ stack:
 voltage_domains:
   {}
 clock_domains:
+  {}
+power_models:
   {}
 tree:
   - socket: S0
@@ -299,6 +301,7 @@ const _SECTION_WRITERS = (
     voltage_domains=(io, description) ->
         _emit_domains(io, description.tree.voltage_domains),
     clock_domains=(io, description) -> _emit_domains(io, description.tree.clock_domains),
+    power_models=(io, description) -> _emit_domains(io, description.tree.power_models),
     tree=(io, description) -> _emit_tree(io, description.tree),
     overrides=(io, description) -> _emit_overrides(io, description.tree),
 )

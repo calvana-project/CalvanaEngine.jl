@@ -6,7 +6,8 @@ using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile
 using CalvanaEngine.Catalog: align, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
-using CalvanaEngine.Tree: Selection, clock_domain, domain_of, select, voltage_domain
+using CalvanaEngine.Tree:
+    Selection, clock_domain, domain_of, power_model, select, voltage_domain
 using Test
 
 @testset "catalog" begin
@@ -97,9 +98,8 @@ using Test
         @test clock_domain(catalog, 1) == ClockDomain(:CLK)
         @test domain_of(catalog, VoltageDomain, 7) === nothing
         @test_throws BoundsError leafpath(catalog, 9)
-        @test_throws "`PowerModelType` is not a domain type" domain_of(
-            catalog, PowerModelType, 1
-        )
+        @test power_model(catalog, 1) == domain_of(catalog, PowerModelType, 1)
+        @test_throws "`Class` is not a domain type" domain_of(catalog, Class, 1)
     end
 
     @testset "align puts values by name in the order of the codes" begin

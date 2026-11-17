@@ -170,31 +170,6 @@ function _power_weights(leaves::Vector{Union{Nothing,NodePath}}, regions::Vector
 end
 
 """
-    _warn_no_voltage(indices::TileIndices) -> Nothing
-
-Log a warning naming the *Leaves* that have a power model and no voltage domain, whose power
-would be computed at 0 V; nothing where there are none.
-"""
-function _warn_no_voltage(indices::TileIndices)
-    # A Leaf's power model and voltage domain are both facts of the description, so this is
-    # reported here, where the Leaf is still known by name, and not by the stage that
-    # computes power, which sees Tiles only.
-    model, voltage = indices.power_models.codes, indices.voltage_domains.codes
-    found = sort!(
-        unique(
-            string(something(indices.leaves[t])) for
-            t in eachindex(model) if !iszero(model[t]) && iszero(voltage[t])
-        ),
-    )
-    isempty(found) && return nothing
-    shown = join(("`$(leaf)`" for leaf in first(found, 5)), ", ")
-    length(found) > 5 && (shown *= " and $(length(found) - 5) more")
-    @warn "$(shown) have a power model and no voltage domain; their power will be computed " *
-        "at 0 V"
-    return nothing
-end
-
-"""
     _code_tiles(T, leaves, nodes, tree::ChipTree) -> TileCodes{T}
 
 Return every *Tile*'s value of kind `T`, read from its *Leaf* in `leaves` by
@@ -232,12 +207,8 @@ Return `node`'s value of kind `T` as `tree` resolves it, or `nothing` where it h
 """
 function _resolved(
     tree::ChipTree, ::Type{T}, node::Node
-) where {T<:Union{VoltageDomain,ClockDomain}}
+) where {T<:Union{VoltageDomain,ClockDomain,PowerModelType}}
     return domain_of(tree, T, node)
-end
-
-function _resolved(::ChipTree, ::Type{PowerModelType}, node::Node)
-    return resolved_attribute(node, :power_model, nothing)
 end
 _resolved(::ChipTree, ::Type{Class}, node::Node) = resolved_attribute(node, :class, nothing)
 

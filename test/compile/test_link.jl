@@ -19,19 +19,28 @@ const _LINK_TREE = """
       - block: HBM_0
 """
 
-"""
-    _link_chip(; stack, tree) -> ChipDescription
+"""The membership giving every *Node* the domains `VDD`, `CLK` and `default`."""
+const _LINK_DOMAINS = """
+    vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
+    voltage_domains: {VDD: "**"}
+    clock_domains: {CLK: "**"}
+    power_models: {default: "**"}
+    """
 
-Return a chip document with one material, and the `stack:` and `tree:` sections given as YAML
-text.
+"""
+    _link_chip(; stack, tree, domains) -> ChipDescription
+
+Return a chip document with one material, the `stack:` and `tree:` sections given as YAML
+text, and `domains`, by default `_LINK_DOMAINS`.
 """
 function _link_chip(; stack="""
                             - layer: DIE
                               material: silicon
                               thickness: 0.7
                               datum: true
-                          """, tree=_LINK_TREE)
+                          """, tree=_LINK_TREE, domains=_LINK_DOMAINS)
     return parse_config(
+        domains *
         "materials:\n  silicon: {conductivity: 150, density: 2330, specific_heat: 700}\n" *
         "stack:\n$(stack)tree:\n$(tree)",
     )
@@ -80,6 +89,27 @@ end
 @testset "validate_chip" begin
     @testset "a chip whose documents agree passes, and nothing is returned" begin
         @test validate_chip(_link_chip(), _link_plan(_LINK_PLACED)) === nothing
+    end
+
+    @testset "a leaf lacking some kind of domain is refused, naming what it lacks" begin
+        partial = """
+            vocabulary:
+              voltage_domains: [VDD]
+              clock_domains: [CLK]
+              power_models: [default]
+            voltage_domains: {VDD: "/S0/C0/**"}
+            clock_domains: {CLK: "/S0/C0/**"}
+            power_models: {default: "/S0/C0/CORE_0"}
+            """
+        tail =
+            "every leaf is a heat source and carries one of each kind of domain (voltage " *
+            "domain, clock domain, power model), by attribute or by membership. A part " *
+            "that dissipates nothing belongs to the floorplan alone"
+        @test _link_problems(_link_chip(; domains=partial), _link_plan(_LINK_PLACED)) == [
+            "`/S0/C0/CORE_1` has no power model; " * tail,
+            "`/S0/HBM_0` has no voltage domain and no clock domain and no power model; " *
+            tail,
+        ]
     end
 
     @testset "a floorplan layer the stack does not have is refused, and the reverse" begin

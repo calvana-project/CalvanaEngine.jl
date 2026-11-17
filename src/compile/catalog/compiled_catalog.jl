@@ -18,13 +18,18 @@ it holds that chip too.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {voltage_domains: [VC_CORE, VC_IO]}
+       vocabulary:
+         voltage_domains: [VC_CORE, VC_IO]
+         clock_domains: [CLK]
+         power_models: [default]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree:
          - socket: S0
            voltage_domain: VC_CORE
@@ -91,13 +96,18 @@ does not have, or a name its *Vocabulary* does not declare.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {voltage_domains: [VC_CORE, VC_IO]}
+       vocabulary:
+         voltage_domains: [VC_CORE, VC_IO]
+         clock_domains: [CLK]
+         power_models: [default]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree:
          - socket: S0
            voltage_domain: VC_CORE
@@ -185,6 +195,7 @@ Throws `BoundsError` for a number that is no *Tile*.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -193,6 +204,9 @@ julia> description = parse_config(\"\"\"
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: SINK, material: copper, thickness: 5, on: DIE}
          - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree: [{block: CORE}]
        \"\"\");
 
@@ -231,24 +245,30 @@ layername(catalog::CompiledCatalog, tile::Integer) = catalog.indices.layers[tile
 """
     domain_of(catalog::CompiledCatalog, T, tile::Integer) -> Union{T,Nothing}
 
-Return the *Domain* of type `T`, `VoltageDomain` or `ClockDomain`, that `tile` is in: the
-*Domain* its *Leaf* is in, as the tree resolved it when the chip was compiled. Returns
-`nothing` for a *Tile* with no *Leaf*, or whose *Leaf* is in no *Domain* of that type.
-`voltage_domain(catalog, tile)` and `clock_domain(catalog, tile)` are the same for one type.
+Return the *Domain* of type `T`, `VoltageDomain`, `ClockDomain` or `PowerModelType`, that
+`tile` is in: the *Domain* its *Leaf* is in, as the tree resolved it when the chip was
+compiled. Returns `nothing` for a *Tile* with no *Leaf*, or whose *Leaf* is in no *Domain*
+of that type. `voltage_domain(catalog, tile)`, `clock_domain(catalog, tile)` and
+`power_model(catalog, tile)` are the same for one type.
 
 Throws `BoundsError` for a number that is no *Tile*, and `ArgumentError` for a `T` that is
-neither *Domain* type.
+no *Domain* type.
 
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {voltage_domains: [VC_CORE]}
+       vocabulary:
+         voltage_domains: [VC_CORE]
+         clock_domains: [CLK]
+         power_models: [default]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree: [{block: CORE, voltage_domain: VC_CORE}]
        \"\"\");
 
@@ -265,21 +285,19 @@ julia> (; catalog) = compile(description, floorplan);
 julia> voltage_domain(catalog, 1)
 VoltageDomain(:VC_CORE)
 
-julia> clock_domain(catalog, 1) === nothing
-true
+julia> clock_domain(catalog, 1)
+ClockDomain(:CLK)
 ```
 """
 function domain_of(
     catalog::CompiledCatalog, ::Type{T}, tile::Integer
 ) where {T<:AbstractTypedSymbol}
-    T === VoltageDomain ||
-        T === ClockDomain ||
-        throw(
-            ArgumentError(
-                "`$(_as_written(T))` is not a domain type; a tile's domain is a VoltageDomain or a" *
-                " ClockDomain",
-            ),
-        )
+    T in (VoltageDomain, ClockDomain, PowerModelType) || throw(
+        ArgumentError(
+            "`$(_as_written(T))` is not a domain type; a tile's domain is a " *
+            "VoltageDomain, a ClockDomain or a PowerModelType",
+        ),
+    )
     table = _codes(catalog, T)
     code = table.codes[tile]
     return iszero(code) ? nothing : table.names[code]
@@ -290,6 +308,9 @@ function voltage_domain(catalog::CompiledCatalog, tile::Integer)
 end
 function clock_domain(catalog::CompiledCatalog, tile::Integer)
     return domain_of(catalog, ClockDomain, tile)
+end
+function power_model(catalog::CompiledCatalog, tile::Integer)
+    return domain_of(catalog, PowerModelType, tile)
 end
 
 """

@@ -1833,6 +1833,8 @@ voltage_domains:
               {}
             clock_domains:
               {}
+            power_models:
+              {}
             tree:
               - socket: S0
                 power_model: cmos
@@ -1853,6 +1855,7 @@ voltage_domains:
             "stack",
             "voltage_domains",
             "clock_domains",
+            "power_models",
             "tree",
             "overrides",
         ]
@@ -1865,6 +1868,7 @@ voltage_domains:
         @test occursin(r"overrides:\s*\{\}", output)
         @test occursin(r"voltage_domains:\s*\{\}", output)
         @test occursin(r"clock_domains:\s*\{\}", output)
+        @test occursin(r"power_models:\s*\{\}", output)
     end
 
     @testset "the writer writes every declared name, sorted" begin

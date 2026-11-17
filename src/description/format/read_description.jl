@@ -105,7 +105,8 @@ function _read_description(document::AbstractDict, warn_conflicts::Union{Nothing
     end
     _read_overrides!(tree, get(document, String(sections.overrides), nothing))
     for (role, T) in pairs(_DOMAIN_TYPES)
-        _read_domains!(tree, T, get(document, String(sections[role]), nothing))
+        word = sections[role]
+        _read_domains!(tree, T, get(document, String(word), nothing), word)
     end
     validate_tree(tree)
     stack = ChipStack()
@@ -266,9 +267,10 @@ end
 # --- domains ----------------------------------------------------------------------------
 
 """
-    _read_domains!(tree::ChipTree, ::Type{T}, section) -> Nothing
+    _read_domains!(tree::ChipTree, ::Type{T}, section, word::Symbol) -> Nothing
 
-Define every *Domain* of type `T` that `section` names, in sorted name order.
+Define every *Domain* of type `T` that `section`, the section called `word`, names, in
+sorted name order.
 
 A *Domain*'s body is the whole rule, `matching:` and an `allow_empty:` defaulting to
 `false`, or one *Selection* entry alone: a *Path* string, or a mapping carrying `path:`. A
@@ -284,13 +286,10 @@ Throws `ArgumentError` if:
 - `allow_empty` is not a boolean;
 - a body yields no *Selection*.
 """
-function _read_domains!(tree::ChipTree, ::Type{T}, section) where {T<:AbstractTypedSymbol}
+function _read_domains!(
+    tree::ChipTree, ::Type{T}, section, word::Symbol
+) where {T<:AbstractTypedSymbol}
     section === nothing && return nothing
-    word = if T === VoltageDomain
-        Grammar.DOCUMENT.voltage_domains
-    else
-        Grammar.DOCUMENT.clock_domains
-    end
     entries = _as_mapping(section, "`$(word)`")
     rule = Grammar.DOMAIN
     path = String(Grammar.SELECTION.path)

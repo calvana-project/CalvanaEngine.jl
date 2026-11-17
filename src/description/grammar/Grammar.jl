@@ -59,6 +59,7 @@ const DOCUMENT = (
     stack=:stack,
     voltage_domains=:voltage_domains,
     clock_domains=:clock_domains,
+    power_models=:power_models,
     tree=:tree,
     overrides=:overrides,
 )
@@ -69,8 +70,8 @@ const DOCUMENT = (
 The keys of a *Chip document*'s `vocabulary:` section, by role.
 
 `strict` and `warn_conflicts` are flags; `kinds` lists the tree's *Kinds* outermost first;
-the others each declare the names one *Attribute* may take. The two *Domain* keys are
-spelled as the sections that define the *Domains*' members.
+the others each declare the names one *Attribute* may take. The *Domain* keys are spelled
+as the sections that define the *Domains*' members.
 """
 const VOCABULARY = (
     strict=:strict,
@@ -79,7 +80,7 @@ const VOCABULARY = (
     voltage_domains=DOCUMENT.voltage_domains,
     clock_domains=DOCUMENT.clock_domains,
     classes=:classes,
-    power_models=:power_models,
+    power_models=DOCUMENT.power_models,
 )
 
 """

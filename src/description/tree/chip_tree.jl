@@ -120,6 +120,8 @@ struct ChipTree
     voltage_domains::Dict{Symbol,DomainDefinition}
     "The clock *Domains*' membership rules, keyed by *Domain* name."
     clock_domains::Dict{Symbol,DomainDefinition}
+    "The power models' membership rules, keyed by power-model name."
+    power_models::Dict{Symbol,DomainDefinition}
 end
 
 function ChipTree(vocabulary::ChipVocabulary; kinds::KindTable=DEFAULT_KIND_TABLE)
@@ -127,6 +129,7 @@ function ChipTree(vocabulary::ChipVocabulary; kinds::KindTable=DEFAULT_KIND_TABL
         vocabulary,
         kinds,
         Node(Grammar.ROOT, ROOT_KIND),
+        Dict{Symbol,DomainDefinition}(),
         Dict{Symbol,DomainDefinition}(),
         Dict{Symbol,DomainDefinition}(),
     )
@@ -141,7 +144,9 @@ function Base.show(io::IO, tree::ChipTree)
         length(tree.voltage_domains),
         " voltage domains, ",
         length(tree.clock_domains),
-        " clock domains)",
+        " clock domains, ",
+        length(tree.power_models),
+        " power models)",
     )
     return nothing
 end
@@ -674,7 +679,8 @@ function Base.:(==)(a::ChipTree, b::ChipTree)
     a.kinds == b.kinds || return false
     a.root == b.root || return false
     a.voltage_domains == b.voltage_domains || return false
-    return a.clock_domains == b.clock_domains
+    a.clock_domains == b.clock_domains || return false
+    return a.power_models == b.power_models
 end
 
 """
@@ -692,5 +698,6 @@ function Base.hash(tree::ChipTree, h::UInt)
     h = hash(tree.kinds, h)
     h = hash(tree.root, h)
     h = hash(tree.voltage_domains, h)
-    return hash(tree.clock_domains, h)
+    h = hash(tree.clock_domains, h)
+    return hash(tree.power_models, h)
 end

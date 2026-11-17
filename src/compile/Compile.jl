@@ -48,6 +48,8 @@ using ..Description.Stack: ChipStack, Interface, contacts, elevation, validate_s
 using ..Description.Tree:
     ChipTree,
     Node,
+    DOMAIN_TYPES,
+    DOMAIN_ATTRIBUTES,
     descendants,
     domain_of,
     isleaf,
@@ -108,12 +110,10 @@ rows of [`lateral`](@ref) and [`vertical`](@ref): heat has no way out of them, s
 no steady state. A chip with no *Tile* at a fixed temperature at all is not refused, but
 logs a warning.
 
-Logs a warning, too, naming the *Leaves* that have a power model and no voltage domain: their
-power will be computed at 0 V.
-
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -122,6 +122,9 @@ julia> description = parse_config(\"\"\"
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: SINK, material: copper, thickness: 5, on: DIE}
          - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree:
          - socket: S0
            contains: [{block: CORE_0}, {block: CORE_1}]
@@ -159,7 +162,6 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
     _link(description, flat)
     # number
     indices = _index_tiles(_split(flat), description.tree, description.stack)
-    _warn_no_voltage(indices)
     # build
     chip = _compiled_chip(indices, description.stack, flat)
     _check_reach(chip, indices, flat.adjacency_distance)

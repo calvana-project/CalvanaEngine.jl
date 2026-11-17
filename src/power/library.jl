@@ -13,6 +13,7 @@ given none.
   A/m², `vexp = 1`, doubling every `0.1` V above `0.8` V and every `25` K above `318` K.
 - **`:roofline`**: [`RooflineDynamic`](@ref), for hardware bound by its clock up to a knee and
   by memory above it, with the same leakage.
+- **`:none`**: [`NoDynamic`](@ref) and [`NoStatic`](@ref), a model that draws no power.
 
 !!! warning "The leakage's constants are illustrative"
     They are orders of magnitude, about 0.8 W/cm² of leakage at 0.8 V and 45 °C, chosen so
@@ -23,8 +24,9 @@ given none.
 julia> using CalvanaEngine.Power: power_models
 
 julia> sort!(collect(keys(power_models())))
-2-element Vector{Symbol}:
+3-element Vector{Symbol}:
  :default
+ :none
  :roofline
 ```
 """
@@ -35,6 +37,7 @@ function power_models()
     return Dict{Symbol,PowerModel}(
         :default => PowerModel(CMOSDynamic(), leakage),
         :roofline => PowerModel(RooflineDynamic(), leakage),
+        :none => PowerModel(NoDynamic(), NoStatic()),
     )
 end
 
@@ -57,8 +60,9 @@ julia> sram = PowerModel(CMOSDynamic(), ExponentialLeakageLaw(; icc=4e3, vexp=1.
 julia> library = add_power_model!(power_models(), :sram, sram);
 
 julia> sort!(collect(keys(library)))
-3-element Vector{Symbol}:
+4-element Vector{Symbol}:
  :default
+ :none
  :roofline
  :sram
 ```

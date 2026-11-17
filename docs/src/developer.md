@@ -245,6 +245,7 @@ the drawing. Pass it to every geometric comparison made on that *Floorplan*.
 
 ```jldoctest developer
 julia> description = parse_config("""
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
@@ -253,6 +254,9 @@ julia> description = parse_config("""
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
        tree:
          - socket: S0
+           voltage_domain: VDD
+           clock_domain: CLK
+           power_model: default
            contains: [{block: CORE_0}, {block: CORE_1}]
        """);
 

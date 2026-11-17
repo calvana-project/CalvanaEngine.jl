@@ -34,6 +34,8 @@ using Test
 const _CHIP_DOCUMENT = """
     vocabulary:
       voltage_domains: [VC_CORE, VC_IO]
+      clock_domains: [CLK]
+      power_models: [default]
     materials:
       silicon: {conductivity: 150, density: 2330, specific_heat: 700}
       copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -53,6 +55,8 @@ const _CHIP_DOCUMENT = """
           kind: block
     tree:
       - socket: S0
+        clock_domain: CLK
+        power_model: default
         contains:
           - chiplet: C0
             contains: [{block: CORE_0}, {block: CORE_1}]
@@ -194,10 +198,11 @@ const _FLOORPLAN = """
     end
 
     @testset "the accessors read what the chip holds, by Tile and by Layer code" begin
-        # HBM_0 is on VC_IO, the cores on VC_CORE; no clock domain or power model is written.
+        # HBM_0 is on VC_IO, the cores on VC_CORE, every Leaf on CLK and the power model
+        # `default`. The heatsink's and the ambient's Tiles have no Leaf, and code 0.
         @test codes(chip, VoltageDomain) == Int32[1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0]
-        @test codes(chip, ClockDomain) == zeros(Int32, 11)
-        @test codes(chip, PowerModelType) == zeros(Int32, 11)
+        @test codes(chip, ClockDomain) == Int32[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
+        @test codes(chip, PowerModelType) == Int32[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
         @test layer.(Ref(chip), 1:11) == Int32[fill(1, 6); fill(2, 4); 3]
         @test layer_properties(chip, 2) ==
             (; thickness=5.0, conductivity=400.0, density=8960.0, specific_heat=385.0)

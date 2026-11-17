@@ -19,6 +19,7 @@ import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conducta
 # a paste, cut in four; an ambient above that holds it at a fixed temperature. Lengths in
 # millimetres.
 const _THERMAL_CHIP = """
+    vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
     materials:
       silicon: {conductivity: 150, density: 2330, specific_heat: 700}
       copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -34,6 +35,9 @@ const _THERMAL_CHIP = """
       - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
     tree:
       - socket: S0
+        voltage_domain: VDD
+        clock_domain: CLK
+        power_model: default
         contains:
           - chiplet: C0
             contains: [{block: CORE_0}, {block: CORE_1}]

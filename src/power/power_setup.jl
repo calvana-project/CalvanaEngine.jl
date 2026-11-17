@@ -43,10 +43,8 @@ Throws `ArgumentError`:
 
 A number that is no *Tile* of `chip` throws `BoundsError`.
 
-Logs a warning, and carries on, naming the *Tiles*, for driven *Tiles* with no clock domain,
-whose dynamic power is computed at `0` Hz, and for powered *Tiles* no *Activity* drives
-whose model has a dynamic part other than [`NoDynamic`](@ref): they draw no dynamic power. A
-*Leaf* with a power model and no voltage domain is warned about by `compile`, by name.
+Logs a warning, and carries on, naming the *Tiles*, for powered *Tiles* no *Activity* drives
+whose model has a dynamic part other than [`NoDynamic`](@ref): they draw no dynamic power.
 
 # Examples
 ```jldoctest
@@ -287,22 +285,19 @@ end
     _warn(chip::CompiledChip, powered::Vector{Bool}, driven::Vector{Vector{Int}}, models)
         -> Nothing
 
-Log a warning, naming the *Tiles*, for driven *Tiles* with no clock domain, and for powered
-*Tiles* no *Activity* drives whose model has a dynamic part other than `NoDynamic`.
+Log a warning, naming the *Tiles*, for powered *Tiles* no *Activity* drives whose model has
+a dynamic part other than `NoDynamic`.
 """
 function _warn(
     chip::CompiledChip, powered::Vector{Bool}, driven::Vector{Vector{Int}}, models
 )
-    # These two depend on the Activities, which are given here, so they are reported here,
-    # by Tile number; what depends on the description alone is reported by compile, by name.
+    # This depends on the Activities, which are given here, so it is reported here, by Tile
+    # number; what depends on the description alone is reported by compile, by name.
     is_driven = falses(ntiles(chip))
     for tiles in driven
         is_driven[tiles] .= true
     end
-    clock, model_code = codes(chip, ClockDomain), codes(chip, PowerModelType)
-    no_clock = [t for t in eachindex(clock) if is_driven[t] && iszero(clock[t])]
-    isempty(no_clock) || @warn "Tiles $(_listing(no_clock)) are driven but have no clock " *
-        "domain; their dynamic power is computed at 0 Hz"
+    model_code = codes(chip, PowerModelType)
     idle = [
         t for t in eachindex(powered) if
         powered[t] && !is_driven[t] && !(models[model_code[t]].dynamic isa NoDynamic)
