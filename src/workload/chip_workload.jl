@@ -82,8 +82,8 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     # once this was made a reference.
     "The workload model, built for its *Entries*."
     const workload::W
-    "Its *Streams*' names, in the order it numbers them."
-    const streams::Vector{Symbol}
+    "Its *Streams*' codes, in the order it numbers them."
+    const streams::Vector{Int}
     "Each *Entry*'s *Stream*, by its number in `streams`."
     const stream::Vector{Int}
     "Each *Entry*'s clock domain code, `0` for none."
@@ -271,9 +271,9 @@ history(wl::ChipWorkload) = map(b -> b.history, wl.bound)
 
 Return what each workload's *Entries* are, in the order [`workload`](@ref) was given them: a
 `NamedTuple` of `Vector`s, one row per *Entry*, in the order [`history`](@ref) numbers them,
-with the columns **`stream`**, its *Stream*'s name, **`clock`**, its clock domain code, `0` for
-none, and **`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the history
-is. Read it; do not modify it.
+with the columns **`stream`**, its *Stream*'s code, **`clock`**, its clock domain code, `0`
+for none, and **`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the
+history is. Read it; do not modify it.
 """
 function entries(wl::ChipWorkload)
     return map(
@@ -503,21 +503,23 @@ end
 """
     _fewest_ends(bound::Tuple, n::Int) -> Int
 
-Return the fewest times any *Entry* of `bound` has reached its end, and at most `n`.
+Return the fewest times any *Entry* of `bound` has reached its end, and at most `n`. A
+workload with no *Entry* holds nothing back.
 """
 _fewest_ends(::Tuple{}, n::Int) = n
 function _fewest_ends(bound::Tuple, n::Int)
-    return _fewest_ends(Base.tail(bound), min(n, minimum(first(bound).ended)))
+    return _fewest_ends(Base.tail(bound), minimum(first(bound).ended; init=n))
 end
 
 """
     _most_ends(bound::Tuple, n::Int) -> Int
 
-Return the most times any *Entry* of `bound` has reached its end, and at least `n`.
+Return the most times any *Entry* of `bound` has reached its end, and at least `n`. A
+workload with no *Entry* adds none.
 """
 _most_ends(::Tuple{}, n::Int) = n
 function _most_ends(bound::Tuple, n::Int)
-    return _most_ends(Base.tail(bound), max(n, maximum(first(bound).ended)))
+    return _most_ends(Base.tail(bound), maximum(first(bound).ended; init=n))
 end
 
 """
@@ -559,11 +561,12 @@ end
 """
     _shortest(bound::Tuple, n::Int) -> Int
 
-Return the fewest steps any *Entry* of `bound` still holds, and at most `n`.
+Return the fewest steps any *Entry* of `bound` still holds, and at most `n`. A workload with
+no *Entry*, all its *Streams* on no clock domain, holds nothing back.
 """
 _shortest(::Tuple{}, n::Int) = n
 function _shortest(bound::Tuple, n::Int)
-    return _shortest(Base.tail(bound), min(n, minimum(first(bound).held)))
+    return _shortest(Base.tail(bound), minimum(first(bound).held; init=n))
 end
 
 """

@@ -19,7 +19,7 @@ name.
 """
 module Catalog
 
-using ..Compile: CompiledChip, TileCodes, TileIndices
+using ..Compile: CompiledChip, TileCodes, TileIndices, _used
 using ...Description.Paths: NodePath
 using ...Description.Tree: Node
 using ...Description.Vocabulary:

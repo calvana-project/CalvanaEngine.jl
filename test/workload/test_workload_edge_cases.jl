@@ -47,7 +47,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
 
     @testset "an end a few ulps past a boundary releases a waiter on it" begin
         sequences = [[0.1 => busy, 0.2 => busy], [Quantum(half, Seconds(0.3), (1 => 2,))]]
-        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], dt=0.3)
+        r = _run_alone(sequences; streams=[1, 2], clocks=[[1], [1]], dt=0.3)
         @test r.now == 2
         @test _step_values(r, 2) ≈ [0.0, 0.4] atol = _EXACT
     end
@@ -98,7 +98,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
         sequences = [
             [Quantum(busy, Seconds(2e-6), (2 => 1,))], [Quantum(half, Seconds(2.5e-6))]
         ]
-        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=3, restart...)
+        r = _run_alone(sequences; streams=[1, 2], clocks=[[1], [1]], steps=3, restart...)
         @test _step_values(r, 1)[2:3] ≈ [0.8, 0.8] atol = _EXACT
     end
 
@@ -113,19 +113,19 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
         # 1e-300 s added to an instant inside a step of 1 ms leaves it where it was: started
         # again, the repetition ended at the same instant for ever.
         message(name) =
-            "the Stream `:$(name)` repeats in less than Float64 can resolve in a step: at " *
+            "the Stream $(name) repeats in less than Float64 can resolve in a step: at " *
             "1.0e9 Hz, in steps of 0.001 s"
-        @test_throws message(:S) _run_alone([[1e-300 => busy, 3e-300 => half]]; restart...)
+        @test_throws message(1) _run_alone([[1e-300 => busy, 3e-300 => half]]; restart...)
         # In a group, the Entries that wait for each other each repeat at that instant.
-        two = (; streams=[:A, :B], clocks=[[1], [1]])
-        @test_throws message(:A) _run_alone(
+        two = (; streams=[1, 2], clocks=[[1], [1]])
+        @test_throws message(1) _run_alone(
             [[1e-300 => busy], [3e-300 => half]]; two..., at_end=:restart_together
         )
         waiter = [Quantum(busy, Seconds(1e-300), (2 => 1,))]
-        @test_throws message(:B) _run_alone([waiter, [1e-300 => half]]; two..., restart...)
-        @test_throws message(:S) _run_alone(
+        @test_throws message(2) _run_alone([waiter, [1e-300 => half]]; two..., restart...)
+        @test_throws message(1) _run_alone(
             [[1e-300 => busy]];
-            streams=[:S => (multiclock=:link,)],
+            streams=[1 => (multiclock=:link,)],
             clocks=[[1, 2]],
             F=[1e9, 1e9],
             restart...,
@@ -142,7 +142,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
             [0.3e-3 => busy, Quantum(busy, Seconds(0.2e-3), (2 => 2,))],
             [0.1e-3 => half, 0.2e-3 => half],
         ]
-        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=2)
+        r = _run_alone(sequences; streams=[1, 2], clocks=[[1], [1]], steps=2)
         @test only(_step_values(r, 1)) ≈ 0.5 atol = _EXACT
     end
 
@@ -196,7 +196,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
     @testset "linked Entries repeat as one, the faster idling" begin
         r = _run_alone(
             [[busy => Cycles(30.0), half => Cycles(50.0)]];
-            streams=[:S => (multiclock=:link,)],
+            streams=[1 => (multiclock=:link,)],
             clocks=[[1, 2]],
             F=[1e9, 0.5e9],
             nominal_frequency=[1e9, 1e9],
@@ -213,7 +213,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
         sequences = [[2e-8 => busy], [5e-8 => busy, 3e-8 => half], [1e-8 => half]]
         r = _run_alone(
             sequences;
-            streams=[:A, :B, :C],
+            streams=[1, 2, 3],
             clocks=[[1], [1], [1]],
             steps=6,
             at_end=:restart_together,
@@ -226,14 +226,14 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
     @testset "a waiter faster than what it waits for repeats at that one's pace" begin
         waiter = [Quantum(busy, Seconds(1e-8), (2 => 1,)), Quantum(half, Seconds(1e-8))]
         sequences = [waiter, [6e-8 => busy, 3e-8 => half]]
-        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=6, restart...)
+        r = _run_alone(sequences; streams=[1, 2], clocks=[[1], [1]], steps=6, restart...)
         @test all(≈(1.4 / 9; atol=9e-5), _step_values(r, 1))
     end
 
     @testset "a waiter slower than what it waits for runs at its own pace" begin
         waiter = [Quantum(busy, Seconds(8e-8), (2 => 1,)), Quantum(half, Seconds(7e-8))]
         sequences = [waiter, [2e-8 => busy, 1e-8 => half]]
-        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=6, restart...)
+        r = _run_alone(sequences; streams=[1, 2], clocks=[[1], [1]], steps=6, restart...)
         @test all(≈((8 + 7 * 0.4) / 15; atol=1.5e-4), _step_values(r, 1))
         @test all(≈((2 + 0.4) / 3; atol=3e-5), _step_values(r, 2))
     end
@@ -244,7 +244,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
             waiter = [first_quantum, Quantum(half, Seconds(1e-8))]
             sequences = [waiter, [6e-8 => busy], [9e-8 => half]]
             r = _run_alone(
-                sequences; streams=[:A, :B, :C], clocks=[[1], [1], [1]], steps=6, restart...
+                sequences; streams=[1, 2, 3], clocks=[[1], [1], [1]], steps=6, restart...
             )
             @test all(≈(1.4 / period; atol=9e-5), _step_values(r, 1))
         end
@@ -255,7 +255,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
         # short one is always repetitions ahead.
         long = [Quantum(busy, Seconds(2.3e-3), (2 => 1,)), Quantum(half, Seconds(1.1e-3))]
         sequences = [long, [2e-8 => busy, 1e-8 => half]]
-        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=12, restart...)
+        r = _run_alone(sequences; streams=[1, 2], clocks=[[1], [1]], steps=12, restart...)
         exact = _exact_means([2.3e-3 => 1.0, 1.1e-3 => 0.4], 12, 1e-3; t0=2e-8)
         @test _step_values(r, 1) ≈ exact atol = _EXACT
     end
@@ -263,7 +263,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
     @testset "a short waiter held by a long sequence keeps the long one's pace" begin
         short = [Quantum(busy, Seconds(1e-8), (2 => 1,)), Quantum(half, Seconds(1e-8))]
         sequences = [short, [2e-3 => busy, 1e-3 => half]]
-        r = _run_alone(sequences; streams=[:A, :B], clocks=[[1], [1]], steps=9, restart...)
+        r = _run_alone(sequences; streams=[1, 2], clocks=[[1], [1]], steps=9, restart...)
         # 20 ns of value in each repetition of 3 steps.
         @test all(≈(0.0; atol=2e-5), _step_values(r, 1))
     end
@@ -274,7 +274,7 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
             [Quantum(half, Seconds(1e-8), (1 => 1,))],
         ]
         @test_throws "wait for each other" _run_alone(
-            sequences; streams=[:A, :B], clocks=[[1], [1]], steps=3, at_end=:restart
+            sequences; streams=[1, 2], clocks=[[1], [1]], steps=3, at_end=:restart
         )
     end
 

@@ -7,7 +7,7 @@
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile
 using CalvanaEngine.Catalog: align, tiles
-using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
+using CalvanaEngine.Vocabulary: ActivityName, ClockDomain, PowerModelType, VoltageDomain
 using CalvanaEngine.Power:
     AbstractActivity,
     AbstractDynamicModel,
@@ -36,14 +36,16 @@ using CalvanaEngine.Workload:
     workload
 using Test
 
-# CORE_0 and CORE_1 share a voltage domain and run on two clocks; CORE_2 is on a voltage domain
-# of its own, under a second power model. COMPUTE drives the first two, so it runs on two
-# clocks; MEMORY drives CORE_0 and CORE_2, so its one clock feeds two power models.
+# CORE_0 and CORE_1 share a voltage domain and run on two clocks; CORE_2 is on a voltage
+# domain of its own, under a second power model. COMPUTE, code 1, drives the first two, so
+# it runs on two clocks; MEMORY, code 2, drives CORE_0 and CORE_2, so its one clock feeds
+# two power models.
 const _WORKLOAD_CHIP = """
     vocabulary:
       voltage_domains: [VA, VB]
       clock_domains: [CA, CB]
       power_models: [cmos, lite]
+      activities: [COMPUTE, MEMORY]
     materials:
       silicon: {conductivity: 150, density: 2330, specific_heat: 700}
       air: {conductivity: 1000, density: .inf, specific_heat: .inf}
@@ -53,9 +55,21 @@ const _WORKLOAD_CHIP = """
     tree:
       - socket: S0
         contains:
-          - {block: CORE_0, voltage_domain: VA, clock_domain: CA, power_model: cmos}
-          - {block: CORE_1, voltage_domain: VA, clock_domain: CB, power_model: cmos}
-          - {block: CORE_2, voltage_domain: VB, clock_domain: CA, power_model: lite}
+          - block: CORE_0
+            voltage_domain: VA
+            clock_domain: CA
+            power_model: cmos
+            activity: [COMPUTE, MEMORY]
+          - block: CORE_1
+            voltage_domain: VA
+            clock_domain: CB
+            power_model: cmos
+            activity: COMPUTE
+          - block: CORE_2
+            voltage_domain: VB
+            clock_domain: CA
+            power_model: lite
+            activity: MEMORY
     """
 
 const _WORKLOAD_FLOORPLAN = """
@@ -158,10 +172,19 @@ function _check_history(h, now::Int; ended::Bool)
     return broken
 end
 
-"""The chip of the workload tests, its power set up with `lite` as given."""
-function _workload_power(lite=CMOSDynamic())
+"""
+The chip of the workload tests, `(; chip, catalog, models, chip_power)`: its models, by
+code, with `lite` as given, and its power set up with them, compiled from `document`.
+`nominal` gives the clocks `CA` and `CB` their nominal frequencies, in Hz; left out, they
+have none.
+"""
+function _workload_power(lite=CMOSDynamic(); nominal=nothing, document=_WORKLOAD_CHIP)
+    if nominal !== nothing
+        CA, CB = nominal
+        document *= "clock_domains: {CA: {nominal: $(CA)}, CB: {nominal: $(CB)}}\n"
+    end
     (; chip, catalog) = compile(
-        parse_config(_WORKLOAD_CHIP), parse_floorplan(_WORKLOAD_FLOORPLAN)
+        parse_config(document), parse_floorplan(_WORKLOAD_FLOORPLAN)
     )
     leakage = ExponentialLeakageLaw(;
         icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0
@@ -169,12 +192,26 @@ function _workload_power(lite=CMOSDynamic())
     library = Dict(
         :cmos => PowerModel(CMOSDynamic(), leakage), :lite => PowerModel(lite, leakage)
     )
-    activities = [
-        :COMPUTE => vcat(tiles(catalog, "/S0/CORE_0"), tiles(catalog, "/S0/CORE_1")),
-        :MEMORY => vcat(tiles(catalog, "/S0/CORE_0"), tiles(catalog, "/S0/CORE_2")),
-    ]
-    power_models_by_code = align(catalog, PowerModelType, library)
-    return power(chip, power_models_by_code; activities), catalog
+    models = align(catalog, PowerModelType, library)
+    return (; chip, catalog, models, chip_power=power(chip, models))
+end
+
+"""The *Streams* of `pairs`, by name, aligned for the chip of `fixture`."""
+_streams(fixture, pairs) = align(fixture.catalog, ActivityName, pairs)
+
+"""The workloads `pairs`, *Streams* by name, set up on the chip of `fixture`."""
+function _workload_on(fixture, pairs; kw...)
+    return workload(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
+end
+
+"""The workloads `pairs`, *Streams* by name, run on the chip of `fixture` with no power."""
+function _dry_run_on(fixture, pairs; kw...)
+    return dry_run(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
+end
+
+"""The one workload of `pair`, *Streams* by name, built by hand for `fixture`'s chip."""
+function _instantiate_on(fixture, pair::Pair; kw...)
+    return instantiate(fixture.chip, fixture.models, _streams(fixture, [pair]); kw...)
 end
 
 # Three values whose `ceq` reads as a share of the range: busy 1, half 0.4, quiet 0. A step's
@@ -189,9 +226,7 @@ CMOSActivity(0.0, 0.0, 0.0)
 const _EXACT = 1e-6
 
 """Run `sequences` alone, one clock domain each unless `clocks` says, the quiet value idle."""
-function _run_alone(
-    sequences; streams=[:S], clocks=[[1]], F=[1e9], dt=1e-3, steps=50, kw...
-)
+function _run_alone(sequences; streams=[1], clocks=[[1]], F=[1e9], dt=1e-3, steps=50, kw...)
     trace = TraceData(sequences; idle=_QUIET)
     return dry_run(trace, streams, clocks; F, dt, steps, kw...)
 end

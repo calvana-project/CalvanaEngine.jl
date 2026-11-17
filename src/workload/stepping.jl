@@ -484,7 +484,7 @@ sequence repeats in less than Float64 can resolve in a step of `dt`.
 @noinline function _too_short(b::_Bound, e::Int, dt::Float64)
     return throw(
         ArgumentError(
-            "the Stream `:$(b.streams[b.stream[e]])` repeats in less than Float64 can " *
+            "the Stream $(b.streams[b.stream[e]]) repeats in less than Float64 can " *
             "resolve in a step: at $(_as_written(b.frequency[e])) Hz, in steps of " *
             "$(_as_written(dt)) s, a repetition ended within $(_as_written(eps(1.0))) of a " *
             "step of the one before, and would start again there for ever; give its " *
@@ -660,7 +660,7 @@ function _deadlock(b::_Bound, stuck::Vector{Int})
     return throw(
         ArgumentError(
             "the Entries $(join(stuck, ", ")) of the Streams " *
-            join(unique("`:$(b.streams[b.stream[e]])`" for e in stuck), ", ") *
+            join(unique(b.streams[b.stream[e]] for e in stuck), ", ") *
             " wait for each other, and none can go on",
         ),
     )

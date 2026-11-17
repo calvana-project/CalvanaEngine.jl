@@ -271,6 +271,59 @@ codes(chip::CompiledChip, ::Type{ClockDomain}) = chip.tiles.clock_domains
 codes(chip::CompiledChip, ::Type{PowerModelType}) = chip.tiles.power_models
 
 """
+    used_codes(chip::CompiledChip, T) -> Vector{Int32}
+
+Return the codes of kind `T`, `VoltageDomain`, `ClockDomain` or `PowerModelType`, that some
+*Tile* of `chip` has, sorted: of the names the *Vocabulary* declares, those the chip uses.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Compile: used_codes
+
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [cmos, dram, sram]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       tree: [{block: CORE, power_model: cmos}, {block: L2, power_model: sram}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
+         - layer: DIE
+           extent: [0, 0, 20, 10]
+           contains:
+             - {path: /CORE, footprint: [0, 0, 10, 10]}
+             - {path: /L2, footprint: [10, 0, 20, 10]}
+       \"\"\");
+
+julia> (; chip) = compile(description, floorplan);
+
+julia> used_codes(chip, PowerModelType)    # cmos and sram; dram, code 2, is on no Tile
+2-element Vector{Int32}:
+ 1
+ 3
+```
+"""
+used_codes(chip::CompiledChip, ::Type{T}) where {T} = _used(codes(chip, T))
+
+"""
+    _used(codes::AbstractVector{<:Integer}) -> Vector
+
+Return the codes other than `0` in `codes`, each once, sorted.
+"""
+_used(codes::AbstractVector{<:Integer}) = sort!(unique!(filter(!iszero, codes)))
+
+"""
     activity_map(chip::CompiledChip) -> SparseMatrixCSC{Bool,Int}
 
 Return which *Activities* each *Tile* runs: entry `(t, a)` is `true` where the *Leaf* of

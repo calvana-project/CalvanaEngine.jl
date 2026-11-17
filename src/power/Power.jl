@@ -21,17 +21,27 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `models/exponential_leakage.jl` | [`ExponentialLeakageLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialLeakage`](@ref), the static model built from it for one chip |
 | `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
-| `power_setup.jl` | [`power`](@ref), which numbers the *Channels* and builds a `ChipPower` |
+| `power_setup.jl` | [`power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Power.PowerModel`, or import it by
 name.
 """
 module Power
 
-using SparseArrays: SparseMatrixCSC, sparse
+using SparseArrays: SparseMatrixCSC, findnz, rowvals, sparse
 using ..Geometry: area
 using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
-using ..Compile: CompiledChip, codes, metres_per_unit, ntiles, power_weights, region
+using ..Compile:
+    CompiledChip,
+    activity_map,
+    codes,
+    drive_map,
+    drives,
+    metres_per_unit,
+    ntiles,
+    power_weights,
+    region,
+    used_codes
 
 include("activity.jl")
 include("interface.jl")
@@ -58,6 +68,6 @@ public ExponentialLeakageLaw, ExponentialLeakage, NoStatic
 public power_models, add_power_model!
 
 # --- the stage and its steps ------------------------------------------------------------------
-public power, ChipPower, dynamic_map, static_map, dynamic_channels, activity_names, models
+public power, ChipPower, dynamic_map, static_map, dynamic_channels, models
 
 end # module Power

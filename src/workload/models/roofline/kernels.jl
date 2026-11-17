@@ -62,10 +62,10 @@ julia> piece = RooflineKernels([(ops=4e6, bytes=8e6, value=busy)]; per_cycle=4,
 julia> parts = RooflineKernels([(ops=4e6, bytes=8e6, core=busy, memory=busy)]; per_cycle=4,
                                bandwidth=10e9, form=:split, idle=quiet);
 
-julia> alone(w, F) = dry_run(w, [:CORE], [[1]]; F=[F], dt=1e-4, steps=100,
+julia> alone(w, F) = dry_run(w, [1], [[1]]; F=[F], dt=1e-4, steps=100,
                              nominal_frequency=[2e9]);
 
-julia> apart(w, F) = dry_run(w, [:CORE, :MEMORY], [[1], [2]]; F=[F, 1e9], dt=1e-4,
+julia> apart(w, F) = dry_run(w, [1, 2], [[1], [2]]; F=[F, 1e9], dt=1e-4,    # core, memory
                              steps=100, nominal_frequency=[2e9, 1e9]);
 
 julia> ran(wl) = (h = only(history(wl)); sum(h.steps_held[h.entry .== 1]));

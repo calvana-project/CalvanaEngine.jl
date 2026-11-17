@@ -17,9 +17,9 @@ at the frequencies and voltages the simulation runs at.
 | `quantum.jl` | [`Quantum`](@ref), a *Quantum* that carries what it waits for before it starts, and [`AllOf`](@ref) and [`AnyOf`](@ref), the conditions it combines |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |
 | `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
-| `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* and checks that every *Stream* is run, once, by a workload that writes what its power models read |
+| `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* from the chip and checks that every *Activity* driving a dynamic *Channel* is run by a workload that writes what its power models read |
 | `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
-| `tools.jl` | [`validate_workload_model`](@ref), which checks a model's interface, [`dry_run`](@ref), which runs one with no power computed, and [`as_trace`](@ref) and [`frozen_trace`](@ref), which turn a run into traces, of its *Quanta* and of its steps |
+| `tools.jl` | [`validate_workload_model`](@ref), which checks a model's interface, [`dry_run`](@ref), which runs workloads with no power computed, and [`as_trace`](@ref) and [`frozen_trace`](@ref), which turn a run into traces, of its *Quanta* and of its steps |
 | `sampling.jl` | [`ShapedGaussian`](@ref), a distribution of values within a range, gathered around its centre as tightly as asked |
 | `models/stochastic.jl` | [`SampleLibrary`](@ref), a library of samples, and [`StochasticWorkload`](@ref), the closed-loop workload model built from it for one chip, drawing its sequences at random |
 | `models/trace_replay.jl` | [`TraceData`](@ref), a sequence of *Quanta* given in advance, and [`TraceReplay`](@ref), the workload model built from it for one chip, replaying it |
@@ -39,16 +39,15 @@ module Workload
 # `docs/src/workload/structure.md`.
 
 using Random: Random, AbstractRNG, SamplerTrivial, Xoshiro, randn
+using ..Description.Vocabulary: ClockDomain, PowerModelType
+using ..Compile: CompiledChip, activity_map, nominal, used_codes
 using ..Power:
     AbstractActivity,
-    ChipPower,
     PowerModel,
     RooflineActivity,
-    activity_names,
     activity_type,
     combine_activities,
     dynamic_channels,
-    models,
     weighted_field_mean
 import ..Power: activity_type, instantiate
 using ..Utilities: _as_written

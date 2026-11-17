@@ -15,19 +15,18 @@
 using BenchmarkTools
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Catalog: align, tiles
+using CalvanaEngine.Catalog: align
 using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Geometry: AARect, AARegion, find_adjacency, find_overlap
 using CalvanaEngine.Power:
     CMOSActivity,
-    activity_names,
     dynamic_channels,
     dynamic_power!,
     power,
     power_models,
     static_power!,
     static_voltage!
-using CalvanaEngine.Vocabulary: PowerModelType
+using CalvanaEngine.Vocabulary: ActivityName, PowerModelType
 using CalvanaEngine.Workload:
     SampleLibrary, ShapedGaussian, TraceData, next_input!, workload
 
@@ -46,20 +45,25 @@ sparse(n) = [AARegion(AARect(2i, 2j, 2i + 1, 2j + 1)) for i in 0:(n - 1) for j i
 diagonal(n) = [AARegion(AARect(2i, 2i, 2i + 1, 2i + 1)) for i in 0:(n - 1)]
 
 """
-    power_chip(n) -> ChipPower, V, F, values, T
+    power_chip(n) -> NamedTuple
 
-An `n` × `n` grid of cores, each cut in four, on two voltage domains by column and one clock,
-with the shipped default power model, set up for power; and inputs for one step: a voltage per
+An `n` × `n` grid of cores, each cut in four, on two voltage domains by column and one clock
+of nominal frequency 2 GHz, with the shipped default power model, set up for power; and
+inputs for one step: `(; chip_power, V, F, values, T, chip, catalog, models)`, a voltage per
 domain, a frequency, the values of three *Activities* on each dynamic *Channel* and a
-temperature per *Tile*. `COMPUTE`
-drives every core, `MEMORY` every other row, `IO` the first row.
+temperature per *Tile*, then what the workloads are set up from. `COMPUTE` drives every
+core, `IO` the first row, `MEMORY` every other row.
 """
 function power_chip(n)
     core(i, j) = "C_$(i)_$(j)"
+    runs(i) = join(
+        ["COMPUTE"; i == 1 ? ["IO"] : String[]; isodd(i) ? ["MEMORY"] : String[]], ", "
+    )
     blocks = join(
         (
             "      - {block: $(core(i, j)), voltage_domain: $(isodd(j) ? "VA" : "VB"), " *
-            "clock_domain: CLK, power_model: default}" for i in 1:n for j in 1:n
+            "clock_domain: CLK, power_model: default, activity: [$(runs(i))]}" for i in 1:n
+            for j in 1:n
         ),
         "\n",
     )
@@ -75,12 +79,14 @@ function power_chip(n)
           voltage_domains: [VA, VB]
           clock_domains: [CLK]
           power_models: [default]
+          activities: [COMPUTE, IO, MEMORY]
         materials:
           silicon: {conductivity: 150, density: 2330, specific_heat: 700}
           air: {conductivity: 1000, density: .inf, specific_heat: .inf}
         stack:
           - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
           - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+        clock_domains: {CLK: {nominal: 2.0e9}}
         tree:
           - socket: S0
             contains:
@@ -95,18 +101,16 @@ function power_chip(n)
         $(sites)
         """)
     (; chip, catalog) = compile(description, floorplan)
-    driven(rows) =
-        reduce(vcat, [tiles(catalog, "/S0/$(core(i, j))") for i in rows for j in 1:n])
-    activities = [:COMPUTE => driven(1:n), :MEMORY => driven(1:2:n), :IO => driven(1:1)]
-    chip_power = power(chip, align(catalog, PowerModelType, power_models()); activities)
-    by_activity = [
+    models = align(catalog, PowerModelType, power_models())
+    chip_power = power(chip, models)
+    by_activity = [    # COMPUTE, IO, MEMORY, by code
         CMOSActivity(1e-9, 0.01, 0.1),
-        CMOSActivity(5e-10, 0.02, 0.05),
         CMOSActivity(2e-10, 0.0, 0.01),
+        CMOSActivity(5e-10, 0.02, 0.05),
     ]
     values = (by_activity[dynamic_channels(chip_power).activity],)
     T = 300 .+ 60 .* ((1:ntiles(chip)) .% 7) ./ 7
-    return chip_power, [0.8, 0.9], [2e9], values, T
+    return (; chip_power, V=[0.8, 0.9], F=[2e9], values, T, chip, catalog, models)
 end
 
 # The power steps are timed on a chip whose step fits the caches, 4,096 Tiles, and on one
@@ -117,28 +121,30 @@ const POWER_SMALL = power_chip(32)
 const POWER_LARGE = power_chip(256)
 
 """
-    steady_workload(chip_power) -> ChipWorkload
+    steady_workload(on) -> ChipWorkload
 
-The workloads of `chip_power`'s *Streams*: one trace holding each at one value for ever, with
-no history, so that a call with one step left writes every *Entry* and delivers it to every
-dynamic *Channel*: a whole event.
+The workloads of the *Streams* of the chip `on`, as `power_chip` returns it: one trace
+holding each at one value for ever, with no history, so that a call with one step left
+writes every *Entry* and delivers it to every dynamic *Channel*: a whole event.
 """
-function steady_workload(chip_power)
-    streams = activity_names(chip_power)
+function steady_workload(on)
+    streams = [:COMPUTE, :IO, :MEMORY]
     idle = CMOSActivity(0.0, 0.0, 0.0)
     trace = TraceData([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams]; idle)
-    return workload(chip_power, [trace => streams]; record=false)
+    workloads = align(on.catalog, ActivityName, [trace => streams])
+    return workload(on.chip, on.models, workloads; record=false)
 end
 
 """
-    stochastic_workload(chip_power) -> ChipWorkload
+    stochastic_workload(on) -> ChipWorkload
 
-The workloads of `chip_power`'s *Streams*: one stochastic workload drawing every *Stream*'s
-sequence from three samples of about 2e5 to 2e6 cycles, one or two to an event, with no
-history; at 2 GHz and steps of 1 ms most calls draw events and mix them into a step.
+The workloads of the *Streams* of the chip `on`, as `power_chip` returns it: one stochastic
+workload drawing every *Stream*'s sequence from three samples of about 2e5 to 2e6 cycles,
+one or two to an event, with no history; at 2 GHz and steps of 1 ms most calls draw events
+and mix them into a step.
 """
-function stochastic_workload(chip_power)
-    streams = activity_names(chip_power)
+function stochastic_workload(on)
+    streams = [:COMPUTE, :IO, :MEMORY]
     samples = [
         (
             value=CMOSActivity(1e-9, 0.01, 0.1),
@@ -157,9 +163,8 @@ function stochastic_workload(chip_power)
         ),
     ]
     w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2], idle=CMOSActivity(0.0, 0.0, 0.0))
-    return workload(
-        chip_power, [w => streams]; record=false, seed=1, nominal_frequency=[2e9]
-    )
+    workloads = align(on.catalog, ActivityName, [w => streams])
+    return workload(on.chip, on.models, workloads; record=false, seed=1)
 end
 
 # Each case is a call with its layout built in, made once when this file is loaded, so that
@@ -220,7 +225,7 @@ const CASES = [
         group="workload",
         name="next_input!, an event, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
-            wl = steady_workload(chip_power)
+            wl = steady_workload(POWER_NOMINAL)
 
             () -> next_input!(wl, F, V, 1, 1e-3)
         end,
@@ -229,7 +234,7 @@ const CASES = [
         group="workload",
         name="next_input!, stochastic, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
-            wl = stochastic_workload(chip_power)
+            wl = stochastic_workload(POWER_NOMINAL)
 
             () -> next_input!(wl, F, V, 1, 1e-3)
         end,
@@ -282,7 +287,7 @@ const CASES = [
         group="workload",
         name="next_input!, an event, 4,096 tiles",
         call=let (chip_power, V, F, values, T) = POWER_SMALL,
-            wl = steady_workload(chip_power)
+            wl = steady_workload(POWER_SMALL)
 
             () -> next_input!(wl, F, V, 1, 1e-3)
         end,
@@ -291,7 +296,7 @@ const CASES = [
         group="workload",
         name="next_input!, an event, 262,144 tiles",
         call=let (chip_power, V, F, values, T) = POWER_LARGE,
-            wl = steady_workload(chip_power)
+            wl = steady_workload(POWER_LARGE)
 
             () -> next_input!(wl, F, V, 1, 1e-3)
         end,
@@ -300,7 +305,7 @@ const CASES = [
         group="workload",
         name="next_input!, stochastic, 4,096 tiles",
         call=let (chip_power, V, F, values, T) = POWER_SMALL,
-            wl = stochastic_workload(chip_power)
+            wl = stochastic_workload(POWER_SMALL)
 
             () -> next_input!(wl, F, V, 1, 1e-3)
         end,

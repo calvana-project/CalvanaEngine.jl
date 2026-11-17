@@ -12,7 +12,7 @@
 # same way, so the model-level calls come before the chip-level ones that call them.
 
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Catalog: align, tiles
+using CalvanaEngine.Catalog: align
 using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Power:
     CMOSActivity,
@@ -31,7 +31,7 @@ using CalvanaEngine.Power:
     power_models,
     static_power!,
     static_voltage!
-using CalvanaEngine.Vocabulary: PowerModelType
+using CalvanaEngine.Vocabulary: ActivityName, PowerModelType
 using CalvanaEngine.Workload:
     AllOf,
     AnyOf,
@@ -49,27 +49,24 @@ using CalvanaEngine.Workload:
 
 # Two voltage domains and two clock domains, and a block under each kind of power model:
 # CORE_0 and CORE_1 under the CMOS model, on the two clocks; ACCEL under the roofline model;
-# MEM under the CMOS model on the second clock; SPARE under no dynamic model.
-const CHIP = """
-    vocabulary:
-      voltage_domains: [VA, VB]
-      clock_domains: [CA, CB]
-      power_models: [default, roofline, none]
-    materials:
-      silicon: {conductivity: 150, density: 2330, specific_heat: 700}
-      air: {conductivity: 1000, density: .inf, specific_heat: .inf}
-    stack:
-      - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
-      - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
-    tree:
-      - socket: S0
-        contains:
-          - {block: CORE_0, voltage_domain: VA, clock_domain: CA, power_model: default}
-          - {block: CORE_1, voltage_domain: VA, clock_domain: CB, power_model: default}
-          - {block: ACCEL, voltage_domain: VB, clock_domain: CA, power_model: roofline}
-          - {block: MEM, voltage_domain: VB, clock_domain: CB, power_model: default}
-          - {block: SPARE, voltage_domain: VA, clock_domain: CA, power_model: none}
-    """
+# MEM under the CMOS model on the second clock; SPARE under no dynamic model. Each block's
+# name, voltage domain, clock domain and power model.
+const BLOCKS = [
+    ("CORE_0", "VA", "CA", "default"),
+    ("CORE_1", "VA", "CB", "default"),
+    ("ACCEL", "VB", "CA", "roofline"),
+    ("MEM", "VB", "CB", "default"),
+    ("SPARE", "VA", "CA", "none"),
+]
+
+# The blocks each Activity runs on: COMPUTE on two clocks, MIXED under two power models.
+const RUNS = Dict(
+    :CORE => ["CORE_0"],
+    :MEMORY => ["MEM"],
+    :COMPUTE => ["CORE_0", "CORE_1"],
+    :ACCEL => ["ACCEL"],
+    :MIXED => ["CORE_0", "ACCEL"],
+)
 
 const FLOORPLAN = """
     floorplan:
@@ -85,70 +82,87 @@ const FLOORPLAN = """
     """
 
 const V, F = [0.8, 0.9], [2e9, 1e9]          # by voltage and by clock domain code
-const NOMINAL = [2e9, 1e9]
 
 const BUSY, QUIET = CMOSActivity(1e-9, 0.01, 0.1), CMOSActivity(1e-10, 0.0, 0.1)
 const FAST = RooflineActivity(; ceq=1e-9, ceq_wait=2e-10, coff=0.01, pact=0.1, knee=2.5e10)
 const WAITING = RooflineActivity(; ceq=0.0, pact=0.1)
 
-"""
-    Chip(chip, catalog, library)
+# The shipped power models, and `NoDynamic` with leakage as `none`, for SPARE.
+const LIBRARY = add_power_model!(
+    power_models(),
+    :none,
+    PowerModel(
+        NoDynamic(),
+        ExponentialLeakageLaw(;
+            icc=1e4,
+            vexp=1.0,
+            vbase=2.0,
+            vnom=0.8,
+            vstep=0.1,
+            tbase=2.0,
+            tnom=318.0,
+            tstep=25.0,
+        ),
+    ),
+)
 
-The compiled chip, its catalog and its power models by name, from which each case sets up
-its power for the *Activities* it runs.
 """
-struct Chip{C,K,L}
-    chip::C
-    catalog::K
-    library::L
+    chip_document(names) -> String
+
+The chip document of `BLOCKS`, its clocks at the nominal frequencies 2 GHz and 1 GHz, with
+the *Activities* `names` given to the blocks `RUNS` says each runs on.
+"""
+function chip_document(names)
+    blocks = map(BLOCKS) do (block, voltage, clock, model)
+        runs = [name for name in names if block in RUNS[name]]
+        activity = isempty(runs) ? "" : ", activity: [$(join(runs, ", "))]"
+        return "      - {block: $(block), voltage_domain: $(voltage), clock_domain: " *
+               "$(clock), power_model: $(model)$(activity)}\n"
+    end
+    return "vocabulary:\n" *
+           "  voltage_domains: [VA, VB]\n" *
+           "  clock_domains: [CA, CB]\n" *
+           "  power_models: [default, roofline, none]\n" *
+           "  activities: [$(join(names, ", "))]\n" *
+           "materials:\n" *
+           "  silicon: {conductivity: 150, density: 2330, specific_heat: 700}\n" *
+           "  air: {conductivity: 1000, density: .inf, specific_heat: .inf}\n" *
+           "stack:\n" *
+           "  - {layer: DIE, material: silicon, thickness: 0.7, datum: true}\n" *
+           "  - {layer: AMBIENT, material: air, thickness: 1, on: DIE}\n" *
+           "clock_domains: {CA: {nominal: 2.0e9}, CB: {nominal: 1.0e9}}\n" *
+           "tree:\n" *
+           "  - socket: S0\n" *
+           "    contains:\n" *
+           join(blocks)
 end
 
 """
-    built_chip() -> Chip
+    built(names) -> NamedTuple
 
-Compile `CHIP` on `FLOORPLAN`, with the shipped power models and `NoDynamic` as `none`.
+The chip whose blocks run the *Activities* `names`, compiled on `FLOORPLAN`, `(; chip,
+catalog, models)`: its power models by code, from `LIBRARY`.
 """
-function built_chip()
-    (; chip, catalog) = compile(parse_config(CHIP), parse_floorplan(FLOORPLAN))
-    leakage = ExponentialLeakageLaw(;
-        icc=1e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0
+function built(names)
+    (; chip, catalog) = compile(
+        parse_config(chip_document(names)), parse_floorplan(FLOORPLAN)
     )
-    library = add_power_model!(power_models(), :none, PowerModel(NoDynamic(), leakage))
-    return Chip(chip, catalog, library)
+    return (; chip, catalog, models=align(catalog, PowerModelType, LIBRARY))
 end
 
 """
-    chip_power(c::Chip, names) -> ChipPower
-
-The power of `c` with the *Activities* of `names` driving their blocks: `:CORE` CORE_0,
-`:MEMORY` MEM, `:COMPUTE` CORE_0 and CORE_1 (two clocks), `:ACCEL` ACCEL, and `:MIXED` CORE_0
-and ACCEL (two power models, one clock).
-"""
-function chip_power(c::Chip, names)
-    on(blocks...) = reduce(vcat, [tiles(c.catalog, "/S0/$(b)") for b in blocks])
-    blocks = Dict(
-        :CORE => on("CORE_0"),
-        :MEMORY => on("MEM"),
-        :COMPUTE => on("CORE_0", "CORE_1"),
-        :ACCEL => on("ACCEL"),
-        :MIXED => on("CORE_0", "ACCEL"),
-    )
-    activities = [name => blocks[name] for name in names]
-    return power(c.chip, align(c.catalog, PowerModelType, c.library); activities)
-end
-
-"""
-    workload_call(c::Chip, workloads; settings...) -> Function
+    workload_call(workloads; settings...) -> Function
 
 A call of `next_input!` on the workload of `workloads`, pairs of a workload and the names of
-the *Streams* it runs, set up on `c` with `settings` passed to `workload`, one step a call.
+the *Streams* it runs, set up on the chip whose blocks run them with `settings` passed to
+`workload`, one step a call.
 """
-function workload_call(c::Chip, workloads; settings...)
-    names = reduce(vcat, [last(pair) for pair in workloads])
+function workload_call(workloads; settings...)
+    on = built(reduce(vcat, [last(pair) for pair in workloads]))
     wl = workload(
-        chip_power(c, names),
-        workloads;
-        nominal_frequency=NOMINAL,
+        on.chip,
+        on.models,
+        align(on.catalog, ActivityName, workloads);
         seed=1,
         record=false,
         at_end=:restart,
@@ -183,18 +197,19 @@ function samples(kinds...)
 end
 
 """
-    cases(c::Chip) -> Vector{Pair{String,Function}}
+    cases() -> Vector{Pair{String,Function}}
 
 Every call measured, by the name it is reported under: the dynamic and static models' own
 steps, the chip's power steps, and `next_input!` for each kind of workload and of *Stream*.
 """
-function cases(c::Chip)
+function cases()
     phases = [0.0015 => BUSY, 0.0004 => QUIET]
     trace = TraceData([repeat(phases, 1000)]; idle=QUIET)
     library = SampleLibrary(samples(:cycles, :cycles); mix=[1 => 0.8, 2 => 0.2], idle=QUIET)
     kernel = (ops=4e6, bytes=8e6)
-    both = chip_power(c, [:CORE, :ACCEL])
-    T = fill(330.0, ntiles(c.chip))
+    on = built([:CORE, :ACCEL])
+    both = power(on.chip, on.models)
+    T = fill(330.0, ntiles(on.chip))
     static = models(both)[1].static
     n = length(static.scale)    # the static model's *Channels*
     return [
@@ -224,17 +239,21 @@ function cases(c::Chip)
         "dynamic_power!, the chip" =>
             let values = activity_values(
                     workload(
-                        both,
-                        [
-                            trace => [:CORE],
-                            RooflineKernels(
-                                [(kernel..., value=FAST)];
-                                per_cycle=4,
-                                bandwidth=10e9,
-                                idle=WAITING,
-                            ) => [:ACCEL],
-                        ];
-                        nominal_frequency=NOMINAL,
+                        on.chip,
+                        on.models,
+                        align(
+                            on.catalog,
+                            ActivityName,
+                            [
+                                trace => [:CORE],
+                                RooflineKernels(
+                                    [(kernel..., value=FAST)];
+                                    per_cycle=4,
+                                    bandwidth=10e9,
+                                    idle=WAITING,
+                                ) => [:ACCEL],
+                            ],
+                        );
                         record=false,
                     ),
                 )
@@ -243,40 +262,29 @@ function cases(c::Chip)
         "static_voltage!, the chip" => () -> static_voltage!(both, V),
         "static_power!, the chip" => () -> static_power!(both, T),
         # The workloads, each kind of requirement, barrier and Stream.
-        "next_input!, TraceData of seconds" => workload_call(c, [trace => [:CORE]]),
-        "next_input!, TraceData of cycles and seconds" => workload_call(
-            c,
-            [
-                TraceData(
-                    [repeat([BUSY => Cycles(3e6), QUIET => Seconds(4e-4)], 1000)];
-                    idle=QUIET,
-                ) => [:CORE],
-            ],
-        ),
-        "next_input!, TraceData with barriers" => workload_call(
-            c,
-            [
-                TraceData(
+        "next_input!, TraceData of seconds" => workload_call([trace => [:CORE]]),
+        "next_input!, TraceData of cycles and seconds" => workload_call([
+            TraceData(
+                [repeat([BUSY => Cycles(3e6), QUIET => Seconds(4e-4)], 1000)];
+                idle=QUIET,
+            ) => [:CORE],
+        ],),
+        "next_input!, TraceData with barriers" => workload_call([
+            TraceData(
+                [
+                    [Quantum(BUSY, Cycles(2e6), (2 => k - 1,)) for k in 1:1000],
                     [
-                        [Quantum(BUSY, Cycles(2e6), (2 => k - 1,)) for k in 1:1000],
-                        [
-                            Quantum(
-                                QUIET,
-                                Seconds(8e-4),
-                                (AnyOf(1 => k - 1, AllOf(1 => k)),),
-                            ) for k in 1:1000
-                        ],
-                    ];
-                    idle=QUIET,
-                ) => [:CORE, :MEMORY],
-            ],
-        ),
+                        Quantum(QUIET, Seconds(8e-4), (AnyOf(1 => k - 1, AllOf(1 => k)),)) for k in 1:1000
+                    ],
+                ];
+                idle=QUIET,
+            ) => [:CORE, :MEMORY],
+        ],),
         "next_input!, TraceData, Entries linked" =>
-            workload_call(c, [trace => [:COMPUTE]]; multiclock=:link),
+            workload_call([trace => [:COMPUTE]]; multiclock=:link),
         "next_input!, TraceData, Entries duplicated" =>
-            workload_call(c, [trace => [:COMPUTE]]; multiclock=:duplicate),
+            workload_call([trace => [:COMPUTE]]; multiclock=:duplicate),
         "next_input!, TraceData, restarting together" => workload_call(
-            c,
             [
                 TraceData(
                     [repeat([0.0015 => BUSY], 3), repeat([0.0007 => QUIET], 5)];
@@ -285,55 +293,40 @@ function cases(c::Chip)
             ];
             at_end=:restart_together,
         ),
-        "next_input!, Reroute of a TraceData" => workload_call(
-            c,
-            [
-                Reroute(trace, RooflineActivity) do x, _, _
-                    return RooflineActivity(; ceq=x.ceq, coff=x.coff, pact=x.pact)
-                end => [:MIXED],
-            ],
-        ),
-        "next_input!, SampleLibrary of cycles" => workload_call(c, [library => [:CORE]]),
-        "next_input!, SampleLibrary of cycles and seconds" => workload_call(
-            c,
-            [
-                SampleLibrary(
-                    samples(:cycles, :seconds, :cycles);
-                    mix=[1 => 0.5, 2 => 0.3, 3 => 0.2],
-                    idle=QUIET,
-                ) => [:CORE],
-            ],
-        ),
+        "next_input!, Reroute of a TraceData" => workload_call([
+            Reroute(trace, RooflineActivity) do x, _, _
+                return RooflineActivity(; ceq=x.ceq, coff=x.coff, pact=x.pact)
+            end => [:MIXED],
+        ],),
+        "next_input!, SampleLibrary of cycles" => workload_call([library => [:CORE]]),
+        "next_input!, SampleLibrary of cycles and seconds" => workload_call([
+            SampleLibrary(
+                samples(:cycles, :seconds, :cycles);
+                mix=[1 => 0.5, 2 => 0.3, 3 => 0.2],
+                idle=QUIET,
+            ) => [:CORE],
+        ],),
         "next_input!, SampleLibrary, Entries linked" =>
-            workload_call(c, [library => [:COMPUTE]]; multiclock=:link),
-        "next_input!, RooflineKernels, one piece" => workload_call(
-            c,
-            [
-                RooflineKernels(
-                    repeat(
-                        [(kernel..., value=FAST), (ops=2e6, bytes=1.6e7, value=FAST)],
-                        500,
-                    );
-                    per_cycle=4,
-                    bandwidth=10e9,
-                    idle=WAITING,
-                ) => [:ACCEL],
-            ],
-        ),
-        "next_input!, RooflineKernels, core and memory apart" => workload_call(
-            c,
-            [
-                RooflineKernels(
-                    fill((kernel..., core=BUSY, memory=BUSY), 1000);
-                    per_cycle=4,
-                    bandwidth=10e9,
-                    form=:split,
-                    idle=QUIET,
-                ) => [:CORE, :MEMORY],
-            ],
-        ),
+            workload_call([library => [:COMPUTE]]; multiclock=:link),
+        "next_input!, RooflineKernels, one piece" => workload_call([
+            RooflineKernels(
+                repeat([(kernel..., value=FAST), (ops=2e6, bytes=1.6e7, value=FAST)], 500);
+                per_cycle=4,
+                bandwidth=10e9,
+                idle=WAITING,
+            ) => [:ACCEL],
+        ],),
+        "next_input!, RooflineKernels, core and memory apart" => workload_call([
+            RooflineKernels(
+                fill((kernel..., core=BUSY, memory=BUSY), 1000);
+                per_cycle=4,
+                bandwidth=10e9,
+                form=:split,
+                idle=QUIET,
+            ) => [:CORE, :MEMORY],
+        ],),
         "next_input!, two workloads together" =>
-            workload_call(c, [trace => [:CORE], library => [:MEMORY]]),
+            workload_call([trace => [:CORE], library => [:MEMORY]]),
     ]
 end
 
@@ -361,6 +354,6 @@ function bytes_after_a_fold(call)
     return cld(@allocated(repeated(call, 100)), 100)
 end
 
-for (name, call) in cases(built_chip())
+for (name, call) in cases()
     println(name, '\t', bytes_after_a_fold(call))
 end

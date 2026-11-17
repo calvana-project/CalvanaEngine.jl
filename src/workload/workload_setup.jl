@@ -8,18 +8,24 @@
 # `docs/src/workload/structure.md`.
 
 """
-    workload(chip_power::ChipPower, workloads::AbstractVector{<:Pair}; multiclock=nothing,
-             at_end=:idle, until=:last, nominal_frequency=nothing, seed=nothing,
-             record=true) -> ChipWorkload
+    workload(chip::CompiledChip, models::AbstractVector, workloads::AbstractVector{<:Pair};
+             multiclock=nothing, at_end=:idle, until=:last, seed=nothing, record=true)
+        -> ChipWorkload
 
-Set up the workloads that write the *Activity* values of `chip_power`'s *Streams*, once, and
+Set up the workloads that write the *Activity* values of `chip`'s *Streams*, once, and
 return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance and
-[`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!) to read.
+[`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!) to read from the [`power`](@ref
+CalvanaEngine.Power.power)`(chip, models)` sets up.
 
-- **`workloads`** pairs each workload with the *Streams* it runs, by the names of the
-  *Activities* [`power`](@ref CalvanaEngine.Power.power) was given, each with its settings
-  where it has any: `[trace => [:COMPUTE => (at_end = :restart,), :MEMORY], stochastic =>
-  [:IO]]`. A workload numbers its *Streams* in that order. A *Stream*'s settings are:
+- **`models`** is what `power` takes: the power models by code, as
+  [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
+  returns them.
+- **`workloads`** pairs each workload with the *Streams* it runs, each with its settings
+  where it has any, as `align(catalog, ActivityName, workloads)` returns them from the
+  *Activities*' names: `align(catalog, ActivityName, [trace => [:COMPUTE => (at_end =
+  :restart,)], library => [:IO]])`. A *Stream* is then its *Activity*'s code, the column of
+  the chip's [`activity_map`](@ref CalvanaEngine.Compile.activity_map). A workload numbers
+  its *Streams* in the order it is given them. A *Stream*'s settings are:
   - **`multiclock`**, how a *Stream* on more than one clock domain runs: `:duplicate`, each
     *Entry* running its sequence at its own pace, or `:link`, its *Entries* waiting for each
     other at each *Quantum*'s end, the faster holding the idle value meanwhile;
@@ -40,10 +46,6 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   has reached every number of ends once it ends, so that `n` waits for the *Streams* that
   repeat; so has one whose repetition takes no time, ending where it started, which is not
   started again.
-- **`nominal_frequency`** holds each clock domain's nominal frequency, in Hz, by code, as `F`
-  is passed to [`next_input!`](@ref): what progress is measured at (see [`report`](@ref)).
-  It changes no timing. Left out, or `NaN` for a clock domain, an *Entry*'s is unknown, and
-  the progress its *Quanta* of [`Cycles`](@ref) make is `NaN`; see `report`.
 - **`seed`**, an integer, makes every workload's random numbers reproducible: each is given a
   seed of its own, derived from it, from which a workload that draws builds its generators.
   Left out, the seeds are drawn at random.
@@ -57,18 +59,25 @@ The *Entries*:
   the clock domains' codes, and writes one value for each.
 - **Each *Entry*'s values go to every dynamic *Channel* of its *Stream* and clock**, whatever
   their voltage domain and power model.
-- **A *Stream* on no clock domain gets no *Entry***, and is warned about, naming it: its
-  *Activity* drives no *Tile* with a dynamic power model, so nothing it gives reaches power, and
-  a barrier on it passes at once.
+- **Each *Entry*'s nominal frequency is its clock domain's**, as the chip document gives it
+  ([`nominal`](@ref CalvanaEngine.Compile.nominal)): what progress is measured at (see
+  [`report`](@ref)). It changes no timing; where the document gives none, the progress its
+  *Quanta* of [`Cycles`](@ref) make is `NaN`.
+- **A *Stream* on no clock domain gets no *Entry***, and is warned about: its *Activity*
+  drives no *Tile* with a dynamic power model, so nothing it gives reaches power, and a
+  barrier on it passes at once.
+- **An *Activity* no workload runs** is accepted where it drives no dynamic *Channel*, such
+  as one no *Leaf* runs; one that drives some is refused.
 
 Each workload is built by [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`,
 with the `setup` described there; how its *Entries* wait for each other is the workload's.
 
 # Errors
 
-Throws `ArgumentError`, naming the *Streams*:
+Throws `ArgumentError`, naming the *Streams* by code:
 
-- where a *Stream* is no *Activity* of `chip_power`, is run by two workloads, or by none;
+- where `models` or `workloads` were aligned for another compiled chip;
+- where an *Activity* drives dynamic *Channels* and no workload runs it;
 - where a power model a *Stream* drives reads *Activity* values of a type its workload does
   not write, naming both types;
 - where a *Stream* runs on more than one clock domain and `multiclock` says nothing of it, or
@@ -89,6 +98,8 @@ A core whose one *Activity* replays a trace, set up and stepped:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, dynamic_power!, power, power_models
 
+julia> using CalvanaEngine.Vocabulary: ActivityName
+
 julia> using CalvanaEngine.Workload: TraceData, activity_values, next_input!, workload
 
 julia> description = parse_config(\"\"\"
@@ -96,14 +107,16 @@ julia> description = parse_config(\"\"\"
          voltage_domains: [VDD]
          clock_domains: [CLK]
          power_models: [default]
+         activities: [COMPUTE]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: {nominal: 2.0e9, matching: "**"}}
        tree:
-         - {block: CORE, voltage_domain: VDD, clock_domain: CLK, power_model: default}
+         - {block: CORE, voltage_domain: VDD, power_model: default, activity: COMPUTE}
        \"\"\");
 
 julia> floorplan = parse_floorplan(\"\"\"
@@ -116,46 +129,46 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile(description, floorplan);
 
-julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
-                          activities=[:COMPUTE => tiles(catalog, "/CORE")]);
+julia> models = align(catalog, PowerModelType, power_models());
+
+julia> chip_power = power(chip, models);
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 
 julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
-julia> wl = workload(chip_power, [trace => [:COMPUTE]])
+julia> workloads = align(catalog, ActivityName, [trace => [:COMPUTE]]);
+
+julia> wl_manager = workload(chip, models, workloads)
 ChipWorkload: 1 workload, 1 Stream, 1 Entry
 
-julia> next_input!(wl, [2e9], [0.8], 100, 1e-3)    # F and V by code; steps of 1 ms
+julia> next_input!(wl_manager, [2e9], [0.8], 100, 1e-3)    # F and V by code; steps of 1 ms
 2
 
-julia> dynamic_power!(chip_power, [0.8], [2e9], activity_values(wl))    # the core, in W
+julia> dynamic_power!(chip_power, [0.8], [2e9], activity_values(wl_manager))    # in W
 1-element Vector{Float64}:
  1.2800000000000002
 ```
 """
 function workload(
-    chip_power::ChipPower,
+    chip::CompiledChip,
+    models::AbstractVector,
     workloads::AbstractVector{<:Pair};
+    # The run-wide settings are keywords, and a scenario's arrive as a NamedTuple splatted
+    # into them. A settings type of its own would be the better form if several stages came
+    # to share one set, such as the simulation and the workload.
     multiclock=nothing,
     at_end=:idle,
     until=:last,
-    nominal_frequency::Union{Nothing,AbstractVector{<:Real}}=nothing,
     seed::Union{Nothing,Integer}=nothing,
     record::Bool=true,
 )
-    names = activity_names(chip_power)
-    channels = dynamic_channels(chip_power)
-    power_models = models(chip_power)
-    clocks = _clocks(chip_power)
-    streams, settings = _resolve(workloads, names, clocks, multiclock, at_end)
-    _feeders(streams, names)
     _check_until(until)
-    seeds = _seeds(seed, length(workloads))
-    setups = [
-        _setup(w, streams[i], names, clocks, settings[i], nominal_frequency, seeds[i]) for
-        (i, (w, _)) in enumerate(workloads)
-    ]
+    (; streams, settings, setups, channels) = _prepare(
+        chip, models, workloads, multiclock, at_end, seed
+    )
+    _refuse_unfed(streams, channels)
+    power_models = [models[code] for code in used_codes(chip, PowerModelType)]
 
     # Each dynamic Channel is fed by the Entry of its Stream and clock, through a delivery its
     # model accepts; the Channels are numbered within each model.
@@ -169,12 +182,12 @@ function workload(
     feeds = [[Tuple{Int,Int}[] for _ in power_models] for _ in workloads]
     problems = String[]
     for k in eachindex(channels.activity)
-        name, j = names[channels.activity[k]], channels.model[k]
-        i, e = entry_of[(name, channels.clock[k])]
+        code, j = channels.activity[k], channels.model[k]
+        i, e = entry_of[(code, channels.clock[k])]
         reads = activity_type(power_models[j].dynamic)
         if isnothing(_delivery(workloads[i].first, reads))
             message =
-                "the Stream `:$(name)` drives $(nameof(typeof(power_models[j].dynamic))), " *
+                "the Stream $(code) drives $(nameof(typeof(power_models[j].dynamic))), " *
                 "which reads $(nameof(reads)); its workload writes " *
                 "$(nameof(_written_type(workloads[i].first)))"
             message in problems || push!(problems, message)
@@ -224,24 +237,75 @@ function workload(
 end
 
 """
-    instantiate(w, chip_power::ChipPower, streams::AbstractVector; seed=nothing)
+    _prepare(chip::CompiledChip, models::AbstractVector, workloads::AbstractVector{<:Pair},
+             multiclock, at_end, seed) -> NamedTuple
 
-Return `w` built for the *Entries* of `chip_power`'s *Streams* `streams`, as
-[`workload`](@ref) builds it for them: the `setup` is derived from the chip's power, with
-`streams` and `seed` as `workload` takes them, then given to `instantiate(w, setup)`.
-For building a workload by hand, such as in a test or an example; given the same `seed`, it is
-the workload `workload(chip_power, [w => streams]; seed)` builds.
+Resolve and check the *Streams* of `workloads` on `chip`, as [`workload`](@ref) does before
+it routes them to `power`'s *Channels*, and return `(; streams, settings, setups,
+channels)`: each workload's *Streams*, by code, their resolved settings, what each workload
+is built with, and the dynamic *Channels* of `chip` under `models`.
+"""
+function _prepare(chip, models, workloads, multiclock, at_end, seed)
+    _refuse_other_chip(chip, workloads)
+    channels = dynamic_channels(chip, models)
+    clocks = _clocks(channels, size(activity_map(chip), 2))
+    streams, settings = _resolve(workloads, clocks, multiclock, at_end)
+    seeds = _seeds(seed, length(workloads))
+    nominal_frequency = nominal(chip, ClockDomain)
+    setups = [
+        _setup(w, streams[i], clocks, settings[i], nominal_frequency, seeds[i]) for
+        (i, (w, _)) in enumerate(workloads)
+    ]
+    return (; streams, settings, setups, channels)
+end
 
-Throws `ArgumentError` as `workload` does, except that the *Activities* `streams` leaves out
-are not refused: a workload built by hand need not run them all.
+"""
+    _refuse_other_chip(chip::CompiledChip, workloads::AbstractVector) -> Nothing
+
+Throw `ArgumentError` where `workloads` was aligned for a compiled chip other than `chip`,
+or holds no chip to tell.
+"""
+function _refuse_other_chip(chip::CompiledChip, workloads::AbstractVector)
+    # Identity, not equality: only the very chip the Streams were aligned with is known to
+    # code its Activities as they assume.
+    hasproperty(workloads, :chip) && workloads.chip === chip && return nothing
+    return throw(
+        ArgumentError(
+            "the workloads were not aligned for this chip; align them with the catalog " *
+            "compiled with it: `align(catalog, ActivityName, workloads)`",
+        ),
+    )
+end
+
+"""
+    instantiate(chip::CompiledChip, models::AbstractVector,
+    workloads::AbstractVector{<:Pair}; seed=nothing)
+
+Return the one workload of `workloads` built for the *Entries* of its *Streams* on `chip`,
+as [`workload`](@ref) builds it: `workloads` is as `workload` takes it, holding one pair;
+the `setup` is derived from the chip, with `seed` as `workload` takes it, then given to
+`instantiate(w, setup)`. For building a workload by hand, such as in a test or an example;
+given the same `seed`, it is the workload `workload(chip, models, workloads; seed)` builds.
+
+Throws `ArgumentError` as `workload` does, except that an *Activity* `workloads` leaves out
+is not refused, and where `workloads` holds more than one pair.
 """
 function instantiate(
-    w, chip_power::ChipPower, streams::AbstractVector; seed::Union{Nothing,Integer}=nothing
+    chip::CompiledChip,
+    models::AbstractVector,
+    workloads::AbstractVector{<:Pair};
+    seed::Union{Nothing,Integer}=nothing,
 )
+    length(workloads) == 1 || throw(
+        ArgumentError(
+            "`instantiate` builds one workload, and $(length(workloads)) were given; " *
+            "build each on its own, or set them all up with `workload`",
+        ),
+    )
     # How the Entries run, end and are counted is the manager's, and the model is told none of
     # it: any `multiclock` lets a Stream on several clocks through to be built.
-    setup = _alone(w, chip_power, streams, :duplicate, :idle, nothing, seed).setup
-    return instantiate(w, _model_setup(setup))
+    (; setups) = _prepare(chip, models, workloads, :duplicate, :idle, seed)
+    return instantiate(first(only(workloads)), _model_setup(only(setups)))
 end
 
 """
@@ -255,19 +319,17 @@ the manager's.
 _model_setup(setup::NamedTuple) = (; setup.nstreams, setup.stream, setup.seed)
 
 """
-    _setup(w, streams::Vector{Symbol}, names::Vector{Symbol},
-           clocks::Vector{Vector{Int}}, settings::Vector{<:NamedTuple}, nominal, seed)
-        -> NamedTuple
+    _setup(w, streams::Vector{Int}, clocks::Vector{Vector{Int}},
+           settings::Vector{<:NamedTuple}, nominal, seed) -> NamedTuple
 
-Return what `w` is built with for the *Streams* `streams`, whose resolved `settings` are given:
-`(; nstreams, stream, clock, nominal_frequency, seed, multiclock, idle)`, its *Entries* each
-*Stream* on its `clocks` in code order, each *Entry*'s nominal frequency from `nominal`, by
-clock code, `NaN` where there is none, and for each *Stream* its flag, `:duplicate` where it
-gives none, and its idle value.
+Return what `w` is built with for the *Streams* `streams`, by code, whose resolved
+`settings` are given: `(; nstreams, stream, clock, nominal_frequency, seed, multiclock,
+idle)`, its *Entries* each *Stream* on the clock domains `clocks` gives its code, in code
+order, each *Entry*'s nominal frequency from `nominal`, by clock code, `NaN` where there is
+none, and for each *Stream* its flag, `:duplicate` where it gives none, and its idle value.
 """
-function _setup(w, streams, names, clocks, settings, nominal, seed)
-    index = Dict(name => a for (a, name) in enumerate(names))
-    entries = [(s, c) for (s, name) in enumerate(streams) for c in clocks[index[name]]]
+function _setup(w, streams, clocks, settings, nominal, seed)
+    entries = [(s, c) for (s, code) in enumerate(streams) for c in clocks[code]]
     _warn_no_entry(streams, entries)
     T = _written_type(w)
     return (;
@@ -338,15 +400,15 @@ function _mixed_by_default(T::Type)
 end
 
 """
-    _warn_no_entry(streams::Vector{Symbol}, entries) -> Nothing
+    _warn_no_entry(streams::Vector{Int}, entries) -> Nothing
 
 Warn, naming them, of the *Streams* among `streams` that `entries`, each a *Stream*'s number and
 a clock domain's code, give no *Entry*.
 """
 function _warn_no_entry(streams, entries)
-    alone = [name for (s, name) in enumerate(streams) if !any(e -> first(e) == s, entries)]
+    alone = [code for (s, code) in enumerate(streams) if !any(e -> first(e) == s, entries)]
     isempty(alone) && return nothing
-    @warn "the Streams $(join(("`:$(name)`" for name in alone), ", ")) are on no clock " *
+    @warn "the Streams $(join(alone, ", ")) are on no clock " *
         "domain and get no Entry: nothing they give reaches power, and a barrier on them " *
         "passes at once. On a chip, an Activity is on the clock domains of the Tiles it " *
         "drives with a dynamic power model."
@@ -354,52 +416,35 @@ function _warn_no_entry(streams, entries)
 end
 
 """
-    _alone(w, chip_power::ChipPower, streams, multiclock, at_end, nominal, seed) -> NamedTuple
-    _alone(w, names::Vector{Symbol}, clocks, streams, multiclock, at_end, nominal, seed)
+    _alone(w, streams, clocks::Vector{Vector{Int}}, multiclock, at_end, nominal, seed)
+        -> NamedTuple
 
-Resolve and check `streams` for `w` alone, as [`workload`](@ref) does, except that not every
-*Activity* need be run, and return `(; streams, settings, setup)`: the *Streams*' names, their
-resolved settings, and what `w` is built with. The *Activities* are `chip_power`'s, or `names`,
-each on the clock domains of `clocks` at its place.
+Resolve and check `streams` for `w` alone, as [`workload`](@ref) does, and return `(;
+streams, settings, setup)`: the *Streams*' codes, their resolved settings, and what `w` is
+built with. `clocks` holds the clock domains each *Stream* runs on, by its code.
 """
-function _alone(w, chip_power::ChipPower, streams, multiclock, at_end, nominal, seed)
-    return _alone(
-        w,
-        activity_names(chip_power),
-        _clocks(chip_power),
-        streams,
-        multiclock,
-        at_end,
-        nominal,
-        seed,
-    )
-end
-function _alone(
-    w, names::Vector{Symbol}, clocks, streams, multiclock, at_end, nominal, seed
-)
-    resolved, settings = _resolve([w => streams], names, clocks, multiclock, at_end)
-    _feeders(resolved, names; every=false)
+function _alone(w, streams, clocks, multiclock, at_end, nominal, seed)
+    resolved, settings = _resolve([w => streams], clocks, multiclock, at_end)
     setup = _setup(
-        w, only(resolved), names, clocks, only(settings), nominal, only(_seeds(seed, 1))
+        w, only(resolved), clocks, only(settings), nominal, only(_seeds(seed, 1))
     )
     return (; streams=only(resolved), settings=only(settings), setup)
 end
 
 """
-    _clocks(chip_power::ChipPower) -> Vector{Vector{Int}}
+    _clocks(channels::NamedTuple, n::Int) -> Vector{Vector{Int}}
 
-Return the clock domain codes of each *Activity*'s dynamic *Channels*, in code order, the
-*Activities* in the order of `activity_names(chip_power)`.
+Return the clock domain codes of each of `n` *Activities*' dynamic *Channels*, sorted, by
+*Activity* code; none for an *Activity* with no dynamic *Channel*.
 """
-function _clocks(chip_power::ChipPower)
-    channels = dynamic_channels(chip_power)
+function _clocks(channels::NamedTuple, n::Int)
     return [
         sort!(
             unique(
                 channels.clock[k] for
                 k in eachindex(channels.clock) if channels.activity[k] == a
             ),
-        ) for a in eachindex(activity_names(chip_power))
+        ) for a in 1:n
     ]
 end
 
@@ -415,52 +460,59 @@ function _seeds(seed, n::Int)
 end
 
 """
-    _feeders(streams::Vector{Vector{Symbol}}, names::Vector{Symbol}; every=true) -> Nothing
+    _refuse_unfed(streams::Vector{Vector{Int}}, channels::NamedTuple) -> Nothing
 
-Throw `ArgumentError` where a *Stream* of `streams`, each workload's, is none of `names`, or is
-run twice; and, where `every`, where one of `names` is run by none.
+Throw `ArgumentError` naming every *Activity* that drives a dynamic *Channel* of `channels`
+and that no workload runs: no *Stream* of `streams`, each workload's, has its code.
 """
-function _feeders(streams::Vector{Vector{Symbol}}, names::Vector{Symbol}; every::Bool=true)
-    fed, unknown, twice = Set{Symbol}(), Symbol[], Symbol[]
-    for given in streams, name in given
-        name in names || (push!(unknown, name); continue)
-        name in fed ? push!(twice, name) : push!(fed, name)
-    end
-    unfed = every ? [name for name in names if !(name in fed)] : Symbol[]
-    problems = String[]
-    listing(streams) = join(("`:$(name)`" for name in unique(streams)), ", ")
-    isempty(unknown) || push!(
-        problems,
-        "the Streams $(listing(unknown)) are no Activity of the chip's power, whose " *
-        "Activities are $(listing(names))",
+function _refuse_unfed(streams, channels)
+    fed = Set(Iterators.flatten(streams))
+    unfed = sort!(unique(a for a in channels.activity if !(a in fed)))
+    isempty(unfed) || throw(
+        ArgumentError(
+            "the Streams $(join(unfed, ", ")) are run by no workload, and drive tiles " *
+            "with a dynamic power model; give each a workload",
+        ),
     )
-    isempty(twice) || push!(problems, "the Streams $(listing(twice)) are run twice")
-    isempty(unfed) ||
-        push!(problems, "the Streams $(listing(unfed)) are run by no workload")
-    isempty(problems) || throw(ArgumentError(join(problems, "; ")))
     return nothing
 end
 
 """
-    _resolve(workloads, names::Vector{Symbol}, clocks::Vector{Vector{Int}}, multiclock, at_end)
-        -> Tuple{Vector{Vector{Symbol}},Vector{Vector{NamedTuple}}}
+    _refuse_twice(codes::Vector{Int}) -> Nothing
 
-Return each workload's *Streams*, by name, and each *Stream*'s settings, `(; multiclock, at_end,
-idle)`: what it is given, else the default `multiclock` and `at_end` give, else, for the idle
-value, its workload's. Throw `ArgumentError` where a *Stream* is given as neither a name nor a
-name and its settings, or where the settings are refused (see [`workload`](@ref)).
+Throw `ArgumentError` naming every *Stream* code listed more than once in `codes`.
 """
-function _resolve(workloads, names, clocks, multiclock, at_end)
+function _refuse_twice(codes::Vector{Int})
+    twice = sort!(unique(c for (i, c) in enumerate(codes) if c in view(codes, 1:(i - 1))))
+    isempty(twice) || throw(
+        ArgumentError(
+            "the Streams $(join(twice, ", ")) are listed more than once; each is run once",
+        ),
+    )
+    return nothing
+end
+
+"""
+    _resolve(workloads, clocks::Vector{Vector{Int}}, multiclock, at_end)
+        -> Tuple{Vector{Vector{Int}},Vector{Vector{NamedTuple}}}
+
+Return each workload's *Streams*, by code, and each *Stream*'s settings, `(; multiclock,
+at_end, idle)`: what it is given, else the default `multiclock` and `at_end` give, else, for
+the idle value, its workload's. `clocks` holds each *Stream*'s clock domains, by its code.
+Throw `ArgumentError` where a *Stream* is given as neither a code nor a code and its
+settings, or where the settings are refused (see [`workload`](@ref)).
+"""
+function _resolve(workloads, clocks, multiclock, at_end)
     _check_value(:multiclock, multiclock, (nothing, :duplicate, :link), "the default")
     _check_value(:at_end, at_end, _ENDS, "the default")
-    streams = Vector{Symbol}[]
+    streams = Vector{Int}[]
     settings = Vector{NamedTuple}[]
     for (w, given) in workloads
         pairs = [_named(stream) for stream in given]
         push!(streams, first.(pairs))
         push!(settings, [_settings(w, stream, multiclock, at_end) for stream in pairs])
     end
-    _check_settings(names, clocks, workloads, streams, settings)
+    _check_settings(clocks, workloads, streams, settings)
     return streams, settings
 end
 
@@ -468,19 +520,23 @@ end
 const _ENDS = (:restart, :restart_together, :hold, :idle)
 
 """
-    _named(stream) -> Pair{Symbol,<:NamedTuple}
+    _named(stream) -> Pair{Int,<:NamedTuple}
 
-Return `stream` as its name and its settings, a bare name taking none; throw `ArgumentError`
-where it is neither.
+Return `stream` as its code and its settings, a bare code taking none; throw `ArgumentError`
+where it is neither, or its code is not a positive integer.
 """
-_named(name::Symbol) = name => (;)
-_named(stream::Pair{Symbol,<:NamedTuple}) = stream
+_named(code::Integer) = _named(code => (;))
+function _named(stream::Pair{<:Integer,<:NamedTuple})
+    code, settings = stream
+    code > 0 ||
+        throw(ArgumentError("a Stream's code is a positive integer; $(code) was given"))
+    return Int(code) => settings
+end
 function _named(stream)
     return throw(
         ArgumentError(
-            "a Stream is given as $(_as_written(stream)); give its name, such as " *
-            "`:COMPUTE`, or its name and settings, such as " *
-            "`:COMPUTE => (at_end = :restart,)`",
+            "a Stream is given as $(_as_written(stream)); give its code, such as `1`, or " *
+            "its code and settings, such as `1 => (at_end = :restart,)`",
         ),
     )
 end
@@ -493,11 +549,11 @@ each as given, else the default, else, for the idle value, `w`'s. Throw `Argumen
 it is given a setting other than the three, or a value other than each accepts.
 """
 function _settings(w, stream::Pair, multiclock, at_end)
-    name, given = stream
+    code, given = stream
     unknown = [key for key in keys(given) if !(key in (:multiclock, :at_end, :idle))]
     isempty(unknown) || throw(
         ArgumentError(
-            "the Stream `:$(name)` is given " *
+            "the Stream $(code) is given " *
             join(("`$(key)`" for key in unknown), ", ") *
             "; a Stream's settings are `multiclock`, `at_end` and `idle`",
         ),
@@ -507,8 +563,10 @@ function _settings(w, stream::Pair, multiclock, at_end)
         at_end=get(given, :at_end, at_end),
         idle=get(() -> idle_activity(w), given, :idle),
     )
-    _check_value(:multiclock, set.multiclock, (nothing, :duplicate, :link), "`:$(name)`'s")
-    _check_value(:at_end, set.at_end, _ENDS, "`:$(name)`'s")
+    _check_value(
+        :multiclock, set.multiclock, (nothing, :duplicate, :link), "Stream $(code)'s"
+    )
+    _check_value(:at_end, set.at_end, _ENDS, "Stream $(code)'s")
     return set
 end
 
@@ -528,32 +586,32 @@ function _check_value(setting::Symbol, value, accepted::Tuple, whose::String)
 end
 
 """
-    _check_settings(names::Vector{Symbol}, clocks::Vector{Vector{Int}}, workloads,
-                    streams::Vector{Vector{Symbol}}, settings) -> Nothing
+    _check_settings(clocks::Vector{Vector{Int}}, workloads, streams::Vector{Vector{Int}},
+                    settings) -> Nothing
 
 Throw `ArgumentError` where a *Stream* on more than one clock domain gives no `multiclock`;
 where a *Stream* has no idle value, its own or its workload's; or where a *Stream*'s idle value
 is of a type its workload does not write. Each *Stream* of `streams`, by workload, has its
-resolved `settings` at the same place.
+resolved `settings` at the same place, and its clock domains in `clocks`, by its code.
 """
-function _check_settings(names, clocks, workloads, streams, settings)
-    index = Dict(name => a for (a, name) in enumerate(names))
+function _check_settings(clocks, workloads, streams, settings)
     silent, unidle, mistyped = String[], String[], String[]
-    for (i, (w, _)) in enumerate(workloads), (name, set) in zip(streams[i], settings[i])
+    for (i, (w, _)) in enumerate(workloads), (code, set) in zip(streams[i], settings[i])
         T = _written_type(w)
         if isnothing(set.idle)
-            push!(unidle, "`:$(name)`")
+            push!(unidle, "$(code)")
         elseif !(set.idle isa T)
             push!(
                 mistyped,
-                "`:$(name)` is a $(nameof(typeof(set.idle))), its workload writes $(nameof(T))",
+                "Stream $(code) is a $(nameof(typeof(set.idle))), its workload writes " *
+                "$(nameof(T))",
             )
         end
-        haskey(index, name) || continue
-        cs = clocks[index[name]]
+        code in eachindex(clocks) || continue
+        cs = clocks[code]
         length(cs) > 1 || continue
         isnothing(set.multiclock) &&
-            push!(silent, "`:$(name)` (clock domains $(join(cs, ", ")))")
+            push!(silent, "$(code) (clock domains $(join(cs, ", ")))")
     end
     isempty(silent) || throw(
         ArgumentError(

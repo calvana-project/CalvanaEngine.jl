@@ -37,14 +37,14 @@ A chip's power, set up by [`power`](@ref) for one compiled chip: its dynamic and
 and every buffer the step functions write into. Evaluate it with
 [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), which allocate
 nothing; read its maps with [`dynamic_map`](@ref) and [`static_map`](@ref), and what its
-dynamic *Channels* are with [`dynamic_channels`](@ref) and [`activity_names`](@ref), and its
-power models, built for its *Channels*, with [`models`](@ref).
+dynamic *Channels* are with [`dynamic_channels`](@ref), and its power models, built for its
+*Channels*, with [`models`](@ref).
 
 Note that the step functions write into buffers it holds, and return them: a result is
 overwritten by the next call, and one `ChipPower` is not used from two threads at once.
 """
 struct ChipPower{M<:Tuple}
-    "The power models, one per power-model code with *Channels*, built for their *Channels*."
+    "The power models, one per power-model code a *Tile* has, built for their *Channels*."
     models::M
     "Each model's dynamic *Channels*, in the order of `models`."
     dynamic_ranges::Vector{UnitRange{Int}}
@@ -54,8 +54,6 @@ struct ChipPower{M<:Tuple}
     dynamic_map::SparseMatrixCSC{Float64,Int}
     "*Tiles* × static *Channels*: each *Tile*'s power weight, on the *Channel* of that *Tile*."
     static_map::SparseMatrixCSC{Float64,Int}
-    "The *Activities*' names, in the order `power` was given them."
-    activity_names::Vector{Symbol}
     "Each dynamic *Channel*'s *Activity*, voltage and clock codes, and position in `models`."
     dynamic_channels::@NamedTuple{
         activity::Vector{Int}, voltage::Vector{Int}, clock::Vector{Int}, model::Vector{Int}
@@ -117,20 +115,12 @@ weight where *Channel* `k` is that *Tile*'s, so that `static_map(chip_power) * s
 static_map(chip_power::ChipPower) = chip_power.static_map
 
 """
-    activity_names(chip_power::ChipPower) -> Vector{Symbol}
-
-Return the names of the *Activities* [`power`](@ref) was given, in the order it was given
-them: the order of the *Activity* numbers [`dynamic_channels`](@ref) gives. Read it; do not
-modify it.
-"""
-activity_names(chip_power::ChipPower) = chip_power.activity_names
-
-"""
     models(chip_power::ChipPower) -> Tuple
 
 Return `chip_power`'s power models, each a [`PowerModel`](@ref) built for its *Channels*: one
-per power-model code with *Channels*, in code order, the order [`dynamic_power!`](@ref) takes
-their *Activity* values in. Read them; do not modify them.
+per power-model code some *Tile* has, in code order, as
+[`used_codes`](@ref CalvanaEngine.Compile.used_codes) gives them, which is the order
+[`dynamic_power!`](@ref) takes their *Activity* values in. Read them; do not modify them.
 """
 models(chip_power::ChipPower) = chip_power.models
 
@@ -140,7 +130,8 @@ models(chip_power::ChipPower) = chip_power.models
 
 Return what each dynamic *Channel* stands for, one entry per *Channel*, in their order:
 
-- **`activity`**, the number of its *Activity*, in the order of [`activity_names`](@ref);
+- **`activity`**, the code of its *Activity*, a column of the chip's
+  [`activity_map`](@ref CalvanaEngine.Compile.activity_map);
 - **`voltage`** and **`clock`**, its voltage and clock domain codes, `0` for none;
 - **`model`**, the position of its power model in [`models`](@ref)`(chip_power)`, which is the position
   of its values in what [`dynamic_power!`](@ref) is given.

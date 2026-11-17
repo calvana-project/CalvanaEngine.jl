@@ -19,9 +19,9 @@ again whenever its voltage or frequency changes.
 A trace of [`CMOSActivity`](@ref CalvanaEngine.Power.CMOSActivity) values measured on one
 core, run on a core with twice the switched capacitance:
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
+julia> using CalvanaEngine.Power: CMOSActivity, power_models
 
-julia> using CalvanaEngine.Vocabulary: PowerModelType
+julia> using CalvanaEngine.Vocabulary: ActivityName, PowerModelType
 
 julia> using CalvanaEngine.Workload: Reroute, TraceData, activity_values, next_input!, workload
 
@@ -30,6 +30,7 @@ julia> description = parse_config(\"\"\"
          voltage_domains: [VDD]
          clock_domains: [CLK]
          power_models: [default]
+         activities: [COMPUTE]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
@@ -37,7 +38,8 @@ julia> description = parse_config(\"\"\"
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
        tree:
-         - {block: CORE, voltage_domain: VDD, clock_domain: CLK, power_model: default}
+         - {block: CORE, voltage_domain: VDD, clock_domain: CLK, power_model: default,
+            activity: COMPUTE}
        \"\"\");
 
 julia> floorplan = parse_floorplan(\"\"\"
@@ -50,8 +52,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile(description, floorplan);
 
-julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
-                          activities=[:COMPUTE => tiles(catalog, "/CORE")]);
+julia> models = align(catalog, PowerModelType, power_models());
 
 julia> measured, quiet = CMOSActivity(1e-9, 0.0, 0.1), CMOSActivity(0.0, 0.0, 0.0);
 
@@ -61,7 +62,7 @@ julia> doubled = Reroute(trace, CMOSActivity) do x, V, F
            CMOSActivity(2x.ceq, x.coff, x.pact)
        end;
 
-julia> wl = workload(chip_power, [doubled => [:COMPUTE]]);
+julia> wl = workload(chip, models, align(catalog, ActivityName, [doubled => [:COMPUTE]]));
 
 julia> next_input!(wl, [2e9], [0.8], 100, 1e-3)
 2

@@ -190,7 +190,8 @@ public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
 public CompiledChip, nstates, ntiles, region, regions, power_weight, power_weights
-public codes, activity_map, layer, layer_properties, vertical_coupling, interface
+public codes,
+    used_codes, activity_map, layer, layer_properties, vertical_coupling, interface
 public metres_per_unit, nominal, drives, drive_map
 public lateral, vertical
 
