@@ -29,6 +29,8 @@ The first four fields hold one entry per *Tile*, by its number:
   *Tile*'s value of that kind, read from its *Leaf* as the tree resolves it, as
   [`TileCodes`](@ref). A *Tile* with no *Leaf*, or whose *Leaf* resolves no value of a kind,
   has code `0` for it.
+- **`activities`** holds the *Activities* each *Tile*'s *Leaf* runs, as [`TileSets`](@ref);
+  a *Tile* with no *Leaf* runs none.
 
 Within each block, the *Leaves* come first, in the order of the tree, and each *Leaf*'s
 *Tiles* are consecutive; then the *Tiles* of the *Layers* without *Footprints*. So every
@@ -57,6 +59,8 @@ struct TileIndices
     power_models::TileCodes{PowerModelType}
     "Each *Tile*'s class, as a code."
     classes::TileCodes{Class}
+    "The *Activities* each *Tile*'s *Leaf* runs."
+    activities::TileSets{ActivityName}
 end
 
 """
@@ -64,8 +68,8 @@ end
                  leaf_order=_tree_order, layer_order=_elevation_order) -> TileIndices
 
 Number the cells [`_split`](@ref) returns, one *Tile* per cell, code each *Tile*'s voltage
-domain, clock domain, power model and class, weigh its share of its *Leaf*'s power, and
-return them as a [`TileIndices`](@ref).
+domain, clock domain, power model and class, find the *Activities* it runs, weigh its share
+of its *Leaf*'s power, and return them as a [`TileIndices`](@ref).
 
 The *Tiles* of finite capacity are numbered first, then those of infinite capacity, a
 *Leaf*'s included; each block in the same order:
@@ -145,6 +149,7 @@ function _index_tiles(
         _code_tiles(ClockDomain, leaves, nodes, tree),
         _code_tiles(PowerModelType, leaves, nodes, tree),
         _code_tiles(Class, leaves, nodes, tree),
+        _tile_sets(ActivityName, leaves, nodes, tree),
     )
 end
 
@@ -197,13 +202,46 @@ function _code_tiles(
     return TileCodes(codes, names)
 end
 
+"""
+    _tile_sets(T, leaves, nodes, tree::ChipTree) -> TileSets{T}
+
+Return the names of kind `T` every *Tile* has, read from its *Leaf* in `leaves` by
+[`_resolved`](@ref), as an incidence over the names the *Vocabulary* of `tree` declares as
+`T`. `nodes` holds each *Leaf* by its *Path*. A *Tile* with no *Leaf* has none.
+"""
+function _tile_sets(
+    ::Type{T},
+    leaves::Vector{Union{Nothing,NodePath}},
+    nodes::Dict{NodePath,Node},
+    tree::ChipTree,
+) where {T<:AbstractTypedSymbol}
+    names = T.(declared_symbols(tree.vocabulary, T))
+    position = Dict(name => i for (i, name) in enumerate(names))
+    # A Leaf's Tiles share its names, so each Leaf is resolved once.
+    by_leaf = Dict{NodePath,Vector{Int}}()
+    rows, columns = Int[], Int[]
+    for (tile, leaf) in enumerate(leaves)
+        leaf === nothing && continue
+        found = get!(by_leaf, leaf) do
+            return [position[name] for name in _resolved(tree, T, nodes[leaf])]
+        end
+        append!(rows, Iterators.repeated(tile, length(found)))
+        append!(columns, found)
+    end
+    return TileSets(
+        sparse(rows, columns, trues(length(rows)), length(leaves), length(names)), names
+    )
+end
+
 # Compile reads a Leaf's values here and nowhere else, so whatever decides them in the
 # tree (inheritance, a domain's membership, or a rule added to the tree) reaches compile
-# through these two calls, with no change to compile.
+# through these three calls, with no change to compile.
 """
     _resolved(tree::ChipTree, T, node::Node)
 
-Return `node`'s value of kind `T` as `tree` resolves it, or `nothing` where it has none.
+Return `node`'s value of kind `T` as `tree` resolves it, or `nothing` where it has none; for
+the *Activities*, a kind a *Node* may hold several of, the sorted list it runs, empty where
+it runs none.
 """
 function _resolved(
     tree::ChipTree, ::Type{T}, node::Node
@@ -211,6 +249,7 @@ function _resolved(
     return domain_of(tree, T, node)
 end
 _resolved(::ChipTree, ::Type{Class}, node::Node) = resolved_attribute(node, :class, nothing)
+_resolved(tree::ChipTree, ::Type{ActivityName}, node::Node) = activities(tree, node)
 
 """
     _node_tiles!(node_tiles, node::Node, position, order, ranges) -> (first, last, count)

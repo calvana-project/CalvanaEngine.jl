@@ -13,8 +13,9 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
    documents against each other, and pairs every *Site* with the *Node* it names. Nothing is
    numbered yet.
 2. **number, from names to numbers.** Cuts every *Footprint*, and the *Outline* of every
-   *Layer* without *Footprints*, into *Tiles*; numbers the *Tiles*; and codes each *Tile*'s
-   voltage domain, clock domain, power model and class as integers.
+   *Layer* without *Footprints*, into *Tiles*; numbers the *Tiles*; codes each *Tile*'s
+   voltage domain, clock domain, power model and class as integers; and finds the
+   *Activities* each *Tile* runs.
 3. **build, the output.** From the numbering, makes what `compile` returns: a
    [`CompiledChip`](@ref), numbers only, and a
    [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.CompiledCatalog), which maps names
@@ -26,9 +27,11 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | link | `link/invariants.jl` | the rules of the *Floorplan* that need a whole *Layer* in view: *Footprints* apart, *Claims* nested or apart, everything inside its *Outline*, the *Regions* of its vertical coupling apart and inside its *Outline* |
 | number | `number/split.jl` | each *Footprint* and *Outline* cut into the shapes of its *Tiles* |
 | number | `number/tile_codes.jl` | [`TileCodes`](@ref), every *Tile*'s value of one kind of name as an integer code |
+| number | `number/tile_sets.jl` | [`TileSets`](@ref), every *Tile*'s names of a kind it may hold several of, such as its *Activities*, and the warning for an *Activity* no *Tile* runs |
 | number | `number/tile_indices.jl` | [`TileIndices`](@ref), every *Tile* by number with its names as codes, and the numbering that builds it |
 | build | `build/graphs.jl` | [`TileGraph`](@ref), a graph over the *Tiles* whose edges are rows of one kind |
 | build | `build/adjacency.jl` | where the *Tiles* meet: the rows of [`lateral`](@ref) and [`vertical`](@ref), and each *Tile*'s multiplier on vertical conduction |
+| build | `build/drives.jl` | the *Tiles* grouped into *Drives* |
 | build | `build/compiled_chip.jl` | [`CompiledChip`](@ref) and the functions that read it |
 | build | `build/reach.jl` | the check that heat from every *Tile* reaches one held at a fixed temperature |
 | build | `catalog/` | the submodule [`Catalog`](@ref CalvanaEngine.Compile.Catalog), holding the `CompiledCatalog` and the questions asked of it |
@@ -50,23 +53,34 @@ using ..Description.Tree:
     Node,
     DOMAIN_TYPES,
     DOMAIN_ATTRIBUTES,
+    activities,
     descendants,
     domain_of,
+    domain_property,
     isleaf,
     resolved_attribute,
     tryresolve_node,
     validate_tree
 using ..Description.Vocabulary:
-    AbstractTypedSymbol, Class, ClockDomain, PowerModelType, VoltageDomain, declared_symbols
+    AbstractTypedSymbol,
+    ActivityName,
+    Class,
+    ClockDomain,
+    PowerModelType,
+    VoltageDomain,
+    declared_symbols
+using SparseArrays: SparseMatrixCSC, findnz, nzrange, sparse
 
 include("link/link.jl")
 include("link/invariants.jl")
 include("number/split.jl")
 include("number/tile_codes.jl")
+include("number/tile_sets.jl")
 include("number/tile_indices.jl")
 include("build/graphs.jl")
 include("build/adjacency.jl")
 include("build/compiled_chip.jl")
+include("build/drives.jl")
 include("build/reach.jl")
 include("catalog/Catalog.jl")
 
@@ -88,7 +102,9 @@ and `catalog`, a [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.Compiled
   after them. In each group, the *Leaves* come in the order of the tree, a *Leaf*'s *Tiles*
   together, lowest *Layer* first; then the *Layers* without *Footprints*, lowest first.
 - **Each *Tile* carries its *Leaf*'s voltage domain, clock domain, power model and class**,
-  as the tree resolves them.
+  as the tree resolves them, **and the *Activities* its *Leaf* runs**.
+- **The *Tiles* are grouped into *Drives***: those one *Activity* drives within one voltage
+  domain, one clock domain and one power model.
 - **Each *Tile* takes a share of its *Leaf*'s power in proportion to its *Area***, the
   shares of a *Leaf*'s *Tiles* summing to `1`; a *Tile* with no *Leaf* takes none.
 - **Each *Tile*'s multiplier on vertical conduction is the mean of its *Layer*'s vertical
@@ -108,7 +124,7 @@ Once those pass and the *Tiles* are found, throws an `ArgumentError` of the same
 *Tiles* whose temperature evolves reach no *Tile* held at a fixed temperature, through the
 rows of [`lateral`](@ref) and [`vertical`](@ref): heat has no way out of them, so they have
 no steady state. A chip with no *Tile* at a fixed temperature at all is not refused, but
-logs a warning.
+logs a warning, as does an *Activity* declared that no *Leaf* runs.
 
 # Examples
 ```jldoctest
@@ -162,8 +178,9 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
     _link(description, flat)
     # number
     indices = _index_tiles(_split(flat), description.tree, description.stack)
+    _warn_unplaced(indices.activities)
     # build
-    chip = _compiled_chip(indices, description.stack, flat)
+    chip = _compiled_chip(indices, description, flat)
     _check_reach(chip, indices, flat.adjacency_distance)
     return (; chip, catalog=CompiledCatalog(chip, indices))
 end
@@ -173,7 +190,8 @@ public compile, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
 public CompiledChip, nstates, ntiles, region, regions, power_weight, power_weights
-public codes, layer, layer_properties, vertical_coupling, interface, metres_per_unit
+public codes, activity_map, layer, layer_properties, vertical_coupling, interface
+public metres_per_unit, nominal, drives, drive_map
 public lateral, vertical
 
 # --- the graphs over the tiles ----------------------------------------------------------

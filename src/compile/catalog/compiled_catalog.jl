@@ -8,7 +8,8 @@ The names of a compiled chip, and the *Tile* numbers each one has.
 [`compile`](@ref CalvanaEngine.Compile.compile) returns one.
 
 Ask it which *Tiles* something is with [`tiles`](@ref), and what a *Tile* is with
-[`leafpath`](@ref), [`layername`](@ref), `voltage_domain`, `clock_domain` and `domain_of`.
+[`leafpath`](@ref), [`layername`](@ref), `voltage_domain`, `clock_domain`, `domain_of` and
+`activities`.
 Every answer about a *Tile* is a name, never a `Node` or a `Layer`: the catalog holds no
 tree and no *Stack*.
 
@@ -84,7 +85,9 @@ Return the numbers of the *Tiles* that `x` has, sorted. `x` is one of:
 - a vector of `Node`s, such as `select` returns: the *Tiles* of each, together;
 - a *Layer*'s name, as a `Symbol`: every *Tile* on that *Layer*;
 - a voltage domain, clock domain, power model or class, such as `VoltageDomain(:VC_CORE)`:
-  every *Tile* whose *Leaf* has it. A name declared that no *Tile* has gives no *Tiles*.
+  every *Tile* whose *Leaf* has it. A name declared that no *Tile* has gives no *Tiles*;
+- an *Activity*, such as `ActivityName(:COMPUTE)`: every *Tile* whose *Leaf* runs it, none
+  where no *Leaf* does.
 
 Read the result; do not modify it.
 
@@ -173,15 +176,29 @@ end
 
 function tiles(catalog::CompiledCatalog, name::AbstractTypedSymbol)
     table = _codes(catalog, typeof(name))
-    code = findfirst(==(name), table.names)
+    return findall(==(_code(table.names, name)), table.codes)
+end
+
+function tiles(catalog::CompiledCatalog, name::ActivityName)
+    sets = catalog.indices.activities
+    return rowvals(sets.map)[nzrange(sets.map, _code(sets.names, name))]
+end
+
+"""
+    _code(names::Vector{T}, name::T) -> Int
+
+Return the code of `name`, its position in `names`. Throws `ArgumentError` where `names`,
+every name of its kind the chip's *Vocabulary* declares, does not hold it, naming them.
+"""
+function _code(names::Vector{T}, name::T) where {T<:AbstractTypedSymbol}
+    code = findfirst(==(name), names)
     code === nothing && throw(
         ArgumentError(
-            "the chip's vocabulary declares no $(nameof(typeof(name))) `:$(name.name)`; " *
-            "it declares " *
-            _listing(getfield.(table.names, :name)),
+            "the chip's vocabulary declares no $(nameof(T)) `:$(name.name)`; it declares " *
+            _listing(getfield.(names, :name)),
         ),
     )
-    return findall(==(code), table.codes)
+    return code
 end
 
 """
@@ -311,6 +328,62 @@ function clock_domain(catalog::CompiledCatalog, tile::Integer)
 end
 function power_model(catalog::CompiledCatalog, tile::Integer)
     return domain_of(catalog, PowerModelType, tile)
+end
+
+"""
+    activities(catalog::CompiledCatalog, tile::Integer) -> Vector{ActivityName}
+
+Return the *Activities* `tile` runs, sorted: those its *Leaf* runs, as the tree resolved
+them when the chip was compiled; none for a *Tile* with no *Leaf*. Throws `BoundsError` for
+a number that is no *Tile*.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Tree: activities
+
+julia> using CalvanaEngine.Vocabulary: ActivityName
+
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [default]
+         activities: [COMPUTE, IO]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
+       activities: {IO: "/CORE"}
+       tree: [{block: CORE, activity: COMPUTE}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+         - layer: DIE
+           extent: [0, 0, 10, 10]
+           contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
+       \"\"\");
+
+julia> (; catalog) = compile(description, floorplan);
+
+julia> activities(catalog, 1)    # COMPUTE by attribute, IO by membership
+2-element Vector{ActivityName}:
+ ActivityName(:COMPUTE)
+ ActivityName(:IO)
+
+julia> activities(catalog, 2)    # the ambient's Tile runs none
+ActivityName[]
+```
+"""
+function activities(catalog::CompiledCatalog, tile::Integer)
+    sets = catalog.indices.activities
+    return sets.names[findall(sets.map[tile, :])]
 end
 
 """

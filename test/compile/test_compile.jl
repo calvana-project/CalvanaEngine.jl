@@ -5,14 +5,18 @@ using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile:
     CompiledChip,
+    activity_map,
     codes,
     compile,
+    drive_map,
+    drives,
     edges,
     interface,
     lateral,
     layer,
     layer_properties,
     metres_per_unit,
+    nominal,
     nstates,
     ntiles,
     power_weight,
@@ -118,6 +122,18 @@ const _FLOORPLAN = """
         for leaf in ("/S0/C0/CORE_0", "/S0/C0/CORE_1", "/S0/HBM_0")
             @test sum(power_weights(chip)[tiles(catalog, leaf)]) ≈ 1 rtol = 1e-14
         end
+    end
+
+    @testset "a chip that declares no Activity runs none and has no Drive" begin
+        @test size(activity_map(chip)) == (ntiles(chip), 0)
+        @test isempty(drives(chip).activity)
+        @test size(drive_map(chip)) == (ntiles(chip), 0)
+    end
+
+    @testset "a domain given no nominal value has NaN" begin
+        @test all(isnan, nominal(chip, VoltageDomain))
+        @test length(nominal(chip, VoltageDomain)) == 2
+        @test all(isnan, nominal(chip, ClockDomain))
     end
 
     @testset "prints one line" begin

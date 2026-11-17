@@ -7,19 +7,21 @@ using CalvanaEngine.Compile: compile
 using CalvanaEngine.Catalog: align, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
-    Selection, clock_domain, domain_of, power_model, select, voltage_domain
+    Selection, activities, clock_domain, domain_of, power_model, select, voltage_domain
+using CalvanaEngine.Vocabulary: ActivityName
 using Test
 
 @testset "catalog" begin
-    # Two cores on a die, one cut in four, of class core; a memory stack on its own rail and
-    # model; a heatsink, under an ambient held at a fixed temperature. VC_SPARE is declared
-    # and on no tile.
+    # Two cores on a die, one cut in four, of class core, running COMPUTE, the second IO as
+    # well; a memory stack on its own rail and model, running IO; a heatsink, under an ambient
+    # held at a fixed temperature. VC_SPARE and SPARE are declared and on no tile.
     description = parse_config("""
         vocabulary:
           voltage_domains: [VC_CORE, VC_IO, VC_SPARE]
           clock_domains: [CLK]
           classes: [core]
           power_models: [cmos, dram]
+          activities: [COMPUTE, IO, SPARE]
         materials:
           silicon: {conductivity: 150, density: 2330, specific_heat: 700}
           copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -28,15 +30,17 @@ using Test
           - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
           - {layer: SINK, material: copper, thickness: 5, on: DIE}
           - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
+        activities: {IO: "/S0/C0/CORE_1"}
         tree:
           - socket: S0
             voltage_domain: VC_CORE
             clock_domain: CLK
             power_model: cmos
+            activity: COMPUTE
             contains:
               - chiplet: C0
                 contains: [{block: CORE_0, class: core}, {block: CORE_1, class: core}]
-              - {block: HBM_0, voltage_domain: VC_IO, power_model: dram}
+              - {block: HBM_0, voltage_domain: VC_IO, power_model: dram, activity: [IO]}
         """)
     floorplan = parse_floorplan("""
         floorplan:
@@ -49,7 +53,7 @@ using Test
               - {path: /S0/C0/CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2}
               - {path: /S0/HBM_0, footprint: [12, 1, 19, 9]}
         """)
-    (; chip, catalog) = compile(description, floorplan)
+    (; chip, catalog) = @test_logs (:warn, r"`:SPARE`") compile(description, floorplan)
 
     @testset "tiles by path, read from the root with or without its slash" begin
         @test tiles(catalog, "/S0/C0/CORE_1") == [2, 3, 4, 5]
@@ -79,6 +83,12 @@ using Test
         @test isempty(tiles(catalog, VoltageDomain(:VC_SPARE)))
     end
 
+    @testset "tiles by Activity, by attribute and by membership" begin
+        @test tiles(catalog, ActivityName(:COMPUTE)) == [1, 2, 3, 4, 5]
+        @test tiles(catalog, ActivityName(:IO)) == [2, 3, 4, 5, 6]
+        @test isempty(tiles(catalog, ActivityName(:SPARE)))
+    end
+
     @testset "an unknown name is refused, naming what exists" begin
         @test_throws "`/S0/C0/CORE_9` names no node of the compiled chip; `/S0/C0` holds " *
             "`CORE_0`, `CORE_1`" tiles(catalog, "/S0/C0/CORE_9")
@@ -87,6 +97,8 @@ using Test
         @test_throws "declares no VoltageDomain `:VC_X`" tiles(
             catalog, VoltageDomain(:VC_X)
         )
+        @test_throws "declares no ActivityName `:NPU`; it declares `COMPUTE`, `IO`, " *
+            "`SPARE`" tiles(catalog, ActivityName(:NPU))
     end
 
     @testset "what a tile is, by name" begin
@@ -100,6 +112,14 @@ using Test
         @test_throws BoundsError leafpath(catalog, 9)
         @test power_model(catalog, 1) == domain_of(catalog, PowerModelType, 1)
         @test_throws "`Class` is not a domain type" domain_of(catalog, Class, 1)
+    end
+
+    @testset "the Activities a tile runs, sorted; none for a tile with no leaf" begin
+        @test activities(catalog, 1) == [ActivityName(:COMPUTE)]
+        @test activities(catalog, 3) == ActivityName.([:COMPUTE, :IO])
+        @test activities(catalog, 6) == [ActivityName(:IO)]
+        @test isempty(activities(catalog, 7))
+        @test_throws BoundsError activities(catalog, 9)
     end
 
     @testset "align puts values by name in the order of the codes" begin
@@ -120,7 +140,7 @@ using Test
     end
 
     @testset "a recompiled chip has its own catalog" begin
-        again = compile(description, floorplan)
+        again = @test_logs (:warn, r"`:SPARE`") compile(description, floorplan)
         @test again.catalog.chip === again.chip
         @test again.catalog.chip !== chip
     end

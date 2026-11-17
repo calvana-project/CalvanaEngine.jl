@@ -246,6 +246,7 @@ Words these pages use for what compile makes of a *Description*.
 | *Tile* | one temperature in the compiled model: a state, or fixed where its *Material*'s capacity is infinite | a *Node*, and never a "thermal node" |
 | *Boundary Tile* | a *Tile* held at a fixed temperature, since its *Material*'s capacity is infinite: numbered after every state, and an input of the thermal model | a *Tile* at the edge of the chip |
 | *Subdivision* | the named scheme cutting a *Footprint*, or a *Remainder*, into *Tiles*: only that of the *Site* or *Layer* it is written on | a count; inherited |
+| *Drive* | one *Activity* driving its *Tiles* within one voltage domain, one clock domain and one power model, as compile groups them: `COMPUTE` on the cores of one clock is one *Drive*, on those of another clock a second; a *Tile* is in one *Drive* for each *Activity* its *Leaf* runs | a *Channel*, which is power's and exists only where the power model draws that kind of power; an *Entry*, one *Stream* on one clock domain, whatever the voltage domain and power model |
 | *Tier* | one of description, compile and runtime | a *Layer* |
 
 ### [Power](@id glossary-power)

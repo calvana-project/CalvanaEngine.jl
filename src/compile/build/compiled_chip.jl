@@ -4,10 +4,10 @@
 """
     _ChipTiles
 
-Each *Tile*'s numbers, by *Tile* number: its *Region*, the code of its *Layer*, the codes
-of its voltage domain, clock domain and power model, `0` where it has none, its share of its
-*Leaf*'s power, and its multiplier on vertical conduction. The first `nstates` *Tiles* have a temperature that
-evolves.
+Each *Tile*'s numbers, by *Tile* number: its *Region*, the code of its *Layer*, the codes of
+its voltage domain, clock domain and power model, `0` where it has none, the *Activities* it
+runs, its share of its *Leaf*'s power, and its multiplier on vertical conduction. The first
+`nstates` *Tiles* have a temperature that evolves.
 """
 struct _ChipTiles
     "The number of *Tiles* whose temperature evolves, numbered first."
@@ -22,6 +22,8 @@ struct _ChipTiles
     clock_domains::Vector{Int32}
     "Each *Tile*'s power model, as a code."
     power_models::Vector{Int32}
+    "*Tiles* × *Activities*: whether each *Tile*'s *Leaf* runs each *Activity*, by code."
+    activity_map::SparseMatrixCSC{Bool,Int}
     "Each *Tile*'s share of its *Leaf*'s power, `0` for a *Tile* with no *Leaf*."
     power_weights::Vector{Float64}
     "Each *Tile*'s multiplier on vertical conduction: the area-weighted mean over the *Tile*."
@@ -67,18 +69,39 @@ struct _ChipInterfaces
 end
 
 """
+    _ChipDrives
+
+Every *Drive* of a chip, by its code: the codes of its *Activity*, voltage domain, clock
+domain and power model, and which *Tiles* it holds.
+"""
+struct _ChipDrives
+    "Each *Drive*'s *Activity*, as a code."
+    activity::Vector{Int32}
+    "Each *Drive*'s voltage domain, as a code."
+    voltage::Vector{Int32}
+    "Each *Drive*'s clock domain, as a code."
+    clock::Vector{Int32}
+    "Each *Drive*'s power model, as a code."
+    power_model::Vector{Int32}
+    "*Tiles* × *Drives*: whether each *Tile* is in each *Drive*."
+    map::SparseMatrixCSC{Bool,Int}
+end
+
+"""
     CompiledChip
 
 A compiled chip, in numbers only: each *Tile*'s *Region*, the codes of its *Layer* and
-names, its share of its *Leaf*'s power, and its multiplier on vertical conduction; each *Layer*'s thickness and *Material*;
-each *Interface*'s, and the *Contact* it covers; and where the *Tiles* meet, as two graphs.
-[`compile`](@ref) returns one.
+names, the *Activities* it runs, its share of its *Leaf*'s power, and its multiplier on
+vertical conduction; each *Layer*'s thickness and *Material*; each *Interface*'s, and the
+*Contact* it covers; each voltage and clock domain's nominal value; its *Drives*; and where
+the *Tiles* meet, as two graphs. [`compile`](@ref) returns one.
 
 Read it through [`ntiles`](@ref), [`nstates`](@ref), [`region`](@ref), [`regions`](@ref),
-[`power_weight`](@ref), [`power_weights`](@ref), [`codes`](@ref), [`layer`](@ref),
-[`layer_properties`](@ref), [`vertical_coupling`](@ref), [`interface`](@ref),
-[`metres_per_unit`](@ref), [`lateral`](@ref) and [`vertical`](@ref). Its fields can be read too, but may change between
-releases where those functions do not.
+[`power_weight`](@ref), [`power_weights`](@ref), [`codes`](@ref), [`activity_map`](@ref),
+[`layer`](@ref), [`layer_properties`](@ref), [`vertical_coupling`](@ref),
+[`interface`](@ref), [`nominal`](@ref), [`drives`](@ref), [`drive_map`](@ref),
+[`metres_per_unit`](@ref), [`lateral`](@ref) and [`vertical`](@ref). Its fields can be read
+too, but may change between releases where those functions do not.
 
 *Tiles* `1:nstates(chip)` have a temperature that evolves; the rest, up to
 `ntiles(chip)`, are held at a fixed temperature, since their *Material*'s capacity is
@@ -124,6 +147,10 @@ struct CompiledChip
     layers::_ChipLayers
     "Each *Interface*'s numbers, and the *Contact* each covers."
     interfaces::_ChipInterfaces
+    "Each voltage and clock domain's nominal value, by code; `NaN` where none is given."
+    nominal::@NamedTuple{voltage::Vector{Float64}, clock::Vector{Float64}}
+    "Each *Drive*'s codes and *Tiles*."
+    drives::_ChipDrives
     "Every two *Tiles* of one *Layer* that face each other."
     lateral::TileGraph{_Lateral}
     "Every two *Tiles* of *Layers* in *Contact* that share area."
@@ -242,6 +269,119 @@ modify it.
 codes(chip::CompiledChip, ::Type{VoltageDomain}) = chip.tiles.voltage_domains
 codes(chip::CompiledChip, ::Type{ClockDomain}) = chip.tiles.clock_domains
 codes(chip::CompiledChip, ::Type{PowerModelType}) = chip.tiles.power_models
+
+"""
+    activity_map(chip::CompiledChip) -> SparseMatrixCSC{Bool,Int}
+
+Return which *Activities* each *Tile* runs: entry `(t, a)` is `true` where the *Leaf* of
+*Tile* `t` runs the *Activity* coded `a`. One row per *Tile*, by number; one column per
+*Activity* the *Vocabulary* declares, code `a` being the `a`th in sorted order, whether or
+not a *Leaf* runs it. A *Tile* with no *Leaf* runs none. Read it; do not modify it. See
+[`drives`](@ref) for an example.
+"""
+activity_map(chip::CompiledChip) = chip.tiles.activity_map
+
+"""
+    nominal(chip::CompiledChip, T) -> AbstractVector{Float64}
+
+Return the nominal value of every domain of kind `T`, by code, in the order `V` and `F` are
+passed: for `VoltageDomain` the nominal voltage, in V, for `ClockDomain` the nominal
+frequency, in Hz; `NaN` for a domain the chip document gives none. Read the result; do not
+modify it. See [`drives`](@ref) for an example.
+"""
+nominal(chip::CompiledChip, ::Type{VoltageDomain}) = chip.nominal.voltage
+nominal(chip::CompiledChip, ::Type{ClockDomain}) = chip.nominal.clock
+
+"""
+    drives(chip::CompiledChip)
+        -> @NamedTuple{activity::Vector{Int32}, voltage::Vector{Int32},
+                       clock::Vector{Int32}, power_model::Vector{Int32}}
+
+Return the codes of every *Drive* of `chip`, *Drive* `d` being entry `d` of each vector: its
+*Activity*, voltage domain, clock domain and power model. A *Drive* holds the *Tiles* one
+*Activity* drives within one voltage domain, one clock domain and one power model, which
+[`drive_map`](@ref) gives.
+
+The *Drives* are sorted by power model, then by *Activity*, voltage domain and clock domain,
+so each power model's *Drives* are consecutive. Read the result; do not modify it.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Compile: activity_map, drive_map, drives, nominal
+
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK, CLK_MEM]
+         power_models: [default]
+         activities: [COMPUTE, IO, MEMORY]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: {nominal: 0.8, matching: "**"}}
+       clock_domains: {CLK: {nominal: 2.0e9, matching: "/CORE_*"}, CLK_MEM: "/L2"}
+       power_models: {default: "**"}
+       tree:
+         - {block: CORE_0, activity: COMPUTE}
+         - {block: CORE_1, activity: [COMPUTE, IO]}
+         - {block: L2, activity: [IO, MEMORY]}
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 30, 10]}
+         - layer: DIE
+           extent: [0, 0, 30, 10]
+           contains:
+             - {path: /CORE_0, footprint: [0, 0, 10, 10]}
+             - {path: /CORE_1, footprint: [10, 0, 20, 10]}
+             - {path: /L2, footprint: [20, 0, 30, 10]}
+       \"\"\");
+
+julia> (; chip) = compile(description, floorplan);
+
+julia> Matrix(activity_map(chip))    # Tiles × COMPUTE, IO, MEMORY; the ambient runs none
+4×3 Matrix{Bool}:
+ 1  0  0
+ 1  1  0
+ 0  1  1
+ 0  0  0
+
+julia> nominal(chip, ClockDomain)    # CLK, CLK_MEM; the second has none
+2-element Vector{Float64}:
+   2.0e9
+ NaN
+
+julia> (; activity, clock) = drives(chip);
+
+julia> activity, clock    # IO runs on both clocks: two Drives
+(Int32[1, 2, 2, 3], Int32[1, 1, 2, 2])
+
+julia> Matrix(drive_map(chip))    # Tiles × Drives
+4×4 Matrix{Bool}:
+ 1  0  0  0
+ 1  1  0  0
+ 0  0  1  1
+ 0  0  0  0
+```
+"""
+function drives(chip::CompiledChip)
+    (; activity, voltage, clock, power_model) = chip.drives
+    return (; activity, voltage, clock, power_model)
+end
+
+"""
+    drive_map(chip::CompiledChip) -> SparseMatrixCSC{Bool,Int}
+
+Return which *Tiles* each *Drive* holds: entry `(t, d)` is `true` where *Tile* `t` is in
+*Drive* `d`, in the order of [`drives`](@ref). A *Tile* is in one *Drive* for each
+*Activity* its *Leaf* runs, and in none where it runs none. Read it; do not modify it. See
+`drives` for an example.
+"""
+drive_map(chip::CompiledChip) = chip.drives.map
 
 """
     layer(chip::CompiledChip, tile::Integer) -> Int32
@@ -374,14 +514,18 @@ lower *Layer*, `b` that of the upper, and `shared`, the *Area* they share. Rows 
 vertical(chip::CompiledChip) = chip.vertical
 
 """
-    _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorplan)
+    _compiled_chip(indices::TileIndices, description::ChipDescription, flat::FlatFloorplan)
         -> CompiledChip
 
-Return the numbers of `indices`, with each *Layer*'s and *Interface*'s from `stack` and each
-*Tile*'s coupling from `flat`, and the two graphs of where the *Tiles* meet, as a
+Return the numbers of `indices`, with each *Layer*'s and *Interface*'s from the *Stack* of
+`description`, each domain's nominal value from its tree, each *Tile*'s coupling from
+`flat`, the *Drives*, and the two graphs of where the *Tiles* meet, as a
 [`CompiledChip`](@ref): every name dropped, a *Layer* replaced by its code.
 """
-function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorplan)
+function _compiled_chip(
+    indices::TileIndices, description::ChipDescription, flat::FlatFloorplan
+)
+    (; tree, stack) = description
     order = _elevation_order(stack, keys(stack.layers))
     code = Dict(layer => Int32(i) for (i, layer) in enumerate(order))
     material(name) = stack.materials[name]
@@ -394,6 +538,7 @@ function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorp
         indices.voltage_domains.codes,
         indices.clock_domains.codes,
         indices.power_models.codes,
+        indices.activities.map,
         indices.power_weights,
         _couplings(indices.regions, tiles_of, flat.vertical_coupling, tol),
     )
@@ -424,7 +569,25 @@ function _compiled_chip(indices::TileIndices, stack::ChipStack, flat::FlatFloorp
         tiles,
         layers,
         interfaces,
+        (;
+            voltage=_nominal(tree, indices.voltage_domains),
+            clock=_nominal(tree, indices.clock_domains),
+        ),
+        _drives(indices),
         _lateral_graph(indices.regions, tiles_of, order, tol, flat.adjacency_distance),
         _vertical_graph(indices.regions, tiles_of, touching, tol),
     )
+end
+
+"""
+    _nominal(tree::ChipTree, codes::TileCodes{T}) -> Vector{Float64}
+
+Return the nominal value `tree` gives each domain of `codes`, by code; `NaN` for a domain
+given none.
+"""
+function _nominal(tree::ChipTree, codes::TileCodes{T}) where {T}
+    return Float64[
+        something(domain_property(tree, T, name.name, :nominal), NaN) for
+        name in codes.names
+    ]
 end
