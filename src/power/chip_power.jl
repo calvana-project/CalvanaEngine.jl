@@ -1,30 +1,16 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+# Every Channel has a code: a Channel is a Leaf's, and compile refuses a Leaf without a
+# voltage or a clock domain.
 """
-    _Gather
+    _gather!(buffer::Vector{Float64}, codes::Vector{Int}, values::AbstractVector) -> buffer
 
-Which *Channels* take a value from a vector indexed by code, and the code each takes: entry
-`j` sends element `codes[j]` to *Channel* `channels[j]`. A *Channel* listed nowhere keeps the
-`0` its buffer starts with.
+Write into `buffer` each *Channel*'s value from `values`, the one at its code in `codes`.
 """
-struct _Gather
-    "The *Channels* that take a value."
-    channels::Vector{Int}
-    "The code, or index, each takes its value from."
-    codes::Vector{Int}
-end
-
-"""
-    _gather!(buffer::Vector{Float64}, gather::_Gather, values::AbstractVector) -> buffer
-
-Write into `buffer` each listed *Channel*'s value from `values`, leaving the others as they
-are.
-"""
-function _gather!(buffer::Vector{Float64}, gather::_Gather, values::AbstractVector)
-    (; channels, codes) = gather
-    for j in eachindex(channels, codes)
-        buffer[channels[j]] = values[codes[j]]
+function _gather!(buffer::Vector{Float64}, codes::Vector{Int}, values::AbstractVector)
+    for k in eachindex(buffer, codes)
+        buffer[k] = values[codes[k]]
     end
     return buffer
 end
@@ -58,12 +44,8 @@ struct ChipPower{M<:Tuple}
     dynamic_channels::@NamedTuple{
         activity::Vector{Int}, voltage::Vector{Int}, clock::Vector{Int}, model::Vector{Int}
     }
-    "Where each dynamic *Channel* takes its voltage from."
-    dynamic_voltage::_Gather
-    "Where each dynamic *Channel* takes its frequency from."
-    dynamic_clock::_Gather
-    "Where each static *Channel* takes its voltage from."
-    static_voltage::_Gather
+    "Each static *Channel*'s voltage domain code."
+    static_voltage::Vector{Int}
     "Each static *Channel*'s *Tile*, the one whose temperature it reads."
     tile::Vector{Int}
     "Each dynamic *Channel*'s power, in W: what [`dynamic_power!`](@ref) returns."
@@ -194,8 +176,8 @@ function dynamic_power!(chip_power::ChipPower, V, F, values::Tuple)
             "has $(length(models)) models, and takes one vector for each",
         ),
     )
-    _gather!(V_dynamic, chip_power.dynamic_voltage, V)
-    _gather!(F_dynamic, chip_power.dynamic_clock, F)
+    _gather!(V_dynamic, chip_power.dynamic_channels.voltage, V)
+    _gather!(F_dynamic, chip_power.dynamic_channels.clock, F)
     _each_model(models, values) do model, a, j
         range = dynamic_ranges[j]
         dynamic_power!(

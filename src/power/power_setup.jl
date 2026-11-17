@@ -129,9 +129,6 @@ function power(chip::CompiledChip, models::AbstractVector)
     )
 
     K = length(kept)
-    with_voltage = [k for k in 1:K if !iszero(channels.voltage[k])]
-    with_clock = [k for k in 1:K if !iszero(channels.clock[k])]
-    static_with_voltage = [k for k in 1:S if !iszero(voltage[static_tiles[k]])]
     return ChipPower(
         built,
         dynamic_ranges,
@@ -139,11 +136,7 @@ function power(chip::CompiledChip, models::AbstractVector)
         dynamic_map,
         static_map,
         channels,
-        _Gather(with_voltage, channels.voltage[with_voltage]),
-        _Gather(with_clock, channels.clock[with_clock]),
-        _Gather(
-            static_with_voltage, Int[voltage[static_tiles[k]] for k in static_with_voltage]
-        ),
+        Int[voltage[t] for t in static_tiles],
         static_tiles,
         zeros(K),
         zeros(K),
