@@ -4,10 +4,10 @@ CurrentModule = CalvanaEngine
 
 # Format — reading
 
-The internal helpers that read the two documents.
+The internal helpers that read the documents.
 
 ```@autodocs
 Modules = [Main.CalvanaEngine.Format]
 Public = false
-Pages = ["description/format/read_description.jl", "description/format/read_floorplan.jl"]
+Pages = ["description/format/read_description.jl", "description/format/read_floorplan.jl", "description/format/read_power_model.jl"]
 ```

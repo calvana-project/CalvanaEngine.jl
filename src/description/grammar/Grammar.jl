@@ -4,7 +4,7 @@
 """
     Grammar
 
-The words the two documents spend on structure, as `Symbol`s, grouped by where they appear.
+The words the documents spend on structure, as `Symbol`s, grouped by where they appear.
 
 Each group is a `NamedTuple` whose field names are roles and whose values are spellings, in
 the order the format writes them: `Grammar.PLACEMENT.target` is the word `:of`. A reader
@@ -27,6 +27,8 @@ holding YAML `String` keys converts at its own boundary, for example with
 | [`COUPLING`](@ref) | an entry of a *Layer*'s `vertical_coupling:` |
 | [`SITE`](@ref) | a *Site* |
 | [`PLACEMENT`](@ref) | the *Handle* form of a *Site*'s `origin:` |
+| [`POWER_MODEL_DOCUMENT`](@ref) | a *Power model document*'s top level |
+| [`MODEL`](@ref) | a model's entry in a document, beyond its type's parameters |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it
 by name.
@@ -43,6 +45,9 @@ public ROOT
 
 # --- the floorplan document -------------------------------------------------------------
 public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, COUPLING, SITE, PLACEMENT
+
+# --- the power model document -----------------------------------------------------------
+public POWER_MODEL_DOCUMENT, MODEL
 
 # --- reserved words ---------------------------------------------------------------------
 public RESERVED_WORDS, isreserved
@@ -231,6 +236,22 @@ being placed, the sibling it is placed against, the *Handle* on that sibling, an
 displacement.
 """
 const PLACEMENT = (handle=:handle, target=:of, target_handle=:at, offset=:offset)
+
+"""
+    POWER_MODEL_DOCUMENT
+
+The top-level keys of a *Power model document*, by role, in the order the writer emits them:
+the dynamic model and the static model.
+"""
+const POWER_MODEL_DOCUMENT = (dynamic=:dynamic, static=:static)
+
+"""
+    MODEL
+
+The key a model's entry names its type by, in a *Power model document*: every other key of
+the entry is one of that type's parameters.
+"""
+const MODEL = (type=:type,)
 
 # The floorplan is a separate document, so its words are not keys on a node. But a reader of
 # both should not have to hold two meanings for one word, and a kind named `from` would give

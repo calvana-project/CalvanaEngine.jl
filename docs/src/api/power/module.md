@@ -12,7 +12,7 @@ The examples run after the `using` lines of [Running the examples](@ref running-
 ```@autodocs
 Modules = [Main.CalvanaEngine.Power]
 Private = false
-Filter = t -> !(nameof(t) in (:RooflineActivity, :RooflineDynamic))
+Filter = t -> !(t isa Type && nameof(t) in (:RooflineActivity, :RooflineDynamic))
 ```
 
 ## Index

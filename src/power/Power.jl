@@ -20,6 +20,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `models/no_static.jl` | [`NoStatic`](@ref), the static model of no power |
 | `models/exponential_static.jl` | [`ExponentialStaticLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialStatic`](@ref), the static model built from it for one chip |
 | `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
+| `power_model_document.jl` | the keys a *Power model document* names each model's type by, [`DYNAMIC_MODELS`](@ref) and [`STATIC_MODELS`](@ref); a model built from a document and written back, [`parse_power_model`](@ref), [`load_power_model`](@ref) and [`emit_power_model`](@ref); and [`load_power_models`](@ref), every document a chip document binds |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
 | `power_setup.jl` | [`power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
 
@@ -30,7 +31,11 @@ module Power
 
 using SparseArrays: SparseMatrixCSC, findnz, rowvals, sparse
 using ..Geometry: area
-using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
+using ..Description: ChipDescription
+using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain, declared_symbols
+using ..Description.Tree: domain_property
+using ..Description.Format:
+    emit_power_model_document, load_power_model_document, parse_power_model_document
 using ..Compile:
     CompiledChip,
     activity_map,
@@ -42,6 +47,7 @@ using ..Compile:
     power_weights,
     region,
     used_codes
+using ..Utilities: _as_written
 
 include("activity.jl")
 include("interface.jl")
@@ -51,6 +57,7 @@ include("models/no_dynamic.jl")
 include("models/no_static.jl")
 include("models/exponential_static.jl")
 include("library.jl")
+include("power_model_document.jl")
 include("chip_power.jl")
 include("power_setup.jl")
 
@@ -66,6 +73,10 @@ public CMOSDynamic, CMOSActivity, NoDynamic
 public RooflineDynamic, RooflineActivity
 public ExponentialStaticLaw, ExponentialStatic, NoStatic
 public power_models, add_power_model!
+
+# --- the power model document -----------------------------------------------------------------
+public DYNAMIC_MODELS, STATIC_MODELS
+public parse_power_model, load_power_model, emit_power_model, load_power_models
 
 # --- the stage and its steps ------------------------------------------------------------------
 public power, ChipPower, dynamic_map, static_map, dynamic_channels, models

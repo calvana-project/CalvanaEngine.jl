@@ -380,8 +380,9 @@ A name's properties are kept apart from its membership: a *Domain* given to its 
 *Attribute* alone, with no membership rule, carries them too.
 
 `properties` are those [`domain_properties`](@ref)`(T)` names, every one of them:
-`nominal`, a finite number above `0`, for a voltage or a clock *Domain*; `file`, a path, for
-a power model. A *Domain* given none has no properties, and its nominal value is unknown.
+`nominal`, a finite number above `0`, for a voltage or a clock *Domain*; `file`, a path that
+is not empty, for a power model. A *Domain* given none has no properties, and its nominal
+value is unknown.
 
 `name` is resolved against the tree's *Vocabulary*, as [`define_domain!`](@ref) resolves
 it: a strict *Vocabulary* throws `ArgumentError` for an undeclared name, and a non-strict
@@ -394,6 +395,7 @@ Throws `ArgumentError`, storing nothing:
 - naming the *Domain* types if `T` is none of them;
 - naming the properties of `T` where one is missing or another is given;
 - naming the *Domain* and the value where a `nominal` is not finite and above `0`;
+- naming the *Domain* where a `file` is empty;
 - for an undeclared `name` under a strict *Vocabulary*.
 
 # Examples
@@ -460,8 +462,16 @@ function _check_property(::Val{:nominal}, ::Type{T}, name::Symbol, value) where 
 end
 
 # A parameter file is checked where it is read, which is where a missing or unreadable file
-# can be told apart; nothing about the path alone is wrong.
-_check_property(::Val{:file}, ::Type, ::Symbol, value) = nothing
+# can be told apart; an empty path is the one thing wrong with the path alone.
+function _check_property(::Val{:file}, ::Type{T}, name::Symbol, value) where {T}
+    isempty(value) || return nothing
+    return throw(
+        ArgumentError(
+            "the file of the $(nameof(T)) `:$(name)` is an empty path; give the path of " *
+            "its power model document",
+        ),
+    )
+end
 
 """
     domain_property(tree, T, name::Symbol, key::Symbol)

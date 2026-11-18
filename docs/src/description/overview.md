@@ -178,6 +178,7 @@ ruling out.
 | *Chip document* | the YAML document holding a chip's vocabulary, materials, stack, domains, tree and overrides | the floorplan |
 | *Floorplan* | the YAML document saying where the parts of a chip sit on each layer, and the `ChipFloorplan` it is read into | the stack |
 | *Description* | what the two documents describe together, and the Julia structures they are read into | either document alone |
+| *Power model document* | the YAML document holding one named set of a power model's parameters: its dynamic and its static model, each named by its type's key and given its parameters; a *Chip document*'s `power_models:` section names its file | the `PowerModel` it is read into, built by `Power` |
 
 ### [The tree](@id glossary-tree)
 

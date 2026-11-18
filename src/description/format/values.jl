@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Every value either document spells, read and written side by side: each `_read` method has
+# Every value the documents spell, read and written side by side: each `_read` method has
 # its `_emit` beneath it, so a spelling is changed in one place and the round trip is visible
 # in one screen.
 

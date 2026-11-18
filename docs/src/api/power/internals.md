@@ -10,5 +10,5 @@ what `power` warns about or refuses.
 ```@autodocs
 Modules = [Main.CalvanaEngine.Power]
 Public = false
-Pages = ["power/activity.jl", "power/chip_power.jl", "power/power_setup.jl"]
+Pages = ["power/activity.jl", "power/chip_power.jl", "power/power_setup.jl", "power/power_model_document.jl"]
 ```

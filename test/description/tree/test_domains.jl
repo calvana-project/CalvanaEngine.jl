@@ -447,6 +447,21 @@ end
         @test !CalvanaEngine.Vocabulary.isdeclared(loose.vocabulary, VoltageDomain, :VC9)
     end
 
+    @testset "an empty file path is refused, naming the power model" begin
+        refused = "the file of the PowerModelType `:sram` is an empty path"
+        @test_throws refused parse_config("""
+        vocabulary:
+          power_models: [sram]
+        power_models:
+          sram: {file: ""}
+        """)
+        tree = parse_config("vocabulary: {power_models: [sram]}").tree
+        @test_throws refused set_domain_property!(tree, PowerModelType, :sram; file="")
+        @test isempty(tree.power_model_properties)
+        set_domain_property!(tree, PowerModelType, :sram; file="missing.yaml")
+        @test domain_property(tree, PowerModelType, :sram, :file) == "missing.yaml"
+    end
+
     @testset "the name is resolved against the vocabulary, as for membership" begin
         @test_throws "VoltageDomain" set_domain_property!(
             _domain_tree(), VoltageDomain, :VC9; nominal=0.8
