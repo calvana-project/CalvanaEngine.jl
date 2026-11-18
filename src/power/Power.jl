@@ -18,7 +18,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `models/roofline_dynamic.jl` | [`RooflineDynamic`](@ref), the switching power of hardware bound by its clock up to a knee and by memory above it, and [`RooflineActivity`](@ref), what it reads |
 | `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power |
 | `models/no_static.jl` | [`NoStatic`](@ref), the static model of no power |
-| `models/exponential_leakage.jl` | [`ExponentialLeakageLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialLeakage`](@ref), the static model built from it for one chip |
+| `models/exponential_static.jl` | [`ExponentialStaticLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialStatic`](@ref), the static model built from it for one chip |
 | `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
 | `power_setup.jl` | [`power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
@@ -49,7 +49,7 @@ include("models/cmos_dynamic.jl")
 include("models/roofline_dynamic.jl")
 include("models/no_dynamic.jl")
 include("models/no_static.jl")
-include("models/exponential_leakage.jl")
+include("models/exponential_static.jl")
 include("library.jl")
 include("chip_power.jl")
 include("power_setup.jl")
@@ -64,7 +64,7 @@ public dynamic_power!, static_voltage!, static_power!, instantiate
 # --- the models -----------------------------------------------------------------------------
 public CMOSDynamic, CMOSActivity, NoDynamic
 public RooflineDynamic, RooflineActivity
-public ExponentialLeakageLaw, ExponentialLeakage, NoStatic
+public ExponentialStaticLaw, ExponentialStatic, NoStatic
 public power_models, add_power_model!
 
 # --- the stage and its steps ------------------------------------------------------------------

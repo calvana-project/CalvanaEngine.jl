@@ -17,7 +17,7 @@ using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Power:
     CMOSActivity,
     CMOSDynamic,
-    ExponentialLeakageLaw,
+    ExponentialStaticLaw,
     NoActivity,
     NoDynamic,
     NoStatic,
@@ -93,7 +93,7 @@ const LIBRARY = add_power_model!(
     :none,
     PowerModel(
         NoDynamic(),
-        ExponentialLeakageLaw(;
+        ExponentialStaticLaw(;
             icc=1e4,
             vexp=1.0,
             vbase=2.0,
@@ -229,10 +229,10 @@ function cases()
         "static_power!, NoStatic" => let s = zeros(4), t = fill(330.0, 4)
             () -> static_power!(s, NoStatic(), t)
         end,
-        "static_voltage!, ExponentialLeakage" => let v = fill(0.8, n)
+        "static_voltage!, ExponentialStatic" => let v = fill(0.8, n)
             () -> static_voltage!(static, v)
         end,
-        "static_power!, ExponentialLeakage" => let s = zeros(n), t = fill(330.0, n)
+        "static_power!, ExponentialStatic" => let s = zeros(n), t = fill(330.0, n)
             () -> static_power!(s, static, t)
         end,
         # The chip's power steps, CMOS and roofline *Channels* together.

@@ -13,7 +13,7 @@ using CalvanaEngine.Power:
     AbstractDynamicModel,
     CMOSActivity,
     CMOSDynamic,
-    ExponentialLeakageLaw,
+    ExponentialStaticLaw,
     PowerModel,
     dynamic_channels,
     dynamic_power!,
@@ -186,7 +186,7 @@ function _workload_power(lite=CMOSDynamic(); nominal=nothing, document=_WORKLOAD
     (; chip, catalog) = compile(
         parse_config(document), parse_floorplan(_WORKLOAD_FLOORPLAN)
     )
-    leakage = ExponentialLeakageLaw(;
+    leakage = ExponentialStaticLaw(;
         icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0
     )
     library = Dict(

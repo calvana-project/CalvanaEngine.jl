@@ -12,7 +12,7 @@ using CalvanaEngine.Power:
     ChipPower,
     CMOSActivity,
     CMOSDynamic,
-    ExponentialLeakageLaw,
+    ExponentialStaticLaw,
     NoActivity,
     NoDynamic,
     NoStatic,
@@ -99,7 +99,7 @@ const _ACTIVITY_PATHS = [
 
 """The leakage model with one `icc` and the constants the power tests share."""
 function _test_leakage(icc)
-    return ExponentialLeakageLaw(;
+    return ExponentialStaticLaw(;
         icc, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0
     )
 end

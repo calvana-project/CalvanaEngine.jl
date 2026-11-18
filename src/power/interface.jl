@@ -54,7 +54,7 @@ voltages when they change and computes once what depends on them alone, and one 
 [`static_power!`](@ref), which takes the temperatures at every step. A model that needs
 something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is built for one chip
 by [`instantiate`](@ref) from a value that holds its formula and constants for any chip, such
-as an [`ExponentialLeakageLaw`](@ref), which is not itself a model. [`PowerModel`](@ref) pairs
+as an [`ExponentialStaticLaw`](@ref), which is not itself a model. [`PowerModel`](@ref) pairs
 one, or the value it is built from, with a dynamic model.
 
 Add the methods to the functions of this module, by `import` or by qualifying them, as for
@@ -120,7 +120,7 @@ function static_power! end
 Return the model `x` stands for, built for the *Channels* `channels` describes: everything it
 needs of each *Channel* from the chip, and everything it can compute before the first step,
 computed once. `x` is a model, or what one is built from, such as an
-[`ExponentialLeakageLaw`](@ref). Called once for each, when the *Channels* are numbered; `x` is
+[`ExponentialStaticLaw`](@ref). Called once for each, when the *Channels* are numbered; `x` is
 not changed, and may be instantiated again for another chip.
 
 `channels` holds one entry per *Channel*, in the order of the *Channels*:
@@ -140,18 +140,18 @@ instantiate(model::AbstractStaticModel, channels) = model
 A power model: a dynamic model and a static model, evaluated together for the *Tiles* a
 *Node* naming the model covers. Read the two from the fields `dynamic` and `static`. In a
 library, each half is a model or what [`instantiate`](@ref) builds one from, such as an
-[`ExponentialLeakageLaw`](@ref); [`power`](@ref) builds both for the chip.
+[`ExponentialStaticLaw`](@ref); [`power`](@ref) builds both for the chip.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialLeakageLaw, PowerModel
+julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialStaticLaw, PowerModel
 
-julia> law = ExponentialLeakageLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
-                                     tbase=2.0, tnom=318.0, tstep=20.0);
+julia> law = ExponentialStaticLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                    tbase=2.0, tnom=318.0, tstep=20.0);
 
 julia> cmos = PowerModel(CMOSDynamic(), law);
 
-julia> cmos isa PowerModel{CMOSDynamic,ExponentialLeakageLaw}
+julia> cmos isa PowerModel{CMOSDynamic,ExponentialStaticLaw}
 true
 ```
 """
