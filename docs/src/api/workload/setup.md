@@ -17,6 +17,7 @@ Pages = [
     "workload/quantum.jl",
     "workload/tools.jl",
     "workload/value_table.jl",
+    "workload/scenario.jl",
     "workload/models/trace_replay.jl",
     "workload/models/stochastic.jl",
 ]

@@ -23,6 +23,7 @@ at the frequencies and voltages the simulation runs at.
 | `value_table.jl` | how a workload's labels are given their values by a table: [`ValueTable`](@ref), a trace's labels coded once, and the checks of labels |
 | `models/stochastic.jl` | [`SampleLibrary`](@ref), a library of samples, and [`StochasticWorkload`](@ref), the closed-loop workload model built from it for one chip, drawing its sequences at random |
 | `models/trace_replay.jl` | [`TraceData`](@ref), a sequence of *Quanta* given in advance, and [`TraceReplay`](@ref), the workload model built from it for one chip, replaying it |
+| `scenario.jl` | [`load_scenario`](@ref), the workloads of a *Scenario* built for a chip, typed by the models of the *Activities* they feed, by *Activity* name; [`WORKLOAD_KINDS`](@ref) and [`DISTRIBUTIONS`](@ref), the keys a file names them by |
 | `models/roofline/` | the roofline, an add-on built on the interface any model uses: [`Roofline`](@ref), a kind of requirement bound by the clock up to a [`knee`](@ref) and by memory above it, and [`RooflineKernels`](@ref), kernels written as a trace, as one piece or with the core and its memory apart; its power is [`RooflineDynamic`](@ref CalvanaEngine.Power.RooflineDynamic), in `Power` |
 
 Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
@@ -40,7 +41,13 @@ module Workload
 
 using Random: Random, AbstractRNG, SamplerTrivial, Xoshiro, randn
 using ..Description.Vocabulary: ClockDomain, PowerModelType
+using ..Description.Format: load_scenario_document, load_workload_document
+using ..Description.Format: load_value_table_document
 using ..Compile: CompiledChip, activity_map, nominal, used_codes
+using ..Compile.Catalog: CompiledCatalog
+# Internal to Catalog, and read here alone: the scenario's loader names each Activity whose
+# type the chip's dynamic Channels give by code, and warns of one the chip does not declare.
+using ..Compile.Catalog: _activity_names
 using ..Power:
     AbstractActivity,
     PowerModel,
@@ -65,6 +72,7 @@ include("models/trace_replay.jl")
 include("models/stochastic.jl")
 include("models/roofline/roofline.jl")
 include("models/roofline/kernels.jl")
+include("scenario.jl")
 
 """
     instantiate(w, setup) -> AbstractWorkloadModel
@@ -112,5 +120,8 @@ public SampleLibrary, StochasticWorkload, ShapedGaussian
 
 # --- the roofline, an add-on ------------------------------------------------------------------
 public Roofline, knee, RooflineKernels
+
+# --- the scenario ---------------------------------------------------------------------------
+public load_scenario, WORKLOAD_KINDS, DISTRIBUTIONS
 
 end # module Workload

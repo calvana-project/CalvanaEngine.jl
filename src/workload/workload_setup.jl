@@ -177,7 +177,7 @@ function workload(
     _refuse_unfed(streams, channels)
     built = _built(workloads, setups)
     # The power models in the order `power` holds them, which the values are laid out in.
-    by_position = [power_models_by_code[code] for code in used_codes(chip, PowerModelType)]
+    by_position = _by_position(chip, power_models_by_code)
 
     # Each dynamic Channel is fed by the Entry of its Stream and clock, whose workload writes
     # the type its model reads; the Channels are numbered within each model.
@@ -235,6 +235,17 @@ function workload(
     )
     _each_bound(b -> _deliver_idle!(wl.values, b.routes, b), wl.bound)
     return wl
+end
+
+"""
+    _by_position(chip::CompiledChip, power_models_by_code::AbstractVector) -> Vector
+
+Return the power models of `chip` in the order `power` holds them, which its dynamic
+*Channels*' `model` numbers and the values are laid out by: the models of the codes its
+*Tiles* use.
+"""
+function _by_position(chip::CompiledChip, power_models_by_code::AbstractVector)
+    return [power_models_by_code[code] for code in used_codes(chip, PowerModelType)]
 end
 
 """
