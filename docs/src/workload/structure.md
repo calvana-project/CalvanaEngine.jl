@@ -327,9 +327,7 @@ long, serving every *Entry* once per interval is a small cost against the interv
 needs no branch on whether `F` changed. Recomputing every *Entry* at every call instead would
 redo the division for all of them at each workload event, where now only the due ones are
 served. `V` is not tracked at all. A *Quantum*'s value is fixed when it is drawn, and its
-duration depends on `F` alone. `V` is read only by a
-[`Reroute`](@ref CalvanaEngine.Workload.Reroute)'s delivery, and every *Entry* is delivered
-again at each interval.
+duration depends on `F` alone; no workload the engine ships reads `V`.
 
 ## The account of progress
 
@@ -475,10 +473,9 @@ two are the same type, and refuses it otherwise, naming both.
 - **Why a type and not field names.** Two models may both have a field called `ceq` with
   different meanings. Matching by type means a model is only ever given values made for it, and
   no field is merged across models.
-- **Bridging two types** is the caller's, through [`Reroute`](@ref
-  CalvanaEngine.Workload.Reroute)`(w, T) do x, V, F … end`. It wraps a workload so that its
-  values reach models reading `T` converted, at the voltage and frequency of each *Channel*
-  they reach. No model is edited.
+- **Bridging two types** is a *Value table*'s job: a workload written with *Labels* runs on
+  models reading another type by a table of that type, and no model is edited. One *Stream*
+  feeds dynamic models of one type.
 
 ## What a caller writes, and what runs
 
@@ -605,9 +602,9 @@ at replay, and needs nothing stored.
 | `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
 | `src/workload/stepping.jl` | the stepping: instants in a step, ends on a step boundary, mixing, service, the account, ends, waiting |
-| `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |
+| `src/workload/value_table.jl` | a workload's *Labels* given their values: the internal `ValueTable` and the checks of *Labels* |
 | `src/workload/models/` | `TraceData` and `TraceReplay`; `SampleLibrary` and `StochasticWorkload`; in `roofline/`, the roofline's `Roofline`, `knee` and `RooflineKernels` |
 | `src/power/models/roofline_dynamic.jl` | the roofline's power, `RooflineDynamic` and `RooflineActivity` |
 | `src/power/activity.jl` | `AbstractActivity`, `activity_type`, `combine_activities` |

@@ -18,7 +18,6 @@ at the frequencies and voltages the simulation runs at.
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |
 | `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
 | `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* from the chip and checks that every *Activity* driving a dynamic *Channel* is run by a workload that writes what its power models read |
-| `reroute.jl` | [`Reroute`](@ref), a workload made to feed power models reading another *Activity* type, through a function the caller gives |
 | `tools.jl` | [`validate_workload_model`](@ref), which checks a model's interface, [`dry_run`](@ref), which runs workloads with no power computed, and [`as_trace`](@ref) and [`frozen_trace`](@ref), which turn a run into traces, of its *Quanta* and of its steps |
 | `sampling.jl` | [`ShapedGaussian`](@ref), a distribution of values within a range, gathered around its centre as tightly as asked |
 | `value_table.jl` | how a workload's labels are given their values by a table: [`ValueTable`](@ref), a trace's labels coded once, and the checks of labels |
@@ -59,7 +58,6 @@ include("quantum.jl")
 include("chip_workload.jl")
 include("stepping.jl")
 include("workload_setup.jl")
-include("reroute.jl")
 include("tools.jl")
 include("sampling.jl")
 include("value_table.jl")
@@ -100,7 +98,6 @@ public AbstractRequirement, Seconds, Cycles, amount, service_rate
 # --- the stage and its manager --------------------------------------------------------------
 public workload,
     ChipWorkload, next_input!, reset!, activity_values, report, history, entries
-public Reroute
 
 # --- writing and checking a workload ---------------------------------------------------------
 public validate_workload_model, dry_run, as_trace, frozen_trace

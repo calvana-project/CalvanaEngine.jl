@@ -138,9 +138,8 @@ The walk through at the end of this page builds one.
   written once for every model.
 - **A power model and a workload are locked by a type.** A dynamic model names the
   [`AbstractActivity`](@ref CalvanaEngine.Power.AbstractActivity) it reads, and the workload of
-  each *Stream* it is driven by must write it, or be wrapped in [`Reroute`](@ref
-  CalvanaEngine.Workload.Reroute), whose function converts each value at the voltage and
-  frequency of each *Channel* it reaches.
+  each *Stream* it is driven by must write it: its values of that type, or its *Labels* with a
+  *Value table* of that type. One *Stream* therefore feeds dynamic models of one type.
 - **Events, not steps.** [`next_input!`](@ref CalvanaEngine.Workload.next_input!) writes the
   *Entries* whose values have run out, and returns the steps until the first next ones do, at
   most `steps_left`, the steps to the next instant `F` or `V` may change.

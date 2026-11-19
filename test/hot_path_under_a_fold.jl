@@ -37,7 +37,6 @@ using CalvanaEngine.Workload:
     AnyOf,
     Cycles,
     Quantum,
-    Reroute,
     RooflineKernels,
     SampleLibrary,
     Seconds,
@@ -59,13 +58,12 @@ const BLOCKS = [
     ("SPARE", "VA", "CA", "none"),
 ]
 
-# The blocks each Activity runs on: COMPUTE on two clocks, MIXED under two power models.
+# The blocks each Activity runs on: COMPUTE on two clocks.
 const RUNS = Dict(
     :CORE => ["CORE_0"],
     :MEMORY => ["MEM"],
     :COMPUTE => ["CORE_0", "CORE_1"],
     :ACCEL => ["ACCEL"],
-    :MIXED => ["CORE_0", "ACCEL"],
 )
 
 const FLOORPLAN = """
@@ -293,11 +291,6 @@ function cases()
             ];
             at_end=:restart_together,
         ),
-        "next_input!, Reroute of a TraceData" => workload_call([
-            Reroute(trace, RooflineActivity) do x, _, _
-                return RooflineActivity(; ceq=x.ceq, coff=x.coff, pact=x.pact)
-            end => [:MIXED],
-        ],),
         "next_input!, SampleLibrary of cycles" => workload_call([library => [:CORE]]),
         "next_input!, SampleLibrary of cycles and seconds" => workload_call([
             SampleLibrary(

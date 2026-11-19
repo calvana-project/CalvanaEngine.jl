@@ -2,26 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    _Same()
-
-The delivery of a workload's values to a power model that reads them as they are.
-"""
-struct _Same end
-(::_Same)(x, V, F) = x
-
-"""
-    _Route{D}
+    _Route
 
 Where one workload's *Entries* go among one power model's dynamic *Channels*: entry `j` sends
-*Entry* `entries[j]` to the model's *Channel* `channels[j]`, through `deliver`.
+*Entry* `entries[j]`'s value to the model's *Channel* `channels[j]`, as it is.
 """
-struct _Route{D}
+struct _Route
     "The workload's *Entries*, one per *Channel* fed."
     entries::Vector{Int}
     "The power model's dynamic *Channels*, numbered within the model, from 1."
     channels::Vector{Int}
-    "What turns an *Entry*'s value into the *Channel*'s, given its `V` and `F`: `(x, V, F) -> y`."
-    deliver::D
 end
 
 # The hold of an Entry that holds a value until something else happens: long enough never to be
@@ -184,10 +174,6 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     const bound::B
     "Each power model's dynamic *Channels*' *Activity* values, in the order of the models."
     const values::V
-    "Each power model's dynamic *Channels*' voltage domain codes, `0` for none."
-    const channel_voltage::Vector{Vector{Int}}
-    "Each power model's dynamic *Channels*' clock domain codes, `0` for none."
-    const channel_clock::Vector{Vector{Int}}
     "Whether a history is recorded."
     const record::Bool
     "When the run ends: `:first`, `:last`, `:limit`, or a number of repetitions."
@@ -298,37 +284,32 @@ function _each_bound(f, bound::Tuple)
 end
 
 """
-    _fan_out!(values::Tuple, routes::Tuple, b::_Bound, wl::ChipWorkload, V, F, j) -> Nothing
+    _fan_out!(values::Tuple, routes::Tuple, b::_Bound) -> Nothing
 
-Write, for each power model in turn, the values of `b`'s *Entries* written at the latest call
-into the model's dynamic *Channels* they feed, each through its route's delivery at the
-*Channel*'s own voltage and frequency; `j` numbers the models, from 1.
+Copy, for each power model in turn, the values of `b`'s *Entries* written at the latest call
+into the model's dynamic *Channels* they feed.
 """
-_fan_out!(::Tuple{}, ::Tuple{}, b, wl, V, F, j) = nothing
-function _fan_out!(values::Tuple, routes::Tuple, b, wl, V, F, j)
+_fan_out!(::Tuple{}, ::Tuple{}, b) = nothing
+function _fan_out!(values::Tuple, routes::Tuple, b)
     a, route = first(values), first(routes)
-    voltage, clock = wl.channel_voltage[j], wl.channel_clock[j]
     for (e, c) in zip(route.entries, route.channels)
         b.fresh[e] || continue
-        v = iszero(voltage[c]) ? 0.0 : Float64(V[voltage[c]])
-        f = iszero(clock[c]) ? 0.0 : Float64(F[clock[c]])
-        a[c] = route.deliver(b.out[e], v, f)
+        a[c] = b.out[e]
     end
-    return _fan_out!(Base.tail(values), Base.tail(routes), b, wl, V, F, j + 1)
+    return _fan_out!(Base.tail(values), Base.tail(routes), b)
 end
 
 """
     _deliver_idle!(values::Tuple, routes::Tuple, b::_Bound) -> Nothing
 
 Write, for each power model in turn, to each dynamic *Channel* `b` feeds, the idle value of the
-*Entry* feeding it, as its route delivers it at `0` V and `0` Hz, as to a *Channel* with no
-domain.
+*Entry* feeding it.
 """
 _deliver_idle!(::Tuple{}, ::Tuple{}, b) = nothing
 function _deliver_idle!(values::Tuple, routes::Tuple, b)
     a, route = first(values), first(routes)
     for (e, c) in zip(route.entries, route.channels)
-        a[c] = route.deliver(_idle(b, e), 0.0, 0.0)
+        a[c] = _idle(b, e)
     end
     return _deliver_idle!(Base.tail(values), Base.tail(routes), b)
 end
@@ -402,7 +383,7 @@ run out: the steps the simulation runs before calling again.
 
 - **`F`** holds each clock domain's frequency, in Hz, and **`V`** each voltage domain's
   voltage, in V, by code, as [`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!)
-  takes them.
+  takes them. The workloads the engine ships read `F` alone.
 - **`steps_left`**, at least `1`, is the number of steps to the next instant at which `F` or
   `V` may change, or to the end of the run; the steps returned are never more.
 - **`dt`** is the length of a step, in s.
@@ -443,13 +424,15 @@ Throws `ArgumentError`:
   *Stream*, its frequency and `dt`.
 """
 function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
+    # `V` is taken, and read by nothing, so that the call keeps its place for a workload that
+    # reacts to the voltage: the simulation holds both and passes them alike.
     if wl.closing
         _close_history!(wl)
         return 0
     end
     wl.events += 1
     start = (; reached=false, any_at_start=false, all_at_start=true)
-    ends = _call!(wl.bound, wl, F, V, Int(steps_left), Float64(dt), start)
+    ends = _call!(wl.bound, wl, F, Int(steps_left), Float64(dt), start)
     if _finished(wl)
         # The deciding end is the first under :first, the last of those this call saw otherwise.
         if wl.until === :first ? ends.any_at_start : ends.all_at_start
@@ -523,19 +506,19 @@ function _most_ends(bound::Tuple, n::Int)
 end
 
 """
-    _call!(bound, wl::ChipWorkload, F, V, steps_left::Int, dt::Float64, ends) -> NamedTuple
+    _call!(bound, wl::ChipWorkload, F, steps_left::Int, dt::Float64, ends) -> NamedTuple
 
 Step each workload of `bound` whose *Entries* include one whose values have run out, deliver
 what changed and record it; return `ends`, `(; reached, any_at_start, all_at_start)`,
 updated: whether a *Stream* reached the number of ends the run waits for at this call, and
 whether any, and every one, that did reached it at the start of the step. `bound` is a `Tuple` of them, walked unrolled, or one.
 """
-_call!(::Tuple{}, wl::ChipWorkload, F, V, steps_left, dt, ends) = ends
-function _call!(bound::Tuple, wl::ChipWorkload, F, V, steps_left, dt, ends)
-    ends = _call!(first(bound), wl, F, V, steps_left, dt, ends)
-    return _call!(Base.tail(bound), wl, F, V, steps_left, dt, ends)
+_call!(::Tuple{}, wl::ChipWorkload, F, steps_left, dt, ends) = ends
+function _call!(bound::Tuple, wl::ChipWorkload, F, steps_left, dt, ends)
+    ends = _call!(first(bound), wl, F, steps_left, dt, ends)
+    return _call!(Base.tail(bound), wl, F, steps_left, dt, ends)
 end
-function _call!(b::_Bound, wl::ChipWorkload, F, V, steps_left, dt, ends)
+function _call!(b::_Bound, wl::ChipWorkload, F, steps_left, dt, ends)
     if !any(iszero, b.held)
         fill!(b.fresh, false)
         return ends
@@ -554,7 +537,7 @@ function _call!(b::_Bound, wl::ChipWorkload, F, V, steps_left, dt, ends)
         )
     end
     wl.record && _record!(b, wl)
-    _fan_out!(wl.values, b.routes, b, wl, V, F, 1)
+    _fan_out!(wl.values, b.routes, b)
     return ends
 end
 

@@ -19,7 +19,6 @@ Pages = [
     "workload/Workload.jl",
     "workload/workload_setup.jl",
     "workload/chip_workload.jl",
-    "workload/reroute.jl",
     "workload/tools.jl",
 ]
 ```

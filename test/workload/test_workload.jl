@@ -261,7 +261,9 @@ end
     @testset "a power model reading another Activity type is refused, naming both" begin
         switched = _workload_power(_Switch())
         @test_throws "the Stream 2 drives _Switch, which reads _SwitchActivity; its " *
-            "workload writes CMOSActivity" _workload_on(
+            "workload writes CMOSActivity; give the Stream a workload that writes what " *
+            "its model reads: its values of that type, or its labels with a table of " *
+            "that type" _workload_on(
             switched,
             [_Steady(busy, [5, 5], 10) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,

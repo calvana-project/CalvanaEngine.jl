@@ -174,8 +174,8 @@ function workload(
     # The power models in the order `power` holds them, which the values are laid out in.
     by_position = [power_models_by_code[code] for code in used_codes(chip, PowerModelType)]
 
-    # Each dynamic Channel is fed by the Entry of its Stream and clock, through a delivery its
-    # model accepts; the Channels are numbered within each model.
+    # Each dynamic Channel is fed by the Entry of its Stream and clock, whose workload writes
+    # the type its model reads; the Channels are numbered within each model.
     entry_of = Dict(
         (streams[i][setup.stream[e]], setup.clock[e]) => (i, e) for
         (i, setup) in enumerate(setups) for e in eachindex(setup.stream)
@@ -189,11 +189,11 @@ function workload(
         code, j = channels.activity[k], channels.model[k]
         i, e = entry_of[(code, channels.clock[k])]
         reads = activity_type(by_position[j].dynamic)
-        if isnothing(_delivery(workloads[i].first, reads))
+        writes = activity_type(workloads[i].first)
+        if reads !== writes
             message =
                 "the Stream $(code) drives $(nameof(typeof(by_position[j].dynamic))), " *
-                "which reads $(nameof(reads)); its workload writes " *
-                "$(nameof(_written_type(workloads[i].first)))"
+                "which reads $(nameof(reads)); its workload writes $(nameof(writes))"
             message in problems || push!(problems, message)
             continue
         end
@@ -202,7 +202,8 @@ function workload(
     isempty(problems) || throw(
         ArgumentError(
             join(problems, "; ") *
-            "; give the Stream a workload that writes what its model reads, or Reroute it",
+            "; give the Stream a workload that writes what its model reads: its values of " *
+            "that type, or its labels with a table of that type",
         ),
     )
 
@@ -212,8 +213,8 @@ function workload(
             streams[i],
             setups[i],
             [
-                _Route(first.(feeds[i][j]), last.(feeds[i][j]), _route_delivery(w, model))
-                for (j, model) in enumerate(by_position)
+                _Route(first.(feeds[i][j]), last.(feeds[i][j])) for
+                j in eachindex(by_position)
             ],
             record,
             Symbol[set.at_end for set in settings[i]],
@@ -224,17 +225,8 @@ function workload(
         Vector{activity_type(model.dynamic)}(undef, count(==(j), channels.model)) for
         (j, model) in enumerate(by_position)
     )
-    per_model(codes) = [codes[channels.model .== j] for j in eachindex(by_position)]
     wl = ChipWorkload(
-        bound,
-        values,
-        per_model(channels.voltage),
-        per_model(channels.clock),
-        record,
-        until isa Symbol ? until : Int(until),
-        0,
-        0,
-        false,
+        bound, values, record, until isa Symbol ? until : Int(until), 0, 0, false
     )
     _each_bound(b -> _deliver_idle!(wl.values, b.routes, b), wl.bound)
     return wl
@@ -343,7 +335,7 @@ none, and for each *Stream* its flag, `:duplicate` where it gives none, and its 
 function _setup(w, streams, clocks, settings, nominal, seed)
     entries = [(s, c) for (s, code) in enumerate(streams) for c in clocks[code]]
     _warn_no_entry(streams, entries)
-    T = _written_type(w)
+    T = activity_type(w)
     return (;
         nstreams=length(streams),
         stream=first.(entries),
@@ -609,7 +601,7 @@ resolved `settings` at the same place, and its clock domains in `clocks`, by its
 function _check_settings(clocks, workloads, streams, settings)
     silent, unidle, mistyped = String[], String[], String[]
     for (i, (w, _)) in enumerate(workloads), (code, set) in zip(streams[i], settings[i])
-        T = _written_type(w)
+        T = activity_type(w)
         if isnothing(set.idle)
             push!(unidle, "$(code)")
         elseif !(set.idle isa T)
@@ -667,31 +659,6 @@ function _check_until(until)
 end
 
 """
-    _delivery(w, reads::Type) -> callable, or nothing
-
-Return how the values `w` writes become values of the type `reads` a power model reads,
-`(x, V, F) -> y`, or `nothing` where they cannot: as they are, where `w` writes that type.
-"""
-_delivery(w, reads::Type) = reads === activity_type(w) ? _Same() : nothing
-
-"""
-    _route_delivery(w, model::PowerModel) -> callable
-
-Return the delivery of `w`'s values to `model`'s dynamic *Channels*: the one `_delivery`
-gives, or one never called where `w` feeds none of them.
-"""
-function _route_delivery(w, model::PowerModel)
-    return something(_delivery(w, activity_type(model.dynamic)), _Same())
-end
-
-"""
-    _written_type(w) -> Type
-
-Return the type of the values `w` writes into its *Entries*.
-"""
-_written_type(w) = activity_type(w)
-
-"""
     _bind(built, streams::Vector{Int}, setup::NamedTuple, routes,
           record::Bool, at_end::Vector{Symbol}, goal::Int) -> _Bound
 
@@ -700,7 +667,7 @@ at its end, and the buffers, state, report, routes and history the manager keeps
 a run that ends once each *Stream* has ended `goal` times, `0` where it does not count ends.
 """
 function _bind(built, streams, setup, routes, record::Bool, at_end, goal::Int)
-    T, R, B = _written_type(built), requirement_type(built), barrier_type(built)
+    T, R, B = activity_type(built), requirement_type(built), barrier_type(built)
     _check_combinable(T)
     n = length(setup.stream)
     members = [findall(==(s), setup.stream) for s in 1:(setup.nstreams)]

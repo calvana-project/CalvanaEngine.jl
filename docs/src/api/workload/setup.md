@@ -14,7 +14,6 @@ Modules = [Main.CalvanaEngine.Workload]
 Public = false
 Pages = [
     "workload/workload_setup.jl",
-    "workload/reroute.jl",
     "workload/quantum.jl",
     "workload/tools.jl",
     "workload/value_table.jl",

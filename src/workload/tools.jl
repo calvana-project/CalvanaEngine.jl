@@ -35,7 +35,7 @@ function validate_workload_model(w, nstreams::Integer=1)
     fail(message) = throw(ArgumentError("`$(_as_written(typeof(w)))`: $(message)"))
     hasmethod(activity_type, Tuple{typeof(w)}) ||
         fail("add a method of `CalvanaEngine.Power.activity_type`")
-    T = _written_type(w)
+    T = activity_type(w)
     (T <: AbstractActivity && isconcretetype(T)) ||
         fail("its values, $(_as_written(T)), are not of one concrete AbstractActivity type")
     idle = idle_activity(w)
@@ -49,8 +49,8 @@ function validate_workload_model(w, nstreams::Integer=1)
         "`instantiate` returned a $(_as_written(typeof(built))), not an " *
         "AbstractWorkloadModel",
     )
-    _written_type(built) === T || fail(
-        "the model built writes $(_as_written(_written_type(built))), where it was given " *
+    activity_type(built) === T || fail(
+        "the model built writes $(_as_written(activity_type(built))), where it was given " *
         "$(_as_written(T))",
     )
     hasmethod(requirement_type, Tuple{typeof(built)}) ||
@@ -299,7 +299,7 @@ no power model, for `steps` steps or until the run ends.
 """
 function _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until)
     until = until isa Symbol ? until : Int(until)
-    wl = ChipWorkload(bound, (), Vector{Int}[], Vector{Int}[], true, until, 0, 0, false)
+    wl = ChipWorkload(bound, (), true, until, 0, 0, false)
     run = 0
     while run < steps
         # No Channel is fed, so the voltages, read only to deliver to Channels, are none.

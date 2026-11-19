@@ -12,7 +12,6 @@ using CalvanaEngine.Workload:
     AnyOf,
     ChipWorkload,
     Cycles,
-    Reroute,
     SampleLibrary,
     Seconds,
     ShapedGaussian,
@@ -476,47 +475,6 @@ end
         @test_throws "the trace has 1 Stream and is given 2 to run" _workload_on(
             fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
-    end
-end
-
-@testset "Reroute" begin
-    busy, quiet = CMOSActivity(1e-9, 0.2, 0.1), CMOSActivity(1e-10, 0.0, 0.1)
-    cmos(v, f, a) = v^2 * (f * a.ceq + a.coff) + a.pact
-    switched = _workload_power(_Switch())
-    (; catalog) = switched
-    V, F = [0.8, 0.9], [2e9, 1e9]
-    trace = TraceData([[0.004 => busy], [0.003 => busy]]; idle=quiet)
-    folded = Reroute(trace, _SwitchActivity) do a, v, f
-        _SwitchActivity(a.ceq + a.coff / f + a.pact / (v^2 * f))
-    end
-
-    @testset "a folded trace gives the CMOS power at each Channel's own V and F" begin
-        wl = _workload_on(switched, [folded => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        next_input!(wl, F, V, 100, 1e-3)
-        cmos_values, switch_values = activity_values(wl)
-        @test cmos_values == [busy, busy, busy]          # the CMOS Channels, unconverted
-        p = dynamic_power!(switched.chip_power, V, F, activity_values(wl))
-        # MEMORY's Channel on CORE_2: voltage domain VB, clock domain CA.
-        @test last(p) ≈ cmos(V[2], F[1], busy) rtol = 1e-12
-    end
-
-    @testset "rerouting again feeds a third type, and keeps the first two" begin
-        third = Reroute(folded, CMOSActivity) do a, v, f
-            CMOSActivity(2a.ceq, a.coff, a.pact)
-        end
-        wl = _workload_on(switched, [third => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        next_input!(wl, F, V, 100, 1e-3)
-        cmos_values, switch_values = activity_values(wl)
-        @test cmos_values == fill(CMOSActivity(2e-9, 0.2, 0.1), 3)
-        @test only(switch_values).ceq ≈ 1e-9 + 0.2 / F[1] + 0.1 / (V[2]^2 * F[1])
-    end
-
-    @testset "a rerouted workload is built, reset and reported as its inner one" begin
-        wl = _workload_on(switched, [folded => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        b = only(wl.bound)
-        @test b.workload isa Reroute && isnothing(b.report)
-        @test requirement_type(b.workload) === Seconds
-        @test rewind!(b.workload, 1) === b.workload
     end
 end
 
