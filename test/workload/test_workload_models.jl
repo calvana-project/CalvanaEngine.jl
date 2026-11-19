@@ -687,7 +687,7 @@ end
         run(w, F) = only(history(dry_run(w, [1], [[1, 2]]; F, given...)))
         first_run = dry_run(library, [1], [[1, 2]]; F, given...)
         (trace,) = as_trace(first_run)
-        @test length(trace.values) == 1 &&
+        @test length(trace.keys) == 1 &&
             requirement_type(instantiate(trace, (; nstreams=1, stream=[1, 1]))) ==
               Union{Cycles,Seconds}
         @test run(trace, F) == only(history(first_run))
@@ -1603,7 +1603,7 @@ end
         @test r.now == 1                       # the first Stream's 1 ms, the second's none
         @test only(history(r)).ceq[only(history(r)).entry .== 2] == [quiet.ceq]
         untyped = TraceData([[0.001 => busy], []]; idle=quiet)
-        @test untyped.values == empty_beside.values
+        @test untyped.keys == empty_beside.keys
         @test run([[]], [1], [[1]]; at_end=:restart, until=3).now == 0
         @test requirement_type(
             instantiate(TraceData([[]]; idle=quiet), (; nstreams=1, stream=[1]))

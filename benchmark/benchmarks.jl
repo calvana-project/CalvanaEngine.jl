@@ -136,6 +136,34 @@ function steady_workload(on)
 end
 
 """
+    phased_workload(on) -> ChipWorkload
+
+The workloads of the *Streams* of the chip `on`, as `power_chip` returns it: one trace whose
+*Streams* restart three phases of 0.3, 0.4 and 0.5 ms, with no history; at steps of 1 ms each
+call serves two or three *Quanta* to every *Entry*, each read from the trace. With `labelled`, the trace carries
+labels, and each *Quantum*'s value is read from its table.
+"""
+function phased_workload(on; labelled=false)
+    streams = [:COMPUTE, :IO, :MEMORY]
+    table = Dict(
+        :a => CMOSActivity(1e-9, 0.01, 0.1),
+        :b => CMOSActivity(5e-10, 0.02, 0.05),
+        :c => CMOSActivity(2e-10, 0.0, 0.01),
+    )
+    phases = [3e-4 => :a, 4e-4 => :b, 5e-4 => :c]
+    idle = CMOSActivity(0.0, 0.0, 0.0)
+    trace = if labelled
+        TraceData([phases for _ in streams], table; idle)
+    else
+        TraceData([[d => table[k] for (d, k) in phases] for _ in streams]; idle)
+    end
+    workloads = align(on.catalog, ActivityName, [trace => streams])
+    return workload(
+        on.chip, on.models, workloads; at_end=:restart, until=:limit, record=false
+    )
+end
+
+"""
     stochastic_workload(on) -> ChipWorkload
 
 The workloads of the *Streams* of the chip `on`, as `power_chip` returns it: one stochastic
@@ -226,6 +254,24 @@ const CASES = [
         name="next_input!, an event, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
             wl = steady_workload(POWER_NOMINAL)
+
+            () -> next_input!(wl, F, V, 1, 1e-3)
+        end,
+    ),
+    (
+        group="workload",
+        name="next_input!, trace phases, 64 tiles, nominal",
+        call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
+            wl = phased_workload(POWER_NOMINAL)
+
+            () -> next_input!(wl, F, V, 1, 1e-3)
+        end,
+    ),
+    (
+        group="workload",
+        name="next_input!, trace labels, 64 tiles, nominal",
+        call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
+            wl = phased_workload(POWER_NOMINAL; labelled=true)
 
             () -> next_input!(wl, F, V, 1, 1e-3)
         end,

@@ -4,6 +4,7 @@
 """
     SampleLibrary(samples; mix=[1 => 1.0], length=nothing, idle=nothing, seed=nothing,
                   generator=Xoshiro)
+    SampleLibrary(samples, table; <keyword arguments>)
 
 A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws each
 *Stream*'s sequence at random. It is not itself a workload model:
@@ -16,6 +17,9 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
   weight, a score drawn from `g` at each *Quantum*, which decides how likely it is to be
   chosen, a draw below 0 read as 0. Where every draw is 0, or any is `NaN`, the *Quantum*
   chooses among the samples uniformly. `d` and `g` are distributions, below.
+- **`table`**, given, lets each sample's `value` be a label, a `Symbol`, which the table, an
+  `AbstractDict` from each label to its value, values once, when the library is built; a
+  label no sample uses may be in the table. The keywords are the same.
 - **`mix`** gives how many samples one *Quantum* blends, and the probability of each count:
   `[1 => 0.8, 2 => 0.2]`. A *Quantum* is of its first sample's kind, cycles or seconds, and
   blends samples of that kind only: its value is theirs weighted by what each asks for, and
@@ -23,7 +27,7 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
 - **`length`**, the number of *Quanta* in a sequence, after which the *Stream* ends; left out,
   it never ends.
 - **`idle`**, a value of the samples' type, is what an *Entry* holds while it waits; left out,
-  the library gives none.
+  the library gives none. It is a value with a `table` too: `idle = table[:quiet]`.
 - **`seed`**, an integer, the seed its generators are built from; left out, the one
   [`workload`](@ref) derives from its own `seed`. **`generator`**, the type of its generators,
   `Xoshiro` unless given: any `AbstractRNG` built from an integer seed and copied by
@@ -54,6 +58,9 @@ Throws `ArgumentError`:
 
 - where `samples` is empty, or a sample has no `value` or `weight`, or gives both `cycles`
   and `seconds`, or neither;
+- where a sample's `value` is a label and no `table` is given, or is a value and a `table` is
+  given, naming the sample;
+- where `table` has no value for some of the samples' labels, naming every one;
 - where a sample's `cycles` or `seconds` can be 0 or less, its `minimum` not above 0, or its
   distribution has no `minimum`;
 - where a sample's `cycles` or `seconds` can be infinite, its `minimum`, or its `maximum`
@@ -160,6 +167,9 @@ function SampleLibrary(
         length >= 1 ||
         throw(ArgumentError("`length` is $(length); a sequence has 1 event or more"))
     foreach(_check_sample, eachindex(samples), samples)
+    _check_unlabelled(
+        samples, (:value,), "sample", "the library", "SampleLibrary(samples, table; …)"
+    )
     amounts = [
         haskey(sample, :cycles) ? sample.cycles : sample.seconds for sample in samples
     ]
@@ -191,6 +201,13 @@ function SampleLibrary(
         idle,
         isnothing(seed) ? nothing : UInt64(seed),
     )
+end
+
+function SampleLibrary(
+    samples::AbstractVector{<:NamedTuple}, table::AbstractDict{Symbol}; kw...
+)
+    valued = _valued(samples, (:value,), table, "sample", "SampleLibrary(samples; …)")
+    return SampleLibrary(valued; kw...)
 end
 
 """

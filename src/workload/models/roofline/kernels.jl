@@ -7,6 +7,7 @@
 
 """
     RooflineKernels(kernels; per_cycle, bandwidth, form=:unit, idle=nothing)
+    RooflineKernels(kernels, table; <keyword arguments>)
 
 A roofline workload of one *Stream* of kernels, for one kind of chip: each kernel a piece of
 work of so many operations over so many bytes, bound by the clock or by memory, whichever is
@@ -26,8 +27,12 @@ for each one it is given. `TraceData(w)` gives the trace it replays.
   Seconds(b / bandwidth), (1 => k - 1,))`. Each kernel waits for the other side's kernel
   before it, so that it lasts the longer of its two sides, and the side done first holds its
   *Stream*'s idle value meanwhile.
+- **`table`**, given, lets each kernel's values, its `value`, or its `core` and `memory`, be
+  labels, `Symbol`s, which the table, an `AbstractDict` from each label to its value, values
+  once, when the kernels are built, before each kernel's knee is set; a label no kernel uses
+  may be in the table. The keywords are the same.
 - **`idle`**, a value of the kernels' type, is what an *Entry* holds while it waits; left out,
-  the workload gives none.
+  the workload gives none. It is a value with a `table` too: `idle = table[:quiet]`.
 
 A kernel of `0` bytes is bound by the clock at any frequency. In the `:unit` form, a copy, a
 kernel of `0` operations over `b > 0` bytes, is bound by memory at any frequency: its
@@ -42,6 +47,8 @@ frequency for each *Entry* (see [`workload`](@ref)).
 Throws `ArgumentError`, naming the number and the kernel, where:
 - `form` is neither `:unit` nor `:split`;
 - `per_cycle` or `bandwidth` is not finite and above `0`;
+- a kernel's value is a label and no `table` is given, or is a value and a `table` is given;
+- `table` has no value for some of the kernels' labels, naming every one;
 - a kernel's `ops` or `bytes` is not finite and `0` or more. A kernel never lasts for ever:
   a *Stream* that repeats or holds its kernels says so with `at_end` (see [`workload`](@ref)).
 
@@ -89,8 +96,13 @@ function RooflineKernels(
     form::Symbol=:unit,
     idle=nothing,
 )
-    form in (:unit, :split) || throw(
-        ArgumentError("a roofline's form is `:unit` or `:split`; `:$(form)` was given")
+    _check_form(form)
+    _check_unlabelled(
+        kernels,
+        _value_fields(form),
+        "kernel",
+        "the roofline",
+        "RooflineKernels(kernels, table; …)",
     )
     _check_numbers(kernels, per_cycle, bandwidth)
     streams = if form === :unit
@@ -100,6 +112,39 @@ function RooflineKernels(
     end
     return RooflineKernels(TraceData(streams; idle))
 end
+
+function RooflineKernels(
+    kernels::AbstractVector{<:NamedTuple},
+    table::AbstractDict{Symbol};
+    form::Symbol=:unit,
+    kw...,
+)
+    _check_form(form)
+    valued = _valued(
+        kernels, _value_fields(form), table, "kernel", "RooflineKernels(kernels; …)"
+    )
+    return RooflineKernels(valued; form, kw...)
+end
+
+"""
+    _check_form(form::Symbol) -> Nothing
+
+Throw `ArgumentError` where `form` is neither `:unit` nor `:split`.
+"""
+function _check_form(form::Symbol)
+    form in (:unit, :split) || throw(
+        ArgumentError("a roofline's form is `:unit` or `:split`; `:$(form)` was given")
+    )
+    return nothing
+end
+
+"""
+    _value_fields(form::Symbol) -> Tuple
+
+Return the fields of a kernel holding its values in the roofline's `form`: its `value` in
+the `:unit` form, its `core` and its `memory` in the `:split` form.
+"""
+_value_fields(form::Symbol) = form === :split ? (:core, :memory) : (:value,)
 
 """
     _check_numbers(kernels, per_cycle, bandwidth)

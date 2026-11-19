@@ -6,8 +6,8 @@ CurrentModule = CalvanaEngine
 
 The internal helpers that run once, when [`workload`](@ref CalvanaEngine.Workload.workload)
 builds a workload: how its inputs are checked and what it refuses, how the *Entries* are built
-and routed to the power models' *Channels*, the tools that run a workload by hand, and the
-helpers of the models the engine ships.
+and routed to the power models' *Channels*, how a workload's labels are given their values, the
+tools that run a workload by hand, and the helpers of the models the engine ships.
 
 ```@autodocs
 Modules = [Main.CalvanaEngine.Workload]
@@ -17,6 +17,7 @@ Pages = [
     "workload/reroute.jl",
     "workload/quantum.jl",
     "workload/tools.jl",
+    "workload/value_table.jl",
     "workload/models/trace_replay.jl",
     "workload/models/stochastic.jl",
 ]

@@ -265,6 +265,8 @@ Words these pages use for what compile makes of a *Description*.
 | *Stream* | the sequence of values feeding one *Activity*, one per *Activity*: the *Activity* seen from the workload's side, where the chip's side says which *Leaves* it drives; a trace's column, or what a stochastic model draws. A caller names it; the stages take it by its *Activity*'s code | an *Activity*, which names the values and the *Leaves* they drive; a phase, one part of the sequence |
 | *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one, and one whose *Activity* drives no dynamic *Channel* has none | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 | *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
+| *Label* | a name a *Quantum* carries in place of its value, such as `busy`, which a *Value table* values: the same workload runs on another technology by another table | an *Activity*, which names a *Stream*; a value |
+| *Value table* | each *Label*'s value, all of one *Activity* type, given in code as a `Dict` from `Symbol` to value; a trace keeps its *Labels* and reads each value from the table as it replays, a library or a roofline's kernels value theirs once, when built | a *Power model document*, which holds a power model's parameters |
 
 ```@meta
 DocTestSetup = nothing
