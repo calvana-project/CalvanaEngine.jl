@@ -95,9 +95,18 @@ function _read_model(entry::AbstractDict, context::AbstractString)
     word = String(Grammar.MODEL.type)
     type = _required(Symbol, entry, word, context)
     names = sort!([key for key in keys(entry) if key != word])
+    return (type=type, parameters=_numbers(entry, names, context))
+end
+
+"""
+    _numbers(entry::AbstractDict, names, context::AbstractString) -> NamedTuple
+
+Return the values `entry` writes under `names`, in that order, each read as a number and held
+as a `Float64`; `context` names `entry` in every error.
+"""
+function _numbers(entry::AbstractDict, names, context::AbstractString)
     numbers = map(names) do name
         return Float64(_read(Real, entry[name], "the `$(name):` of $(context)"))
     end
-    parameters = NamedTuple{Tuple(Symbol.(names))}(Tuple(numbers))
-    return (type=type, parameters=parameters)
+    return NamedTuple{Tuple(Symbol.(names))}(Tuple(numbers))
 end

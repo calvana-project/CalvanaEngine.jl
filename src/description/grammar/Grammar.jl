@@ -29,6 +29,13 @@ holding YAML `String` keys converts at its own boundary, for example with
 | [`PLACEMENT`](@ref) | the *Handle* form of a *Site*'s `origin:` |
 | [`POWER_MODEL_DOCUMENT`](@ref) | a *Power model document*'s top level |
 | [`MODEL`](@ref) | a model's entry in a document, beyond its type's parameters |
+| [`SCENARIO`](@ref) | a *Scenario*'s top level |
+| [`SCENARIO_ITEM`](@ref) | an item of its `workloads:` |
+| [`STREAM`](@ref) | a *Stream*'s settings in a *Scenario* |
+| [`WORKLOAD_DOCUMENT`](@ref) | a *Workload file* |
+| [`VALUE_TABLE`](@ref) | a *Value table*'s file |
+| [`SAMPLE`](@ref) | a sample in a library's samples file |
+| [`DATA_COLUMN`](@ref), [`LABEL_COLUMNS`](@ref) | a data file's header, beyond a value's fields |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it
 by name.
@@ -48,6 +55,10 @@ public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, COUPLING, SITE, PLACEMEN
 
 # --- the power model document -----------------------------------------------------------
 public POWER_MODEL_DOCUMENT, MODEL
+
+# --- the scenario and its files ---------------------------------------------------------
+public SCENARIO, SCENARIO_ITEM, STREAM, WORKLOAD_DOCUMENT, VALUE_TABLE, SAMPLE, DATA_COLUMN
+public LABEL_COLUMNS
 
 # --- reserved words ---------------------------------------------------------------------
 public RESERVED_WORDS, isreserved
@@ -252,6 +263,89 @@ The key a model's entry names its type by, in a *Power model document*: every ot
 the entry is one of that type's parameters.
 """
 const MODEL = (type=:type,)
+
+"""
+    SCENARIO
+
+The top-level keys of a *Scenario*, by role: the run's settings, which are keywords of the
+workload stage, then the default value table and the workloads that run.
+"""
+const SCENARIO = (
+    until=:until,
+    record=:record,
+    seed=:seed,
+    at_end=:at_end,
+    multiclock=:multiclock,
+    values=:values,
+    workloads=:workloads,
+)
+
+"""
+    SCENARIO_ITEM
+
+The keys of one item of a *Scenario*'s `workloads:`, by role: its *Workload file*, the value
+table replacing the default, the workload's own seed, and the *Streams* it feeds.
+"""
+const SCENARIO_ITEM = (
+    workload=:workload, values=SCENARIO.values, seed=SCENARIO.seed, streams=:streams
+)
+
+"""
+    STREAM
+
+The settings a *Scenario* gives a *Stream*, by role: the *Sequence* it reads, what it does at
+its end, how its *Entries* on several clock domains run, and its idle value's label.
+"""
+const STREAM = (
+    sequence=:sequence, at_end=SCENARIO.at_end, multiclock=SCENARIO.multiclock, idle=:idle
+)
+
+"""
+    WORKLOAD_DOCUMENT
+
+The keys of a *Workload file*, by role: its kind, by its key, the kind's parameters, and its
+data, one file or *Sequence* names mapped to files.
+"""
+const WORKLOAD_DOCUMENT = (type=MODEL.type, parameters=:parameters, data=:data)
+
+"""
+    VALUE_TABLE
+
+The key of a *Value table*'s file: each *Label*'s value.
+"""
+const VALUE_TABLE = (values=SCENARIO.values,)
+
+"""
+    SAMPLE
+
+The keys of one sample in a library's samples file, by role: its *Label*, how much it asks
+for, cycles or seconds, and its weight.
+"""
+const SAMPLE = (label=:label, cycles=:cycles, seconds=:seconds, weight=:weight)
+
+"""
+    DATA_COLUMN
+
+The columns a data file's header may name beside a value's fields, by role: what a trace's
+row asks for, a kernel's operations and bytes, and the *Labels*, one or, for a roofline's
+kernels apart, one for each side.
+"""
+const DATA_COLUMN = (
+    seconds=SAMPLE.seconds,
+    cycles=SAMPLE.cycles,
+    ops=:ops,
+    bytes=:bytes,
+    label=SAMPLE.label,
+    compute=:compute,
+    memory=:memory,
+)
+
+"""
+    LABEL_COLUMNS
+
+The columns of a data file whose cells are *Labels*; every other cell is a number.
+"""
+const LABEL_COLUMNS = (DATA_COLUMN.label, DATA_COLUMN.compute, DATA_COLUMN.memory)
 
 # The floorplan is a separate document, so its words are not keys on a node. But a reader of
 # both should not have to hold two meanings for one word, and a kind named `from` would give

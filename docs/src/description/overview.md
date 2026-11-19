@@ -179,6 +179,8 @@ ruling out.
 | *Floorplan* | the YAML document saying where the parts of a chip sit on each layer, and the `ChipFloorplan` it is read into | the stack |
 | *Description* | what the two documents describe together, and the Julia structures they are read into | either document alone |
 | *Power model document* | the YAML document holding one named set of a power model's parameters: its dynamic and its static model, each named by its type's key and given its parameters; a *Chip document*'s `power_models:` section names its file | the `PowerModel` it is read into, built by `Power` |
+| *Scenario* | the YAML document saying what runs on a chip and how: the run's settings, which workloads run, the *Sequence* each *Stream* reads with its settings, and the value tables; the one file naming both workloads and *Activities* | a *Workload file*, which names no *Activity* |
+| *Workload file* | the YAML document holding one workload, for any chip: its kind, its kind's parameters and its data files, its *Sequences* named where it has several | a *Scenario*, which pairs its *Sequences* with *Activities* |
 
 ### [The tree](@id glossary-tree)
 
