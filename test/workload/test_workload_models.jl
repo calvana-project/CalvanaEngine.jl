@@ -531,11 +531,29 @@ end
         # code of 0 was read as 0 Hz, and one past F failed in the run.
         trace = TraceData([[0.002 => busy]]; idle=quiet)
         @test_throws (
-            "Stream 1 is given the clock domain 0, and `F` gives 1; give each Stream clock " *
+            "Stream 1 runs on the clock domain 0, and `F` gives 1; give each Stream clock " *
             "domain codes from 1 to 1"
         ) dry_run(trace, [1], [[0]]; F=[2e9], dt=1e-3, steps=3)
-        @test_throws "Stream 1 is given the clock domain 3, and `F` gives 2" dry_run(
+        @test_throws "Stream 1 runs on the clock domain 3, and `F` gives 2" dry_run(
             trace, [1], [[1, 3]]; F=[2e9, 1e9], dt=1e-3, steps=3, multiclock=:duplicate
+        )
+    end
+
+    @testset "dry_run on a chip refuses an F short of the chip's clock domains" begin
+        # It failed in the run with a BoundsError, reading the missing frequency.
+        @test_throws (
+            "runs on the clock domain 2, and `F` gives 1; give a frequency for each of the " *
+            "chip's clock domains, by code"
+        ) _dry_run_on(
+            fixture,
+            [
+                TraceData([[0.002 => busy], [0.002 => busy]]; idle=quiet) =>
+                    [:COMPUTE, :MEMORY],
+            ];
+            F=[2e9],
+            dt=1e-3,
+            steps=3,
+            multiclock=:duplicate,
         )
     end
 

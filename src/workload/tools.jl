@@ -129,7 +129,8 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
 - On a chip, `ArgumentError` as `workload` throws, except that no *Activity* needs a
-  workload.
+  workload; and where `F` gives no frequency for a clock domain a *Stream* runs on, naming
+  the *Stream* and the code.
 - With no chip, `ArgumentError` where a *Stream* is listed twice, or its code is not a
   positive integer, or it is given a clock domain code outside `1:length(F)`, naming it;
   `DimensionMismatch` where `clocks` and `streams` differ in length.
@@ -222,6 +223,17 @@ function dry_run(
     (; streams, settings, setups) = _prepare(
         chip, power_models_by_code, workloads, multiclock, at_end, seed
     )
+    codes = [code for stream in streams for code in stream]
+    clocks = [
+        setup.clock[setup.stream .== s] for (i, setup) in enumerate(setups) for
+        s in eachindex(streams[i])
+    ]
+    _check_clocks(
+        codes,
+        clocks,
+        length(F),
+        "give a frequency for each of the chip's clock domains, by code",
+    )
     built = _built(workloads, setups)
     goal = until isa Integer ? Int(until) : 0
     bound = Tuple(
@@ -262,7 +274,13 @@ function dry_run(
     _check_until(until)
     codes = Int[first(_named(stream)) for stream in streams]
     _refuse_twice(codes)
-    _check_clocks(codes, clocks, length(F))
+    _check_clocks(
+        codes,
+        clocks,
+        length(F),
+        "give each Stream clock domain codes from 1 to $(length(F)), as on a chip, where " *
+        "a block with no clock is on a clock of 0 Hz",
+    )
     # The clock domains each Stream runs on, by its code, as a chip's Activities have them.
     by_code = [Int[] for _ in 1:maximum(codes; init=0)]
     for (code, c) in zip(codes, clocks)
@@ -277,21 +295,19 @@ function dry_run(
 end
 
 """
-    _check_clocks(codes::Vector{Int}, clocks, n::Int) -> Nothing
+    _check_clocks(codes::Vector{Int}, clocks, n::Int, advice::String) -> Nothing
 
-Throw `ArgumentError` where a *Stream*, whose code is at its place in `codes`, is given in
-`clocks` a clock domain code outside `1:n`, `n` the frequencies `F` gives, naming the *Stream*
-and the code.
+Throw `ArgumentError` where a *Stream*, whose code is at its place in `codes`, runs on a clock
+domain whose code, in `clocks` at the same place, is outside `1:n`, `n` the frequencies `F`
+gives: naming the *Stream* and the code, and ending with `advice`.
 """
-function _check_clocks(codes::Vector{Int}, clocks, n::Int)
-    # On a chip every Leaf has a clock domain, a block with no clock being on one of 0 Hz, so
-    # the manager reads each Entry's frequency with no check of its code.
+function _check_clocks(codes::Vector{Int}, clocks, n::Int, advice::String)
+    # The manager reads each Entry's frequency as `F[code]`, with no check of the code: on a
+    # chip every Leaf has a clock domain, a block with no clock being on one of 0 Hz.
     for (code, cs) in zip(codes, clocks), c in cs
         1 <= c <= n || throw(
             ArgumentError(
-                "Stream $(code) is given the clock domain $(c), and `F` gives $(n); give " *
-                "each Stream clock domain codes from 1 to $(n), as on a chip, where a block " *
-                "with no clock is on a clock of 0 Hz",
+                "Stream $(code) runs on the clock domain $(c), and `F` gives $(n); $(advice)",
             ),
         )
     end
