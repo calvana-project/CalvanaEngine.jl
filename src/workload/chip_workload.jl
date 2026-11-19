@@ -76,7 +76,7 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     const streams::Vector{Int}
     "Each *Entry*'s *Stream*, by its number in `streams`."
     const stream::Vector{Int}
-    "Each *Entry*'s clock domain code, `0` for none."
+    "Each *Entry*'s clock domain code."
     const clock::Vector{Int}
     "Each *Entry*'s nominal frequency, in Hz; `NaN` where it is not known."
     const nominal::Vector{Float64}
@@ -257,9 +257,9 @@ history(wl::ChipWorkload) = map(b -> b.history, wl.bound)
 
 Return what each workload's *Entries* are, in the order [`workload`](@ref) was given them: a
 `NamedTuple` of `Vector`s, one row per *Entry*, in the order [`history`](@ref) numbers them,
-with the columns **`stream`**, its *Stream*'s code, **`clock`**, its clock domain code, `0`
-for none, and **`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the
-history is. Read it; do not modify it.
+with the columns **`stream`**, its *Stream*'s code, **`clock`**, its clock domain code, and
+**`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the history is. Read
+it; do not modify it.
 """
 function entries(wl::ChipWorkload)
     return map(
@@ -524,7 +524,7 @@ function _call!(b::_Bound, wl::ChipWorkload, F, steps_left, dt, ends)
         return ends
     end
     for e in eachindex(b.held)
-        b.frequency[e] = iszero(b.clock[e]) ? 0.0 : Float64(F[b.clock[e]])
+        b.frequency[e] = Float64(F[b.clock[e]])
     end
     _step!(b, wl, steps_left, dt)
     for e in eachindex(b.ended_at)

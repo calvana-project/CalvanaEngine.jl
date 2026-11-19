@@ -131,7 +131,8 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 - On a chip, `ArgumentError` as `workload` throws, except that no *Activity* needs a
   workload.
 - With no chip, `ArgumentError` where a *Stream* is listed twice, or its code is not a
-  positive integer; `DimensionMismatch` where `clocks` and `streams` differ in length.
+  positive integer, or it is given a clock domain code outside `1:length(F)`, naming it;
+  `DimensionMismatch` where `clocks` and `streams` differ in length.
 - `ArgumentError` where a *Stream* repeats in less than Float64 can resolve in a step, or
   *Entries* wait for each other with none able to go on, as [`next_input!`](@ref) throws.
 
@@ -261,6 +262,7 @@ function dry_run(
     _check_until(until)
     codes = Int[first(_named(stream)) for stream in streams]
     _refuse_twice(codes)
+    _check_clocks(codes, clocks, length(F))
     # The clock domains each Stream runs on, by its code, as a chip's Activities have them.
     by_code = [Int[] for _ in 1:maximum(codes; init=0)]
     for (code, c) in zip(codes, clocks)
@@ -272,6 +274,28 @@ function dry_run(
     model = only(_built([w => streams], [alone.setup]))
     bound = _bind(model, alone.streams, alone.setup, (), true, ends, goal)
     return _dry_run((bound,), F, Float64(dt), Int(steps), until)
+end
+
+"""
+    _check_clocks(codes::Vector{Int}, clocks, n::Int) -> Nothing
+
+Throw `ArgumentError` where a *Stream*, whose code is at its place in `codes`, is given in
+`clocks` a clock domain code outside `1:n`, `n` the frequencies `F` gives, naming the *Stream*
+and the code.
+"""
+function _check_clocks(codes::Vector{Int}, clocks, n::Int)
+    # On a chip every Leaf has a clock domain, a block with no clock being on one of 0 Hz, so
+    # the manager reads each Entry's frequency with no check of its code.
+    for (code, cs) in zip(codes, clocks), c in cs
+        1 <= c <= n || throw(
+            ArgumentError(
+                "Stream $(code) is given the clock domain $(c), and `F` gives $(n); give " *
+                "each Stream clock domain codes from 1 to $(n), as on a chip, where a block " *
+                "with no clock is on a clock of 0 Hz",
+            ),
+        )
+    end
+    return nothing
 end
 
 """

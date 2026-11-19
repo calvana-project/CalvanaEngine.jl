@@ -526,6 +526,19 @@ end
         @test_throws DimensionMismatch dry_run(trace, [1, 2], [[1]]; given...)
     end
 
+    @testset "dry_run refuses a clock domain code outside F, 0 included" begin
+        # The manager reads an Entry's frequency with no check of its code, as on a chip; a
+        # code of 0 was read as 0 Hz, and one past F failed in the run.
+        trace = TraceData([[0.002 => busy]]; idle=quiet)
+        @test_throws (
+            "Stream 1 is given the clock domain 0, and `F` gives 1; give each Stream clock " *
+            "domain codes from 1 to 1"
+        ) dry_run(trace, [1], [[0]]; F=[2e9], dt=1e-3, steps=3)
+        @test_throws "Stream 1 is given the clock domain 3, and `F` gives 2" dry_run(
+            trace, [1], [[1, 3]]; F=[2e9, 1e9], dt=1e-3, steps=3, multiclock=:duplicate
+        )
+    end
+
     @testset "dry_run refuses a frequency not finite or below 0, naming its clock" begin
         # A frequency of NaN threw a bare InexactError during the run; one of Inf or below 0
         # ended every Quantum of cycles at once, leaving the history no row.
