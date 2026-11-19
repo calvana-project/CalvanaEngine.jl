@@ -230,8 +230,19 @@ key`, as its key, its requirement and its barrier, `()` where it waits for nothi
 an *Activity* value or a label.
 """
 _parts_of(q::Quantum) = (q.value, q.requirement, q.after)
-_parts_of((key, requirement)::Pair{<:_Key,<:AbstractRequirement}) = (key, requirement, ())
-_parts_of((duration, key)::Pair{<:Real,<:_Key}) = (key, Seconds(duration), ())
+# A pair is read by what it holds, not by its type: a literal mixing phases and pairs, such
+# as `[0.002 => a, a => Cycles(2e6)]`, is widened by Julia to `Pair{Any,Any}`, which says
+# neither form.
+_parts_of(p::Pair) = _pair_parts(first(p), last(p))
+
+"""
+    _pair_parts(first, last) -> Tuple
+
+Return the two halves of a pair, `key => requirement` or `duration => key`, as
+[`_parts_of`](@ref) does.
+"""
+_pair_parts(key::_Key, requirement::AbstractRequirement) = (key, requirement, ())
+_pair_parts(duration::Real, key::_Key) = (key, Seconds(duration), ())
 
 """
     _requirements(R::Type, parts) -> Vector{Vector{R}}

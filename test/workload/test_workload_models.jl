@@ -448,6 +448,20 @@ end
         @test all(_ -> (@allocated call()) == 0, 1:20)
     end
 
+    @testset "TraceData: a literal mixing phases and pairs, widened to Pair{Any,Any}, is taken" begin
+        # `[0.002 => busy, busy => Cycles(2e6)]` is a `Vector{Pair{Any,Any}}`, which was
+        # refused with a MethodError though a sequence may mix the forms.
+        mixed = [0.002 => busy, busy => Cycles(2e6)]
+        @test eltype(mixed) == Pair{Any,Any}
+        trace = TraceData([mixed]; idle=quiet)
+        @test trace.keys ==
+            TraceData([Any[0.002 => busy, busy => Cycles(2e6)]]; idle=quiet).keys
+        labelled = TraceData(
+            [[0.002 => :busy, :quiet => Cycles(2e6)]], Dict(:busy => busy, :quiet => quiet)
+        )
+        @test labelled.keys == [Int32[1, 2]]
+    end
+
     @testset "TraceData: a negative or NaN duration is refused" begin
         @test_throws "phase 2 of Stream 1 of the trace lasts -0.001 s" TraceData([[
             0.001 => busy, -0.001 => quiet
