@@ -334,8 +334,8 @@ end
 
 Return whether `condition`, of *Entry* `e`'s barrier, holds: a `Tuple` or an [`AllOf`](@ref)
 where all its conditions do, an [`AnyOf`](@ref) where one does, and `s => c` where every *Entry*
-of *Stream* `s` has served `c` *Quanta* in `e`'s repetition, is in a later one, or will not
-start again.
+reading sequence `s` has served `c` *Quanta* in `e`'s repetition, is in a later one, or will
+not start again.
 """
 _holds(b::_Bound, e::Int, conditions::Tuple) = _all_hold(b, e, conditions)
 _holds(b::_Bound, e::Int, condition::AllOf) = _all_hold(b, e, condition.conditions)

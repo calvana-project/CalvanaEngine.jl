@@ -43,13 +43,13 @@ using Test
         @test rows.ceq[1] != run(TraceData(phases, table; idle=quiet)).ceq[1]
     end
 
-    @testset "a trace keeps only the labels it gives, coded in the order it first gives them" begin
+    @testset "a trace keeps the values of the labels it gives, coded in the order it first gives them" begin
         trace = TraceData(
             [[0.001 => :quiet, 0.001 => :busy, 0.001 => :quiet]],
             Dict(:busy => busy, :quiet => quiet, :unused => busy),
         )
         @test trace.mapping isa ValueTable
-        @test trace.mapping.names == [:quiet, :busy]
+        @test trace.mapping.values == [quiet, busy]
         @test trace.keys == [Int32[1, 2, 1]]
     end
 
@@ -65,18 +65,18 @@ using Test
 
     @testset "labels given without a table are refused, naming the first" begin
         @test_throws (
-            "Quantum 2 of Stream 1 of the trace is the label `:quiet`, and the trace is " *
+            "Quantum 2 of sequence 1 of the trace is the label `:quiet`, and the trace is " *
             "given no table; give the table that values its labels, " *
             "`TraceData(streams, table)`"
         ) TraceData([Any[0.001 => busy, 0.001 => :quiet]])
-        @test_throws "Quantum 1 of Stream 1 of the trace is the label `:busy`" TraceData([[
+        @test_throws "Quantum 1 of sequence 1 of the trace is the label `:busy`" TraceData([[
             0.001 => :busy
         ]])
     end
 
     @testset "a value given beside a table is refused: a trace holds labels or values" begin
         @test_throws (
-            "Quantum 2 of Stream 1 of the trace is a CMOSActivity, and a trace given a " *
+            "Quantum 2 of sequence 1 of the trace is a CMOSActivity, and a trace given a " *
             "table holds labels only"
         ) TraceData([Any[0.001 => :busy, 0.001 => quiet]], table)
     end
@@ -140,7 +140,7 @@ using Test
         valued = RooflineKernels(kernels(compute); chip...)
         @test TraceData(labelled).keys == TraceData(valued).keys
         @test TraceData(labelled).keys[1][1].knee != TraceData(labelled).keys[1][2].knee
-        split(c, m) = [(ops=4e6, bytes=8e6, core=c, memory=m)]
+        split(c, m) = [(ops=4e6, bytes=8e6, compute=c, memory=m)]
         @test TraceData(
             RooflineKernels(split(:compute, :wait), roofline; form=:split, chip...)
         ).keys == TraceData(
@@ -153,11 +153,11 @@ using Test
         @test_throws "kernel 1's `value` is the label `:busy`, and the roofline is given no table" RooflineKernels(
             [(ops=4e6, bytes=8e6, value=:busy)]; chip...
         )
-        @test_throws "kernel 1's `core` is a CMOSActivity" RooflineKernels(
-            [(ops=4e6, bytes=8e6, core=busy, memory=:quiet)], table; form=:split, chip...
+        @test_throws "kernel 1's `compute` is a CMOSActivity" RooflineKernels(
+            [(ops=4e6, bytes=8e6, compute=busy, memory=:quiet)], table; form=:split, chip...
         )
         @test_throws "the table has no value for the label `:copy`, which the kernels carry" RooflineKernels(
-            [(ops=4e6, bytes=8e6, core=:busy, memory=:copy)], table; form=:split, chip...
+            [(ops=4e6, bytes=8e6, compute=:busy, memory=:copy)], table; form=:split, chip...
         )
         @test_throws "a roofline's form is `:unit` or `:split`; `:bad` was given" RooflineKernels(
             [(ops=4e6, bytes=8e6, value=:busy)], table; form=:bad, chip...

@@ -44,7 +44,7 @@ What a workload's *Entries* wait for, read only where they may wait: each *Strea
 its barrier, with the *Quanta* each has served in its current repetition.
 """
 struct _Waits{B}
-    "Each *Stream*'s *Entries*."
+    "Each sequence's *Entries*, those reading it, for any *Stream*."
     members::Vector{Vector{Int}}
     "The *Entries* of each *Stream* that wait for each other, `link`ed; empty where they do not."
     linked::Vector{Vector{Int}}

@@ -21,16 +21,16 @@ for each one it is given. `TraceData(w)` gives the trace it replays.
   b, value = a)`, and its *Quantum* `a => Roofline(n, per_cycle, bandwidth · n / b)`, of
   [`Roofline`](@ref). A [`RooflineActivity`](@ref CalvanaEngine.Power.RooflineActivity) value
   has its `knee` set to the kernel's, [`knee`](@ref); a value of another type is held as it is.
-- **`form = :split`**: the core and its memory apart, two *Streams*, each on its own clock
-  domain. Each kernel is `(ops = n, bytes = b, core = c, memory = m)`: on the first *Stream*,
-  `Quantum(c, Cycles(n / per_cycle), (2 => k - 1,))`; on the second, `Quantum(m,
+- **`form = :split`**: its compute and its memory apart, two *Streams*, each on its own
+  clock domain. Each kernel is `(ops = n, bytes = b, compute = c, memory = m)`: on the first
+  *Stream*, `Quantum(c, Cycles(n / per_cycle), (2 => k - 1,))`; on the second, `Quantum(m,
   Seconds(b / bandwidth), (1 => k - 1,))`. Each kernel waits for the other side's kernel
   before it, so that it lasts the longer of its two sides, and the side done first holds its
   *Stream*'s idle value meanwhile.
-- **`table`**, given, lets each kernel's values, its `value`, or its `core` and `memory`, be
-  labels, `Symbol`s, which the table, an `AbstractDict` from each label to its value, values
-  once, when the kernels are built, before each kernel's knee is set; a label no kernel uses
-  may be in the table. The keywords are the same.
+- **`table`**, given, lets each kernel's values, its `value`, or its `compute` and
+  `memory`, be labels, `Symbol`s, which the table, an `AbstractDict` from each label to its
+  value, values once, when the kernels are built, before each kernel's knee is set; a label
+  no kernel uses may be in the table. The keywords are the same.
 - **`idle`**, a value of the kernels' type, is what an *Entry* holds while it waits; left out,
   the workload gives none. It is a value with a `table` too: `idle = table[:quiet]`.
 
@@ -54,8 +54,8 @@ Throws `ArgumentError`, naming the number and the kernel, where:
 
 # Examples
 Four operations a cycle and 10 GB/s; a kernel of 4 × 10⁶ operations over 8 × 10⁶ bytes, whose
-knee is at 1.25 GHz, run alone in steps of 0.1 ms, as one piece and with its core and memory
-apart:
+knee is at 1.25 GHz, run alone in steps of 0.1 ms, as one piece and with its compute and
+memory apart:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity
 
@@ -66,13 +66,13 @@ julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
 julia> piece = RooflineKernels([(ops=4e6, bytes=8e6, value=busy)]; per_cycle=4,
                                bandwidth=10e9, idle=quiet);
 
-julia> parts = RooflineKernels([(ops=4e6, bytes=8e6, core=busy, memory=busy)]; per_cycle=4,
-                               bandwidth=10e9, form=:split, idle=quiet);
+julia> parts = RooflineKernels([(ops=4e6, bytes=8e6, compute=busy, memory=busy)];
+                               per_cycle=4, bandwidth=10e9, form=:split, idle=quiet);
 
 julia> alone(w, F) = dry_run(w, [1], [[1]]; F=[F], dt=1e-4, steps=100,
                              nominal_frequency=[2e9]);
 
-julia> apart(w, F) = dry_run(w, [1, 2], [[1], [2]]; F=[F, 1e9], dt=1e-4,    # core, memory
+julia> apart(w, F) = dry_run(w, [1, 2], [[1], [2]]; F=[F, 1e9], dt=1e-4,   # compute, memory
                              steps=100, nominal_frequency=[2e9, 1e9]);
 
 julia> ran(wl) = (h = only(history(wl)); sum(h.steps_held[h.entry .== 1]));
@@ -80,7 +80,7 @@ julia> ran(wl) = (h = only(history(wl)); sum(h.steps_held[h.entry .== 1]));
 julia> ran(alone(piece, 1e9)), ran(alone(piece, 2e9))    # 1 ms by the clock, 0.8 ms by memory
 (10, 8)
 
-julia> ran(apart(parts, 1e9)), ran(apart(parts, 2e9))    # the same, the core waiting at 2 GHz
+julia> ran(apart(parts, 1e9)), ran(apart(parts, 2e9))    # the same, compute waiting at 2 GHz
 (10, 8)
 ```
 """
@@ -142,9 +142,9 @@ end
     _value_fields(form::Symbol) -> Tuple
 
 Return the fields of a kernel holding its values in the roofline's `form`: its `value` in
-the `:unit` form, its `core` and its `memory` in the `:split` form.
+the `:unit` form, its `compute` and its `memory` in the `:split` form.
 """
-_value_fields(form::Symbol) = form === :split ? (:core, :memory) : (:value,)
+_value_fields(form::Symbol) = form === :split ? (:compute, :memory) : (:value,)
 
 """
     _check_numbers(kernels, per_cycle, bandwidth)
@@ -193,19 +193,20 @@ end
 """
     _split(kernels, per_cycle, bandwidth) -> Vector
 
-Return the two *Streams* of a roofline of `kernels` with the core and its memory apart: the
-core's cycles and the memory's seconds, each kernel waiting for the other side's before it.
+Return the two *Streams* of a roofline of `kernels` with its compute and its memory apart:
+the compute's cycles and the memory's seconds, each kernel waiting for the other side's
+before it.
 """
 function _split(kernels, per_cycle, bandwidth)
-    core = [
-        Quantum(k.core, Cycles(k.ops / per_cycle), (2 => i - 1,)) for
+    compute = [
+        Quantum(k.compute, Cycles(k.ops / per_cycle), (2 => i - 1,)) for
         (i, k) in enumerate(kernels)
     ]
     memory = [
         Quantum(k.memory, Seconds(k.bytes / bandwidth), (1 => i - 1,)) for
         (i, k) in enumerate(kernels)
     ]
-    return [core, memory]
+    return [compute, memory]
 end
 
 """
@@ -230,6 +231,7 @@ function _with_knee(x::RooflineActivity, κ)
 end
 
 TraceData(w::RooflineKernels) = w.trace
+_sequence_count(w::RooflineKernels) = _sequence_count(w.trace)
 instantiate(w::RooflineKernels, setup) = instantiate(w.trace, setup)
 activity_type(w::RooflineKernels) = activity_type(w.trace)
 idle_activity(w::RooflineKernels) = idle_activity(w.trace)

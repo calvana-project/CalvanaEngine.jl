@@ -461,18 +461,83 @@ end
         @test labelled.keys == [Int32[1, 2]]
     end
 
+    @testset "two Streams reading one sequence each replay it; an unread one is warned about" begin
+        trace = TraceData([[0.002 => busy, 0.001 => quiet], [0.003 => quiet]]; idle=quiet)
+        given = (; F=[2e9], dt=1e-3, steps=6)
+        run = @test_logs (:warn, r"sequence 2 of 2 is read by no Stream") dry_run(
+            trace, [1 => (sequence=1,), 2 => (sequence=1,)], [[1], [1]]; given...
+        )
+        h = only(history(run))
+        @test h.ceq[h.entry .== 1] == h.ceq[h.entry .== 2] == [busy.ceq, quiet.ceq]
+        @test_throws "the Stream 2 reads sequence 3, and its workload has 2" dry_run(
+            trace, [1, 2 => (sequence=3,)], [[1], [1]]; given...
+        )
+        @test_throws "the Stream 1's `sequence` is 0" dry_run(
+            trace, [1 => (sequence=0,), 2], [[1], [1]]; given...
+        )
+    end
+
+    @testset "two Streams reading one sequence keep their own settings" begin
+        # Settings are the Stream's, the sequence the workload's: one Stream starts it again,
+        # the other holds its own idle value after it.
+        trace = TraceData([[0.002 => busy]]; idle=quiet)
+        resting = CMOSActivity(0.0, 0.0, 0.2)
+        run = dry_run(
+            trace,
+            [1 => (sequence=1, at_end=:restart), 2 => (sequence=1, idle=resting)],
+            [[1], [1]];
+            F=[2e9],
+            dt=1e-3,
+            steps=4,
+            until=:limit,
+        )
+        h = only(history(run))
+        @test h.ceq[h.entry .== 1] == [busy.ceq, busy.ceq]
+        @test h.pact[h.entry .== 2] == [busy.pact, resting.pact]
+    end
+
+    @testset "a run whose Streams read sequences out of order is traced and replayed" begin
+        # The run's barriers name the model's sequences; the trace has one per Stream, so a
+        # barrier is rewritten onto the Streams that read the sequence it named, and the
+        # replay, in the trace's own order, waits as the run did.
+        loads = TraceData(
+            [
+                [Quantum(busy, Seconds(0.002)), Quantum(busy, Seconds(0.002))],
+                [
+                    Quantum(quiet, Seconds(0.001), (1 => 1,)),
+                    Quantum(quiet, Seconds(0.001), (1 => 2,)),
+                ],
+            ];
+            idle=quiet,
+        )
+        given = (; F=[2e9], dt=1e-3, steps=20)
+        first_run = dry_run(
+            loads, [1 => (sequence=2,), 2 => (sequence=1,)], [[1], [1]]; given...
+        )
+        (trace,) = as_trace(first_run)
+        @test only(history(dry_run(trace, [1, 2], [[1], [1]]; given...))) ==
+            only(history(first_run))
+    end
+
+    @testset "a `sequence` that is not a whole number from 1 is refused" begin
+        trace = TraceData([[0.002 => busy]]; idle=quiet)
+        @test_throws "the Stream 1's `sequence` is 1.5" dry_run(
+            trace, [1 => (sequence=1.5,)], [[1]]; F=[2e9], dt=1e-3, steps=2
+        )
+    end
+
     @testset "TraceData: a negative or NaN duration is refused" begin
-        @test_throws "phase 2 of Stream 1 of the trace lasts -0.001 s" TraceData([[
+        @test_throws "phase 2 of sequence 1 of the trace lasts -0.001 s" TraceData([[
             0.001 => busy, -0.001 => quiet
         ]])
         @test_throws "lasts NaN s" TraceData([[NaN => busy]])
     end
 
-    @testset "TraceData: given another number of Streams than its own, it is refused" begin
+    @testset "TraceData: a Stream reading a sequence the trace lacks is refused" begin
         fixture = _workload_power()
         (; chip_power) = fixture
         trace = TraceData([[0.004 => busy]]; idle=quiet)
-        @test_throws "the trace has 1 Stream and is given 2 to run" _workload_on(
+        @test_throws "the Stream 2 reads sequence 2, and its workload has 1" _workload_on(
             fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
     end
@@ -847,10 +912,10 @@ end
     @testset "a trace whose barrier names a Stream it does not have is refused, not run" begin
         # It was accepted, and the run failed on an index once the barrier was read.
         waits(after) = TraceData([[Quantum(busy, Seconds(1e-3), after)], [0.001 => quiet]])
-        @test_throws "Quantum 1 of Stream 1 of the trace waits for Stream 3" waits((
+        @test_throws "Quantum 1 of sequence 1 of the trace waits for sequence 3" waits((
             3 => 1,
         ))
-        @test_throws "waits for Stream 0" waits((AnyOf(2 => 1, AllOf(0 => 1)),))
+        @test_throws "waits for sequence 0" waits((AnyOf(2 => 1, AllOf(0 => 1)),))
         @test waits((AnyOf(2 => 1, AllOf(1 => 1)),)) isa TraceData
     end
 
@@ -961,7 +1026,7 @@ end
         @test kinds([[busy => Seconds(1e-3)]]) === Seconds
         @test kinds([[busy => Cycles(1e6), quiet => Seconds(1e-3)]]) ==
             Union{Cycles,Seconds}
-        @test_throws "Quantum 2 of Stream 1 of the trace asks for -1.0" TraceData([[
+        @test_throws "Quantum 2 of sequence 1 of the trace asks for -1.0" TraceData([[
             busy => Cycles(1e6), quiet => Cycles(-1.0)
         ]])
         @test_throws "asks for NaN" TraceData([[busy => Seconds(NaN)]])
@@ -1414,6 +1479,27 @@ end
         @test_throws "can be Inf" SampleLibrary([(
             value=busy, cycles=_Above(1e6), weight=exactly(1.0)
         )])
+    end
+
+    @testset "a weight written as a number failed in the run; a number is now a draw of itself" begin
+        # A weight written as a number was taken at build and failed in the run, `rand` not
+        # drawing from a number; a number of cycles or seconds was refused, having no
+        # `minimum`; and beside a ShapedGaussian it would have been a second type.
+        fixed = SampleLibrary([(value=busy, seconds=1e-3, weight=1.0)])
+        built = instantiate(fixed, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        @test next_quantum!(built, 1) == (busy => Seconds(1e-3))
+        around = ShapedGaussian(; mean=2e6, bound=1e6, tightness=0.5)
+        mixed = SampleLibrary(
+            [
+                (value=busy, cycles=around, weight=1.0),
+                (value=quiet, cycles=1e6, weight=3.0),
+            ];
+            idle=quiet,
+        )
+        run = dry_run(
+            mixed, [1], [[1]]; F=[2e9], dt=1e-3, steps=20, nominal_frequency=[2e9]
+        )
+        @test sum(only(history(run)).steps_held) == 20
     end
 
     @testset "a sample of both kinds, of neither, or of a missing field, refused" begin

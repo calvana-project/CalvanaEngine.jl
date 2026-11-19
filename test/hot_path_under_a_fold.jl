@@ -309,9 +309,9 @@ function cases()
                 idle=WAITING,
             ) => [:ACCEL],
         ],),
-        "next_input!, RooflineKernels, core and memory apart" => workload_call([
+        "next_input!, RooflineKernels, compute and memory apart" => workload_call([
             RooflineKernels(
-                fill((kernel..., core=BUSY, memory=BUSY), 1000);
+                fill((kernel..., compute=BUSY, memory=BUSY), 1000);
                 per_cycle=4,
                 bandwidth=10e9,
                 form=:split,

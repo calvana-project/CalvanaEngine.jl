@@ -6,23 +6,25 @@
     TraceData(streams, table; idle=nothing)
     TraceData{S,R,B}(streams; idle=nothing)
 
-A trace, for any chip: for each *Stream*, a sequence of *Quanta*, each an *Activity* value or
-a label standing for one, how much it asks for and, where it has one, its barrier. It is not itself a workload model:
+A trace, for any chip: one or more sequences of *Quanta*, each *Quantum* an *Activity* value
+or a label standing for one, how much it asks for and, where it has one, its barrier, each
+sequence read by the *Streams* that name it (`sequence` in [`workload`](@ref)). It is not
+itself a workload model:
 [`instantiate`](@ref CalvanaEngine.Power.instantiate) builds a [`TraceReplay`](@ref) from it for
 one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
 
-- **`streams`** holds each *Stream*'s sequence in one of three forms. As phases, each a duration
+- **`streams`** holds each sequence in one of three forms. As phases, each a duration
   in s and the values it holds, `[0.002 => a, 0.0005 => b, …]`, which last the same at any
   frequency. As *Quanta*, each a value and its requirement, `[a => Cycles(2e6), b =>
   Seconds(5e-4), …]`, whose [`Cycles`](@ref) last longer at a lower frequency; a requirement may
   be of any kind, a caller's own [`AbstractRequirement`](@ref) included. Or as
   [`Quantum`](@ref)s, which may carry a barrier, `[Quantum(a, Cycles(2e6), (1 => 3,)), …]`,
-  its *Streams* numbered as the trace's. The phase `d => a` is the *Quantum* `a =>
+  its sequences numbered as the trace's. The phase `d => a` is the *Quantum* `a =>
   Seconds(d)`, and `a => r` is `Quantum(a, r)`, which waits for nothing; a sequence may mix
   the three forms, its values all of the first one's type.
 - **A duration or an amount of `Inf`** holds its *Quantum* for ever; one of `0` is skipped.
-- **A *Stream* of no *Quantum*, `[]`, or of none that lasts,** ends at once: under `:restart`
-  it is not started again, a repetition of no time (see [`next_input!`](@ref)).
+- **A sequence of no *Quantum*, `[]`, or of none that lasts,** ends at once: under
+  `:restart` it is not started again, a repetition of no time (see [`next_input!`](@ref)).
 - **`table`**, given, makes the trace one of labels: each *Quantum* carries a label, a
   `Symbol`, in place of its value, `[0.002 => :busy, :quiet => Cycles(2e6), …]`, and `table`,
   an `AbstractDict` from each label to its value, gives the values, all of its value type.
@@ -49,21 +51,21 @@ nominal frequency, and is `NaN` for [`Cycles`](@ref) where none is given (see
 
 Throws `ArgumentError`:
 
-- where a duration or an amount is negative or `NaN`, naming the *Stream* and the phase;
-- where no *Stream* holds a *Quantum* and no `idle` is given, so that nothing gives the type
+- where a duration or an amount is negative or `NaN`, naming the sequence and the phase;
+- where no sequence holds a *Quantum* and no `idle` is given, so that nothing gives the type
   of its values;
 - where `S`, the type of the values or of `table`'s values, is not a concrete type, or `R`
   is not stored inline, a concrete kind of inline fields or a `Union` of them, such as an
   abstract kind;
 - where a *Quantum* is a label and no `table` is given, or is a value and a `table` is
-  given, naming the *Quantum* and the *Stream*: a trace holds values or labels, not both;
+  given, naming the *Quantum* and the sequence: a trace holds values or labels, not both;
 - where `table` has no value for some of the labels, naming every one;
-- where a *Quantum*'s barrier names a *Stream* the trace does not have, naming the *Quantum*
-  and the *Stream*;
-- when built for a chip, where it is given a number of *Streams* other than the trace's.
+- where a *Quantum*'s barrier names a sequence the trace does not have, naming the *Quantum*
+  and the sequence;
+- when built for a chip, where a *Stream* reads a sequence the trace does not have.
 
 # Examples
-A trace of one *Stream*, built for one *Entry*: its phases are its *Quanta*.
+A trace of one sequence, built for one *Entry*: its phases are its *Quanta*.
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, instantiate
 
@@ -107,11 +109,11 @@ ERROR: ArgumentError: the table has no value for the label `:copy`, which the tr
 ```
 """
 struct TraceData{S<:AbstractActivity,R<:AbstractRequirement,B<:Tuple,K,M}
-    "Each *Stream*'s *Quanta*'s keys: their values, or the codes of their labels."
+    "Each sequence's *Quanta*'s keys: their values, or the codes of their labels."
     keys::Vector{Vector{K}}
-    "Each *Stream*'s *Quanta*'s requirements, of the kinds the trace asks for."
+    "Each sequence's *Quanta*'s requirements, of the kinds the trace asks for."
     requirements::Vector{Vector{R}}
-    "Each *Stream*'s *Quanta*'s barriers, `()` where one waits for nothing."
+    "Each sequence's *Quanta*'s barriers, `()` where one waits for nothing."
     afters::Vector{Vector{B}}
     "The value an *Entry* holds while it waits, or `nothing`."
     idle::Union{Nothing,S}
@@ -149,7 +151,7 @@ function TraceData(
         for (p, (duration, _)) in enumerate(phases)
             (isnan(duration) || duration < 0) && throw(
                 ArgumentError(
-                    "phase $(p) of Stream $(l) of the trace lasts $(duration) s; a duration " *
+                    "phase $(p) of sequence $(l) of the trace lasts $(duration) s; a duration " *
                     "is 0 or more, or Inf",
                 ),
             )
@@ -191,7 +193,7 @@ function TraceData(
     for (l, sequence) in enumerate(parts), (p, (key, _, _)) in enumerate(sequence)
         key isa Symbol || throw(
             ArgumentError(
-                "Quantum $(p) of Stream $(l) of the trace is a $(_as_written(typeof(key))), " *
+                "Quantum $(p) of sequence $(l) of the trace is a $(_as_written(typeof(key))), " *
                 "and a trace given a table holds labels only; write its label, or build " *
                 "the trace from values with `TraceData(streams)`",
             ),
@@ -277,13 +279,14 @@ end
     _check_unlabelled(parts) -> Nothing
 
 Throw `ArgumentError` where a *Quantum* of `parts`, as [`_parts`](@ref) gives them, is a
-label, though the trace is given no table to value it, naming the *Quantum* and its *Stream*.
+label, though the trace is given no table to value it, naming the *Quantum* and its
+sequence.
 """
 function _check_unlabelled(parts)
     for (l, sequence) in enumerate(parts), (p, (key, _, _)) in enumerate(sequence)
         key isa Symbol && throw(
             ArgumentError(
-                "Quantum $(p) of Stream $(l) of the trace is the label `:$(key)`, and the " *
+                "Quantum $(p) of sequence $(l) of the trace is the label `:$(key)`, and the " *
                 "trace is given no table; give the table that values its labels, " *
                 "`TraceData(streams, table)`",
             ),
@@ -296,8 +299,8 @@ end
     _check_quanta(parts) -> Nothing
 
 Throw `ArgumentError` where a *Quantum* of `parts`, as [`_parts`](@ref) gives them, asks for a
-negative or `NaN` amount, or waits for a *Stream* the trace does not have, naming the
-*Quantum* and its *Stream*.
+negative or `NaN` amount, or waits for a sequence the trace does not have, naming the
+*Quantum* and its sequence.
 """
 function _check_quanta(parts)
     n = length(parts)
@@ -306,15 +309,16 @@ function _check_quanta(parts)
             r = amount(requirement)
             (isnan(r) || r < 0) && throw(
                 ArgumentError(
-                    "Quantum $(p) of Stream $(l) of the trace asks for $(r); an amount is 0 " *
+                    "Quantum $(p) of sequence $(l) of the trace asks for $(r); an amount is 0 " *
                     "or more, or Inf",
                 ),
             )
             for s in _named_streams(after)
                 1 <= s <= n || throw(
                     ArgumentError(
-                        "Quantum $(p) of Stream $(l) of the trace waits for Stream $(s), and " *
-                        "the trace has $(n) Stream$(n == 1 ? "" : "s"); name one of its own",
+                        "Quantum $(p) of sequence $(l) of the trace waits for sequence " *
+                        "$(s), and the trace has $(n) sequence$(n == 1 ? "" : "s"); name " *
+                        "one of its own",
                     ),
                 )
             end
@@ -365,7 +369,7 @@ end
 """
     _named_streams(after) -> Vector{Int}
 
-Return the *Streams* a barrier `after`, or one of its conditions, names, at any depth.
+Return the sequences a barrier `after`, or one of its conditions, names, at any depth.
 """
 _named_streams(after::Tuple) = reduce(vcat, map(_named_streams, after); init=Int[])
 _named_streams(c::Pair) = [Int(first(c))]
@@ -375,12 +379,12 @@ _named_streams(c::Union{AllOf,AnyOf}) = _named_streams(c.conditions)
     TraceReplay{S,R,B,K,M}
 
 The workload model replaying a [`TraceData`](@ref), built for one chip's *Entries* by
-[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s *Stream* and the
+[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s sequence and the
 *Quantum* it is at. Its *Quanta* are the trace's, valued as the trace's `K` and `M` say, its
 [`requirement_type`](@ref) `R` the kinds the trace asks for and its
 [`barrier_type`](@ref) `B` the barriers it holds. A trace of
 [`Seconds`](@ref) alone is open-loop: the frequencies and voltages change nothing, and every
-*Entry* of a *Stream* replays the *Stream*'s sequence in the same time. One with
+*Entry* reading a sequence replays it in the same time. One with
 [`Cycles`](@ref) is closed-loop, each *Entry* replaying at its own clock. A *Quantum* with a
 barrier waits for it, as [`Quantum`](@ref) says.
 """
@@ -388,9 +392,9 @@ struct TraceReplay{S<:AbstractActivity,R<:AbstractRequirement,B<:Tuple,K,M} <:
        AbstractWorkloadModel
     "The trace."
     trace::TraceData{S,R,B,K,M}
-    "Each *Entry*'s *Stream*."
+    "Each *Entry*'s sequence."
     stream::Vector{Int}
-    "Each *Entry*'s next *Quantum*, by its number in its *Stream*; past the last once it has
+    "Each *Entry*'s next *Quantum*, by its number in its sequence; past the last once it has
     ended."
     phase::Vector{Int}
 end
@@ -401,12 +405,14 @@ barrier_type(::TraceReplay{S,R,B}) where {S,R,B} = B
 idle_activity(w::TraceData) = w.idle
 idle_activity(w::TraceReplay) = w.trace.idle
 
+_sequence_count(w::TraceData) = length(w.keys)
+
 function instantiate(w::TraceData, setup)
     streams = length(w.keys)
     setup.nstreams == streams || throw(
         ArgumentError(
-            "the trace has $(streams) Stream$(streams == 1 ? "" : "s") and is given " *
-            "$(setup.nstreams) to run; pair it with as many Streams as it has",
+            "the trace has $(streams) sequence$(streams == 1 ? "" : "s") and is given " *
+            "$(setup.nstreams) to run; give it as many as it has",
         ),
     )
     return TraceReplay(w, collect(Int, setup.stream), ones(Int, length(setup.stream)))

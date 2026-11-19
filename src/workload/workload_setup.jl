@@ -25,8 +25,13 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   where it has any, as `align(catalog, ActivityName, workloads)` returns them from the
   *Activities*' names: `align(catalog, ActivityName, [trace => [:COMPUTE => (at_end =
   :restart,)], library => [:IO]])`. A *Stream* is then its *Activity*'s code, the column of
-  the chip's [`activity_map`](@ref CalvanaEngine.Compile.activity_map). A workload numbers
-  its *Streams* in the order it is given them. A *Stream*'s settings are:
+  the chip's [`activity_map`](@ref CalvanaEngine.Compile.activity_map). A *Stream*'s
+  settings are:
+  - **`sequence`**, which of its workload's sequences it reads, by number: for a trace, its
+    sequences in the order written; for a roofline's kernels apart, `1` the compute and `2`
+    the memory. Left out, the *Stream*'s position among those its workload is given. Several
+    *Streams* may read one sequence, each on its own, and a barrier on a sequence waits for
+    every *Entry* reading it; a sequence no *Stream* reads is warned about;
   - **`multiclock`**, how a *Stream* on more than one clock domain runs: `:duplicate`, each
     *Entry* running its sequence at its own pace, or `:link`, its *Entries* waiting for each
     other at each *Quantum*'s end, the faster holding the idle value meanwhile;
@@ -315,29 +320,37 @@ end
 """
     _model_setup(setup::NamedTuple) -> NamedTuple
 
-Return what a workload model is told of its *Entries*, out of the manager's `setup`: the number
-of its *Streams*, each *Entry*'s *Stream*, and its seed. An *Entry* is a cursor to the model, a
-reader of one *Stream*'s sequence; its clock, nominal frequency, `multiclock` and idle value are
-the manager's.
+Return what a workload model is told of its *Entries*, out of the manager's `setup`: the
+number of its sequences, each *Entry*'s sequence, and its seed. An *Entry* is a cursor to
+the model, a reader of one sequence; which *Stream* it feeds, its clock, nominal frequency,
+`multiclock` and idle value are the manager's.
 """
-_model_setup(setup::NamedTuple) = (; setup.nstreams, setup.stream, setup.seed)
+function _model_setup(setup::NamedTuple)
+    return (; nstreams=setup.nsequences, stream=setup.sequence, setup.seed)
+end
 
 """
     _setup(w, streams::Vector{Int}, clocks::Vector{Vector{Int}},
            settings::Vector{<:NamedTuple}, nominal, seed) -> NamedTuple
 
 Return what `w` is built with for the *Streams* `streams`, by code, whose resolved
-`settings` are given: `(; nstreams, stream, clock, nominal_frequency, seed, multiclock,
-idle)`, its *Entries* each *Stream* on the clock domains `clocks` gives its code, in code
-order, each *Entry*'s nominal frequency from `nominal`, by clock code, `NaN` where there is
-none, and for each *Stream* its flag, `:duplicate` where it gives none, and its idle value.
+`settings` are given: `(; nstreams, nsequences, sequence, stream, clock, nominal_frequency,
+seed, multiclock, idle)`, the number of its *Streams* and of its sequences, its *Entries*
+each *Stream* on the clock domains `clocks` gives its code, in code order, with the sequence
+each reads, each *Entry*'s nominal frequency from `nominal`, by clock code, `NaN` where
+there is none, and for each *Stream* its flag, `:duplicate` where it gives none, and its idle
+value. Throws and warns as [`_check_sequences`](@ref) does of the sequences
+its *Streams* read.
 """
 function _setup(w, streams, clocks, settings, nominal, seed)
     entries = [(s, c) for (s, code) in enumerate(streams) for c in clocks[code]]
     _warn_no_entry(streams, entries)
+    nsequences = _check_sequences(w, streams, settings)
     T = activity_type(w)
     return (;
         nstreams=length(streams),
+        nsequences,
+        sequence=Int[settings[s].sequence for (s, _) in entries],
         stream=first.(entries),
         clock=last.(entries),
         nominal_frequency=Float64[
@@ -349,6 +362,41 @@ function _setup(w, streams, clocks, settings, nominal, seed)
         idle=T[set.idle for set in settings],
     )
 end
+
+"""
+    _check_sequences(w, streams::Vector{Int}, settings) -> Int
+
+Return the number of `w`'s sequences: as many as it has, where it says
+([`_sequence_count`](@ref)), else the highest its *Streams* read. Throw `ArgumentError`
+where a *Stream* of `streams`, by code, reads a sequence `w` does not have, naming both;
+warn of the sequences no *Stream* reads, which give no *Entry*.
+"""
+function _check_sequences(w, streams, settings)
+    read = Int[set.sequence for set in settings]
+    count = _sequence_count(w)
+    isnothing(count) && return maximum(read; init=0)
+    for (code, q) in zip(streams, read)
+        q <= count || throw(
+            ArgumentError(
+                "the Stream $(code) reads sequence $(q), and its workload has $(count); " *
+                "give a `sequence` from 1 to $(count)",
+            ),
+        )
+    end
+    unread = setdiff(1:count, read)
+    isempty(unread) || @warn "the workload's sequence$(length(unread) == 1 ? "" : "s") " *
+        "$(join(unread, ", ")) of $(count) $(length(unread) == 1 ? "is" : "are") read by " *
+        "no Stream, and give$(length(unread) == 1 ? "s" : "") no Entry"
+    return count
+end
+
+"""
+    _sequence_count(w) -> Int, or nothing
+
+Return the number of sequences the workload `w` holds, where it holds a set number, as a
+trace does; `nothing` where its *Streams* each draw their own, as a library's do.
+"""
+_sequence_count(w) = nothing
 
 """
     _check_combinable(T::Type) -> Nothing
@@ -514,7 +562,13 @@ function _resolve(workloads, clocks, multiclock, at_end)
     for (w, given) in workloads
         pairs = [_named(stream) for stream in given]
         push!(streams, first.(pairs))
-        push!(settings, [_settings(w, stream, multiclock, at_end) for stream in pairs])
+        push!(
+            settings,
+            [
+                _settings(w, stream, i, multiclock, at_end) for
+                (i, stream) in enumerate(pairs)
+            ],
+        )
     end
     _check_settings(clocks, workloads, streams, settings)
     return streams, settings
@@ -546,23 +600,35 @@ function _named(stream)
 end
 
 """
-    _settings(w, stream::Pair, multiclock, at_end) -> NamedTuple
+    _settings(w, stream::Pair, position::Int, multiclock, at_end) -> NamedTuple
 
-Return the settings of `stream`, its name and what it is given: `(; multiclock, at_end, idle)`,
-each as given, else the default, else, for the idle value, `w`'s. Throw `ArgumentError` where
-it is given a setting other than the three, or a value other than each accepts.
+Return the settings of `stream`, its name and what it is given, at `position` among its
+workload's *Streams*: `(; sequence, multiclock, at_end, idle)`, each as given, else
+`position` for the sequence, the default for the flags, `w`'s for the idle value. Throw
+`ArgumentError` where it is given a setting other than the four, or a value other than each
+accepts.
 """
-function _settings(w, stream::Pair, multiclock, at_end)
+function _settings(w, stream::Pair, position::Int, multiclock, at_end)
     code, given = stream
-    unknown = [key for key in keys(given) if !(key in (:multiclock, :at_end, :idle))]
+    unknown = [
+        key for key in keys(given) if !(key in (:sequence, :multiclock, :at_end, :idle))
+    ]
     isempty(unknown) || throw(
         ArgumentError(
             "the Stream $(code) is given " *
             join(("`$(key)`" for key in unknown), ", ") *
-            "; a Stream's settings are `multiclock`, `at_end` and `idle`",
+            "; a Stream's settings are `sequence`, `multiclock`, `at_end` and `idle`",
+        ),
+    )
+    sequence = get(given, :sequence, position)
+    sequence isa Integer && sequence >= 1 || throw(
+        ArgumentError(
+            "the Stream $(code)'s `sequence` is $(_as_written(sequence)); give the number " *
+            "of one of its workload's sequences, from 1",
         ),
     )
     set = (;
+        sequence=Int(sequence),
         multiclock=get(given, :multiclock, multiclock),
         at_end=get(given, :at_end, at_end),
         idle=get(() -> idle_activity(w), given, :idle),
@@ -670,10 +736,12 @@ function _bind(built, streams, setup, routes, record::Bool, at_end, goal::Int)
     T, R, B = activity_type(built), requirement_type(built), barrier_type(built)
     _check_combinable(T)
     n = length(setup.stream)
-    members = [findall(==(s), setup.stream) for s in 1:(setup.nstreams)]
+    # A barrier names a sequence, and waits for every Entry reading it, whichever Stream it
+    # feeds; `multiclock` links the Entries of one Stream, on its clock domains.
+    members = [findall(==(q), setup.sequence) for q in 1:(setup.nsequences)]
     linked = [
         setup.multiclock[s] === :link && length(entries) > 1 ? entries : Int[] for
-        (s, entries) in enumerate(members)
+        (s, entries) in enumerate(findall(==(s), setup.stream) for s in 1:(setup.nstreams))
     ]
     history = (;
         event=Int[],

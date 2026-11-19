@@ -3,8 +3,10 @@
 
 """
     CMOSActivity(ceq, coff, pact)
+    CMOSActivity(; ceq, coff=0, pact=0)
 
-The *Activity* values [`CMOSDynamic`](@ref) reads for one *Channel*:
+The *Activity* values [`CMOSDynamic`](@ref) reads for one *Channel*, given in order or by
+name, the latter leaving `coff` and `pact` at `0`:
 
 - **`ceq`**, `C_eq`, the capacitance switched per clock cycle, in F;
 - **`coff`**, `C_off`, the power drawn per V² whatever the frequency, such as short-circuit
@@ -19,6 +21,8 @@ struct CMOSActivity <: AbstractActivity
     "`P_act`, a power drawn whatever the voltage and the frequency, in W."
     pact::Float64
 end
+
+CMOSActivity(; ceq, coff=0, pact=0) = CMOSActivity(ceq, coff, pact)
 
 """
     CMOSDynamic()

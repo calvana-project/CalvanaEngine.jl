@@ -77,9 +77,9 @@ end
 
 @testset "the roofline" begin
     # Four operations a cycle and 10 GB/s. The kernel, 4e6 operations over 8e6 bytes, has its
-    # knee at 1.25 GHz: 1e6 cycles on the core, 0.8 ms on memory.
+    # knee at 1.25 GHz: 1e6 cycles on the compute side, 0.8 ms on memory.
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-    kernel = (ops=4e6, bytes=8e6, value=busy, core=busy, memory=busy)
+    kernel = (ops=4e6, bytes=8e6, value=busy, compute=busy, memory=busy)
     chip = (; per_cycle=4, bandwidth=10e9)
     piece = RooflineKernels([kernel]; chip..., idle=quiet)
     parts = RooflineKernels([kernel]; chip..., form=:split, idle=quiet)
@@ -163,13 +163,14 @@ end
         @test q.requirement == Seconds(8e-4) && q.value.knee == 0
     end
 
-    @testset "with the core and its memory apart, each side waits for the other's kernel" begin
-        # At 1 GHz, a kernel bound by the clock takes 1 ms on the core and 0.1 on memory; one
-        # bound by memory 0.25 ms on the core and 0.8 on memory. Each lasts the longer side:
-        # 2.8 ms for three, memory waiting through the first and the core through the third.
+    @testset "with its compute and its memory apart, each side waits for the other's kernel" begin
+        # At 1 GHz, a kernel bound by the clock takes 1 ms on the compute side and 0.1 on
+        # memory; one bound by memory 0.25 ms on the compute side and 0.8 on memory. Each
+        # lasts the longer side: 2.8 ms for three, memory waiting through the first and the
+        # compute side through the third.
         # After its last kernel, a side holds its idle value as idle, not waiting.
-        clock_bound = (ops=4e6, bytes=1e6, core=busy, memory=busy)
-        memory_bound = (ops=1e6, bytes=8e6, core=busy, memory=busy)
+        clock_bound = (ops=4e6, bytes=1e6, compute=busy, memory=busy)
+        memory_bound = (ops=1e6, bytes=8e6, compute=busy, memory=busy)
         two = RooflineKernels(
             [clock_bound, memory_bound, clock_bound]; chip..., form=:split, idle=quiet
         )
@@ -177,6 +178,33 @@ end
         @test ran(run) == 56
         h = rows(run)
         @test all(e -> :wait in h.state[h.entry .== e], (1, 2))
+    end
+
+    @testset "two Streams reading the compute side: the memory waits for both, each for it" begin
+        # Three kernels bound by the clock, the compute side read by two Streams at 1 and
+        # 2 GHz: 1 ms and 0.5 ms a kernel; the memory, 0.1 ms. The memory's kernel k waits
+        # for both computes' kernel k - 1, and each compute's kernel k for the memory's
+        # kernel k - 1: the fast compute ends at 1.6 ms, the memory at 2.1, the slow compute
+        # at 3.
+        kernels = RooflineKernels(
+            fill((ops=4e6, bytes=1e6, compute=busy, memory=busy), 3);
+            chip...,
+            form=:split,
+            idle=quiet,
+        )
+        run = dry_run(
+            kernels,
+            [1 => (sequence=1,), 2 => (sequence=1,), 3 => (sequence=2,)],
+            [[1], [2], [3]];
+            F=[1e9, 2e9, 1e9],
+            dt=5e-5,
+            steps=10^4,
+            nominal_frequency=[2e9, 2e9, 1e9],
+        )
+        h = rows(run)
+        until_end(e) = sum(h.steps_held[(h.entry .== e) .& (h.state .!= :idle)])
+        @test (until_end(1), until_end(2), until_end(3)) == (60, 32, 42)
+        @test :wait in h.state[h.entry .== 3]
     end
 
     @testset "RooflineDynamic draws the clock's switching up to the knee, memory's above it" begin
@@ -300,8 +328,8 @@ end
     @testset "a number a roofline cannot run is refused at the builder, naming it" begin
         # In one piece, a negative bytes, per_cycle or bandwidth left the kernel no history
         # row, a NaN one threw a bare InexactError during the run, and a per_cycle or
-        # bandwidth of 0 or an infinite bytes ran for ever with NaN progress; with the core
-        # and memory apart, a refusal named the amount derived, not the number given.
+        # bandwidth of 0 or an infinite bytes ran for ever with NaN progress; with the
+        # compute and memory apart, a refusal named the amount derived, not the number given.
         for form in (:unit, :split)
             bad_chip = ((-4, 10e9), (0, 10e9), (NaN, 10e9), (4, -10e9), (4, 0), (4, Inf))
             for (per_cycle, bandwidth) in bad_chip

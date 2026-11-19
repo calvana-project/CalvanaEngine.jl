@@ -22,17 +22,17 @@ the workload is built on stay [`Seconds`](@ref CalvanaEngine.Workload.Seconds) a
 
 ## Two ways to describe the hardware
 
-The same kernels describe the hardware as one piece, or with its core and its memory apart.
+The same kernels describe the hardware as one piece, or with its compute and its memory apart.
 `RooflineKernels`' `form` says which, and the chip has to match it.
 
-| | One piece, `form = :unit` | Core and memory apart, `form = :split` |
+| | One piece, `form = :unit` | Compute and memory apart, `form = :split` |
 |---|---|---|
-| *Streams* | one | two: the core's and the memory's |
-| what the chip needs | one *Activity*, on any clock domain; the memory on the die or off it | the core and the memory each an *Activity* with *Tiles* of its own, on clock domains of their own |
-| each kernel's *Quanta* | one, `value => Roofline(r, p, B r / b)` | `Cycles(r / p)` on the core, `Seconds(b / B)` on the memory, each waiting for the other side's kernel before it |
+| *Streams* | one | two: the compute's and the memory's |
+| what the chip needs | one *Activity*, on any clock domain; the memory on the die or off it | the compute and the memory each an *Activity* with *Tiles* of its own, on clock domains of their own |
+| each kernel's *Quanta* | one, `value => Roofline(r, p, B r / b)` | `Cycles(r / p)` on the compute side, `Seconds(b / B)` on the memory, each waiting for the other side's kernel before it |
 | its values | a `RooflineActivity`, under `RooflineDynamic` | any, each side its own, such as `CMOSActivity` under `CMOSDynamic` |
 | its energy | exact for each kernel at any frequency, and in steps that mix kernels | exact on both *Channels* at any frequency |
-| what to know | the knee is in both the requirement and the value; the model sets the value's | the memory must have *Tiles*: a *Stream* whose *Activity* has none gets no *Entry*, and the barriers on it pass at once, so each kernel lasts its core's time alone |
+| what to know | the knee is in both the requirement and the value; the model sets the value's | the memory must have *Tiles*: a *Stream* whose *Activity* has none gets no *Entry*, and the barriers on it pass at once, so each kernel lasts its compute's time alone |
 
 ## One piece: the time and the power
 
@@ -70,18 +70,18 @@ at 2 GHz, switch at a mean 1.31 GHz, while the mean knee, 12.8 GHz, caps nothing
 \kappa)``, and its memory's share are mixed, and the step draws the mean of its kernels'
 powers.
 
-## Core and memory apart
+## Compute and memory apart
 
-With `form = :split`, kernel ``k`` is a *Quantum* of ``r / p`` cycles on the core's *Stream* and
+With `form = :split`, kernel ``k`` is a *Quantum* of ``r / p`` cycles on the compute *Stream* and
 one of ``b / B`` seconds on the memory's, each waiting for the other side's kernel ``k - 1``
 (see [`Quantum`](@ref CalvanaEngine.Workload.Quantum)). Both start kernel ``k`` together, and it
 ends when the slower side does: ``t(F)``, with perfect overlap. The side done first holds its
-*Stream*'s idle value meanwhile, so the core waits above the knee and the memory below it.
+*Stream*'s idle value meanwhile, so the compute side waits above the knee and the memory below it.
 
 Each side's work is linear in its own clock, so any linear power model, such as
 [`CMOSDynamic`](@ref CalvanaEngine.Power.CMOSDynamic), gives both *Channels* their exact energy
-at any frequency. Within a kernel longer than a step, the core serves its cycles first and waits
-after, where real hardware interleaves the two: the energy is exact, but the core's power comes
+at any frequency. Within a kernel longer than a step, the compute side serves its cycles first and waits
+after, where real hardware interleaves the two: the energy is exact, but the compute side's power comes
 early in the kernel, which a thermal model sees.
 
 ## References

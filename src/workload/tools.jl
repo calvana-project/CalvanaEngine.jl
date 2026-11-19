@@ -5,8 +5,8 @@
     validate_workload_model(w, nstreams::Integer=1) -> w
 
 Check that `w`, a workload model or what one is built from, joins the workload model
-interface [`workload`](@ref) relies on, and return `w`: build it for `nstreams` *Streams*, each
-read by two *Entries*, and call each of its methods once, on a setup made up for the purpose. It checks the interface, not the model: that each method exists,
+interface [`workload`](@ref) relies on, and return `w`: build it for `nstreams` sequences,
+each read by two *Entries*, and call each of its methods once, on a setup made up for the purpose. It checks the interface, not the model: that each method exists,
 takes what the manager passes, and returns what the manager reads. Whether the values are
 right is for the model's tests.
 
@@ -447,10 +447,14 @@ end
     _as_trace(b::_Bound) -> TraceData
 
 Return the *Quanta* `b`'s *Entries* were given as a trace, one sequence per *Stream*, with what
-each *Quantum* waited for where `b`'s model has barriers of its own.
+each *Quantum* waited for where `b`'s model has barriers of its own, each barrier naming the
+trace's sequences: the *Streams* that read the sequence it named in the run.
 """
 function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
     g = b.given
+    # A barrier names the model's sequences, and the trace has one sequence per Stream: each
+    # sequence named becomes the Streams that read it, so that a replay waits as the run did.
+    readers = [sort!(unique(b.stream[e] for e in entries)) for entries in b.waits.members]
     sequences = map(eachindex(b.streams)) do s
         entries = findall(==(s), b.stream)
         # A slower Entry may have been given fewer Quanta when the run stopped: the Entry given
@@ -473,14 +477,32 @@ function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
                 ),
             )
         end
-        return Quantum{T,R,B}[
-            Quantum{T,R,B}(values[q], requirements[q], afters[q]) for q in eachindex(values)
+        return [
+            Quantum(values[q], requirements[q], _retarget(afters[q], readers)) for
+            q in eachindex(values)
         ]
     end
     # Typed by the Quanta given, not by what the model could give, so that a replay carries no
     # kind or barrier the run never used.
     kinds, barriers = _types_present(sequences)
     return TraceData{T,kinds,barriers}(sequences; idle=_shared_idle(b))
+end
+
+"""
+    _retarget(after, readers::Vector{Vector{Int}})
+
+Return the barrier `after`, or one of its conditions, with each condition `s => c`, on the
+model's sequence `s`, naming instead the *Streams* `readers[s]` that read it: the one
+*Stream* `t`, as `t => c`; several, as an [`AllOf`](@ref) of them; none, as an `AllOf` of
+none, which holds at once, as a sequence no *Entry* reads does.
+"""
+_retarget(after::Tuple, readers) = map(x -> _retarget(x, readers), after)
+_retarget(c::AllOf, readers) = AllOf(map(x -> _retarget(x, readers), c.conditions))
+_retarget(c::AnyOf, readers) = AnyOf(map(x -> _retarget(x, readers), c.conditions))
+function _retarget((s, c)::Pair{Int,Int}, readers)
+    streams = s <= length(readers) ? readers[s] : Int[]
+    length(streams) == 1 && return only(streams) => c
+    return AllOf(Tuple(t => c for t in streams))
 end
 
 """

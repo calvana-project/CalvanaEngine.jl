@@ -6,8 +6,8 @@
                   generator=Xoshiro)
     SampleLibrary(samples, table; <keyword arguments>)
 
-A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws each
-*Stream*'s sequence at random. It is not itself a workload model:
+A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws its
+sequences at random, one for each *Stream* by default. It is not itself a workload model:
 [`instantiate`](@ref CalvanaEngine.Power.instantiate) builds the workload from it for one chip's
 *Entries*, which [`workload`](@ref) does for each library it is given.
 
@@ -16,7 +16,8 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
   faster at a higher clock, or seconds, which last the same at any, drawn from `d`; and its
   weight, a score drawn from `g` at each *Quantum*, which decides how likely it is to be
   chosen, a draw below 0 read as 0. Where every draw is 0, or any is `NaN`, the *Quantum*
-  chooses among the samples uniformly. `d` and `g` are distributions, below.
+  chooses among the samples uniformly. `d` and `g` are distributions, below, or numbers,
+  each drawn as itself every time.
 - **`table`**, given, lets each sample's `value` be a label, a `Symbol`, which the table, an
   `AbstractDict` from each label to its value, values once, when the library is built; a
   label no sample uses may be in the table. The keywords are the same.
@@ -45,6 +46,10 @@ A sample's `cycles`, `seconds` and `weight` are each a distribution: a value `d`
   constructor reads once and requires to be finite and above 0, so that every *Quantum* lasts
   some time; Base's `minimum` of a collection does not count;
 - **`maximum(d)`**, optional, the most it draws, required to be finite where `d` gives it.
+
+A number is taken as a [`ShapedGaussian`](@ref) of bound `0`, which draws it every time, so
+it sits beside `ShapedGaussian`s as one type; beside a distribution of another type it is
+two types, refused below.
 
 [`ShapedGaussian`](@ref) answers all three, as does every univariate distribution of
 [Distributions.jl](https://github.com/JuliaStats/Distributions.jl). One whose values reach 0
@@ -166,6 +171,7 @@ function SampleLibrary(
     isnothing(length) ||
         length >= 1 ||
         throw(ArgumentError("`length` is $(length); a sequence has 1 event or more"))
+    samples = [_as_draws(i, sample) for (i, sample) in enumerate(samples)]
     foreach(_check_sample, eachindex(samples), samples)
     _check_unlabelled(
         samples, (:value,), "sample", "the library", "SampleLibrary(samples, table; …)"
@@ -208,6 +214,37 @@ function SampleLibrary(
 )
     valued = _valued(samples, (:value,), table, "sample", "SampleLibrary(samples; …)")
     return SampleLibrary(valued; kw...)
+end
+
+"""
+    _as_draws(i::Int, sample::NamedTuple) -> NamedTuple
+
+Return `sample`, the `i`-th, with each number given for `cycles`, `seconds` or `weight`
+replaced by a [`ShapedGaussian`](@ref) of bound `0`, which draws that number every time.
+Throws `ArgumentError` for a number that is `NaN`, naming the sample and the field.
+"""
+function _as_draws(i::Int, sample::NamedTuple)
+    for key in (:cycles, :seconds, :weight)
+        haskey(sample, key) &&
+            sample[key] isa Real &&
+            isnan(sample[key]) &&
+            throw(
+                ArgumentError(
+                    "sample $(i)'s `$(key)` is NaN; give a number or a distribution"
+                ),
+            )
+    end
+    # A number is not a distribution: `rand` cannot draw from it and it has no `minimum`. A
+    # ShapedGaussian of bound 0 gives its mean at once, and is of the type the other samples
+    # most often use, so that a role keeps one type.
+    fixed = (;
+        (
+            key => ShapedGaussian(; mean=sample[key], bound=0, tightness=0) for
+            key in (:cycles, :seconds, :weight) if
+            haskey(sample, key) && sample[key] isa Real
+        )...,
+    )
+    return merge(sample, fixed)
 end
 
 """
@@ -315,9 +352,9 @@ end
 """
     StochasticWorkload{S,L,W,R,K}
 
-The closed-loop workload model drawing each *Stream*'s sequence at random from a
+The closed-loop workload model drawing its sequences at random from a
 [`SampleLibrary`](@ref), built for one chip's *Entries* by
-[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s *Stream*, its
+[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s sequence, its
 generator, and the *Quanta* it has drawn. Each *Quantum* blends as many samples as `mix` draws,
 chosen by their weights, the first of either kind and the others of its kind, its value the
 mean of each of their fields, weighted by what each asks for: it asks for their
@@ -326,16 +363,16 @@ or their [`Seconds`](@ref), which last the same at any. Its [`requirement_type`]
 `Cycles` or `Seconds` where every sample asks for that kind, `Union{Cycles,Seconds}` where its
 samples ask for both.
 
-- **Every *Entry* of a *Stream* draws from a generator seeded alike**, so a duplicated
-  *Stream* runs the same sequence at each clock, each at its own pace, and an *Entry* rewound
-  draws the same sequence again.
+- **Every *Entry* reading a sequence draws from a generator seeded alike**, so a *Stream* on
+  two clocks, or two *Streams* reading one sequence, run the same draws, each at its own pace,
+  and an *Entry* rewound draws the same sequence again.
 - **Every draw is a *Quantum***: none is of no length, so a sequence of `length` holds that
   many *Quanta*, drawn one each.
 """
 struct StochasticWorkload{S<:AbstractActivity,L,W,R<:AbstractRNG,K} <: AbstractWorkloadModel
     "The library its sequences are drawn from."
     library::SampleLibrary{S,L,W,R,K}
-    "Each *Entry*'s *Stream*."
+    "Each *Entry*'s sequence."
     stream::Vector{Int}
     "Each *Entry*'s generator."
     rng::Vector{R}
@@ -356,7 +393,7 @@ idle_activity(w::StochasticWorkload) = w.library.idle
 
 function instantiate(w::SampleLibrary{S,L,W,R,K}, setup) where {S,L,W,R,K}
     n = Base.length(setup.stream)
-    # Every Entry of a Stream starts from its Stream's seed, so duplicates draw alike.
+    # Every Entry reading a sequence starts from that sequence's seed, so they draw alike.
     master = R(something(w.seed, setup.seed))
     seeds = [R(rand(master, UInt64)) for _ in 1:(setup.nstreams)]
     start = [copy(seeds[setup.stream[e]]) for e in 1:n]

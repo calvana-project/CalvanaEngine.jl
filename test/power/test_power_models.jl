@@ -81,6 +81,11 @@ end
         @test leakage == _leakage().law
     end
 
+    @testset "a CMOSActivity is given by name too, coff and pact left at 0" begin
+        @test CMOSActivity(; ceq=1e-9) == CMOSActivity(1e-9, 0.0, 0.0)
+        @test CMOSActivity(; ceq=1e-9, coff=0.2, pact=0.1) == CMOSActivity(1e-9, 0.2, 0.1)
+    end
+
     @testset "each dynamic model names the Activity values it reads" begin
         @test activity_type(CMOSDynamic()) === CMOSActivity
         @test activity_type(NoDynamic()) === NoActivity

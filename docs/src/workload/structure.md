@@ -422,26 +422,34 @@ Some *Entries* wait for others before starting a *Quantum*:
   of conditions, nested as deep as wanted.
 - **`:restart_together`**, above.
 
-**Why a barrier is part of the *Quantum*, and names *Streams*.** A model is written without a
-chip: it knows its own *Streams*, the roles it defines, in its own order, as a trace knows its
-sequences. It does not know the *Entries* or the clocks the chip gives them, so a barrier
-names a *Stream*, and the manager waits for each of its *Entries*. Carried by the *Quantum*,
-the barrier exists only where the *Quantum* does: no barrier can be asked for a *Quantum*
-after the last. It also travels with the *Quantum* into a trace. A *Quantum* waits for the same
-repetition of the *Streams* it names as its own: a sequence that starts again waits again as
+**Which sequence a *Stream* reads.** A workload holds its sequences, numbered: a trace's in
+the order written, a roofline's kernels apart `1` the compute and `2` the memory, a library's
+one per *Stream*. Each *Stream* reads one, its `sequence` setting, by default its position
+among the *Streams* its workload is given. Several *Streams* may read one sequence, each of
+its *Entries* a reader of its own, and a sequence no *Stream* reads gives no *Entry*. The
+pairing is the caller's, never the workload's: a workload names no *Activity*.
+
+**Why a barrier is part of the *Quantum*, and names sequences.** A model is written without a
+chip: it knows its own sequences, the roles it defines, in its own order, as a trace knows its
+sequences. It does not know which *Streams* read them, nor the *Entries* or the clocks the chip
+gives them, so a barrier names a sequence, and the manager waits for every *Entry* reading it,
+whichever *Stream* it feeds. Carried by the *Quantum*, the barrier exists only where the
+*Quantum* does: no barrier can be asked for a *Quantum* after the last. It also travels with
+the *Quantum* into a trace. A *Quantum* waits for the same repetition of the sequences it names
+as its own: a sequence that starts again waits again as
 the first time, and one already a repetition ahead has passed. Uses:
 
-- **load, then compute**: compute block ``k``, on *Stream* 2, waits for *Stream* 1 to have
+- **load, then compute**: compute block ``k``, on sequence 2, waits for sequence 1 to have
   loaded ``k``;
-- **rounds in step**: no core starts round ``k + 1`` before every core's *Stream* has served
+- **rounds in step**: no core starts round ``k + 1`` before every core's sequence has served
   round ``k``;
-- **a launch**: an accelerator's kernel waits for the host's *Stream* to have prepared it;
+- **a launch**: an accelerator's kernel waits for the host's sequence to have prepared it;
 - **the first to finish**: a reduction starts on whichever of two producers gives its result
   first, `(AnyOf(2 => k, 3 => k),)`.
 
 Formally, with ``r(e)`` *Entry* ``e``'s repetition and ``d(k)`` the *Quanta* *Entry* ``k`` has
 served in its own, a condition ``s \Rightarrow c`` holds for ``e`` where, for every *Entry* ``k``
-of ``s``, ``r(k) > r(e)``, or ``r(k) = r(e)`` and ``d(k) \ge c``, or ``k`` will not start
+reading ``s``, ``r(k) > r(e)``, or ``r(k) = r(e)`` and ``d(k) \ge c``, or ``k`` will not start
 again: it has done all it ever will, as `until` reads it, and waiting on it for more could
 only wait for ever. Waiting *Entries* are written
 again whenever an *Entry* their barrier names is, the soonest the barrier can change, whether
@@ -517,9 +525,9 @@ requirement type is the union of the kinds its samples ask for: only a library t
 carries the union.
 
 **Random numbers.** One `seed` given to [`workload`](@ref CalvanaEngine.Workload.workload)
-derives a seed for each workload, and each workload a generator per *Stream*. Every *Entry* of
-a *Stream* starts from a copy of the same generator, so a duplicated *Stream* draws the same
-sequence on each clock, each at its own pace. A rewind restores the copy, so a restart draws the
+derives a seed for each workload, and each workload a generator per sequence. Every *Entry*
+reading a sequence starts from a copy of the same generator, so a *Stream* on two clocks, or two
+*Streams* reading one sequence, draw the same sequence, each at its own pace. A rewind restores the copy, so a restart draws the
 sequence again.
 
 ## The history
@@ -572,8 +580,9 @@ ms]` at 2 GHz and `[2 ms, 2 ms]` at 1 GHz, and no one sequence in seconds replay
   reads the frequency gives them.
 - `frozen_trace` refuses a *Stream* on more than one clock domain.
 
-**Barriers travel with their *Quanta*.** They name the trace's own *Streams*, so a trace replays
-its barriers on any clocks its *Streams* are given. `link` is a *Stream* setting, given again
+**Barriers travel with their *Quanta*.** They name the trace's own sequences, one for each
+*Stream* the run traced, each barrier rewritten onto the *Streams* that read the sequence it
+named, so a trace replays its barriers on any clocks its *Streams* are given. `link` is a *Stream* setting, given again
 at replay, and needs nothing stored.
 
 ## Rules the code keeps

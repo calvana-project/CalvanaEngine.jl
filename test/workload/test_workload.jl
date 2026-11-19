@@ -330,7 +330,7 @@ end
         )
         setup = only(staged.bound).workload.setup
         @test keys(setup) == (:nstreams, :stream, :seed)
-        @test setup.stream == [1, 1, 2]    # COMPUTE on two clocks: two cursors of Stream 1
+        @test setup.stream == [1, 1, 2]    # COMPUTE on two clocks: two cursors of sequence 1
     end
 
     @testset "at_end = :restart: an Entry starts its sequence again, the run going on" begin

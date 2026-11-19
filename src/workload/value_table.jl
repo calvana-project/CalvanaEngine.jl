@@ -9,14 +9,13 @@
 """
     ValueTable{S}
 
-The labels a trace's *Quanta* carry, each coded by its position, `1`, `2`, …, in the order
-the trace first gives it, and each one's value, of the *Activity* type `S`. A
+The values of the labels a trace's *Quanta* carry, of the *Activity* type `S`, each label
+coded by its position, `1`, `2`, …, in the order the trace first gives it. A
 [`TraceData`](@ref) built from labels holds one as its mapping, and reads a *Quantum*'s value
-from it by the label's code. Only the labels the trace gives are held.
+from it by the label's code. Only the values of the labels the trace gives are held; the
+labels themselves are not kept.
 """
 struct ValueTable{S<:AbstractActivity}
-    "Each label, by code."
-    names::Vector{Symbol}
     "Each label's value, by code."
     values::Vector{S}
 end
@@ -48,7 +47,7 @@ function _coded(table::AbstractDict{Symbol}, labels, carriers::String)
     S = valtype(table)
     values = S[table[name] for name in names]
     codes = Dict(name => Int32(code) for (code, name) in enumerate(names))
-    return (table=ValueTable{S}(names, values), codes=codes)
+    return (table=ValueTable{S}(values), codes=codes)
 end
 
 """
