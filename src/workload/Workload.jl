@@ -40,14 +40,11 @@ module Workload
 # `docs/src/workload/structure.md`.
 
 using Random: Random, AbstractRNG, SamplerTrivial, Xoshiro, randn
-using ..Description.Vocabulary: ClockDomain, PowerModelType
+using ..Description.Vocabulary: ActivityName, ClockDomain, PowerModelType, declared_symbols
 using ..Description.Format: load_scenario_document, load_workload_document
 using ..Description.Format: load_value_table_document
 using ..Compile: CompiledChip, activity_map, nominal, used_codes
 using ..Compile.Catalog: CompiledCatalog
-# Internal to Catalog, and read here alone: the scenario's loader names each Activity whose
-# type the chip's dynamic Channels give by code, and warns of one the chip does not declare.
-using ..Compile.Catalog: _activity_names
 using ..Power:
     AbstractActivity,
     PowerModel,

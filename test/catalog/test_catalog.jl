@@ -8,7 +8,7 @@ using CalvanaEngine.Catalog: align, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
     Selection, activities, clock_domain, domain_of, power_model, select, voltage_domain
-using CalvanaEngine.Vocabulary: ActivityName
+using CalvanaEngine.Vocabulary: ActivityName, VoltageDomain, declared_symbols
 using Test
 
 @testset "catalog" begin
@@ -54,6 +54,11 @@ using Test
               - {path: /S0/HBM_0, footprint: [12, 1, 19, 9]}
         """)
     (; chip, catalog) = @test_logs (:warn, r"`:SPARE`") compile(description, floorplan)
+
+    @testset "the names a compiled chip declares, sorted, as its codes number them" begin
+        @test declared_symbols(catalog, ActivityName) == [:COMPUTE, :IO, :SPARE]
+        @test declared_symbols(catalog, VoltageDomain) == [:VC_CORE, :VC_IO, :VC_SPARE]
+    end
 
     @testset "tiles by path, read from the root with or without its slash" begin
         @test tiles(catalog, "/S0/C0/CORE_1") == [2, 3, 4, 5]

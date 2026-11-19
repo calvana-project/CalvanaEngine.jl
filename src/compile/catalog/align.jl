@@ -233,13 +233,3 @@ function _stream(stream)
         ),
     )
 end
-
-"""
-    _activity_names(catalog::CompiledCatalog) -> Vector{Symbol}
-
-Return the names of the *Activities* the chip of `catalog` declares, in the order of their
-codes.
-"""
-function _activity_names(catalog::CompiledCatalog)
-    return [n.name for n in catalog.indices.activities.names]
-end

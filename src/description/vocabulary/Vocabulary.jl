@@ -311,8 +311,10 @@ end
 
 """
     declared_symbols(vocabulary, T::Type{<:AbstractTypedSymbol}) -> Vector{Symbol}
+    declared_symbols(catalog, T::Type{<:AbstractTypedSymbol}) -> Vector{Symbol}
 
-Return the names declared as type `T`, sorted, as a fresh vector.
+Return the names declared as type `T`, sorted, as a fresh vector: by a chip's `vocabulary`,
+or by the chip a `catalog` was compiled with, whose codes number them in that order.
 """
 function declared_symbols(
     vocabulary::ChipVocabulary, ::Type{T}

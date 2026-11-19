@@ -158,7 +158,7 @@ function load_scenario(
 )
     document = load_scenario_document(path)
     what = "the scenario `$(path)`"
-    names = _activity_names(catalog)
+    names = declared_symbols(catalog, ActivityName)
     types = _activity_types(catalog.chip, models, names)
     workloads = Pair[]
     for (i, item) in enumerate(document.workloads)

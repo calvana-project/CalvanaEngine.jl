@@ -25,6 +25,7 @@ using ...Description.Tree: Node
 using ...Description.Vocabulary:
     AbstractTypedSymbol, ActivityName, Class, ClockDomain, PowerModelType, VoltageDomain
 import ...Description.Tree: activities, clock_domain, domain_of, power_model, voltage_domain
+import ...Description.Vocabulary: declared_symbols
 using SparseArrays: nzrange, rowvals
 using ...Utilities: _as_written
 

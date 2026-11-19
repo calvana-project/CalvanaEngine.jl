@@ -396,6 +396,15 @@ _codes(catalog::CompiledCatalog, ::Type{ClockDomain}) = catalog.indices.clock_do
 _codes(catalog::CompiledCatalog, ::Type{PowerModelType}) = catalog.indices.power_models
 _codes(catalog::CompiledCatalog, ::Type{Class}) = catalog.indices.classes
 
+function declared_symbols(catalog::CompiledCatalog, ::Type{ActivityName})
+    return Symbol[n.name for n in catalog.indices.activities.names]
+end
+function declared_symbols(
+    catalog::CompiledCatalog, ::Type{T}
+) where {T<:AbstractTypedSymbol}
+    return Symbol[n.name for n in _codes(catalog, T).names]
+end
+
 """
     _unknown_path(catalog::CompiledCatalog, path::NodePath) -> String
 
