@@ -21,6 +21,7 @@ Pages = [
     "workload/chip_workload.jl",
     "workload/tools.jl",
     "workload/scenario.jl",
+    "workload/trace_file.jl",
 ]
 ```
 

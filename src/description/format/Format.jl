@@ -15,7 +15,7 @@ There are three documents read and written, each on its own, and the files of a 
 | *Floorplan* | each *Layer* of the *Stack* and what sits on it, with the *Templates* they reuse | [`load_floorplan`](@ref), [`parse_floorplan`](@ref) | [`emit_floorplan`](@ref) |
 | *Power model document* | one named set of a power model's parameters: its dynamic and its static model, each by its type's key | [`load_power_model_document`](@ref), [`parse_power_model_document`](@ref) | [`emit_power_model_document`](@ref) |
 | *Scenario* | what runs on a chip and how: the run's settings, the workloads, the *Sequence* each *Stream* reads and its settings, the value tables | [`load_scenario_document`](@ref) | — |
-| *Workload file* | one workload: its kind, its parameters, its data files | [`load_workload_document`](@ref) | — |
+| *Workload file* | one workload: its kind, its parameters, its data files | [`load_workload_document`](@ref) | [`save_workload_document`](@ref), with CSV data files |
 | *Value table* | each *Label*'s value | [`load_value_table_document`](@ref) | — |
 
 | File | Holds |
@@ -26,6 +26,7 @@ There are three documents read and written, each on its own, and the files of a 
 | `write_floorplan.jl` | [`emit_floorplan`](@ref) |
 | `read_power_model.jl` | [`parse_power_model_document`](@ref) and [`load_power_model_document`](@ref): a *Power model document* read into a plain `NamedTuple`, which `Power` builds the model from |
 | `write_power_model.jl` | [`emit_power_model_document`](@ref) |
+| `write_workload.jl` | [`save_workload_document`](@ref): a *Workload file* and its CSV data files written from their plain form |
 | `read_scenario.jl` | [`load_scenario_document`](@ref), [`load_workload_document`](@ref) and [`load_value_table_document`](@ref): a *Scenario*, a *Workload file* with its data files, and a *Value table* read into plain values, which `Workload` builds the workloads from |
 | `values.jl` | every value the documents spell, read and written side by side |
 | `yaml.jl` | what the documents share about YAML itself: loading text, refusing a key written twice, quoting a scalar on the way out |
@@ -152,6 +153,7 @@ public emit_power_model_document, load_power_model_document, parse_power_model_d
 
 # --- the scenario and its files ---------------------------------------------------------
 public load_scenario_document, load_workload_document, load_value_table_document
+public save_workload_document
 
 """
     _DECLARED
@@ -192,5 +194,6 @@ include("write_floorplan.jl")
 include("read_power_model.jl")
 include("write_power_model.jl")
 include("read_scenario.jl")
+include("write_workload.jl")
 
 end # module Format

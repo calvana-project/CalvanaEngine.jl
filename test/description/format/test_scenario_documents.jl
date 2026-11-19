@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine.Format:
-    load_scenario_document, load_value_table_document, load_workload_document
+    load_scenario_document,
+    load_value_table_document,
+    load_workload_document,
+    save_workload_document
 using Test
 
 """Write each `name => text` of `files` under a new temporary folder, and return the folder."""
@@ -215,5 +218,34 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
         @test_throws "has 1 unknown key: `type`" load_value_table_document(
             joinpath(folder, "none.yaml")
         )
+    end
+
+    @testset "a workload file written reads back, names YAML would misread quoted" begin
+        folder = mktempdir()
+        value = (
+            type=:trace,
+            parameters=(;),
+            data=[
+                (
+                    sequence=Symbol("#a: b"),
+                    file="data/#a: b.csv",
+                    content=(
+                        header=[:seconds, :label],
+                        rows=[Any[0.002, :BUSY], Any[1e-300, nothing]],
+                    ),
+                ),
+                (
+                    sequence=Symbol("true"),
+                    file="data/t.csv",
+                    content=(header=[:cycles], rows=Any[]),
+                ),
+            ],
+        )
+        path = save_workload_document(joinpath(folder, "w.yaml"), value)
+        back = load_workload_document(path)
+        @test back.type === :trace && back.parameters == (;)
+        @test [d.sequence for d in back.data] == [Symbol("#a: b"), Symbol("true")]
+        @test back.data[1].content == value.data[1].content
+        @test back.data[2].content == (header=[:cycles], rows=Vector{Any}[])
     end
 end

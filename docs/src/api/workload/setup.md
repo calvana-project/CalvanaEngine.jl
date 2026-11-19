@@ -18,6 +18,7 @@ Pages = [
     "workload/tools.jl",
     "workload/value_table.jl",
     "workload/scenario.jl",
+    "workload/trace_file.jl",
     "workload/models/trace_replay.jl",
     "workload/models/stochastic.jl",
 ]
