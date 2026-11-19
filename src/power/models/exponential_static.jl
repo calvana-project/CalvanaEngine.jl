@@ -97,6 +97,13 @@ function ExponentialStaticLaw(;
     return ExponentialStaticLaw(icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
 end
 
+# Its parameters are its fields, so both read them.
+model_parameter_names(::Type{ExponentialStaticLaw}) = fieldnames(ExponentialStaticLaw)
+function model_parameters(law::ExponentialStaticLaw)
+    names = model_parameter_names(ExponentialStaticLaw)
+    return NamedTuple{names}(map(name -> getfield(law, name), names))
+end
+
 """
     ExponentialStatic
 

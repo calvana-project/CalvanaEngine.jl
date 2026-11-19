@@ -23,5 +23,7 @@ julia> static_power!(ones(2), model, [330.0, 350.0])
 struct NoStatic <: AbstractStaticModel end
 
 static_voltage!(model::NoStatic, V) = model
+model_parameter_names(::Type{NoStatic}) = ()
+model_parameters(::NoStatic) = (;)
 
 static_power!(s, ::NoStatic, T) = fill!(s, 0.0)

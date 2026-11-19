@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-using CalvanaEngine: parse_config
+using CalvanaEngine: CalvanaEngine, parse_config
 using CalvanaEngine.Power:
     AbstractDynamicModel,
     CMOSDynamic,
@@ -17,12 +17,22 @@ using CalvanaEngine.Power:
     instantiate,
     load_power_model,
     load_power_models,
+    model_parameter_names,
+    model_parameters,
     parse_power_model,
     power_models
 using Test
 
 """A dynamic model the engine does not ship, so no document can name it."""
 struct _UnshippedDynamic <: AbstractDynamicModel end
+
+"""A dynamic model whose parameter, `k`, is not its field, the capacitance it gives."""
+struct _ScaledDynamic <: AbstractDynamicModel
+    capacitance::Float64
+end
+_ScaledDynamic(; k) = _ScaledDynamic(k * 1e-9)
+CalvanaEngine.Power.model_parameter_names(::Type{_ScaledDynamic}) = (:k,)
+CalvanaEngine.Power.model_parameters(m::_ScaledDynamic) = (k=m.capacitance / 1e-9,)
 
 """The text of a power model document whose two models are `dynamic` and `static`."""
 _document(dynamic, static) = "dynamic: {$(dynamic)}\nstatic: {$(static)}\n"
@@ -62,6 +72,48 @@ end
         for (name, model) in power_models()
             @test parse_power_model(emit_power_model(model)) == model
         end
+    end
+
+    @testset "every model the key tables name meets the parameters interface" begin
+        law = ExponentialStaticLaw(;
+            icc=1e4,
+            vexp=1.0,
+            vbase=2.0,
+            vnom=0.8,
+            vstep=0.1,
+            tbase=2.0,
+            tnom=318.0,
+            tstep=25.0,
+        )
+        examples = Dict{Type,Any}(
+            CMOSDynamic => CMOSDynamic(),
+            RooflineDynamic => RooflineDynamic(),
+            NoDynamic => NoDynamic(),
+            ExponentialStaticLaw => law,
+            NoStatic => NoStatic(),
+        )
+        # A type added to a table with no example here fails, rather than going unchecked.
+        @test Set(Type[values(DYNAMIC_MODELS)..., values(STATIC_MODELS)...]) ==
+            Set(keys(examples))
+        @testset "$(T)" for (T, m) in examples
+            parameters = model_parameters(m)
+            @test keys(parameters) == model_parameter_names(T)
+            @test all(x -> x isa Real, values(parameters))
+            @test T(; parameters...) == m
+        end
+    end
+
+    @testset "a document reads and writes a model's parameters, not its fields" begin
+        # Every shipped model's parameters are its fields, so only a model whose parameters
+        # differ shows that the reader and the writer ask the interface.
+        table = (scaled=_ScaledDynamic,)
+        entry = (type=:scaled, parameters=(k=2.0,))
+        m = CalvanaEngine.Power._model(table, :dynamic, entry, "the document")
+        @test m == _ScaledDynamic(; k=2.0)
+        @test CalvanaEngine.Power._entry(table, :dynamic, m) == entry
+        @test_throws "takes the parameters `k`; got `capacitance`" CalvanaEngine.Power._model(
+            table, :dynamic, (type=:scaled, parameters=(capacitance=2e-9,)), "the document"
+        )
     end
 
     @testset "a key not in its family's table is refused, listing the family's keys" begin

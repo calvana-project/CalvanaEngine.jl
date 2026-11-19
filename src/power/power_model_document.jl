@@ -38,8 +38,8 @@ const STATIC_MODELS = (exponential_static=ExponentialStaticLaw, no_static=NoStat
 Build the power model a *Power model document* describes, from its plain form as
 [`parse_power_model_document`](@ref CalvanaEngine.Description.Format.parse_power_model_document)
 returns it: each model's type looked up by its key in [`DYNAMIC_MODELS`](@ref) or
-[`STATIC_MODELS`](@ref), and called with its parameters as keywords. A type's parameters are
-its fields.
+[`STATIC_MODELS`](@ref), and called with its parameters as keywords, which are its
+[`model_parameter_names`](@ref).
 
 # Errors
 
@@ -79,7 +79,7 @@ function _model(table::NamedTuple, family::Symbol, entry::NamedTuple, what::Abst
         ),
     )
     T = table[type]
-    expected = fieldnames(T)
+    expected = model_parameter_names(T)
     Set(keys(parameters)) == Set(expected) || throw(
         ArgumentError(
             "$(what)'s $(family) model `$(type)` takes " *
@@ -162,8 +162,9 @@ end
     emit_power_model(model::PowerModel) -> String
 
 Render `model` as a *Power model document*: each of its two models under its key in
-[`DYNAMIC_MODELS`](@ref) or [`STATIC_MODELS`](@ref), with the type's fields as its
-parameters. [`parse_power_model`](@ref) reads the result back to a model equal to `model`.
+[`DYNAMIC_MODELS`](@ref) or [`STATIC_MODELS`](@ref), with its
+[`model_parameters`](@ref). [`parse_power_model`](@ref) reads the result back to a model
+equal to `model`.
 
 Throws `ArgumentError` naming the type for a model whose type has no key in its family's
 table, such as a model defined outside the engine: no document could name it, so none is
@@ -199,8 +200,8 @@ end
 """
     _entry(table::NamedTuple, family::Symbol, model) -> NamedTuple
 
-Return `model`, of `family`, as a document's entry: its key in `table` and its fields as
-parameters.
+Return `model`, of `family`, as a document's entry: its key in `table` and its
+[`model_parameters`](@ref).
 """
 function _entry(table::NamedTuple, family::Symbol, model)
     T = typeof(model)
@@ -212,9 +213,7 @@ function _entry(table::NamedTuple, family::Symbol, model)
             "name are $(_keys(table))",
         ),
     )
-    names = fieldnames(T)
-    parameters = NamedTuple{names}(map(name -> getfield(model, name), names))
-    return (type=keys(table)[index], parameters=parameters)
+    return (type=keys(table)[index], parameters=model_parameters(model))
 end
 
 """

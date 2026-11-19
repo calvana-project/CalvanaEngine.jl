@@ -83,6 +83,8 @@ julia> dynamic_power!(zeros(3), RooflineDynamic(), [1.0, 1.0, 1.0], [1e9, 2e9, 3
 struct RooflineDynamic <: AbstractDynamicModel end
 
 activity_type(::RooflineDynamic) = RooflineActivity
+model_parameter_names(::Type{RooflineDynamic}) = ()
+model_parameters(::RooflineDynamic) = (;)
 
 function dynamic_power!(p, ::RooflineDynamic, V, F, a::AbstractVector{RooflineActivity})
     for k in eachindex(p, V, F, a)

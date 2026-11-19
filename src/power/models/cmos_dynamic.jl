@@ -52,6 +52,8 @@ julia> dynamic_power!(zeros(2), CMOSDynamic(), [1.0, 0.5], [2e9, 2e9], a)
 struct CMOSDynamic <: AbstractDynamicModel end
 
 activity_type(::CMOSDynamic) = CMOSActivity
+model_parameter_names(::Type{CMOSDynamic}) = ()
+model_parameters(::CMOSDynamic) = (;)
 
 function dynamic_power!(p, ::CMOSDynamic, V, F, a::AbstractVector{CMOSActivity})
     for k in eachindex(p, V, F, a)

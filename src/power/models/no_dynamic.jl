@@ -21,5 +21,7 @@ julia> dynamic_power!(ones(2), NoDynamic(), [0.8, 0.9], [1e9, 2e9], fill(NoActiv
 struct NoDynamic <: AbstractDynamicModel end
 
 activity_type(::NoDynamic) = NoActivity
+model_parameter_names(::Type{NoDynamic}) = ()
+model_parameters(::NoDynamic) = (;)
 
 dynamic_power!(p, ::NoDynamic, V, F, a::AbstractVector{NoActivity}) = fill!(p, 0.0)

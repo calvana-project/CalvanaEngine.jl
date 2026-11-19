@@ -67,6 +67,7 @@ public AbstractActivity, activity_type, NoActivity, combine_activities, weighted
 # --- what a model is ------------------------------------------------------------------------
 public AbstractDynamicModel, AbstractStaticModel, PowerModel
 public dynamic_power!, static_voltage!, static_power!, instantiate
+public model_parameter_names, model_parameters
 
 # --- the models -----------------------------------------------------------------------------
 public CMOSDynamic, CMOSActivity, NoDynamic
