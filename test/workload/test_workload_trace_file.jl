@@ -46,7 +46,7 @@ CalvanaEngine.Workload.service_rate(::_Stalled, F) = F
             """
             workloads:
               - workload: $(basename(path))
-                streams:
+                activities:
                   COMPUTE: {sequence: s1, idle: QUIET}
                   MEMORY: {sequence: s2, idle: QUIET}
             values: v.yaml
@@ -91,7 +91,7 @@ CalvanaEngine.Workload.service_rate(::_Stalled, F) = F
         write(
             joinpath(folder, "s.yaml"),
             "values: v.yaml\nworkloads:\n  - {workload: frozen.yaml, " *
-            "streams: {MEMORY: {sequence: s1, idle: QUIET}}}\n",
+            "activities: {MEMORY: {sequence: s1, idle: QUIET}}}\n",
         )
         write(joinpath(folder, "v.yaml"), "values: {QUIET: {ceq: 1.0e-10, pact: 0.1}}\n")
         s = load_scenario(joinpath(folder, "s.yaml"), catalog, models)

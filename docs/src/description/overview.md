@@ -180,7 +180,7 @@ ruling out.
 | *Floorplan* | the YAML document saying where the parts of a chip sit on each layer, and the `ChipFloorplan` it is read into | the stack |
 | *Description* | what the two documents describe together, and the Julia structures they are read into | either document alone |
 | *Power model document* | the YAML document holding one named set of a power model's parameters: its dynamic and its static model, each named by its type's key and given its parameters; a *Chip document*'s `power_models:` section names its file | the `PowerModel` it is read into, built by `Power` |
-| *Scenario* | the YAML document saying what runs on a chip and how: the run's settings, which workloads run, the *Sequence* each *Stream* reads with its settings, and the value tables; the one file naming both workloads and *Activities* | a *Workload file*, which names no *Activity* |
+| *Scenario* | the YAML document saying what runs on a chip and how: the run's settings, which workloads run, the *Activities* each workload feeds, each with its *Stream*'s settings, the *Sequence* it reads among them, and the value tables; the one file naming both workloads and *Activities* | a *Workload file*, which names no *Activity* |
 | *Workload file* | the YAML document holding one workload, for any chip: its kind, its kind's parameters and its data files, its *Sequences* named where it has several | a *Scenario*, which pairs its *Sequences* with *Activities* |
 
 ### [The tree](@id glossary-tree)
@@ -257,7 +257,7 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
-| *Activity* | a name, such as `COMPUTE`, for an input of the power models: the chip document gives it to *Leaves*, by the `activity` *Attribute* or by membership, and a workload supplies its values; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Domain*, since a *Leaf* may run several *Activities* or none; a *Stream*, the same name seen from the workload's side |
+| *Activity* | a name, such as `COMPUTE`, for an input of the power models: the chip document gives it to *Leaves*, by the `activity` *Attribute* or by membership, and a workload supplies its values; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Domain*, since a *Leaf* may run several *Activities* or none; a *Stream*, the values it is given over a run |
 | *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it. A dynamic *Channel* is a *Drive* whose power model draws dynamic power | a *Tile*, which may take power from several *Channels*; a *Drive*, which is the chip's whatever its power model |
 
 ### [Workload](@id glossary-workload)
@@ -265,11 +265,11 @@ Words these pages use for what compile makes of a *Description*.
 | Term | Means | Not |
 |---|---|---|
 | *Workload* | a model with its own state that gives the *Streams* it runs their *Quanta*; the manager turns them into each step's values at the frequencies and voltages the simulation runs at | a trace, which is one kind of workload |
-| *Stream* | the sequence of values feeding one *Activity*, one per *Activity*: the *Activity* seen from the workload's side, where the chip's side says which *Leaves* it drives; it reads one *Sequence* of its workload, a trace's or what a stochastic model draws. A caller names it; the stages take it by its *Activity*'s code | an *Activity*, which names the values and the *Leaves* they drive; a *Sequence*, which several *Streams* may read; a phase, one part of the sequence |
+| *Stream* | the values one *Activity* is given over a run, idle stretches and restarts included: drawn from the one *Sequence* it reads, as its settings say (its idle value, what it does at its end). It is never named on its own: a caller, and a *Scenario*, write the *Activity*, and the stages take it by the *Activity*'s code | an *Activity*, the name of the input it feeds; a *Sequence*, the workload's *Quanta* it is drawn from, which several *Streams* may read; a phase, one part of a *Sequence* |
 | *Sequence* | one of a workload's sequences of *Quanta*, numbered: a trace's in the order written, a roofline's kernels apart `1` the compute and `2` the memory, a library's one per *Stream*; a *Stream* reads one, by its `sequence` setting, several may read the same, and a barrier names one | a *Stream*, which reads a *Sequence* for one *Activity* |
 | *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one, and one whose *Activity* drives no dynamic *Channel* has none | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
 | *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Sequences* of its workload having been served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
-| *Label* | a name a *Quantum* carries in place of its value, such as `busy`, which a *Value table* values: the same workload runs on another technology by another table | an *Activity*, which names a *Stream*; a value |
+| *Label* | a name a *Quantum* carries in place of its value, such as `busy`, which a *Value table* values: the same workload runs on another technology by another table | an *Activity*, which names an input of the power models; a value |
 | *Value table* | each *Label*'s value, all of one *Activity* type, given in code as a `Dict` from `Symbol` to value; a trace codes its *Labels* and reads each value from the table as it replays, a library or a roofline's kernels value theirs once, when built | a *Power model document*, which holds a power model's parameters |
 
 ```@meta

@@ -23,7 +23,7 @@ const _GEMM = "type: roofline_kernels\nparameters: {per_cycle: 16, form: split}\
 const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n"
 
 @testset "a scenario and its files read into plain values" begin
-    @testset "a scenario: its settings as written, its paths resolved, its Streams by name" begin
+    @testset "a scenario: its settings as written, its paths resolved, its Activities by name" begin
         folder = _study(
             "scenarios/s.yaml" => """
             until: 3
@@ -32,7 +32,7 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
             workloads:
               - workload: ../w/g.yaml
                 seed: 7
-                streams:
+                activities:
                   SM: {sequence: compute, at_end: idle, idle: SM_IDLE}
                   HBM:
             """,
@@ -45,10 +45,11 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
         @test s.values == joinpath(folder, "w", "v.yaml")
         item = only(s.workloads)
         @test item.workload == joinpath(folder, "w", "g.yaml") && item.seed == 7
-        @test [x.activity for x in item.streams] == [:HBM, :SM]
-        @test item.streams[2] ==
-            (activity=:SM, sequence=:compute, settings=(at_end=:idle, idle=:SM_IDLE))
-        @test item.streams[1].sequence === nothing && isempty(item.streams[1].settings)
+        @test [x.name for x in item.activities] == [:HBM, :SM]
+        @test item.activities[2] ==
+            (name=:SM, sequence=:compute, settings=(at_end=:idle, idle=:SM_IDLE))
+        @test item.activities[1].sequence === nothing &&
+            isempty(item.activities[1].settings)
     end
 
     @testset "a scenario's wrong keys, missing files and values of the wrong kind are refused" begin
@@ -66,7 +67,7 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
         @test_throws "the `record:` of" read("record: 1\nworkloads: []\n")
         @test_throws "must be a whole number" read("seed: 1.5\nworkloads: []\n")
         @test_throws "has 1 unknown setting: `at_ends`" read(
-            "workloads: [{workload: w/g.yaml, streams: {SM: {at_ends: idle}}}]\n"
+            "workloads: [{workload: w/g.yaml, activities: {SM: {at_ends: idle}}}]\n"
         )
     end
 
@@ -150,11 +151,11 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
         table = joinpath(folder, "w", "v.yaml")
         item =
             "workloads: [{workload: w/g.yaml, values: $(table), " *
-            "streams: {SM: {multiclock: link}}}]\n"
+            "activities: {SM: {multiclock: link}}}]\n"
         s = read("until: ~\nseed:\nat_end: restart\n" * item)
         @test s.settings == (at_end=:restart,)
         @test only(s.workloads).values == table    # an absolute path, read as written
-        @test only(only(s.workloads).streams).settings == (multiclock=:link,)
+        @test only(only(s.workloads).activities).settings == (multiclock=:link,)
         @test read("until: last\n" * item).settings == (until=:last,)
         @test_throws "must be a word or a whole number, got" read("until: 1.5\n" * item)
     end

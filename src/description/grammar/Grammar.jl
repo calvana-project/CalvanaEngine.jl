@@ -31,7 +31,7 @@ holding YAML `String` keys converts at its own boundary, for example with
 | [`MODEL`](@ref) | a model's entry in a document, beyond its type's parameters |
 | [`SCENARIO`](@ref) | a *Scenario*'s top level |
 | [`SCENARIO_ITEM`](@ref) | an item of its `workloads:` |
-| [`STREAM`](@ref) | a *Stream*'s settings in a *Scenario* |
+| [`STREAM`](@ref) | the settings of an *Activity* under an item's `activities:`, those of its *Stream* |
 | [`WORKLOAD_DOCUMENT`](@ref) | a *Workload file* |
 | [`VALUE_TABLE`](@ref) | a *Value table*'s file |
 | [`SAMPLE`](@ref) | a sample in a library's samples file |
@@ -284,16 +284,21 @@ const SCENARIO = (
     SCENARIO_ITEM
 
 The keys of one item of a *Scenario*'s `workloads:`, by role: its *Workload file*, the value
-table replacing the default, the workload's own seed, and the *Streams* it feeds.
+table replacing the default, the workload's own seed, and the *Activities* it feeds, each with
+the settings of its *Stream*.
 """
 const SCENARIO_ITEM = (
-    workload=:workload, values=SCENARIO.values, seed=SCENARIO.seed, streams=:streams
+    workload=:workload,
+    values=SCENARIO.values,
+    seed=SCENARIO.seed,
+    activities=DOCUMENT.activities,
 )
 
 """
     STREAM
 
-The settings a *Scenario* gives a *Stream*, by role: the *Sequence* it reads, what it does at
+The settings an *Activity* is given under a *Scenario* item's `activities:`, which are its
+*Stream*'s, by role: the *Sequence* it reads, what it does at
 its end, how its *Entries* on several clock domains run, and its idle value's label.
 """
 const STREAM = (

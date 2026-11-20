@@ -439,8 +439,9 @@ power_models:
 
 An [*Activity*](@ref glossary-power), such as `COMPUTE`, names an input of the power models: the
 values a workload feeds, and the *Leaves* those values drive. This document says which
-*Leaves* run which *Activities*; the workload's side, which values feed each one, is its
-[*Stream*](@ref glossary-workload): the same name, seen from the other side.
+*Leaves* run which *Activities*; the workload's side is its [*Stream*](@ref glossary-workload),
+the values it is given over a run. A *Scenario*, and a caller, write the *Activity*'s name,
+never the *Stream*'s.
 
 Unlike a domain, **a *Leaf* may run several *Activities*, or none**, so they are a set, given
 two ways.

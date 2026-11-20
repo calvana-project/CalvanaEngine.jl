@@ -14,23 +14,24 @@ Read the *Scenario* in the file at `path` into its plain form:
     (settings = (until = :last, seed = 1, …),
      values = "/…/workloads/values/cmos_7nm.yaml",
      workloads = [(workload = "/…/workloads/gemm.yaml", values = nothing, seed = nothing,
-                   streams = [(activity = :SM, sequence = :compute,
-                               settings = (at_end = :idle, idle = :SM_IDLE)), …]), …])
+                   activities = [(name = :SM, sequence = :compute,
+                                  settings = (at_end = :idle, idle = :SM_IDLE)), …]), …])
 
 - **`settings`** holds the run's settings the scenario writes, and only those: `until` a word
   or a whole number, `record` a boolean, `seed` a whole number, `at_end` and `multiclock`
   words. A key written with no value counts as not written.
 - **Every path is resolved against the scenario's folder**, and names a file that exists;
   `values` is `nothing` where the scenario, or the item, writes none.
-- **`workloads:` is a list of items**, a lone item read as a list of one. An item's *Streams*
-  are sorted by *Activity* name; each holds the *Sequence* it names, or `nothing`, and its
-  other settings as written, the idle value as its *Label*.
+- **`workloads:` is a list of items**, a lone item read as a list of one. An item's *Activities*
+  are sorted by name; each holds the *Sequence* its *Stream* reads, or `nothing`, and its
+  *Stream*'s other settings as written, the idle value as its *Label*.
 
 # Errors
 
 Throws `ArgumentError`, naming the scenario:
 
-- for a key the scenario, an item or a *Stream* does not take, listing those it takes, and
+- for a key the scenario or an item does not take, or a setting an *Activity* under
+  `activities:` does not take, listing those it takes, and
   for a scenario with no `workloads:` or an item with no `workload:`;
 - for a path naming no file, giving the path as written and the path looked for;
 - for a value of the wrong kind, naming its key.
@@ -69,35 +70,36 @@ function _read_item(entry, folder::AbstractString, context::AbstractString)
     _check_keys(item, words, context, "key")
     workload = _path_field(item, words.workload, folder, context)
     workload === nothing && throw(ArgumentError("$(context) has no `$(words.workload):`"))
-    given = get(item, String(words.streams), nothing)
-    streams = if given === nothing
+    given = get(item, String(words.activities), nothing)
+    activities = if given === nothing
         Dict{String,Any}()
     else
-        _as_mapping(given, "the `$(words.streams):` of $(context)")
+        _as_mapping(given, "the `$(words.activities):` of $(context)")
     end
     return (
         workload=workload,
         values=_path_field(item, words.values, folder, context),
         seed=_setting(item, words, :seed, context),
-        streams=[
-            _read_stream(name, streams[name], "the Stream `$(name)` of $(context)") for
-            name in sort!(collect(keys(streams)))
+        activities=[
+            _read_activity(name, activities[name], "the Activity `$(name)` of $(context)")
+            for name in sort!(collect(keys(activities)))
         ],
     )
 end
 
 """
-    _read_stream(name::AbstractString, entry, context::AbstractString) -> NamedTuple
+    _read_activity(name::AbstractString, entry, context::AbstractString) -> NamedTuple
 
-Return a *Stream*'s entry in a scenario item, `name: {settings}`, as its *Activity* name, the
-*Sequence* it names or `nothing`, and its other settings; `context` names it in every error.
+Return an *Activity*'s entry in a scenario item, `name: {settings}`, as its name, the
+*Sequence* its *Stream* reads or `nothing`, and its *Stream*'s other settings; `context` names
+it in every error.
 """
-function _read_stream(name::AbstractString, entry, context::AbstractString)
+function _read_activity(name::AbstractString, entry, context::AbstractString)
     words = Grammar.STREAM
     given = entry === nothing ? Dict{String,Any}() : _as_mapping(entry, context)
     _check_keys(given, words, context, "setting")
     return (
-        activity=Symbol(name),
+        name=Symbol(name),
         sequence=_field(Symbol, given, words.sequence, context),
         settings=_settings_given(given, words, (:at_end, :multiclock, :idle), context),
     )

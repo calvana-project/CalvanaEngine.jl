@@ -108,7 +108,7 @@ julia> write(joinpath(study, "burst.yaml"), \"\"\"
        values: values.yaml
        workloads:
          - workload: trace.yaml
-           streams:
+           activities:
              COMPUTE: {idle: QUIET}
        \"\"\");
 

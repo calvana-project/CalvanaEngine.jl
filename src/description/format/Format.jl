@@ -14,7 +14,7 @@ There are three documents read and written, each on its own, and the files of a 
 | *Chip document* | the names it declares, its *Materials* and *Stack*, and its logical tree with its *Domains* and overrides | [`load_config`](@ref), [`parse_config`](@ref) | [`emit_config`](@ref) |
 | *Floorplan* | each *Layer* of the *Stack* and what sits on it, with the *Templates* they reuse | [`load_floorplan`](@ref), [`parse_floorplan`](@ref) | [`emit_floorplan`](@ref) |
 | *Power model document* | one named set of a power model's parameters: its dynamic and its static model, each by its type's key | [`load_power_model_document`](@ref), [`parse_power_model_document`](@ref) | [`emit_power_model_document`](@ref) |
-| *Scenario* | what runs on a chip and how: the run's settings, the workloads, the *Sequence* each *Stream* reads and its settings, the value tables | [`load_scenario_document`](@ref) | — |
+| *Scenario* | what runs on a chip and how: the run's settings, the workloads and the *Activities* each feeds, with the settings of each *Activity*'s *Stream*, the value tables | [`load_scenario_document`](@ref) | — |
 | *Workload file* | one workload: its kind, its parameters, its data files | [`load_workload_document`](@ref) | [`save_workload_document`](@ref), with CSV data files |
 | *Value table* | each *Label*'s value | [`load_value_table_document`](@ref) | — |
 

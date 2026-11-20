@@ -61,13 +61,14 @@ Three properties shape the rest of the design:
 ## The objects: *Streams*, *Entries*, *Channels*
 
 ```text
- Activity  COMPUTE ──► Stream  (the sequence of COMPUTE's values a workload runs)
+ Activity  COMPUTE ──► Stream  (COMPUTE's values over a run)
                          │
                          ├─► Entry (COMPUTE, clock A) ──► every dynamic Channel of COMPUTE on clock A
                          └─► Entry (COMPUTE, clock B) ──► every dynamic Channel of COMPUTE on clock B
 ```
 
-- A **[*Stream*](@ref glossary-workload)** is the sequence of values one *Activity* is given.
+- A **[*Stream*](@ref glossary-workload)** is the values one *Activity* is given over a run,
+  idle stretches and restarts included, drawn from the one *Sequence* it reads.
   A workload runs one or more *Streams*. A caller pairs each workload with the *Activities* it
   runs, by name; `align(catalog, ActivityName, pairs)` turns them into the *Activities*' codes,
   refusing a name listed twice, and [`workload`](@ref CalvanaEngine.Workload.workload) refuses

@@ -51,7 +51,7 @@ const _TABLE =
             values: ../w/v.yaml
             workloads:
               - workload: ../w/k.yaml
-                streams:
+                activities:
                   COMPUTE: {sequence: compute, idle: QUIET}
                   MEMORY: {sequence: memory, idle: QUIET}
             """,
@@ -85,7 +85,7 @@ const _TABLE =
             workloads:
               - workload: t.yaml
                 values: v.yaml
-                streams:
+                activities:
                   COMPUTE: {sequence: c, idle: QUIET}
                   MEMORY: {sequence: m, idle: QUIET}
             """,
@@ -124,7 +124,7 @@ const _TABLE =
             workloads:
               - workload: l.yaml
                 seed: 7
-                streams:
+                activities:
                   MEMORY: {idle: QUIET}
             """,
             "v.yaml" => _TABLE,
@@ -161,7 +161,7 @@ const _TABLE =
             workloads:
               - workload: t.yaml
                 seed: 3
-                streams:
+                activities:
                   MEMORY: {idle: QUIET}
                   GPU: {idle: QUIET}
             """,
@@ -197,29 +197,29 @@ const _TABLE =
         end
         @test_throws "is of the kind `traces`, which is not a workload kind; the kinds are " *
             "`trace`, `roofline_kernels`, `sample_library`" scenario(
-            "{workload: x.yaml, streams: {MEMORY: }}"
+            "{workload: x.yaml, activities: {MEMORY: }}"
         )
         @test_throws "trace takes no parameter `speed`" scenario(
-            "{workload: p.yaml, streams: {MEMORY: }}"
+            "{workload: p.yaml, activities: {MEMORY: }}"
         )
         @test_throws "names no `sequence:`, and its workload has several: `a`, `b`" scenario(
-            "{workload: two.yaml, streams: {MEMORY: }}"
+            "{workload: two.yaml, activities: {MEMORY: }}"
         )
         @test_throws "names the sequence `c`, which its workload lacks; it has `a`, `b`" scenario(
-            "{workload: two.yaml, streams: {MEMORY: {sequence: c}}}"
+            "{workload: two.yaml, activities: {MEMORY: {sequence: c}}}"
         )
-        @test_throws "a library's Streams each draw their own" scenario(
-            "{workload: l.yaml, streams: {MEMORY: {sequence: a}}}"
+        @test_throws "a library draws a sequence of its own for each Activity" scenario(
+            "{workload: l.yaml, activities: {MEMORY: {sequence: a}}}"
         )
-        @test_throws "feeds no Stream from its kernels' `memory` side" scenario(
-            "{workload: k.yaml, streams: {MEMORY: {sequence: compute}}}"
+        @test_throws "feeds no Activity from its kernels' `memory` side" scenario(
+            "{workload: k.yaml, activities: {MEMORY: {sequence: compute}}}"
         )
         @test_throws "gives `cap`, which a CMOSActivity does not have" scenario(
-            "{workload: t.yaml, streams: {MEMORY: }}"; values="bad.yaml"
+            "{workload: t.yaml, activities: {MEMORY: }}"; values="bad.yaml"
         )
         write(
             joinpath(folder, "s.yaml"),
-            "workloads:\n  - {workload: t.yaml, streams: {MEMORY: }}\n",
+            "workloads:\n  - {workload: t.yaml, activities: {MEMORY: }}\n",
         )
         @test_throws "writes labels, and neither the item nor the scenario names a `values:`" load_scenario(
             joinpath(folder, "s.yaml"), catalog, models
@@ -233,14 +233,14 @@ const _TABLE =
             workloads:
               - workload: t.yaml
                 values: own.yaml
-                streams:
+                activities:
                   MEMORY: {idle: QUIET}
               - workload: d.yaml
-                streams:
+                activities:
                   COMPUTE: {multiclock: duplicate}
               - workload: k.yaml
                 seed: 5
-                streams:
+                activities:
                   COMPUTE: {idle: QUIET}
             """,
             "v.yaml" => _TABLE,
@@ -271,7 +271,7 @@ const _TABLE =
         )
         dark = _workload_power(NoDynamic(); document)
         folder = _study(
-            "s.yaml" => "workloads:\n  - {workload: t.yaml, streams: {MEMORY: }}\n",
+            "s.yaml" => "workloads:\n  - {workload: t.yaml, activities: {MEMORY: }}\n",
             "t.yaml" => "type: trace\ndata: t.csv\n",
             "t.csv" => "seconds\n0.002\n",
         )
@@ -311,36 +311,38 @@ const _TABLE =
             return load_scenario(joinpath(folder, "s.yaml"), catalog, models)
         end
         @test_throws r"\(`.*t.yaml`\) writes the label `:NOPE`, which its table does not value" scenario(
-            "{workload: t.yaml, streams: {MEMORY: }}"
+            "{workload: t.yaml, activities: {MEMORY: }}"
         )
         @test_throws "gives no `ceq`, which a CMOSActivity needs" scenario(
-            "{workload: ok.yaml, streams: {MEMORY: }}"; values="nopact.yaml"
+            "{workload: ok.yaml, activities: {MEMORY: }}"; values="nopact.yaml"
         )
         @test_throws "asks for neither `seconds` nor `cycles`" scenario(
-            "{workload: n.yaml, streams: {MEMORY: }}"
+            "{workload: n.yaml, activities: {MEMORY: }}"
         )
         @test_throws "asks for -1.0 `seconds`; an amount is 0 or more" scenario(
-            "{workload: b.yaml, streams: {MEMORY: }}"
+            "{workload: b.yaml, activities: {MEMORY: }}"
         )
         @test_throws "holds samples; a trace's data is a CSV file" scenario(
-            "{workload: x.yaml, streams: {MEMORY: }}"
+            "{workload: x.yaml, activities: {MEMORY: }}"
         )
         @test_throws "`mix` is a list of `[count, probability]`" scenario(
-            "{workload: l.yaml, streams: {MEMORY: }}"
+            "{workload: l.yaml, activities: {MEMORY: }}"
         )
         @test_throws "is of the distribution `gaussian`; the distributions are " *
-            "`shaped_gaussian`" scenario("{workload: g.yaml, streams: {MEMORY: }}")
+            "`shaped_gaussian`" scenario("{workload: g.yaml, activities: {MEMORY: }}")
         @test_throws "the distribution `shaped_gaussian` cannot be built from `mean`" scenario(
-            "{workload: h.yaml, streams: {MEMORY: }}"
+            "{workload: h.yaml, activities: {MEMORY: }}"
         )
-        @test_throws "holds no kernel" scenario("{workload: e.yaml, streams: {MEMORY: }}")
-        @test_throws "and its workload has none to name: every Stream reads its one" scenario(
-            "{workload: ok.yaml, streams: {MEMORY: {sequence: a}}}"
+        @test_throws "holds no kernel" scenario(
+            "{workload: e.yaml, activities: {MEMORY: }}"
+        )
+        @test_throws "and its workload has none to name: its one sequence feeds every Activity" scenario(
+            "{workload: ok.yaml, activities: {MEMORY: {sequence: a}}}"
         )
         @test_throws r"writes the label `:GONE`, which its table does not value" scenario(
-            "{workload: ok.yaml, streams: {MEMORY: {idle: GONE}}}"
+            "{workload: ok.yaml, activities: {MEMORY: {idle: GONE}}}"
         )
-        @test_logs (:warn, r"names no Stream; it is left out") scenario(
+        @test_logs (:warn, r"names no Activity; it is left out") scenario(
             "{workload: ok.yaml}"
         )
     end
@@ -370,7 +372,7 @@ const _TABLE =
     @testset "one item feeding Activities whose models read two types is refused" begin
         switched = _workload_power(_Switch())
         folder = _study(
-            "s.yaml" => "workloads:\n  - {workload: t.yaml, streams: {MEMORY: }}\n",
+            "s.yaml" => "workloads:\n  - {workload: t.yaml, activities: {MEMORY: }}\n",
             "t.yaml" => "type: trace\ndata: t.csv\n",
             "t.csv" => "seconds\n0.002\n",
         )

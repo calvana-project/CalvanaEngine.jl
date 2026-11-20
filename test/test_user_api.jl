@@ -69,10 +69,10 @@ seed: 3
 values: values.yaml
 workloads:
   - workload: trace.yaml
-    streams:
+    activities:
       COMPUTE: {idle: QUIET}
   - workload: trace.yaml
-    streams:
+    activities:
       MEMORY: {idle: QUIET}
 """
 
@@ -80,7 +80,7 @@ const _ONE = """
 values: values.yaml
 workloads:
   - workload: trace.yaml
-    streams:
+    activities:
       COMPUTE: {idle: QUIET}
 """
 

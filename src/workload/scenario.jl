@@ -47,10 +47,11 @@ by hand do, and a workload built in code may be added to its list first.
 - **Each workload's values are of the type its *Activities*' dynamic models read**, from
   `models`: no file names a type. Its *Labels*, and its *Streams*' idle *Labels*, are
   valued by the item's value table, or else the scenario's.
-- **Each *Stream*'s settings** are as the scenario writes them, the idle value valued, and
-  `sequence`, the number of the *Sequence* it reads: a workload of several *Sequences*
-  names them, and each of its *Streams* says which it reads; every *Stream* of a workload of
-  one, unnamed, reads that one; a library's *Streams* each draw their own.
+- **Each *Stream*'s settings** are as the scenario writes them under its *Activity*, the
+  idle value valued, and `sequence`, the number of the *Sequence* it reads: a workload of
+  several *Sequences* names them, and each *Activity* names the one its *Stream* reads; every
+  *Activity* fed by a workload of one *Sequence*, unnamed, reads that one; a library draws
+  one of its own for each.
 - **A row of a trace asking for both `seconds` and `cycles`** asks for whichever is the
   longer at its *Entry*'s frequency, a [`Roofline`](@ref) of the row's cycles, one a cycle,
   under a ceiling of cycles over seconds; a [`RooflineActivity`](@ref
@@ -58,8 +59,8 @@ by hand do, and a workload built in code may be added to its list first.
   fields' alike, as a roofline's kernels set theirs.
 - **`settings`** holds the run's settings the scenario gives, to splat into `workload`.
 
-Warns, and goes on without it, of an item naming no *Stream*; of a *Stream* the chip
-declares no *Activity* for; of an item whose *Activities* drive no dynamic power, whose type
+Warns, and goes on without it, of an item naming no *Activity*; of an *Activity* the chip
+does not declare; of an item whose *Activities* drive no dynamic power, whose type
 nothing gives; and of a `seed:` on a workload that draws nothing.
 
 # Errors
@@ -79,9 +80,9 @@ and where:
   where one is needed, or mixes *Labels* and values across a trace's files; or a row of a
   trace asks for neither `seconds` nor `cycles`, or for a negative or `NaN` amount;
 - a *Label* has no value, or *Labels* are written and no value table is named;
-- a *Stream* names a *Sequence* its workload lacks, or names none where the workload has
+- an *Activity* names a *Sequence* its workload lacks, or names none where the workload has
   several, or names one of a library or of a workload of one; or one side of a roofline's
-  kernels apart is read by no *Stream*.
+  kernels apart feeds no *Activity*.
 
 Passes on what the workloads' constructors refuse once the files are read, as they refuse it
 in code.
@@ -137,13 +138,13 @@ julia> write(joinpath(study, "burst.yaml"), \"\"\"
        values: values.yaml
        workloads:
          - workload: trace.yaml
-           streams:
+           activities:
              COMPUTE: {idle: QUIET}
        \"\"\");
 
 julia> scenario = load_scenario(joinpath(study, "burst.yaml"), catalog, models);
 
-julia> scenario.workloads[1].second    # the Stream by name, its one sequence, its idle valued
+julia> scenario.workloads[1].second    # each Activity by name, its Stream's one sequence and idle
 1-element Vector{Pair{Symbol, @NamedTuple{sequence::Int64, idle::CMOSActivity}}}:
  :COMPUTE => (sequence = 1, idle = CMOSActivity(0.0, 0.0, 0.0))
 
@@ -163,18 +164,18 @@ function load_scenario(
     workloads = Pair[]
     for (i, item) in enumerate(document.workloads)
         context = "item $(i) of $(what) (`$(item.workload)`)"
-        if isempty(item.streams)
-            @warn "$(context) names no Stream; it is left out"
+        if isempty(item.activities)
+            @warn "$(context) names no Activity; it is left out"
             continue
         end
-        streams = filter(item.streams) do stream
-            stream.activity in names && return true
-            @warn "$(context) feeds `$(stream.activity)`, which the chip does not declare " *
-                "as an Activity; that Stream is left out"
+        activities = filter(item.activities) do activity
+            activity.name in names && return true
+            @warn "$(context) feeds `$(activity.name)`, which the chip does not declare " *
+                "as an Activity; it is left out"
             return false
         end
-        isempty(streams) && continue
-        T = _item_type(streams, types, context)
+        isempty(activities) && continue
+        T = _item_type(activities, types, context)
         if T === nothing
             @warn "$(context) feeds only Activities that drive no dynamic power, so no " *
                 "model gives its values a type; it is left out"
@@ -183,7 +184,7 @@ function load_scenario(
         file = item.values === nothing ? document.values : item.values
         table = _item_table(file, T)
         built = _built_workload(item.workload, T, table, item.seed, context)
-        push!(workloads, built.workload => _paired(streams, built, table, context))
+        push!(workloads, built.workload => _paired(activities, built, table, context))
     end
     return (workloads=workloads, settings=document.settings)
 end
@@ -208,20 +209,19 @@ function _activity_types(chip::CompiledChip, models::AbstractVector, names::Vect
 end
 
 """
-    _item_type(streams, types::Dict, context::AbstractString) -> Type, or nothing
+    _item_type(activities, types::Dict, context::AbstractString) -> Type, or nothing
 
-Return the *Activity* type the *Activities* of `streams` read, from `types`; `nothing` where
-none drives dynamic power. Throws `ArgumentError` where they read two types, naming them.
+Return the *Activity* type that `activities`, an item's *Activities*, read, from `types`;
+`nothing` where none drives dynamic power. Throws `ArgumentError` where they read two types, naming them.
 """
-function _item_type(streams, types::Dict, context::AbstractString)
-    read = unique(T for s in streams for T in get(types, s.activity, Type[]))
+function _item_type(activities, types::Dict, context::AbstractString)
+    read = unique(T for a in activities for T in get(types, a.name, Type[]))
     isempty(read) && return nothing
     length(read) == 1 && return only(read)
     listing = join(
         (
-            "`$(s.activity)`, whose models read " *
-            join(nameof.(types[s.activity]), " and ") for
-            s in streams if haskey(types, s.activity)
+            "`$(a.name)`, whose models read " * join(nameof.(types[a.name]), " and ") for
+            a in activities if haskey(types, a.name)
         ),
         "; ",
     )
@@ -715,20 +715,20 @@ function _valued_rows(rows, table)
 end
 
 """
-    _paired(streams, built::NamedTuple, table, context) -> Vector{Pair}
+    _paired(activities, built::NamedTuple, table, context) -> Vector{Pair}
 
-Return the *Streams* of a scenario item as `align` takes them, each its *Activity* name and
-its settings: the number of the *Sequence* it reads, from its name among `built`'s, and its
+Return a scenario item's `activities` as `align` takes them, each *Activity*'s name and its
+*Stream*'s settings: the number of the *Sequence* it reads, from its name among `built`'s, and its
 idle value from its *Label* in `table`. `built` is as [`_built_workload`](@ref) returns it.
 """
-function _paired(streams, built::NamedTuple, table, context)
+function _paired(activities, built::NamedTuple, table, context)
     sequences = built.sequences
     read = Symbol[]
-    given = map(streams) do stream
-        where_ = "the Stream `$(stream.activity)` of $(context)"
+    given = map(activities) do activity
+        where_ = "the Activity `$(activity.name)` of $(context)"
         # In a fixed order, the sequence first, then the settings as the scenario writes them.
         settings = Pair{Symbol,Any}[]
-        for (key, value) in pairs(stream.settings)
+        for (key, value) in pairs(activity.settings)
             if key === :idle
                 _need_table(table, where_)
                 _check_labels(table, (value,), where_)
@@ -736,7 +736,7 @@ function _paired(streams, built::NamedTuple, table, context)
             end
             push!(settings, key => value)
         end
-        name = stream.sequence
+        name = activity.sequence
         if sequences === nothing || isempty(sequences)
             name === nothing || throw(
                 ArgumentError(
@@ -744,9 +744,9 @@ function _paired(streams, built::NamedTuple, table, context)
                     "name: " *
                     (
                         if sequences === nothing
-                            "a library's Streams each draw their own"
+                            "a library draws a sequence of its own for each Activity"
                         else
-                            "every Stream reads its one sequence"
+                            "its one sequence feeds every Activity"
                         end
                     ),
                 ),
@@ -770,13 +770,13 @@ function _paired(streams, built::NamedTuple, table, context)
             pushfirst!(settings, :sequence => position)
             push!(read, name)
         end
-        return stream.activity => (; settings...)
+        return activity.name => (; settings...)
     end
     if built.all_read
         side = setdiff(sequences, read)
         isempty(side) || throw(
             ArgumentError(
-                "$(context) feeds no Stream from its kernels' `$(first(side))` side; a " *
+                "$(context) feeds no Activity from its kernels' `$(first(side))` side; a " *
                 "roofline's kernels apart need both sides read, each waiting for the other",
             ),
         )
