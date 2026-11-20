@@ -66,13 +66,14 @@ therefore warns about a [*Domain*](@ref glossary-tree) conflict just as `parse_c
 
 ### Reaching a name
 
-`CalvanaEngine` exports three names: `ChipDescription`, `ChipTree` and `load_config`. It also
-publishes the submodules, the other types the documents are read into (`ChipFloorplan`,
-`ChipStack`, `ChipVocabulary`), and the readers and writers of both documents. Every other name
-is public in its submodule, reached by qualifying it or importing it by name:
+`CalvanaEngine` exports four names: `ChipDescription`, `ChipTree`, `load_config`, and
+`load_setup`, which sets up a run from its files. It also publishes the submodules, the other
+types the documents are read into (`ChipFloorplan`, `ChipStack`, `ChipVocabulary`), and the
+readers and writers of both documents. Every other name is public in its submodule, reached by
+qualifying it or importing it by name:
 
 ```julia
-using CalvanaEngine                                   # ChipDescription, ChipTree, load_config
+using CalvanaEngine                                   # ChipDescription, ChipTree, load_config, …
 
 CalvanaEngine.Tree.voltage_domain(description.tree, "SOCKET_0/CCD_0/CORE_0")
 using CalvanaEngine.Tree: select, resolved_attribute  # by name

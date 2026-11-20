@@ -21,13 +21,17 @@ The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEng
 
 A chip is described in two YAML documents. The *Chip document* is read with
 [`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the *Vocabulary*,
-the [`ChipTree`](@ref) and the *Stack*; those three are the exported names. The *Floorplan*
+the [`ChipTree`](@ref) and the *Stack*; `load_config`, `ChipDescription` and `ChipTree` are
+exported. The *Floorplan*
 is read with [`load_floorplan`](@ref). This module also publishes the other types a document
 is read into and the functions that read and write both documents; every other name is
 reached through its submodule, by qualifying it or importing it by name.
 
+A run is set up from the chip document, the *Floorplan* and the *Scenario* with
+[`load_setup`](@ref), the fourth exported name.
+
 ```julia
-using CalvanaEngine                           # ChipDescription, ChipTree, load_config
+using CalvanaEngine        # ChipDescription, ChipTree, load_config, load_setup
 
 description = load_config("chip.yaml")
 CalvanaEngine.Tree.voltage_domain(description.tree, "SOCKET_0/CCD_0/CORE_0")
@@ -67,7 +71,16 @@ using .Description.Stack: ChipStack
 using .Description.Format:
     emit_config, emit_floorplan, load_config, load_floorplan, parse_config, parse_floorplan
 
-export ChipDescription, ChipTree, load_config
+# What `load_setup` calls and names, the stages in order.
+using .Vocabulary: ActivityName, PowerModelType
+using .Compile: compile
+using .Catalog: align
+using .Power: PowerModel, load_power_models, power, power_models
+using .Workload: load_scenario, workload
+
+include("user_api.jl")
+
+export ChipDescription, ChipTree, load_config, load_setup
 
 # --- submodules -------------------------------------------------------------------------
 public Catalog,

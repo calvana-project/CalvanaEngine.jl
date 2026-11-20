@@ -11,9 +11,9 @@ index of its names; the search box finds any name.
 
 ## [Running the examples](@id running-the-examples)
 
-`CalvanaEngine` exports only the chip document's entry points, so most names are reached through
-their module. The examples in these pages run after these lines, pasted once into a session; an
-example's own `using` lines add what is particular to it.
+`CalvanaEngine` exports only the chip document's entry points and `load_setup`, so most names
+are reached through their module. The examples in these pages run after these lines, pasted
+once into a session; an example's own `using` lines add what is particular to it.
 
 ```julia
 using CalvanaEngine
