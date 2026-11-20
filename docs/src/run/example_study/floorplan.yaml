@@ -1,0 +1,11 @@
+# Where the chip's parts sit, in mm.
+floorplan:
+  - {layer: AMBIENT, extent: [0, 0, 30, 20]}
+  - layer: DIE
+    extent: [0, 0, 30, 20]
+    contains:
+      - {path: /GPU/SM0, footprint: [0, 0, 10, 10]}
+      - {path: /GPU/SM1, footprint: [10, 0, 20, 10]}
+      - {path: /GPU/HBM, footprint: [20, 0, 30, 20]}
+      - {path: /GPU/IO, footprint: [0, 10, 10, 20]}
+      - {path: /GPU/DMA, footprint: [10, 10, 20, 20]}

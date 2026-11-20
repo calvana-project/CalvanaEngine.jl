@@ -6,9 +6,10 @@
 
 What writes the *Activity* values a chip's power reads: workload models, and
 [`workload`](@ref), which sets up the workloads of a chip's power for a simulation to advance.
-A workload runs *Streams*, one per *Activity*; it is given one *Entry* per *Stream* and clock
-domain, and gives each a sequence of *Quanta*, which the manager turns into each step's values
-at the frequencies and voltages the simulation runs at.
+A workload holds, or draws, one or more *Sequences* of *Quanta*. Each *Activity* it feeds
+reads one, through one *Entry* per clock domain, and the manager turns their *Quanta* into each
+step's values at the frequencies and voltages the simulation runs at: the *Activity*'s
+*Stream*.
 
 | File | Holds |
 |---|---|

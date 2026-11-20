@@ -30,11 +30,11 @@ interval the simulation runs this loop:
 # One control interval of N steps of dt, at the frequencies F and voltages V.
 k = 0
 while k < N
-    n = next_input!(wl, F, V, N - k, dt)     # the steps the values now written hold
-    n == 0 && break                          # the run has ended
-    dynamic_power!(chip_power, V, F, activity_values(wl))
+    n = next_input!(wl_manager, F, V, N - k, dt)   # the steps the values now written hold
+    n == 0 && break                                # the run has ended
+    dynamic_power!(chip_power, V, F, activity_values(wl_manager))
     for _ in 1:n
-        static_power!(chip_power, T)         # and one step of the thermal model
+        static_power!(chip_power, T)               # and one step of the thermal model
     end
     k += n
 end

@@ -148,9 +148,9 @@ julia> scenario.workloads[1].second    # each Activity by name, its Stream's one
 1-element Vector{Pair{Symbol, @NamedTuple{sequence::Int64, idle::CMOSActivity}}}:
  :COMPUTE => (sequence = 1, idle = CMOSActivity(0.0, 0.0, 0.0))
 
-julia> wl = workload(chip, models, align(catalog, ActivityName, scenario.workloads));
+julia> wl_manager = workload(chip, models, align(catalog, ActivityName, scenario.workloads));
 
-julia> next_input!(wl, [2e9], [0.8], 100, 1e-3), activity_values(wl)
+julia> next_input!(wl_manager, [2e9], [0.8], 100, 1e-3), activity_values(wl_manager)
 (2, (CMOSActivity[CMOSActivity(1.0e-9, 0.0, 0.0)],))
 ```
 """

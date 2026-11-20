@@ -2,6 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 include(joinpath(@__DIR__, "doctest_setup.jl"))
+using Markdown
+
+"""
+    study_file(path::AbstractString) -> Markdown.MD
+
+Return the file at `path` in the example study of `docs/src/run/example_study/` as a code
+block, for a page's `@eval` block: the page shows the file the docs build reads.
+"""
+function study_file(path::AbstractString)
+    text = read(joinpath(@__DIR__, "src", "run", "example_study", path), String)
+    language = endswith(path, ".csv") ? "text" : "yaml"
+    return Markdown.MD(Markdown.Code(language, rstrip(text)))
+end
 
 makedocs(;
     modules=[
@@ -32,6 +45,7 @@ makedocs(;
             "The floorplan" => "description/floorplan.md",
             "Future features" => "description/future.md",
         ],
+        "The run" => ["The files of a run" => "run/files.md"],
         "How the parts fit" => "developer.md",
         "How the workload is built" => "workload/structure.md",
         "The roofline" => "workload/roofline.md",

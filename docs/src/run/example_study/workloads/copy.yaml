@@ -1,0 +1,4 @@
+# A library of samples: each Quantum blends one sample, or two, drawn at random.
+type: sample_library
+parameters: {mix: [[1, 0.8], [2, 0.2]], length: 20}
+data: data/copy_samples.yaml

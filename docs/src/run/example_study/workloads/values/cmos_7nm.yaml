@@ -1,0 +1,10 @@
+# Each Label's value, for the CMOS power model: a switched capacitance `ceq` in F, and
+# optionally `coff` and `pact`.
+values:
+  FMA: {ceq: 2.0e-9, pact: 0.3}
+  LOAD: {ceq: 8.0e-10}
+  POLL: {ceq: 1.0e-10}
+  BURST: {ceq: 6.0e-10}
+  COPY_BIG: {ceq: 7.0e-10}
+  COPY_SMALL: {ceq: 3.0e-10}
+  IDLE: {ceq: 5.0e-11}

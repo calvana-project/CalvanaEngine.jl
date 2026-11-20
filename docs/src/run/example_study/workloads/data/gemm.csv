@@ -1,0 +1,4 @@
+ops,bytes,compute,memory
+6.4e9,1.0e8,FMA,LOAD
+1.0e9,4.0e9,FMA,LOAD
+3.2e9,5.0e8,FMA,LOAD
