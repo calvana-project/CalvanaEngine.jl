@@ -243,7 +243,7 @@ keywords:
   | Setting | Says |
   |---|---|
   | `sequence` | the *Sequence* it reads, by name; needed where its workload names its *Sequences* (a trace whose `data:` names its files, even one, and kernels with `form: split`), refused where it names none (a trace whose `data:` is one file, kernels with `form: unit`, a library) |
-  | `idle` | the *Label* of its idle value, which it holds while it waits and, as `at_end` says, after its end. **Required**: no workload file gives one |
+  | `idle` | its idle value, which it holds while it waits and, as `at_end` says, after its end: a *Label*, valued by the value table, or the value's own fields written there, `idle: {ceq: 0, coff: 0, pact: 0}`, with no table. **Required**: no workload file gives one |
   | `at_end` | what it does when its *Sequence* ends: `restart`, it starts again on its own; `restart_together`, it holds its idle value until every *Activity* of its item under `restart_together` has ended, and they start again at once; `hold`, it holds its last value; `idle`, it holds its idle value |
   | `multiclock` | for an *Activity* on several clock domains: `duplicate`, each runs its *Sequence* at its own pace, or `link`, they wait for each other at each *Quantum*'s end |
 
@@ -313,9 +313,9 @@ a run by [`as_trace`](@ref CalvanaEngine.Workload.as_trace) or
 per *Sequence*, in a folder named after the workload file (`recorded.yaml`, `recorded/s1.csv`),
 its values written as fields, for a scenario to replay. A trace of one *Sequence* has `data:` as
 that one file, so the replaying scenario names no `sequence:`; a trace of several names its
-files `s1`, `s2`, …, and each *Activity* names the `sequence:` it reads. Note that an
-*Activity*'s `idle:` is a *Label*, so the replaying scenario names a value table holding it,
-though the trace itself holds values.
+files `s1`, `s2`, …, and each *Activity* names the `sequence:` it reads. Note that the file
+holds no idle value: the replaying scenario writes each *Activity*'s `idle:`, as a *Label* with
+a value table, or as the value's fields.
 
 ## What is checked, and when
 

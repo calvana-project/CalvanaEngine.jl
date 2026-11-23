@@ -263,6 +263,31 @@ const _TABLE =
         @test last(s.workloads[1]) == [:MEMORY => (sequence=1, idle=CMOSActivity(0, 0, 0))]
     end
 
+    @testset "an idle value written as its fields needs no value table" begin
+        # `idle:` took only a Label, so a trace of values needed a table to name its idle value.
+        folder = _study(
+            "s.yaml" => """
+            workloads:
+              - workload: d.yaml
+                activities:
+                  MEMORY: {idle: {pact: 0.1, ceq: 1.0e-10}}
+            """,
+            "d.yaml" => "type: trace\ndata: d.csv\n",
+            "d.csv" => "seconds,ceq,pact\n0.002,1.0e-9,0.1\n",
+            "word.yaml" => """
+            workloads:
+              - workload: d.yaml
+                activities:
+                  MEMORY: {idle: QUIET}
+            """,
+        )
+        s = load_scenario(joinpath(folder, "s.yaml"), catalog, models)
+        @test last(only(s.workloads)) == [:MEMORY => (sequence=1, idle=quiet)]
+        @test_throws "neither the item nor the scenario names a `values:` table" load_scenario(
+            joinpath(folder, "word.yaml"), catalog, models
+        )
+    end
+
     @testset "an item feeding Activities that drive no dynamic power is left out" begin
         # CORE_0 put under the second model, made NoDynamic: MEMORY then drives no power.
         document = replace(
@@ -341,6 +366,12 @@ const _TABLE =
         )
         @test_throws r"writes the label `:GONE`, which its table does not value" scenario(
             "{workload: ok.yaml, activities: {MEMORY: {idle: GONE}}}"
+        )
+        @test_throws r"the `idle:` of the Activity `MEMORY` .* gives `speed`, which a CMOSActivity does not have" scenario(
+            "{workload: ok.yaml, activities: {MEMORY: {idle: {ceq: 1.0e-10, speed: 3}}}}"
+        )
+        @test_throws r"the `idle:` of the Activity `MEMORY` .* gives no `ceq`, which a CMOSActivity needs" scenario(
+            "{workload: ok.yaml, activities: {MEMORY: {idle: {pact: 0.1}}}}"
         )
         @test_logs (:warn, r"names no Activity; it is left out") scenario(
             "{workload: ok.yaml}"

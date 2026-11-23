@@ -52,6 +52,21 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
             isempty(item.activities[1].settings)
     end
 
+    @testset "an idle value is read as a Label, or as its fields sorted by name" begin
+        folder = _study("w/g.yaml" => _GEMM, "w/data/g.csv" => _KERNELS)
+        function read(idle)
+            write(
+                joinpath(folder, "s.yaml"),
+                "workloads: [{workload: w/g.yaml, activities: {SM: {idle: $(idle)}}}]\n",
+            )
+            return only(load_scenario_document(joinpath(folder, "s.yaml")).workloads)
+        end
+        @test only(read("QUIET").activities).settings == (idle=:QUIET,)
+        @test only(read("{pact: 0.1, ceq: 1.0e-10}").activities).settings ==
+            (idle=(ceq=1.0e-10, pact=0.1),)
+        @test_throws "must be a number" read("{ceq: fast}")
+    end
+
     @testset "a scenario's wrong keys, missing files and values of the wrong kind are refused" begin
         folder = _study("w/g.yaml" => _GEMM, "w/data/g.csv" => _KERNELS)
         function read(text)

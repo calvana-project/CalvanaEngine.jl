@@ -48,7 +48,8 @@ by hand do, and a workload built in code may be added to its list first.
   `models`: no file names a type. Its *Labels*, and its *Streams*' idle *Labels*, are
   valued by the item's value table, or else the scenario's.
 - **Each *Stream*'s settings** are as the scenario writes them under its *Activity*, the
-  idle value valued, and `sequence`, the number of the *Sequence* it reads: a workload of
+  idle value valued (a *Label* by the table, or the fields a mapping writes, as the type's
+  keywords, with no table needed), and `sequence`, the number of the *Sequence* it reads: a workload of
   several *Sequences* names them, and each *Activity* names the one its *Stream* reads; every
   *Activity* fed by a workload of one *Sequence*, unnamed, reads that one; a library draws
   one of its own for each.
@@ -184,7 +185,7 @@ function load_scenario(
         file = item.values === nothing ? document.values : item.values
         table = _item_table(file, T)
         built = _built_workload(item.workload, T, table, item.seed, context)
-        push!(workloads, built.workload => _paired(activities, built, table, context))
+        push!(workloads, built.workload => _paired(activities, built, table, T, context))
     end
     return (workloads=workloads, settings=document.settings)
 end
@@ -715,13 +716,14 @@ function _valued_rows(rows, table)
 end
 
 """
-    _paired(activities, built::NamedTuple, table, context) -> Vector{Pair}
+    _paired(activities, built::NamedTuple, table, T::Type, context) -> Vector{Pair}
 
 Return a scenario item's `activities` as `align` takes them, each *Activity*'s name and its
 *Stream*'s settings: the number of the *Sequence* it reads, from its name among `built`'s, and its
-idle value from its *Label* in `table`. `built` is as [`_built_workload`](@ref) returns it.
+idle value, from its *Label* in `table` or built as a `T` from the fields it is written as.
+`built` is as [`_built_workload`](@ref) returns it.
 """
-function _paired(activities, built::NamedTuple, table, context)
+function _paired(activities, built::NamedTuple, table, ::Type{T}, context) where {T}
     sequences = built.sequences
     read = Symbol[]
     given = map(activities) do activity
@@ -730,9 +732,13 @@ function _paired(activities, built::NamedTuple, table, context)
         settings = Pair{Symbol,Any}[]
         for (key, value) in pairs(activity.settings)
             if key === :idle
-                _need_table(table, where_)
-                _check_labels(table, (value,), where_)
-                value = table[value]
+                if value isa NamedTuple
+                    value = _value_of(T, value, "the `idle:` of $(where_)")
+                else
+                    _need_table(table, where_)
+                    _check_labels(table, (value,), where_)
+                    value = table[value]
+                end
             end
             push!(settings, key => value)
         end

@@ -24,7 +24,8 @@ Read the *Scenario* in the file at `path` into its plain form:
   `values` is `nothing` where the scenario, or the item, writes none.
 - **`workloads:` is a list of items**, a lone item read as a list of one. An item's *Activities*
   are sorted by name; each holds the *Sequence* its *Stream* reads, or `nothing`, and its
-  *Stream*'s other settings as written, the idle value as its *Label*.
+  *Stream*'s other settings as written, the idle value as its *Label*, or as its fields, a
+  `NamedTuple` of numbers, where the scenario writes it as a mapping.
 
 # Errors
 
@@ -125,7 +126,7 @@ end
 
 Return the setting of `role` that `entry` writes, spelled as `words` gives it, read as its
 kind, or `nothing` where it writes none: `until` a word or a whole number, `record` a
-boolean, `seed` a whole number, any other a word.
+boolean, `seed` a whole number, `idle` a word or a mapping of numbers, any other a word.
 """
 function _setting(
     entry::AbstractDict, words::NamedTuple, role::Symbol, context::AbstractString
@@ -135,6 +136,8 @@ function _setting(
     where_ = "the `$(words[role]):` of $(context)"
     role === :record && return _read(Bool, value, where_)
     role === :seed && return _whole(value, where_)
+    # An idle value is a *Label*, or written out as the fields of the value, as a table writes one.
+    role === :idle && value isa AbstractDict && return _label_fields(value, where_)
     if role === :until
         value isa AbstractString && return _read(Symbol, value, where_)
         value isa Integer && !(value isa Bool) && return Int(value)
