@@ -96,8 +96,8 @@ println(
     lpad("allocated", 12),
     if EXPLAIN
         join(
-        lpad.(["L1 loads", "L1 misses", "cache miss", "branch miss", "fe stalls"], 13)
-    )
+            lpad.(["L1 loads", "L1 misses", "cache miss", "branch miss", "fe stalls"], 13)
+        )
     else
         ""
     end,
