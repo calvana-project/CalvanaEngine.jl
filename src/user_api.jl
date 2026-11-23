@@ -53,7 +53,7 @@ chip_power = power(chip, models)
 scenario = load_scenario(scenario_file, catalog, models)
 settings = merge(scenario.settings, settings)
 wl_manager = workload(chip, models,
-    align(catalog, ActivityName, [scenario.workloads; workloads]); catalog, settings...)
+    align(catalog, ActivityName, [scenario.workloads; workloads]); settings..., catalog)
 ```
 
 Passes on what each of those calls throws and warns about.
@@ -145,7 +145,8 @@ function load_setup(
     scenario = load_scenario(scenario_file, catalog, models)
     applied = merge(scenario.settings, values(settings))
     streams = align(catalog, ActivityName, Pair[scenario.workloads; workloads])
-    wl_manager = workload(chip, models, streams; catalog, applied...)
+    # After the splat, so that a `catalog` among the settings cannot replace the one compiled.
+    wl_manager = workload(chip, models, streams; applied..., catalog)
     return (;
         description,
         floorplan,

@@ -8,7 +8,8 @@ using CalvanaEngine.Catalog: align, describe, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
     Selection, activities, clock_domain, domain_of, power_model, select, voltage_domain
-using CalvanaEngine.Vocabulary: ActivityName, ClockDomain, VoltageDomain, declared_symbols
+using CalvanaEngine.Vocabulary:
+    ActivityName, Class, ClockDomain, PowerModelType, VoltageDomain, declared_symbols
 using Test
 
 @testset "catalog" begin
@@ -64,6 +65,8 @@ using Test
         @test describe(catalog, ActivityName, 2) == "IO (Activity 2)"
         @test describe(catalog, VoltageDomain, 1) == "VC_CORE (voltage domain 1)"
         @test describe(catalog, ClockDomain, 1) == "CLK (clock domain 1)"
+        @test describe(catalog, PowerModelType, 2) == "dram (power model 2)"
+        @test describe(catalog, Class, 1) == "core (class 1)"
         # With no catalog, or a code the chip does not declare, only the kind and the code.
         @test describe(nothing, ActivityName, 2) == "Activity 2"
         @test describe(catalog, ActivityName, 4) == "Activity 4"

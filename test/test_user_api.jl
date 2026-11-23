@@ -217,6 +217,10 @@ end
         @test_throws "the Streams of MEMORY (Activity 2) are run by no workload" load_setup(
             _files(folder)...
         )
+        # A `catalog` among the settings does not replace the compiled one.
+        @test_throws "the Streams of MEMORY (Activity 2) are run by no workload" load_setup(
+            _files(folder)...; catalog=nothing
+        )
         setup = load_setup(_files(folder)...; workloads=[memory => [:MEMORY]])
         @test startswith(sprint(show, setup.wl_manager), "ChipWorkload: 2 workloads")
         @test_throws "listed more than once" load_setup(

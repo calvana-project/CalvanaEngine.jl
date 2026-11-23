@@ -275,6 +275,16 @@ end
         @test_throws "the `sequence` of the Stream of COMPUTE (Activity 1) is 0" _workload_on(
             fixture, [steady => [:COMPUTE => (sequence=0,), :MEMORY]]; named...
         )
+        @test_throws "the idle value of the Stream of COMPUTE (Activity 1) is a _SwitchActivity" _workload_on(
+            fixture,
+            [steady => [:COMPUTE => (idle=_SwitchActivity(1e-9),), :MEMORY]];
+            named...,
+            multiclock=:link,
+        )
+        trace = TraceData([[0.004 => busy]]; idle=quiet)
+        @test_throws "the Stream of MEMORY (Activity 2) reads sequence 2, and its workload has 1" _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; named..., multiclock=:duplicate
+        )
     end
 
     @testset "a catalog of another chip is refused, and changes nothing else" begin
