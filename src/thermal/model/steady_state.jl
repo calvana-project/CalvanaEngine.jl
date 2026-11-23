@@ -10,6 +10,12 @@ power `P` on every *Tile*, in W, with its *Boundary Tiles* held at `T_boundary`,
 states first, by *Tile* number, then `T_boundary` itself, so the result is a temperature
 vector over every *Tile* as a simulation takes one.
 
+**No starting temperature is taken: the result depends only on `P` and `T_boundary`.** The
+model is linear and every state's heat reaches a *Boundary Tile*, so wherever the
+temperatures start, their difference from the steady state decays to zero; the start shapes
+the way there, never where it ends. The *Boundary Tiles* set the level: with no power, every
+*Tile* settles at the boundary temperature, or between them where several differ.
+
 The power is held as given: a static power that rises with temperature is not followed to
 its own steady state. The cost is one sparse factorization of `thermal.A`.
 
