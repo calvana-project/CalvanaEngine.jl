@@ -412,6 +412,44 @@ Return the name of the code `code` among the names of type `T` in the chip of `c
 with its kind and code, for a message: `IO (Activity 2)`, `CLK_MEM (clock domain 2)`. `T` is
 `ActivityName`, `ClockDomain`, `VoltageDomain`, `PowerModelType` or `Class`. Where `catalog`
 is `nothing`, or declares no name of that code, only the kind and the code: `Activity 2`.
+
+# Examples
+```jldoctest
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [cmos, dram]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       tree:
+         - {block: CORE, voltage_domain: VDD, power_model: cmos}
+         - {block: HBM, voltage_domain: VDD, power_model: dram}
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
+         - layer: DIE
+           extent: [0, 0, 20, 10]
+           contains:
+             - {path: /CORE, footprint: [0, 0, 10, 10]}
+             - {path: /HBM, footprint: [12, 0, 20, 10]}
+       \"\"\");
+
+julia> (; catalog) = compile(description, floorplan);
+
+julia> describe(catalog, PowerModelType, 2)    # the names sorted: cmos is code 1, dram code 2
+"dram (power model 2)"
+
+julia> describe(nothing, PowerModelType, 2)    # no catalog: only the kind and the code
+"power model 2"
+```
 """
 function describe(
     catalog::CompiledCatalog, ::Type{T}, code::Integer

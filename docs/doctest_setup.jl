@@ -111,7 +111,8 @@ DocMeta.setdocmeta!(
             regions,
             validate_chip,
             vertical
-        using CalvanaEngine.Catalog: CompiledCatalog, align, layername, leafpath, tiles
+        using CalvanaEngine.Catalog:
+            CompiledCatalog, align, describe, layername, leafpath, tiles
         using CalvanaEngine.Stack:
             ChipStack, Interface, Layer, Material, contacts, elevation, validate_stack
         using CalvanaEngine.Description: ChipDescription
