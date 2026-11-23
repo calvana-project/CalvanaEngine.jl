@@ -21,7 +21,7 @@ Throws `DimensionMismatch` where `A` is not square with one row per entry of `ca
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Thermal: thermal, time_constants
+julia> using CalvanaEngine.Thermal: build_thermal, time_constants
 
 julia> description = parse_config(\"\"\"
        vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}

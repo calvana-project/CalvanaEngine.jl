@@ -66,8 +66,10 @@ therefore warns about a [*Domain*](@ref glossary-tree) conflict just as `parse_c
 
 ### Reaching a name
 
-`CalvanaEngine` exports four names: `ChipDescription`, `ChipTree`, `load_config`, and
-`load_setup`, which sets up a run from its files. It also publishes the submodules, the other
+`CalvanaEngine` exports `ChipDescription`, `ChipTree`, the `load_*` calls (`load_config`,
+`load_floorplan`, `load_power_models`, `load_scenario`, and `load_setup`, which sets up a run
+from its files), the `build_*` calls that set up what a run steps, `compile_chip`,
+`align_power_models`, `resolve_workload_streams` and `power_model_library`. It also publishes the submodules, the other
 types the documents are read into (`ChipFloorplan`, `ChipStack`, `ChipVocabulary`), and the
 readers and writers of both documents. Every other name is public in its submodule, reached by
 qualifying it or importing it by name:

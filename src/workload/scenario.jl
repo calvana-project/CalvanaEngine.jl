@@ -95,7 +95,7 @@ its data and a value table written in a folder:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, power_model_library
 
-julia> using CalvanaEngine.Workload: activity_values, load_scenario, next_input!, workload
+julia> using CalvanaEngine.Workload: activity_values, load_scenario, next_input!, build_workload
 
 julia> description = parse_config(\"\"\"
        vocabulary:

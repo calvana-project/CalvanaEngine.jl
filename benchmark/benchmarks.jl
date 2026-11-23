@@ -28,7 +28,7 @@ using CalvanaEngine.Power:
     static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
 using CalvanaEngine.Workload:
-    SampleLibrary, ShapedGaussian, TraceData, next_input!, workload
+    SampleLibrary, ShapedGaussian, TraceData, next_input!, build_workload
 
 """An `n` × `n` grid of unit squares, each its own region, its corner at `offset`."""
 function grid(n; offset=0)

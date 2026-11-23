@@ -5,7 +5,7 @@
     CompiledCatalog
 
 The names of a compiled chip, and the *Tile* numbers each one has.
-[`compile_chip`](@ref CalvanaEngine.Compile.compile_chip_chip) returns one.
+[`compile_chip`](@ref CalvanaEngine.Compile.compile_chip) returns one.
 
 Ask it which *Tiles* something is with [`tiles`](@ref), and what a *Tile* is with
 [`leafpath`](@ref), [`layername`](@ref), `voltage_domain`, `clock_domain`, `domain_of` and

@@ -7,7 +7,7 @@
 Return the power models the engine ships, by the name a chip document gives them in
 `power_model:`, as a new dictionary: add to it, directly or with
 [`add_power_model!`](@ref), and align it for a chip with
-[`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`,
+[`align_power_models`](@ref CalvanaEngine.Compile.Catalog.align_power_models)`(catalog, library)`,
 which [`build_power`](@ref) takes.
 
 - **`:default`**: [`CMOSDynamic`](@ref) with [`ExponentialStaticLaw`](@ref) of `icc = 1e4`

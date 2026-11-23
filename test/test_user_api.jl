@@ -15,7 +15,7 @@ using CalvanaEngine.Power:
     build_power,
     power_model_library
 using CalvanaEngine.Workload:
-    TraceData, activity_values, history, load_scenario, next_input!, workload
+    TraceData, activity_values, history, load_scenario, next_input!, build_workload
 using Test
 
 """Write each `name => text` of `files` under a new temporary folder, and return the folder."""

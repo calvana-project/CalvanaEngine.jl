@@ -10,7 +10,7 @@ Core computational engine of the Calvana family.
 |---|---|---|
 | [`Geometry`](@ref) | `geometry/` | the *Shapes* and *Regions* a *Floorplan* is drawn with, and where *Regions* meet |
 | [`Description`](@ref) | `description/` | what a chip is described with: a *Vocabulary* of *Typed symbols*, the logical tree, the *Stack*, the *Floorplan*, and the YAML format over them, one submodule each |
-| [`Compile`](@ref CalvanaEngine.Compile) | `compile/` | the two documents turned into numbered *Tiles*: [`compile_chip`](@ref CalvanaEngine.Compile.compile_chip_chip) and what it returns |
+| [`Compile`](@ref CalvanaEngine.Compile) | `compile/` | the two documents turned into numbered *Tiles*: [`compile_chip`](@ref CalvanaEngine.Compile.compile_chip) and what it returns |
 | [`Catalog`](@ref CalvanaEngine.Compile.Catalog) | `compile/catalog/` | the names of a compiled chip: which *Tiles* a *Node*, a *Layer* or a *Domain* has, and back |
 | [`Thermal`](@ref CalvanaEngine.Thermal) | `thermal/` | a compiled chip's continuous thermal model, and the conductance models it is built through |
 | [`Power`](@ref CalvanaEngine.Power) | `power/` | what a power model is, a dynamic and a static model together, and the models the engine ships |
@@ -22,16 +22,18 @@ The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEng
 A chip is described in two YAML documents. The *Chip document* is read with
 [`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the *Vocabulary*,
 the [`ChipTree`](@ref) and the *Stack*; the *Floorplan* is read with
-[`load_floorplan`](@ref). This module exports two kinds of names, by the verb they start with:
+[`load_floorplan`](@ref). This module exports names of two families, by the verb they start
+with, and a few of their own:
 
 - **`load_*`** read a document or a run's files: `load_config`, `load_floorplan`,
   `load_power_models`, `load_scenario`, and `load_setup`, which reads the three files of a run
   and sets it up with the calls below;
 - **`build_*`** set up what a run steps, from a compiled chip: `build_power`, `build_workload`
   and `build_thermal`;
-- the two calls between names and numbers, `compile_chip` and, for what the stages take by code,
-  `align_power_models` and `resolve_workload_streams`;
-- `ChipDescription`, `ChipTree` and `power_model_library`, the engine's own power models.
+- **`compile_chip`**, which turns the two documents into numbers, and, for what the stages take
+  by code, **`align_power_models`** and **`resolve_workload_streams`**;
+- **`ChipDescription`**, **`ChipTree`** and **`power_model_library`**, the engine's own power
+  models.
 
 This module also publishes the other types a document is read into and the functions that read
 and write both documents; every other name is reached through its submodule, by qualifying it or

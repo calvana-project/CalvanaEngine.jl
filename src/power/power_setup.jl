@@ -7,7 +7,7 @@
 Set up `chip`'s power, once, for the step functions [`dynamic_power!`](@ref) and
 [`static_power!`](@ref) to evaluate at every step, and return it as a [`ChipPower`](@ref).
 Everything is passed as numbers: names are turned into them beforehand, through the catalog
-[`compile_chip`](@ref CalvanaEngine.Compile.compile_chip_chip) returned with `chip`.
+[`compile_chip`](@ref CalvanaEngine.Compile.compile_chip) returned with `chip`.
 
 `models` holds the [`PowerModel`](@ref) of each power-model code, as
 [`align_power_models`](@ref CalvanaEngine.Compile.Catalog.align_power_models)`(catalog, library)`
@@ -38,7 +38,7 @@ whose model has a dynamic part other than [`NoDynamic`](@ref): they draw no dyna
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Power:
-           CMOSActivity, dynamic_channels, dynamic_power!, power, power_model_library
+           CMOSActivity, dynamic_channels, dynamic_power!, build_power, power_model_library
 
 julia> description = parse_config(\"\"\"
        vocabulary:

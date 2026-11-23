@@ -38,7 +38,7 @@ Throws `ArgumentError`:
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Thermal: thermal
+julia> using CalvanaEngine.Thermal: build_thermal
 
 julia> description = parse_config(\"\"\"
        vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}

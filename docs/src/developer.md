@@ -38,7 +38,7 @@ what each document means; this one says what you hold in Julia: which value each
 ## From the *Tiles* to the thermal model
 
 ```text
- CompiledChip ── thermal ─► (; A, B_power, B_boundary, capacity)     ẋ = A x + B_power P + B_boundary T_b
+ CompiledChip ── build_thermal ─► (; A, B_power, B_boundary, capacity)     ẋ = A x + B_power P + B_boundary T_b
                     ▲
                     └── a conductance model: PathToBoundary() unless one is passed
 ```
@@ -61,7 +61,7 @@ The walk through at the end of this page builds one.
 ```text
  CompiledCatalog ─ align_power_models(catalog, library) ─► models, one per power-model code
                                    │
- CompiledChip ─────────────────────┴─► power ─► ChipPower     the Channels, the maps, the buffers
+ CompiledChip ─────────────────────┴─► build_power ─► ChipPower     the Channels, the maps, the buffers
    its Drives: the Tiles each Activity drives, by voltage domain, clock domain and power model
 
  each step:  static_power!(chip_power, T)        ─► s, W per static Channel
@@ -107,7 +107,7 @@ The walk through at the end of this page builds one.
 ```text
  CompiledCatalog ─ resolve_workload_streams(catalog, [w => [:COMPUTE, …], …]) ─► the Streams, by code
  CompiledChip, models ─ dynamic_channels(chip, models) ─┐  the layout power holds
- the aligned workloads ─────────────────────────────────┴─► workload ─► ChipWorkload
+ the aligned workloads ─────────────────────────────────┴─► build_workload ─► ChipWorkload
                                                     the Entries, the routes, the buffers, the reports
  each event:  next_input!(wl_manager, F, V, steps_left, dt)   ─► the steps until the next values run out
               dynamic_power!(chip_power, V, F, activity_values(wl_manager))
@@ -320,7 +320,7 @@ julia> tiles(catalog, "/S0/CORE_1")
 julia> region(chip, 3)
 AARegion(AARect(8.0, 1.0, 10.0, 4.0))
 
-julia> using CalvanaEngine.Thermal: thermal
+julia> using CalvanaEngine.Thermal: build_thermal
 
 julia> (; A, B_power, B_boundary) = build_thermal(chip);
 
