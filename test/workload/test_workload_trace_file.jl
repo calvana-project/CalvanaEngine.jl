@@ -91,7 +91,7 @@ CalvanaEngine.Workload.service_rate(::_Stalled, F) = F
         write(
             joinpath(folder, "s.yaml"),
             "values: v.yaml\nworkloads:\n  - {workload: frozen.yaml, " *
-            "activities: {MEMORY: {sequence: s1, idle: QUIET}}}\n",
+            "activities: {MEMORY: {idle: QUIET}}}\n",
         )
         write(joinpath(folder, "v.yaml"), "values: {QUIET: {ceq: 1.0e-10, pact: 0.1}}\n")
         s = load_scenario(joinpath(folder, "s.yaml"), catalog, models)
@@ -100,6 +100,31 @@ CalvanaEngine.Workload.service_rate(::_Stalled, F) = F
         )
         original = only(history(first_run))
         @test replayed.ceq == original.ceq && replayed.steps_held == original.steps_held
+    end
+
+    @testset "a trace of one Sequence is saved as one file, with no Sequence to name" begin
+        # It was saved with its Sequence named `s1`, so its replay had to name `sequence: s1`.
+        path = save_trace(joinpath(mktempdir(), "one.yaml"), TraceData([[0.002 => busy]]))
+        @test readlines(path) == ["type: trace", "data: one/s1.csv"]
+        @test only(load_workload_document(path).data).sequence === nothing
+    end
+
+    @testset "a trace of several Sequences is saved by name, and a scenario naming none is refused" begin
+        folder = mktempdir()
+        path = save_trace(
+            joinpath(folder, "two.yaml"), TraceData([[0.002 => busy], [0.003 => quiet]])
+        )
+        @test readlines(path) ==
+            ["type: trace", "data:", "  s1: two/s1.csv", "  s2: two/s2.csv"]
+        write(
+            joinpath(folder, "s.yaml"),
+            "values: v.yaml\nworkloads:\n  - {workload: two.yaml, " *
+            "activities: {COMPUTE: {idle: QUIET}}}\n",
+        )
+        write(joinpath(folder, "v.yaml"), "values: {QUIET: {ceq: 1.0e-10, pact: 0.1}}\n")
+        @test_throws "names no `sequence:`, and its workload has several" load_scenario(
+            joinpath(folder, "s.yaml"), catalog, models
+        )
     end
 
     @testset "a roofline reads back to rounding; a ceiling of Inf as cycles; no work as no time" begin

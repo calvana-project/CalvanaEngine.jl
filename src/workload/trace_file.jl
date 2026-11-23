@@ -9,8 +9,12 @@
 
 Write `trace` as a *Workload file* at `path`, `type: trace`, and each of its *Sequences* as a
 CSV data file in a folder beside it, named as the file without its extension:
-`recorded.yaml` names `recorded/s1.csv`, `recorded/s2.csv`, …, its *Sequences* `s1`, `s2`, …
-in order, which a *Scenario* pairs with its *Activities*. Return `path`.
+`recorded.yaml` names `recorded/s1.csv`, `recorded/s2.csv`, …, in order. Return `path`.
+
+- **A trace of one *Sequence*** has `data:` as that one file, so an *Activity* of the
+  replaying *Scenario* names no `sequence:`.
+- **A trace of several** has `data:` as their files by name, `s1`, `s2`, …, and each *Activity*
+  of the replaying *Scenario* names the `sequence:` it reads.
 
 - **Each row is one *Quantum*,** what it asks for and then its value's fields: a
   [`Seconds`](@ref) in the column `seconds`, [`Cycles`](@ref) in `cycles`, and a
@@ -59,8 +63,7 @@ julia> path = save_trace(joinpath(folder, "recorded.yaml"), trace);
 
 julia> print(read(path, String))
 type: trace
-data:
-  s1: recorded/s1.csv
+data: recorded/s1.csv
 
 julia> print(read(joinpath(folder, "recorded", "s1.csv"), String))
 seconds,cycles,ceq,coff,pact
@@ -77,10 +80,12 @@ function save_trace(path::AbstractString, trace::TraceData{S}) where {S}
         ),
     )
     folder = basename(base)
+    # A lone Sequence is written as the one file, which names no Sequence to read.
+    lone = length(trace.keys) == 1
     data = map(eachindex(trace.keys)) do k
         name = "s$(k)"
         return (
-            sequence=Symbol(name),
+            sequence=lone ? nothing : Symbol(name),
             file="$(folder)/$(name).csv",
             content=_trace_content(trace, k, name, S),
         )
