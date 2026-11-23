@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine: load_floorplan
-using CalvanaEngine.Compile: compile
+using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Catalog: align, resolve_workload_streams
 using CalvanaEngine.Power:
     CMOSActivity,
@@ -119,7 +119,7 @@ end
         setup = load_setup(chip_file, floorplan_file, scenario_file)
 
         description = load_config(chip_file)
-        (; chip, catalog) = compile(description, load_floorplan(floorplan_file))
+        (; chip, catalog) = compile_chip(description, load_floorplan(floorplan_file))
         library = merge(power_models(), load_power_models(description, folder))
         models = align(catalog, PowerModelType, library)
         scenario = load_scenario(scenario_file, catalog, models)

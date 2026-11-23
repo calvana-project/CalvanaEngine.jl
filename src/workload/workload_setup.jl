@@ -137,7 +137,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
        \"\"\");
 
-julia> (; chip, catalog) = compile(description, floorplan);
+julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> models = align(catalog, PowerModelType, power_models());
 
@@ -314,7 +314,7 @@ function _refuse_other_catalog(chip::CompiledChip, catalog::CompiledCatalog)
     return throw(
         ArgumentError(
             "the catalog was compiled with another chip than the one given; give the " *
-            "catalog `compile` returned with this chip",
+            "catalog `compile_chip` returned with this chip",
         ),
     )
 end

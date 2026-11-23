@@ -99,7 +99,7 @@ DocMeta.setdocmeta!(
         using CalvanaEngine.Compile:
             CompiledChip,
             TileGraph,
-            compile,
+            compile_chip,
             edges,
             lateral,
             neighbors,

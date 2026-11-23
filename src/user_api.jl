@@ -39,14 +39,14 @@ between them, such as the tree before it is compiled:
 ```julia
 using CalvanaEngine: load_floorplan
 using CalvanaEngine.Vocabulary: PowerModelType
-using CalvanaEngine.Compile: compile
+using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Catalog: align, resolve_workload_streams
 using CalvanaEngine.Power: load_power_models, power, power_models
 using CalvanaEngine.Workload: load_scenario, workload
 
 description = load_config(chip_file)
 floorplan = load_floorplan(floorplan_file)
-(; chip, catalog) = compile(description, floorplan)
+(; chip, catalog) = compile_chip(description, floorplan)
 library = merge(power_models(), load_power_models(description, dirname(chip_file)), library)
 models = align(catalog, PowerModelType, library)
 chip_power = power(chip, models)
@@ -136,7 +136,7 @@ function load_setup(
 )
     description = load_config(chip_file)
     floorplan = load_floorplan(floorplan_file)
-    (; chip, catalog) = compile(description, floorplan)
+    (; chip, catalog) = compile_chip(description, floorplan)
     named = merge(
         power_models(), load_power_models(description, dirname(chip_file)), library
     )

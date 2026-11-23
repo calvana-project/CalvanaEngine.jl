@@ -3,7 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: compile, ntiles
+using CalvanaEngine.Compile: compile_chip, ntiles
 using CalvanaEngine.Catalog: align, describe, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
@@ -54,7 +54,7 @@ using Test
               - {path: /S0/C0/CORE_1, footprint: [6, 1, 10, 7], subdivision: grid_2x2}
               - {path: /S0/HBM_0, footprint: [12, 1, 19, 9]}
         """)
-    (; chip, catalog) = @test_logs (:warn, r"`:SPARE`") compile(description, floorplan)
+    (; chip, catalog) = @test_logs (:warn, r"`:SPARE`") compile_chip(description, floorplan)
 
     @testset "the names a compiled chip declares, sorted, as its codes number them" begin
         @test declared_symbols(catalog, ActivityName) == [:COMPUTE, :IO, :SPARE]
@@ -165,7 +165,7 @@ using Test
     end
 
     @testset "a recompiled chip has its own catalog" begin
-        again = @test_logs (:warn, r"`:SPARE`") compile(description, floorplan)
+        again = @test_logs (:warn, r"`:SPARE`") compile_chip(description, floorplan)
         @test again.catalog.chip === again.chip
         @test again.catalog.chip !== chip
     end

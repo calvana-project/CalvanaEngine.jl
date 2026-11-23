@@ -97,7 +97,7 @@ using CalvanaEngine.Floorplan:
 using CalvanaEngine.Compile:
     CompiledChip,
     TileGraph,
-    compile,
+    compile_chip,
     edges,
     lateral,
     neighbors,

@@ -62,7 +62,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
 julia> (; A, B_power, B_boundary) = thermal(chip);
 

@@ -45,7 +45,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
 julia> round.(time_constants(thermal(chip)); sigdigits=4)
 1-element Vector{Float64}:

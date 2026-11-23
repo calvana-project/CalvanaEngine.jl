@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: codes, compile, drives, nstates, ntiles, power_weights, region
+using CalvanaEngine.Compile:
+    codes, compile_chip, drives, nstates, ntiles, power_weights, region
 using CalvanaEngine.Catalog: align, tiles
 using CalvanaEngine.Geometry: area
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
@@ -106,7 +107,7 @@ end
 
 """The chip of the power tests, compiled from `document` and `plan`."""
 function _power_compile(document=_POWER_CHIP, plan=_POWER_FLOORPLAN)
-    return compile(parse_config(document), parse_floorplan(plan))
+    return compile_chip(parse_config(document), parse_floorplan(plan))
 end
 
 """The *Activity* values of a dynamic model reading one capacitance, named as `CMOSActivity`'s."""

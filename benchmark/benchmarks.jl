@@ -16,7 +16,7 @@ using BenchmarkTools
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Catalog: align, resolve_workload_streams
-using CalvanaEngine.Compile: compile, ntiles
+using CalvanaEngine.Compile: compile_chip, ntiles
 using CalvanaEngine.Geometry: AARect, AARegion, find_adjacency, find_overlap
 using CalvanaEngine.Power:
     CMOSActivity,
@@ -100,7 +100,7 @@ function power_chip(n)
             contains:
         $(sites)
         """)
-    (; chip, catalog) = compile(description, floorplan)
+    (; chip, catalog) = compile_chip(description, floorplan)
     models = align(catalog, PowerModelType, power_models())
     chip_power = power(chip, models)
     by_activity = [    # COMPUTE, IO, MEMORY, by code

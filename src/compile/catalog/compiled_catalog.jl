@@ -5,7 +5,7 @@
     CompiledCatalog
 
 The names of a compiled chip, and the *Tile* numbers each one has.
-[`compile`](@ref CalvanaEngine.Compile.compile) returns one.
+[`compile_chip`](@ref CalvanaEngine.Compile.compile_chip_chip) returns one.
 
 Ask it which *Tiles* something is with [`tiles`](@ref), and what a *Tile* is with
 [`leafpath`](@ref), [`layername`](@ref), `voltage_domain`, `clock_domain`, `domain_of` and
@@ -47,7 +47,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /S0/HBM, footprint: [12, 0, 20, 10]}
        \"\"\");
 
-julia> (; chip, catalog) = compile(description, floorplan);
+julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> catalog
 CompiledCatalog: 6 Tiles, 3 Nodes
@@ -127,7 +127,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /S0/HBM, footprint: [12, 0, 20, 10]}
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> tiles(catalog, "/S0/CORE")
 4-element Vector{Int64}:
@@ -236,7 +236,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [1, 1, 9, 9]}]
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> leafpath(catalog, 1)
 NodePath("/CORE")
@@ -297,7 +297,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [1, 1, 9, 9]}]
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> voltage_domain(catalog, 1)
 VoltageDomain(:VC_CORE)
@@ -370,7 +370,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> activities(catalog, 1)    # COMPUTE by attribute, IO by membership
 2-element Vector{ActivityName}:
@@ -447,7 +447,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /HBM, footprint: [12, 0, 20, 10]}
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> describe(catalog, PowerModelType, 2)    # the names sorted: cmos is code 1, dram code 2
 "dram (power model 2)"

@@ -5,7 +5,7 @@
 # uses them includes this file; it is not a test, so the runner never runs it on its own.
 
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: compile
+using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Catalog: align, resolve_workload_streams, tiles
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using CalvanaEngine.Power:
@@ -183,7 +183,7 @@ function _workload_power(lite=CMOSDynamic(); nominal=nothing, document=_WORKLOAD
         CA, CB = nominal
         document *= "clock_domains: {CA: {nominal: $(CA)}, CB: {nominal: $(CB)}}\n"
     end
-    (; chip, catalog) = compile(
+    (; chip, catalog) = compile_chip(
         parse_config(document), parse_floorplan(_WORKLOAD_FLOORPLAN)
     )
     leakage = ExponentialStaticLaw(;

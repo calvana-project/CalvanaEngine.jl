@@ -13,7 +13,7 @@
 
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Catalog: align, resolve_workload_streams
-using CalvanaEngine.Compile: compile, ntiles
+using CalvanaEngine.Compile: compile_chip, ntiles
 using CalvanaEngine.Power:
     CMOSActivity,
     CMOSDynamic,
@@ -142,7 +142,7 @@ The chip whose blocks run the *Activities* `names`, compiled on `FLOORPLAN`, `(;
 catalog, models)`: its power models by code, from `LIBRARY`.
 """
 function built(names)
-    (; chip, catalog) = compile(
+    (; chip, catalog) = compile_chip(
         parse_config(chip_document(names)), parse_floorplan(FLOORPLAN)
     )
     return (; chip, catalog, models=align(catalog, PowerModelType, LIBRARY))

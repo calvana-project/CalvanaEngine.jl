@@ -3,7 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: activity_map, compile, drive_map, drives, nominal, ntiles
+using CalvanaEngine.Compile: activity_map, compile_chip, drive_map, drives, nominal, ntiles
 using CalvanaEngine.Vocabulary: ClockDomain, VoltageDomain
 using Test
 
@@ -59,7 +59,7 @@ const _DRIVES_FLOORPLAN = """
     description = parse_config(_DRIVES_DOCUMENT)
     floorplan = parse_floorplan(_DRIVES_FLOORPLAN)
     # Tiles: CORE_0 1, CORE_1 2–5, L2 6, PHY 7, the heatsink 8, the ambient 9.
-    chip = (@test_logs (:warn, r"`:SPARE`") compile(description, floorplan)).chip
+    chip = (@test_logs (:warn, r"`:SPARE`") compile_chip(description, floorplan)).chip
 
     @testset "each Tile runs its Leaf's Activities, by attribute and by membership" begin
         A = activity_map(chip)
@@ -82,7 +82,7 @@ const _DRIVES_FLOORPLAN = """
 
     @testset "compile warns of no Activity where every one declared runs" begin
         placed = replace(_DRIVES_DOCUMENT, ", SPARE]" => "]")
-        @test_logs min_level = Base.CoreLogging.Warn compile(
+        @test_logs min_level = Base.CoreLogging.Warn compile_chip(
             parse_config(placed), floorplan
         )
     end

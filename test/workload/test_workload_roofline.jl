@@ -4,7 +4,7 @@
 include("workload_setup.jl")
 
 using CalvanaEngine: parse_floorplan
-using CalvanaEngine.Compile: compile
+using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Catalog: align
 using CalvanaEngine.Power:
     CMOSActivity,
@@ -70,7 +70,7 @@ function _roofline_power(form, model; nominal=(2e9, 2e9))
             "      - {path: /$(leaf), footprint: [$(10(i - 1)), 0, $(10i), 10]}\n" for
             (i, leaf) in enumerate(leaves)
         )
-    (; chip, catalog) = compile(parse_config(description), parse_floorplan(floorplan))
+    (; chip, catalog) = compile_chip(parse_config(description), parse_floorplan(floorplan))
     models = align(catalog, PowerModelType, power_models())
     return (; chip, catalog, models, chip_power=power(chip, models))
 end

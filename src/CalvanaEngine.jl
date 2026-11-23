@@ -10,7 +10,7 @@ Core computational engine of the Calvana family.
 |---|---|---|
 | [`Geometry`](@ref) | `geometry/` | the *Shapes* and *Regions* a *Floorplan* is drawn with, and where *Regions* meet |
 | [`Description`](@ref) | `description/` | what a chip is described with: a *Vocabulary* of *Typed symbols*, the logical tree, the *Stack*, the *Floorplan*, and the YAML format over them, one submodule each |
-| [`Compile`](@ref CalvanaEngine.Compile) | `compile/` | the two documents turned into numbered *Tiles*: [`compile`](@ref CalvanaEngine.Compile.compile) and what it returns |
+| [`Compile`](@ref CalvanaEngine.Compile) | `compile/` | the two documents turned into numbered *Tiles*: [`compile_chip`](@ref CalvanaEngine.Compile.compile_chip_chip) and what it returns |
 | [`Catalog`](@ref CalvanaEngine.Compile.Catalog) | `compile/catalog/` | the names of a compiled chip: which *Tiles* a *Node*, a *Layer* or a *Domain* has, and back |
 | [`Thermal`](@ref CalvanaEngine.Thermal) | `thermal/` | a compiled chip's continuous thermal model, and the conductance models it is built through |
 | [`Power`](@ref CalvanaEngine.Power) | `power/` | what a power model is, a dynamic and a static model together, and the models the engine ships |
@@ -73,14 +73,15 @@ using .Description.Format:
 
 # What `load_setup` calls and names, the stages in order.
 using .Vocabulary: PowerModelType
-using .Compile: compile
+using .Compile: compile_chip
 using .Catalog: align, resolve_workload_streams
 using .Power: PowerModel, load_power_models, power, power_models
 using .Workload: load_scenario, workload
 
 include("user_api.jl")
 
-export ChipDescription, ChipTree, load_config, load_setup, resolve_workload_streams
+export ChipDescription,
+    ChipTree, compile_chip, load_config, load_setup, resolve_workload_streams
 
 # --- submodules -------------------------------------------------------------------------
 public Catalog,

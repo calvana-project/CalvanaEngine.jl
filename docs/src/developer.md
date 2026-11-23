@@ -5,7 +5,7 @@ DocTestSetup = quote
     using CalvanaEngine: parse_config, parse_floorplan
     using CalvanaEngine.Floorplan: FlatFloorplan, tolerance
     using CalvanaEngine.Geometry: AARect, AARegion, shapes
-    using CalvanaEngine.Compile: compile, region
+    using CalvanaEngine.Compile: compile_chip, region
     using CalvanaEngine.Catalog: tiles
 end
 ```
@@ -20,20 +20,20 @@ what each document means; this one says what you hold in Julia: which value each
 
 ```text
  chip document ── parse_config ────► ChipDescription ──┐  vocabulary, tree, stack
-                                                        ├─► compile ─┬─► CompiledChip     numbers only
- floorplan ────── parse_floorplan ─► ChipFloorplan ────┘            └─► CompiledCatalog  names ↔ Tile numbers
+                                                        ├─► compile_chip ─┬─► CompiledChip     numbers only
+ floorplan ────── parse_floorplan ─► ChipFloorplan ────┘                 └─► CompiledCatalog  names ↔ Tile numbers
                                           │
                                           └─► FlatFloorplan            the floorplan in global coordinates
 ```
 
 - **The two documents are read separately**, and neither needs the other: a *Floorplan* names
   *Nodes* by *Path* and is read without a tree.
-- **`compile` is where they first meet.** It runs in three phases: *link* checks the two
+- **`compile_chip` is where they first meet.** It runs in three phases: *link* checks the two
   documents against each other and pairs every *Site* with the *Node* it names; *number* cuts
   every *Footprint* into *Tiles*, numbers them, and codes each *Tile*'s names as integers;
   *build* makes the two products. Its result holds no reference to either document.
 - **`FlatFloorplan`** is what to use whenever you need positions: it is the *Floorplan* with
-  every *Site* carried into one coordinate system. `compile` builds one too.
+  every *Site* carried into one coordinate system. `compile_chip` builds one too.
 
 ## From the *Tiles* to the thermal model
 
@@ -208,9 +208,9 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Path* | `NodePath` | `site.path`, or `NodePath("/S0/CORE_0")` | the author |
 | *Domain* | a typed symbol, `VoltageDomain(:VC_CORE)`, `ClockDomain(…)` or `PowerModelType(…)` | `voltage_domain(tree, node)`, `clock_domain(tree, node)`, `power_model(tree, node)` | the tree and its memberships |
 | *Tolerance* | a `Float64` | [`tolerance`](@ref CalvanaEngine.Floorplan.tolerance)`(flat)` | declared by the *Floorplan*, or a default |
-| *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
+| *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile_chip` |
 | *Activity* | its code, an `Int`, a column of `activity_map(chip)`; its name, an `ActivityName` | `activities(catalog, tile)`, `tiles(catalog, ActivityName(:COMPUTE))`; its values, an `AbstractActivity` per dynamic *Channel* | the chip document |
-| *Drive* | an `Int`, a column of `drive_map(chip)` | `drives(chip)`, the codes of its *Activity*, domains and power model | `compile` |
+| *Drive* | an `Int`, a column of `drive_map(chip)` | `drives(chip)`, the codes of its *Activity*, domains and power model | `compile_chip` |
 | *Stream* | its *Activity*'s code, an `Int` | by its *Activity*'s name in `resolve_workload_streams(catalog, [w => [:COMPUTE]])`, coded after; an *Entry*'s `stream` in `entries(wl_manager)` | the workload, from the *Sequence* its settings name |
 | *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl_manager)`; its *Stream* and clock in `entries(wl_manager)` | `workload` |
 | *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` or `value => Seconds(t)` | what `next_quantum!(w, e)` returns | the workload model |
@@ -305,7 +305,7 @@ AARegion(AARect(0.0, 0.0, 20.0, 10.0))
 julia> tolerance(flat) == sqrt(eps(Float64)) * 20
 true
 
-julia> (; chip, catalog) = compile(description, floorplan);
+julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> chip
 CompiledChip: 6 Tiles (5 states), 2 Layers

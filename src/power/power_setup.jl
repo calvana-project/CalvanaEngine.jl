@@ -7,7 +7,7 @@
 Set up `chip`'s power, once, for the step functions [`dynamic_power!`](@ref) and
 [`static_power!`](@ref) to evaluate at every step, and return it as a [`ChipPower`](@ref).
 Everything is passed as numbers: names are turned into them beforehand, through the catalog
-[`compile`](@ref CalvanaEngine.Compile.compile) returned with `chip`.
+[`compile_chip`](@ref CalvanaEngine.Compile.compile_chip_chip) returned with `chip`.
 
 `models` holds the [`PowerModel`](@ref) of each power-model code, as
 [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
@@ -70,7 +70,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
        \"\"\");
 
-julia> (; chip, catalog) = compile(description, floorplan);
+julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> chip_power = power(chip, align(catalog, PowerModelType, power_models()))
 ChipPower: 1 dynamic and 4 static Channels, 1 power model

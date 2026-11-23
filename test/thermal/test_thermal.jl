@@ -3,7 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: compile, nstates, ntiles
+using CalvanaEngine.Compile: compile_chip, nstates, ntiles
 using CalvanaEngine.Geometry: Super, X_AXIS
 using CalvanaEngine.Thermal: thermal, time_constants
 using CalvanaEngine.Thermal.Conductance:
@@ -60,7 +60,7 @@ function _thermal_floorplan(coupling=""; sink="")
 end
 
 function _thermal_example(coupling=""; sink="")
-    return compile(parse_config(_THERMAL_CHIP), _thermal_floorplan(coupling; sink))
+    return compile_chip(parse_config(_THERMAL_CHIP), _thermal_floorplan(coupling; sink))
 end
 
 """The running example with a vertical coupling of 0, its warnings checked."""

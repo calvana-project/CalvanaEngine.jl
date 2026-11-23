@@ -7,7 +7,7 @@
 Turns a chip's two documents, a
 [`ChipDescription`](@ref CalvanaEngine.Description.ChipDescription) and a
 [`ChipFloorplan`](@ref CalvanaEngine.Description.Floorplan.ChipFloorplan), into its *Tiles*,
-in three phases, one directory each. [`compile`](@ref) runs them in order.
+in three phases, one directory each. [`compile_chip`](@ref) runs them in order.
 
 1. **link, the input.** Reads the *Floorplan* into the global *Frame*, checks the two
    documents against each other, and pairs every *Site* with the *Node* it names. Nothing is
@@ -16,7 +16,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
    *Layer* without *Footprints*, into *Tiles*; numbers the *Tiles*; codes each *Tile*'s
    voltage domain, clock domain, power model and class as integers; and finds the
    *Activities* each *Tile* runs.
-3. **build, the output.** From the numbering, makes what `compile` returns: a
+3. **build, the output.** From the numbering, makes what `compile_chip` returns: a
    [`CompiledChip`](@ref), numbers only, and a
    [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.CompiledCatalog), which maps names
    to those numbers.
@@ -36,7 +36,7 @@ in three phases, one directory each. [`compile`](@ref) runs them in order.
 | build | `build/reach.jl` | the check that heat from every *Tile* reaches one held at a fixed temperature |
 | build | `catalog/` | the submodule [`Catalog`](@ref CalvanaEngine.Compile.Catalog), holding the `CompiledCatalog` and the questions asked of it |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Compile.compile`, or import it by
+Nothing here is exported: qualify a name as `CalvanaEngine.Compile.compile_chip`, or import it by
 name. The submodule is also reachable as `CalvanaEngine.Catalog`.
 """
 module Compile
@@ -87,7 +87,7 @@ include("catalog/Catalog.jl")
 using .Catalog: CompiledCatalog
 
 """
-    compile(description::ChipDescription, floorplan::ChipFloorplan)
+    compile_chip(description::ChipDescription, floorplan::ChipFloorplan)
         -> @NamedTuple{chip::CompiledChip, catalog::CompiledCatalog}
 
 Compile a chip's two documents into its *Tiles*, and return `chip`, a [`CompiledChip`](@ref),
@@ -157,7 +157,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /S0/CORE_1, footprint: [6, 1, 10, 7]}
        \"\"\");
 
-julia> (; chip, catalog) = compile(description, floorplan);
+julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> chip
 CompiledChip: 7 Tiles (6 states), 3 Layers
@@ -170,7 +170,7 @@ julia> tiles(catalog, :SINK)
  6
 ```
 """
-function compile(description::ChipDescription, floorplan::ChipFloorplan)
+function compile_chip(description::ChipDescription, floorplan::ChipFloorplan)
     # link
     validate_tree(description.tree)
     validate_stack(description.stack)
@@ -186,7 +186,7 @@ function compile(description::ChipDescription, floorplan::ChipFloorplan)
 end
 
 # --- compiling --------------------------------------------------------------------------
-public compile, validate_chip
+public compile_chip, validate_chip
 
 # --- the compiled chip ------------------------------------------------------------------
 public CompiledChip, nstates, ntiles, region, regions, power_weight, power_weights

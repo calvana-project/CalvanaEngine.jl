@@ -94,7 +94,7 @@ A compiled chip, in numbers only: each *Tile*'s *Region*, the codes of its *Laye
 names, the *Activities* it runs, its share of its *Leaf*'s power, and its multiplier on
 vertical conduction; each *Layer*'s thickness and *Material*; each *Interface*'s, and the
 *Contact* it covers; each voltage and clock domain's nominal value; its *Drives*; and where
-the *Tiles* meet, as two graphs. [`compile`](@ref) returns one.
+the *Tiles* meet, as two graphs. [`compile_chip`](@ref) returns one.
 
 Read it through [`ntiles`](@ref), [`nstates`](@ref), [`region`](@ref), [`regions`](@ref),
 [`power_weight`](@ref), [`power_weights`](@ref), [`codes`](@ref), [`activity_map`](@ref),
@@ -131,7 +131,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
 julia> chip
 CompiledChip: 5 Tiles (4 states), 2 Layers
@@ -235,7 +235,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /CORE_1, footprint: [10, 0, 20, 10]}
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
 julia> power_weights(chip)    # CORE_0 cut in four, CORE_1 whole, the ambient no Leaf's
 6-element Vector{Float64}:
@@ -306,7 +306,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /L2, footprint: [10, 0, 20, 10]}
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
 julia> used_codes(chip, PowerModelType)    # cmos and sram; dram, code 2, is on no Tile
 2-element Vector{Int32}:
@@ -394,7 +394,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /L2, footprint: [20, 0, 30, 10]}
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
 julia> Matrix(activity_map(chip))    # Tiles × COMPUTE, IO, MEMORY; the ambient runs none
 4×3 Matrix{Bool}:
@@ -540,7 +540,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /CORE_1, footprint: [6, 1, 10, 7]}
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
 julia> [(row.a, row.b, row.span, row.gap) for row in edges(lateral(chip))]
 1-element Vector{Tuple{Int64, Int64, Float64, Float64}}:

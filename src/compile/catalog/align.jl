@@ -68,7 +68,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /HBM, footprint: [12, 0, 20, 10]}
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> by_code = align(catalog, PowerModelType, Dict(:dram => 2.5, :cmos => 1.0, :unused => 0.0));
 
@@ -165,7 +165,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> resolved = resolve_workload_streams(catalog, [:trace => [:COMPUTE => (at_end = :restart,)],
                                                     :library => [:MEMORY, :IO]]);
