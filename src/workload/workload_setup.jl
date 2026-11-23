@@ -45,7 +45,8 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 - **`catalog`**, the [`CompiledCatalog`](@ref CalvanaEngine.Compile.Catalog.CompiledCatalog)
   `chip` was compiled with, names each *Activity* and clock domain in a message, `IO
   (Activity 2)`, where it is left out writing `Activity 2`. It is read for the names alone,
-  and refused where it was compiled with another chip. [`load_setup`](@ref) gives it.
+  and refused where it was compiled with another chip. [`load_setup`](@ref
+  CalvanaEngine.load_setup) gives it.
 - **`multiclock`** and **`at_end`** give the default of each setting for every *Stream*:
   `multiclock` none, which a *Stream* on more than one clock domain must then give, and
   `at_end = :idle`.
