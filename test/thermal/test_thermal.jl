@@ -8,7 +8,7 @@ using CalvanaEngine.Geometry: Super, X_AXIS
 using CalvanaEngine.Thermal: ChipThermal, build_thermal, steady_state, time_constants
 using CalvanaEngine.Thermal.Conductance:
     AbstractConductanceModel, OneDimensional, PathToBoundary
-using LinearAlgebra: Diagonal, SingularException, issymmetric
+using LinearAlgebra: Diagonal, issymmetric
 using SparseArrays: nonzeros, sparse, spzeros
 using Random: Xoshiro
 using Test
@@ -280,8 +280,12 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
     end
 
     @testset "steady_state refuses a power or a boundary of the wrong length" begin
-        @test_throws DimensionMismatch steady_state(model, zeros(N - 1), [298.15])
-        @test_throws DimensionMismatch steady_state(model, zeros(N), [298.15, 298.15])
+        @test_throws DimensionMismatch(
+            "`P` holds 10 powers; the chip has 11 Tiles, one power each"
+        ) steady_state(model, zeros(N - 1), [298.15])
+        @test_throws DimensionMismatch(
+            "`T_boundary` holds 2 temperatures; the chip has 1 Boundary Tiles, one temperature each",
+        ) steady_state(model, zeros(N), [298.15, 298.15])
     end
 
     @testset "steady_state has none to give where no Tile is held at a fixed temperature" begin
@@ -294,7 +298,9 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
             [1.0, 1.0],
             chip,
         )
-        @test_throws SingularException steady_state(closed, [1.0, 0.0], Float64[])
+        @test_throws "the chip has no Boundary Tile: its heat has nowhere to go" steady_state(
+            closed, [1.0, 0.0], Float64[]
+        )
     end
 
     @testset "every rate is a decay" begin

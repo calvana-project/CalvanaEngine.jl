@@ -23,8 +23,8 @@ its own steady state. The cost is one sparse factorization of `thermal.A`.
 
 - Throws `DimensionMismatch` where `P` does not hold one power per *Tile*, or `T_boundary`
   one temperature per *Boundary Tile*.
-- Throws `LinearAlgebra.SingularException` where a chip has no *Boundary Tile*, since its
-  heat has nowhere to go and its temperature no steady state.
+- Throws `ArgumentError` where the chip has no *Boundary Tile*, since its heat has nowhere to
+  go and its temperatures no steady state.
 
 # Examples
 A die of four *Tiles* under air at 298.15 K, one *Tile* heated by 1 W; the rise of the heated
@@ -68,6 +68,24 @@ julia> round.(T .- 298.15; sigdigits=3)
 ```
 """
 function steady_state(thermal::ChipThermal, P::AbstractVector, T_boundary::AbstractVector)
+    n, N = size(thermal.B_power)
+    length(P) == N || throw(
+        DimensionMismatch(
+            "`P` holds $(length(P)) powers; the chip has $N Tiles, one power each"
+        ),
+    )
+    length(T_boundary) == N - n || throw(
+        DimensionMismatch(
+            "`T_boundary` holds $(length(T_boundary)) temperatures; the chip has $(N - n) " *
+            "Boundary Tiles, one temperature each",
+        ),
+    )
+    N > n || throw(
+        ArgumentError(
+            "the chip has no Boundary Tile: its heat has nowhere to go, so its temperatures " *
+            "have no steady state",
+        ),
+    )
     # At a steady state ẋ = 0, so A x = -(B_power P + B_boundary T_b).
     x = -(thermal.A \ (thermal.B_power * P + thermal.B_boundary * T_boundary))
     # The result is laid out as the simulation's temperature vector, every Tile by number, the
