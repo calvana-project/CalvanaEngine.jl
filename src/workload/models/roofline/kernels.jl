@@ -75,7 +75,7 @@ julia> alone(w, F) = dry_run(w, [1], [[1]]; F=[F], dt=1e-4, steps=100,
 julia> apart(w, F) = dry_run(w, [1, 2], [[1], [2]]; F=[F, 1e9], dt=1e-4,   # compute, memory
                              steps=100, nominal_frequency=[2e9, 1e9]);
 
-julia> ran(wl) = (h = only(history(wl)); sum(h.steps_held[h.entry .== 1]));
+julia> ran(wl_manager) = (h = only(history(wl_manager)); sum(h.steps_held[h.entry .== 1]));
 
 julia> ran(alone(piece, 1e9)), ran(alone(piece, 2e9))    # 1 ms by the clock, 0.8 ms by memory
 (10, 8)

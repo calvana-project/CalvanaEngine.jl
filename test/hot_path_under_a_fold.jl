@@ -157,7 +157,7 @@ the *Streams* it runs, set up on the chip whose blocks run them with `settings` 
 """
 function workload_call(workloads; settings...)
     on = built(reduce(vcat, [last(pair) for pair in workloads]))
-    wl = workload(
+    wl_manager = workload(
         on.chip,
         on.models,
         align(on.catalog, ActivityName, workloads);
@@ -166,7 +166,7 @@ function workload_call(workloads; settings...)
         at_end=:restart,
         settings...,
     )
-    return () -> next_input!(wl, F, V, 1, 1e-3)
+    return () -> next_input!(wl_manager, F, V, 1, 1e-3)
 end
 
 """

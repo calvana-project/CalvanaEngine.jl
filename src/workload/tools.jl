@@ -339,25 +339,25 @@ no power model, for `steps` steps or until the run ends.
 """
 function _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until)
     until = until isa Symbol ? until : Int(until)
-    wl = ChipWorkload(bound, (), true, until, 0, 0, false)
+    wl_manager = ChipWorkload(bound, (), true, until, 0, 0, false)
     run = 0
     while run < steps
         # No Channel is fed, so the voltages, read only to deliver to Channels, are none.
-        n = next_input!(wl, F, (), steps - run, dt)
+        n = next_input!(wl_manager, F, (), steps - run, dt)
         iszero(n) && break
         run += n
     end
-    return wl
+    return wl_manager
 end
 
 """
-    as_trace(wl::ChipWorkload) -> Tuple
+    as_trace(wl_manager::ChipWorkload) -> Tuple
 
-Return the *Quanta* the run `wl` recorded was given, as traces, one [`TraceData`](@ref) per
-workload, in the order [`workload`](@ref) was given them, each with one sequence per *Stream*:
-each value with its requirement, as its model gave them in each sequence's first repetition,
-barriers included (see [`Quantum`](@ref)). A trace's idle value is its *Streams*', where they
-share one, and none otherwise.
+Return the *Quanta* the run `wl_manager` recorded was given, as traces, one
+[`TraceData`](@ref) per workload, in the order [`workload`](@ref) was given them, each with
+one sequence per *Stream*: each value with its requirement, as its model gave them in each
+sequence's first repetition, barriers included (see [`Quantum`](@ref)). A trace's idle value
+is its *Streams*', where they share one, and none otherwise.
 
 Replayed with the run's settings, frequencies and `dt`, the trace writes
 the values the run wrote, at the same steps. Replayed at other frequencies, its
@@ -369,24 +369,25 @@ given at its own pace. For the steps the run wrote, fixed in time, see [`frozen_
 
 Throws `ArgumentError`:
 
-- where `wl` was built with `record=false`, and so holds no history;
+- where `wl_manager` was built with `record=false`, and so holds no history;
 - where the *Entries* of a *Stream* were given different *Quanta*, as a model that reads the
   frequency gives, naming the *Stream*.
 
 See [`dry_run`](@ref) for an example.
 """
-function as_trace(wl::ChipWorkload)
-    _check_recorded(wl)
-    return map(_as_trace, wl.bound)
+function as_trace(wl_manager::ChipWorkload)
+    _check_recorded(wl_manager)
+    return map(_as_trace, wl_manager.bound)
 end
 
 """
-    frozen_trace(wl::ChipWorkload, dt::Real) -> Tuple
+    frozen_trace(wl_manager::ChipWorkload, dt::Real) -> Tuple
 
-Return the steps the run `wl` recorded wrote, as traces, one [`TraceData`](@ref) per workload,
-in the order [`workload`](@ref) was given them, each with one sequence per *Stream*: one phase
-of [`Seconds`](@ref) per event, the values held for its `steps_held` steps of `dt`, in s. A
-trace's idle value is its *Streams*', where they share one, and none otherwise.
+Return the steps the run `wl_manager` recorded wrote, as traces, one [`TraceData`](@ref) per
+workload, in the order [`workload`](@ref) was given them, each with one sequence per
+*Stream*: one phase of [`Seconds`](@ref) per event, the values held for its `steps_held`
+steps of `dt`, in s. A trace's idle value is its *Streams*', where they share one, and none
+otherwise.
 
 Replayed with the same `dt`, a frozen trace writes the values the run wrote, at the same steps,
 at any frequency: it is open-loop, with the run's frequencies built into its timing and its
@@ -402,17 +403,17 @@ between calls, the phases' durations are wrong.
 
 Throws `ArgumentError`:
 
-- where `wl` was built with `record=false`, and so holds no history;
+- where `wl_manager` was built with `record=false`, and so holds no history;
 - where `dt` is not finite and above 0;
 - where a *Stream* runs on more than one clock domain, naming it: its *Entries* ran each at its
   own pace, and one sequence in seconds cannot replay them all.
 
 See [`dry_run`](@ref) for an example.
 """
-function frozen_trace(wl::ChipWorkload, dt::Real)
-    _check_recorded(wl)
+function frozen_trace(wl_manager::ChipWorkload, dt::Real)
+    _check_recorded(wl_manager)
     _check_step(dt)
-    return map(b -> _as_frozen_trace(b, Float64(dt)), wl.bound)
+    return map(b -> _as_frozen_trace(b, Float64(dt)), wl_manager.bound)
 end
 
 """
@@ -431,13 +432,13 @@ function _check_step(dt::Real)
 end
 
 """
-    _check_recorded(wl::ChipWorkload) -> Nothing
+    _check_recorded(wl_manager::ChipWorkload) -> Nothing
 
-Throw `ArgumentError` where `wl` was built with `record=false`, and so holds no history to
-turn into traces.
+Throw `ArgumentError` where `wl_manager` was built with `record=false`, and so holds no
+history to turn into traces.
 """
-function _check_recorded(wl::ChipWorkload)
-    wl.record || throw(
+function _check_recorded(wl_manager::ChipWorkload)
+    wl_manager.record || throw(
         ArgumentError("the workloads were built with `record=false`, and hold no history"),
     )
     return nothing

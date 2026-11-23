@@ -94,11 +94,11 @@ using Test
             table;
             idle=quiet,
         )
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
         F, V = [2e9, 1e9], [0.8, 0.9]
-        call() = next_input!(wl, F, V, 100, 1e-3)
+        call() = next_input!(wl_manager, F, V, 100, 1e-3)
         call()
         @test all(_ -> (@allocated call()) == 0, 1:20)
     end

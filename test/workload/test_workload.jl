@@ -35,13 +35,15 @@ end
 
     @testset "an Entry per Stream and clock; each Entry feeds its Stream's Channels" begin
         steady = _Steady(busy, [5, 5], 10)
-        wl = _workload_on(fixture, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        @test wl isa ChipWorkload
-        @test sprint(show, wl) == "ChipWorkload: 1 workload, 2 Streams, 3 Entries"
-        b = only(wl.bound)
+        wl_manager = _workload_on(
+            fixture, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
+        @test wl_manager isa ChipWorkload
+        @test sprint(show, wl_manager) == "ChipWorkload: 1 workload, 2 Streams, 3 Entries"
+        b = only(wl_manager.bound)
         @test b.stream == [1, 1, 2] && b.clock == [1, 2, 1]
-        @test next_input!(wl, F, V, 100, dt) == 5
-        cmos, lite = activity_values(wl)
+        @test next_input!(wl_manager, F, V, 100, dt) == 5
+        cmos, lite = activity_values(wl_manager)
         @test cmos == [busy, busy, busy] && lite == [busy]
     end
 
@@ -79,18 +81,18 @@ end
     end
 
     @testset "the history: one row per Entry written, with its event's account and values" begin
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [_Steady(busy, [4, 2], 10) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
         )
-        next_input!(wl, F, V, 100, dt)
-        next_input!(wl, F, V, 100, dt)
-        h = only(history(wl))
+        next_input!(wl_manager, F, V, 100, dt)
+        next_input!(wl_manager, F, V, 100, dt)
+        h = only(history(wl_manager))
         @test h.event == [1, 1, 1, 2]
         @test h.entry == [1, 2, 3, 3] && h.state == fill(:run, 4)
-        @test only(entries(wl)).stream == [1, 1, 2]    # COMPUTE twice, then MEMORY
-        @test only(entries(wl)).clock == [1, 2, 1]
+        @test only(entries(wl_manager)).stream == [1, 1, 2]    # COMPUTE twice, then MEMORY
+        @test only(entries(wl_manager)).clock == [1, 2, 1]
         @test h.start == [0, 0, 0, 2] && h.steps_held == [4, 4, 2, 2]
         @test h.progress ≈ [4, 4, 2, 2] .* dt && h.nominal_progress == h.progress
         @test h.ceq == fill(1e-9, 4) && h.pact == zeros(4)
@@ -115,66 +117,66 @@ end
             (library, :idle, :link, :last),
             (library, :restart, :duplicate, :limit),
         )
-            wl = _workload_on(
+            wl_manager = _workload_on(
                 timed, [w => [:COMPUTE, :MEMORY]]; multiclock, at_end, until, seed=2
             )
             ended = false
             for _ in 1:40
-                ended = iszero(next_input!(wl, F, V, 3, dt))
+                ended = iszero(next_input!(wl_manager, F, V, 3, dt))
                 ended && break
             end
-            @test isempty(_check_history(only(history(wl)), wl.now; ended))
+            @test isempty(_check_history(only(history(wl_manager)), wl_manager.now; ended))
         end
     end
 
     @testset "the reports are live" begin
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [_Steady(busy, [4, 2], 10) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
         )
-        live = only(report(wl))
-        next_input!(wl, F, V, 100, dt)
+        live = only(report(wl_manager))
+        next_input!(wl_manager, F, V, 100, dt)
         @test live.progress ≈ [4, 4, 2] .* dt && live.nominal_progress == live.progress
         @test isnothing(live.model)
     end
 
     @testset "until = :first: a Stream's end ends the run, 0 is returned" begin
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [_Steady(busy, [1, 3], 2) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
             until=:first,
         )
-        @test next_input!(wl, F, V, 100, dt) == 1
-        @test next_input!(wl, F, V, 100, dt) == 1
-        @test next_input!(wl, F, V, 100, dt) == 0     # COMPUTE has had its 2 events
+        @test next_input!(wl_manager, F, V, 100, dt) == 1
+        @test next_input!(wl_manager, F, V, 100, dt) == 1
+        @test next_input!(wl_manager, F, V, 100, dt) == 0     # COMPUTE has had its 2 events
     end
 
     @testset "reset! restarts every workload and clears the history" begin
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [_Steady(busy, [1, 3], 2) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
         )
-        while next_input!(wl, F, V, 100, dt) > 0
+        while next_input!(wl_manager, F, V, 100, dt) > 0
         end
-        @test reset!(wl) === wl
-        @test all(isempty, only(history(wl)))
-        @test next_input!(wl, F, V, 100, dt) == 1
-        @test only(history(wl)).entry == [1, 2, 3]
+        @test reset!(wl_manager) === wl_manager
+        @test all(isempty, only(history(wl_manager)))
+        @test next_input!(wl_manager, F, V, 100, dt) == 1
+        @test only(history(wl_manager)).entry == [1, 2, 3]
     end
 
     @testset "no allocation where no history is recorded" begin
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [_Steady(busy, [4, 2], 10^9) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
             record=false,
         )
-        next_input!(wl, F, V, 100, dt)
-        @test (@allocated next_input!(wl, F, V, 100, dt)) == 0
-        @test all(isempty, only(history(wl)))
+        next_input!(wl_manager, F, V, 100, dt)
+        @test (@allocated next_input!(wl_manager, F, V, 100, dt)) == 0
+        @test all(isempty, only(history(wl_manager)))
     end
 
     @testset "a Stream that is no Activity, or run twice, is refused by align, by name" begin
@@ -206,10 +208,10 @@ end
         unfed = [_Steady(busy, [5, 5], 10) => [:COMPUTE, :MEMORY]]
         @test _workload_on(spare, unfed; multiclock=:duplicate) isa ChipWorkload
         fed = [_Steady(busy, [5, 5, 5], 10) => [:COMPUTE, :MEMORY, :SPARE]]
-        wl = @test_logs (:warn, r"the Streams 3 are on no clock domain") _workload_on(
+        wl_manager = @test_logs (:warn, r"the Streams 3 are on no clock domain") _workload_on(
             spare, fed; multiclock=:duplicate
         )
-        @test only(entries(wl)).stream == [1, 1, 2]
+        @test only(entries(wl_manager)).stream == [1, 1, 2]
     end
 
     @testset "a Stream with no Entry is never asked for a Quantum, and holds nothing back" begin
@@ -221,14 +223,14 @@ end
         )
         spare = @test_logs (:warn, r"`:SPARE`") _workload_power(; document)
         pairs = [_Steady(busy, [5, 5], 2) => [:COMPUTE, :MEMORY], _Never() => [:SPARE]]
-        wl = @test_logs (:warn, r"the Streams 3 are on no clock domain") _workload_on(
+        wl_manager = @test_logs (:warn, r"the Streams 3 are on no clock domain") _workload_on(
             spare, pairs; multiclock=:duplicate
         )
-        @test next_input!(wl, F, V, 100, dt) == 5    # the first workload's pace alone
-        while next_input!(wl, F, V, 100, dt) > 0
+        @test next_input!(wl_manager, F, V, 100, dt) == 5    # the first workload's pace alone
+        while next_input!(wl_manager, F, V, 100, dt) > 0
         end
-        @test wl.now == 10    # two Quanta of 5 ms on each Entry; the other waits for none
-        @test isempty(entries(wl)[2].stream)
+        @test wl_manager.now == 10    # two Quanta of 5 ms on each Entry; the other waits for none
+        @test isempty(entries(wl_manager)[2].stream)
     end
 
     @testset "workloads aligned for another chip are refused" begin
@@ -272,12 +274,12 @@ end
 
     @testset "the manager keeps each Stream's flag and idle value, and each Entry's clock" begin
         steady = _Steady(busy, [5, 5], 10)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture, [steady => [:COMPUTE => (multiclock=:link, idle=quiet), :MEMORY]]
         )
-        b = only(wl.bound)
+        b = only(wl_manager.bound)
         @test (b.workload.setup.nstreams, b.workload.setup.stream) == (2, [1, 1, 2])
-        @test only(entries(wl)).clock == [1, 2, 1]
+        @test only(entries(wl_manager)).clock == [1, 2, 1]
         @test b.waits.linked == [[1, 2], Int[]]                       # COMPUTE linked
         @test b.idle == [quiet, CMOSActivity(0.0, 0.0, 0.0)]          # the model's default
     end
@@ -291,9 +293,9 @@ end
             fixture, [bare => [:COMPUTE => (idle=quiet,), :MEMORY]]; multiclock=:link
         )
         trace = TraceData([[0.002 => busy], [0.002 => busy]]; idle=quiet)
-        wl = _workload_on(fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:link)
-        @test next_input!(wl, F, V, 100, dt) == 2      # open-loop: nothing to wait for
-        @test only(wl.bound).workload.trace.idle == quiet
+        wl_manager = _workload_on(fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:link)
+        @test next_input!(wl_manager, F, V, 100, dt) == 2      # open-loop: nothing to wait for
+        @test only(wl_manager.bound).workload.trace.idle == quiet
     end
 
     @testset "an idle value of the wrong type, or a setting of no name, is refused" begin
@@ -335,23 +337,23 @@ end
 
     @testset "at_end = :restart: an Entry starts its sequence again, the run going on" begin
         steady = _Steady(busy, [1, 3], 2)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [steady => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
             at_end=:restart,
             until=:limit,
         )
-        @test [next_input!(wl, F, V, 100, dt) for _ in 1:3] == [1, 1, 1]
-        b = only(wl.bound)
+        @test [next_input!(wl_manager, F, V, 100, dt) for _ in 1:3] == [1, 1, 1]
+        b = only(wl_manager.bound)
         @test b.repetition == [2, 2, 1] && b.ended == [1, 1, 0]
-        h = only(history(wl))
+        h = only(history(wl_manager))
         @test h.repetition[h.event .== 3] == [2, 2]
     end
 
     @testset "until = n: the run ends once every Stream has reached its end n times" begin
         steady = _Steady(busy, [1, 3], 2)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [steady => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
@@ -359,16 +361,16 @@ end
             until=2,
         )
         steps = 0
-        while (n = next_input!(wl, F, V, 100, dt)) > 0
+        while (n = next_input!(wl_manager, F, V, 100, dt)) > 0
             steps += n
         end
         @test steps == 12                   # MEMORY's two sequences of 6 steps
-        @test only(wl.bound).ended[3] == 2
+        @test only(wl_manager.bound).ended[3] == 2
     end
 
     @testset "at_end = :hold, until = :last: the first to end holds until the last ends" begin
         steady = _Steady(busy, [1, 3], 2)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [steady => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
@@ -376,41 +378,41 @@ end
             until=:last,
         )
         steps = 0
-        while (n = next_input!(wl, F, V, 100, dt)) > 0
+        while (n = next_input!(wl_manager, F, V, 100, dt)) > 0
             steps += n
         end
         @test steps == 6
-        @test first(activity_values(wl)) == [busy, busy, busy]
+        @test first(activity_values(wl_manager)) == [busy, busy, busy]
     end
 
     @testset "at_end = :idle: an ended Stream's Channels take its idle value" begin
         steady = _Steady(busy, [1, 3], 2)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [steady => [:COMPUTE => (at_end=:idle, idle=quiet), :MEMORY]];
             multiclock=:duplicate,
             until=:last,
         )
-        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:3)
-        @test activity_values(wl) == ([quiet, quiet, busy], [busy])
+        foreach(_ -> next_input!(wl_manager, F, V, 100, dt), 1:3)
+        @test activity_values(wl_manager) == ([quiet, quiet, busy], [busy])
     end
 
     @testset "at_end = :restart_together: ended Streams idle, then all start again at once" begin
         steady = _Steady(busy, [1, 3], 2)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [steady => [:COMPUTE => (idle=quiet,), :MEMORY => (idle=quiet,)]];
             multiclock=:duplicate,
             at_end=:restart_together,
             until=:limit,
         )
-        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:3)
-        @test first(activity_values(wl)) == [quiet, quiet, busy]      # COMPUTE waits
-        @test next_input!(wl, F, V, 100, dt) == 3                     # MEMORY's last event
-        @test next_input!(wl, F, V, 100, dt) == 1                     # all start again
-        b = only(wl.bound)
+        foreach(_ -> next_input!(wl_manager, F, V, 100, dt), 1:3)
+        @test first(activity_values(wl_manager)) == [quiet, quiet, busy]      # COMPUTE waits
+        @test next_input!(wl_manager, F, V, 100, dt) == 3                     # MEMORY's last event
+        @test next_input!(wl_manager, F, V, 100, dt) == 1                     # all start again
+        b = only(wl_manager.bound)
         @test b.repetition == [2, 2, 2] && !any(b.waiting)
-        @test first(activity_values(wl)) == [busy, busy, busy]
+        @test first(activity_values(wl_manager)) == [busy, busy, busy]
     end
 
     @testset "at_end and until: their values refused" begin
@@ -425,7 +427,7 @@ end
 
     @testset "reset! rewinds every Entry, restarts the repetitions, and allocates nothing" begin
         steady = _Steady(busy, [1, 3], 10^9)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [steady => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
@@ -433,11 +435,11 @@ end
             until=:limit,
             record=false,
         )
-        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:5)
-        reset!(wl)
-        @test only(wl.bound).repetition == [1, 1, 1]
-        @test only(wl.bound).workload.done == zeros(Int, 3)
-        foreach(_ -> next_input!(wl, F, V, 100, dt), 1:5)
-        @test (@allocated reset!(wl)) == 0
+        foreach(_ -> next_input!(wl_manager, F, V, 100, dt), 1:5)
+        reset!(wl_manager)
+        @test only(wl_manager.bound).repetition == [1, 1, 1]
+        @test only(wl_manager.bound).workload.done == zeros(Int, 3)
+        foreach(_ -> next_input!(wl_manager, F, V, 100, dt), 1:5)
+        @test (@allocated reset!(wl_manager)) == 0
     end
 end

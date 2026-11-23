@@ -269,14 +269,15 @@ function _events(phases; quiet, steps_left=10^6, calls=10^4, at_end=:hold, idle=
     fixture = _workload_power()
     (; chip_power) = fixture
     trace = TraceData([phases, [Inf => quiet]]; idle)
-    wl = _workload_on(
+    wl_manager = _workload_on(
         fixture, [trace => [:MEMORY, :COMPUTE]]; multiclock=:duplicate, at_end, until=:first
     )
     for _ in 1:calls
-        iszero(next_input!(wl, [2e9, 1e9], [0.8, 0.9], steps_left, 1e-3)) && break
+        iszero(next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], steps_left, 1e-3)) && break
     end
-    h = only(history(wl))
-    return [(h.steps_held[r], h.ceq[r]) for r in eachindex(h.entry) if h.entry[r] == 1], wl
+    h = only(history(wl_manager))
+    return [(h.steps_held[r], h.ceq[r]) for r in eachindex(h.entry) if h.entry[r] == 1],
+    wl_manager
 end
 
 @testset "workload models" begin
@@ -296,13 +297,13 @@ end
     end
 
     @testset "TraceReplay: phases shorter than a step are mixed, keeping their energy" begin
-        rows, wl = _events([0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]; quiet)
+        rows, wl_manager = _events([0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]; quiet)
         ((n, ceq),) = rows
         @test n == 1
         # Each piece is weighted by its exact time: what is left is floating-point rounding.
         within = 1e-12
         @test ceq ≈ 0.8e-9 + 0.2e-10 rtol = within
-        h = only(history(wl))
+        h = only(history(wl_manager))
         r = findfirst(==(1), h.entry)
         mixed = CMOSActivity(h.ceq[r], h.coff[r], h.pact[r])
         energy = (0.0008 * cmos(0.8, 2e9, busy) + 0.0002 * cmos(0.8, 2e9, quiet))
@@ -358,11 +359,13 @@ end
         fixture = _workload_power()
         (; chip_power) = fixture
         trace = TraceData([[0.002 => busy, 0.0015 => quiet], [0.004 => quiet]]; idle=quiet)
-        wl = _workload_on(fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
-        h = only(history(wl))
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
+        next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
+        h = only(history(wl_manager))
         @test h.steps_held[1:2] == [2, 2] && h.ceq[1:2] == [busy.ceq, busy.ceq]
-        @test only(report(wl)).progress[1:2] ≈ [0.002, 0.002]
+        @test only(report(wl_manager)).progress[1:2] ≈ [0.002, 0.002]
     end
 
     @testset "TraceReplay: an Entry rewound gives its sequence again" begin
@@ -381,13 +384,15 @@ end
         fixture = _workload_power()
         (; chip_power, catalog) = fixture
         trace = TraceData([[0.004 => busy, 0.0025 => quiet], [0.003 => quiet]]; idle=quiet)
-        wl = _workload_on(fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
         steps = 0
-        while (n = next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)) > 0
+        while (n = next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)) > 0
             steps += n
         end
         @test steps == 7                    # COMPUTE's 6.5 ms, the last to end
-        h = only(history(wl))
+        h = only(history(wl_manager))
         memory = h.entry .== 3
         @test sum(h.steps_held[memory .& (h.state .== :run)]) == 3      # then idle
         @test sum(h.steps_held[memory]) == steps                       # every step a row
@@ -397,17 +402,17 @@ end
         fixture = _workload_power()
         (; chip_power) = fixture
         trace = TraceData([[0.002 => busy, 0.001 => quiet], [0.004 => quiet]]; idle=quiet)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture,
             [trace => [:MEMORY, :COMPUTE]];
             multiclock=:duplicate,
             at_end=:restart,
             until=3,
         )
-        while next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3) > 0
+        while next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], 100, 1e-3) > 0
         end
-        h = only(history(wl))
-        @test maximum(h.start .+ h.steps_held) == wl.now
+        h = only(history(wl_manager))
+        @test maximum(h.start .+ h.steps_held) == wl_manager.now
     end
 
     @testset "a Stream that gives nothing holds its idle value" begin
@@ -427,8 +432,8 @@ end
     end
 
     @testset "after its end, an Entry's live account is 0, not its last event's" begin
-        rows, wl = _events([0.002 => busy]; at_end=:idle, idle=quiet, quiet)
-        account = only(report(wl))
+        rows, wl_manager = _events([0.002 => busy]; at_end=:idle, idle=quiet, quiet)
+        account = only(report(wl_manager))
         @test account.progress[1] == 0 && account.nominal_progress[1] == 0
     end
 
@@ -438,11 +443,11 @@ end
         trace = TraceData(
             [repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2]; idle=quiet
         )
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
         F, V = [2e9, 1e9], [0.8, 0.9]
-        call() = next_input!(wl, F, V, 100, 1e-3)
+        call() = next_input!(wl_manager, F, V, 100, 1e-3)
         call()
         @test all(_ -> (@allocated call()) == 0, 1:20)
     end
@@ -573,10 +578,10 @@ end
 
     @testset "dry_run runs a workload alone, and stops at its steps" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
-        wl = _dry_run_on(fixture, [trace => [:MEMORY]]; F, dt=1e-3, steps=10)
-        h = only(history(wl))
-        @test sum(h.steps_held) == 10 && wl.now == 10
-        @test only(entries(wl)).stream == [2]
+        wl_manager = _dry_run_on(fixture, [trace => [:MEMORY]]; F, dt=1e-3, steps=10)
+        h = only(history(wl_manager))
+        @test sum(h.steps_held) == 10 && wl_manager.now == 10
+        @test only(entries(wl_manager)).stream == [2]
     end
 
     @testset "dry_run needs no chip: the Streams' clocks are given, the same run comes out" begin
@@ -894,12 +899,14 @@ end
         (; chip_power) = fixture
         idle = CMOSActivity(1e-11, 0.0, 0.05)
         trace = TraceData([[0.002 => busy], [0.002 => busy]]; idle)
-        wl = _workload_on(fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        @test all(v -> all(==(idle), v), activity_values(wl))
-        next_input!(wl, [1e9, 1e9], [0.8, 0.9], 1, 1e-3)
-        @test all(v -> all(==(busy), v), activity_values(wl))
-        reset!(wl)
-        @test all(v -> all(==(idle), v), activity_values(wl))
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
+        @test all(v -> all(==(idle), v), activity_values(wl_manager))
+        next_input!(wl_manager, [1e9, 1e9], [0.8, 0.9], 1, 1e-3)
+        @test all(v -> all(==(busy), v), activity_values(wl_manager))
+        reset!(wl_manager)
+        @test all(v -> all(==(idle), v), activity_values(wl_manager))
     end
 
     @testset "as_trace types its trace by the Quanta given, not by what the model could give" begin
@@ -1042,10 +1049,10 @@ end
         )
         timed = _workload_power(; nominal=(2e9, 2e9))
         for trace in (seconds, both)
-            wl = _workload_on(
+            wl_manager = _workload_on(
                 timed, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
             )
-            call() = next_input!(wl, F, V, 100, 1e-3)
+            call() = next_input!(wl_manager, F, V, 100, 1e-3)
             call()
             @test all(_ -> (@allocated call()) == 0, 1:20)
         end
@@ -1053,11 +1060,11 @@ end
 
     @testset "as_trace and frozen_trace refuse a run that kept no history" begin
         trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
-        wl = _workload_on(
+        wl_manager = _workload_on(
             fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
-        @test_throws "built with `record=false`" as_trace(wl)
-        @test_throws "built with `record=false`" frozen_trace(wl, 1e-3)
+        @test_throws "built with `record=false`" as_trace(wl_manager)
+        @test_throws "built with `record=false`" frozen_trace(wl_manager, 1e-3)
     end
 end
 
@@ -1222,21 +1229,22 @@ end
             (seconds, 0.9e9, [8, 12], 0.012),
         )
         for (w, F2, calls, after) in cases
-            wl = on_memory(w; until=:first)
-            held = [next_input!(wl, [2e9, 1e9], V, 8, 1e-3)]
-            while (n = next_input!(wl, [F2, 1e9], V, 1000, 1e-3)) > 0
+            wl_manager = on_memory(w; until=:first)
+            held = [next_input!(wl_manager, [2e9, 1e9], V, 8, 1e-3)]
+            while (n = next_input!(wl_manager, [F2, 1e9], V, 1000, 1e-3)) > 0
                 push!(held, n)
             end
-            h = first(history(wl))
+            h = first(history(wl_manager))
             @test held == calls
             @test sum(h.progress) ≈ 0.02          # the work's time at the nominal 2 GHz
             @test sum(h.nominal_progress) ≈ 0.008 + after
         end
-        wl = on_memory(cycles; until=:first)
-        next_input!(wl, [2e9, 1e9], V, 8, 1e-3)
-        next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
-        next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
-        @test first(history(wl)).ceq[end] ≈ (2 * busy.ceq + quiet.ceq) / 3 rtol = 1e-12
+        wl_manager = on_memory(cycles; until=:first)
+        next_input!(wl_manager, [2e9, 1e9], V, 8, 1e-3)
+        next_input!(wl_manager, [0.9e9, 1e9], V, 1000, 1e-3)
+        next_input!(wl_manager, [0.9e9, 1e9], V, 1000, 1e-3)
+        @test first(history(wl_manager)).ceq[end] ≈ (2 * busy.ceq + quiet.ceq) / 3 rtol =
+            1e-12
     end
 
     @testset "cycles and seconds under a changing clock: each step's exact mean, however cut" begin
@@ -1269,13 +1277,15 @@ end
         @test kinds == Set([Cycles, Seconds])
         # Cut where the clock changes, then at every step: the same steps either way.
         for cut_every_step in (false, true)
-            wl = on_memory(both; until=:limit)
+            wl_manager = on_memory(both; until=:limit)
             k = 0
             while k < steps
                 to_change = cut_every_step ? 1 : period - k % period
-                k += next_input!(wl, [F(k), 1e9], V, min(to_change, steps - k), 1e-3)
+                k += next_input!(
+                    wl_manager, [F(k), 1e9], V, min(to_change, steps - k), 1e-3
+                )
             end
-            h = first(history(wl))
+            h = first(history(wl_manager))
             ceq = zeros(steps)
             for r in eachindex(h.start), s in h.start[r] .+ (0:(h.steps_held[r] - 1))
                 ceq[s + 1] = h.ceq[r]
@@ -1407,7 +1417,7 @@ end
         both = [library; [(value=quiet, seconds=exactly(3e-4), weight=exactly(1.0))]]
         for samples in (library, both)
             w = SampleLibrary(samples; mix=[1 => 0.7, 2 => 0.3], idle=quiet)
-            wl = _workload_on(
+            wl_manager = _workload_on(
                 timed,
                 [w => [:COMPUTE, :MEMORY]];
                 multiclock=:duplicate,
@@ -1415,7 +1425,7 @@ end
                 seed=1,
             )
             F = [2e9, 1e9]
-            call() = next_input!(wl, F, V, 100, 1e-3)
+            call() = next_input!(wl_manager, F, V, 100, 1e-3)
             call()
             @test all(_ -> (@allocated call()) == 0, 1:50)
         end

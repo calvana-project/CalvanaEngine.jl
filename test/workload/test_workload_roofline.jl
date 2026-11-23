@@ -113,11 +113,11 @@ end
         # way, 3 steps at 4 GHz serve 1.5e6, and the other 2.5e6 at 0.5 GHz take 1.25 ms: it
         # ends 0.5 into step 15.
         for (first_F, then_F, at, share) in ((1e9, 4e9, 8, 0.6), (4e9, 0.5e9, 15, 0.5))
-            wl = _workload_on(roof, [piece => [:ACCEL]])
-            @test next_input!(wl, [first_F, 1e9], [0.8, 0.8], 3, 1e-4) == 3
-            while next_input!(wl, [then_F, 1e9], [0.8, 0.8], 100, 1e-4) > 0
+            wl_manager = _workload_on(roof, [piece => [:ACCEL]])
+            @test next_input!(wl_manager, [first_F, 1e9], [0.8, 0.8], 3, 1e-4) == 3
+            while next_input!(wl_manager, [then_F, 1e9], [0.8, 0.8], 100, 1e-4) > 0
             end
-            h = only(history(wl))
+            h = only(history(wl_manager))
             r = findfirst(eachindex(h.start)) do r
                 return h.start[r] <= at < h.start[r] + h.steps_held[r]
             end
@@ -253,14 +253,14 @@ end
             idle=value,
         )
         roof = _roofline_power(:unit, "roofline")
-        wl = _workload_on(roof, [w => [:ACCEL]])
+        wl_manager = _workload_on(roof, [w => [:ACCEL]])
         F, V = [2e9, 1e9], [0.8, 0.8]
-        @test next_input!(wl, F, V, 1, 1e-4) == 1
-        mixed = only(dynamic_power!(roof.chip_power, V, F, activity_values(wl)))
+        @test next_input!(wl_manager, F, V, 1, 1e-4) == 1
+        mixed = only(dynamic_power!(roof.chip_power, V, F, activity_values(wl_manager)))
         P(x) = only(dynamic_power!(zeros(1), RooflineDynamic(), [0.8], [2e9], [x]))
         with_knee(κ) = RooflineActivity(1e-9, 1e-10, 0.05, 0.02, κ, 0.5)
         @test mixed ≈ (P(with_knee(1e11)) + P(with_knee(0.625e9))) / 2 rtol = 1e-12
-        step_value = only(only(activity_values(wl)))
+        step_value = only(only(activity_values(wl_manager)))
         @test P(combine_activities((step_value, value), (1, 0), 2e9)) ≈ mixed
     end
 
@@ -291,13 +291,13 @@ end
             ),
         )
         for (form, model, streams, many) in cases
-            wl = _workload_on(
+            wl_manager = _workload_on(
                 _roofline_power(form, model; nominal=(2e9, 1e9)),
                 [many => [s => (at_end=:restart,) for s in streams]];
                 record=false,
             )
             F, V = [2e9, 1e9], [0.8, 0.8]
-            call() = next_input!(wl, F, V, 100, 1e-5)
+            call() = next_input!(wl_manager, F, V, 100, 1e-5)
             call()
             @test all(_ -> (@allocated call()) == 0, 1:20)
         end

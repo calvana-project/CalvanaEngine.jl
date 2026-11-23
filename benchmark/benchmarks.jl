@@ -253,36 +253,36 @@ const CASES = [
         group="workload",
         name="next_input!, an event, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
-            wl = steady_workload(POWER_NOMINAL)
+            wl_manager = steady_workload(POWER_NOMINAL)
 
-            () -> next_input!(wl, F, V, 1, 1e-3)
+            () -> next_input!(wl_manager, F, V, 1, 1e-3)
         end,
     ),
     (
         group="workload",
         name="next_input!, trace phases, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
-            wl = phased_workload(POWER_NOMINAL)
+            wl_manager = phased_workload(POWER_NOMINAL)
 
-            () -> next_input!(wl, F, V, 1, 1e-3)
+            () -> next_input!(wl_manager, F, V, 1, 1e-3)
         end,
     ),
     (
         group="workload",
         name="next_input!, trace labels, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
-            wl = phased_workload(POWER_NOMINAL; labelled=true)
+            wl_manager = phased_workload(POWER_NOMINAL; labelled=true)
 
-            () -> next_input!(wl, F, V, 1, 1e-3)
+            () -> next_input!(wl_manager, F, V, 1, 1e-3)
         end,
     ),
     (
         group="workload",
         name="next_input!, stochastic, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL,
-            wl = stochastic_workload(POWER_NOMINAL)
+            wl_manager = stochastic_workload(POWER_NOMINAL)
 
-            () -> next_input!(wl, F, V, 1, 1e-3)
+            () -> next_input!(wl_manager, F, V, 1, 1e-3)
         end,
     ),
     (
@@ -333,27 +333,27 @@ const CASES = [
         group="workload",
         name="next_input!, an event, 4,096 tiles",
         call=let (chip_power, V, F, values, T) = POWER_SMALL,
-            wl = steady_workload(POWER_SMALL)
+            wl_manager = steady_workload(POWER_SMALL)
 
-            () -> next_input!(wl, F, V, 1, 1e-3)
+            () -> next_input!(wl_manager, F, V, 1, 1e-3)
         end,
     ),
     (
         group="workload",
         name="next_input!, an event, 262,144 tiles",
         call=let (chip_power, V, F, values, T) = POWER_LARGE,
-            wl = steady_workload(POWER_LARGE)
+            wl_manager = steady_workload(POWER_LARGE)
 
-            () -> next_input!(wl, F, V, 1, 1e-3)
+            () -> next_input!(wl_manager, F, V, 1, 1e-3)
         end,
     ),
     (
         group="workload",
         name="next_input!, stochastic, 4,096 tiles",
         call=let (chip_power, V, F, values, T) = POWER_SMALL,
-            wl = stochastic_workload(POWER_SMALL)
+            wl_manager = stochastic_workload(POWER_SMALL)
 
-            () -> next_input!(wl, F, V, 1, 1e-3)
+            () -> next_input!(wl_manager, F, V, 1, 1e-3)
         end,
     ),
 ]

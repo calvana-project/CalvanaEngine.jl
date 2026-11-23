@@ -230,11 +230,11 @@ function workload(
         Vector{activity_type(model.dynamic)}(undef, count(==(j), channels.model)) for
         (j, model) in enumerate(by_position)
     )
-    wl = ChipWorkload(
+    wl_manager = ChipWorkload(
         bound, values, record, until isa Symbol ? until : Int(until), 0, 0, false
     )
-    _each_bound(b -> _deliver_idle!(wl.values, b.routes, b), wl.bound)
-    return wl
+    _each_bound(b -> _deliver_idle!(wl_manager.values, b.routes, b), wl_manager.bound)
+    return wl_manager
 end
 
 """

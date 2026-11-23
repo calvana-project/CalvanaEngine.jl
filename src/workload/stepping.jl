@@ -22,12 +22,12 @@
 const _TIE = 1e-9
 
 """
-    _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64) -> Nothing
+    _step!(b::_Bound, wl_manager::ChipWorkload, steps_left::Int, dt::Float64) -> Nothing
 
 Write the values, holds and account of each of `b`'s *Entries* whose values have run out,
 serving their *Quanta* through the step at their frequencies.
 """
-function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
+function _step!(b::_Bound, wl_manager::ChipWorkload, steps_left::Int, dt::Float64)
     for e in eachindex(b.held)
         written = iszero(b.held[e])
         b.writing[e] = b.fresh[e] = written
