@@ -129,7 +129,7 @@ CalvanaEngine.Power.activity_type(::Union{_Steady,_SteadyBuilt}) = CMOSActivity
 CalvanaEngine.Workload.idle_activity(::_Steady) = CMOSActivity(0.0, 0.0, 0.0)
 CalvanaEngine.Workload.requirement_type(::_SteadyBuilt) = Seconds
 function CalvanaEngine.Power.instantiate(w::_Steady, setup)
-    return _SteadyBuilt(w, setup.stream, zeros(Int, length(setup.stream)), setup)
+    return _SteadyBuilt(w, setup.sequence, zeros(Int, length(setup.sequence)), setup)
 end
 CalvanaEngine.Workload.rewind!(w::_SteadyBuilt, e::Int) = (w.done[e]=0; w)
 function CalvanaEngine.Workload.next_quantum!(w::_SteadyBuilt, e::Int)

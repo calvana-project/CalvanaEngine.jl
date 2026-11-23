@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    validate_workload_model(w, nstreams::Integer=1) -> w
+    validate_workload_model(w, nsequences::Integer=1) -> w
 
 Check that `w`, a workload model or what one is built from, joins the workload model
-interface [`build_workload`](@ref) relies on, and return `w`: build it for `nstreams` sequences,
+interface [`build_workload`](@ref) relies on, and return `w`: build it for `nsequences` sequences,
 each read by two *Entries*, and call each of its methods once, on a setup made up for the purpose. It checks the interface, not the model: that each method exists,
 takes what the manager passes, and returns what the manager reads. Whether the values are
 right is for the model's tests.
@@ -31,7 +31,7 @@ Checked:
 Throws `ArgumentError` naming what failed. A method that throws on the inputs made up throws
 through this function unchanged.
 """
-function validate_workload_model(w, nstreams::Integer=1)
+function validate_workload_model(w, nsequences::Integer=1)
     fail(message) = throw(ArgumentError("`$(_as_written(typeof(w)))`: $(message)"))
     hasmethod(activity_type, Tuple{typeof(w)}) ||
         fail("add a method of `CalvanaEngine.Power.activity_type`")
@@ -43,7 +43,9 @@ function validate_workload_model(w, nstreams::Integer=1)
         "`idle_activity` gave a $(_as_written(typeof(idle))), not a $(_as_written(T)) or " *
         "`nothing`",
     )
-    setup = (; nstreams=Int(nstreams), stream=repeat(1:nstreams; inner=2), seed=UInt64(1))
+    setup = (;
+        nsequences=Int(nsequences), sequence=repeat(1:nsequences; inner=2), seed=UInt64(1)
+    )
     built = instantiate(w, setup)
     built isa AbstractWorkloadModel || fail(
         "`instantiate` returned a $(_as_written(typeof(built))), not an " *
@@ -66,7 +68,7 @@ function validate_workload_model(w, nstreams::Integer=1)
         "its barriers, $(_as_written(B)), are not tuples of conditions, `Pair{Int,Int}`, " *
         "`AllOf` or `AnyOf`",
     )
-    for e in 1:(2 * nstreams)
+    for e in 1:(2 * nsequences)
         quantum = next_quantum!(built, e)
         given =
             isnothing(quantum) ||

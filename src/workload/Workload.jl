@@ -87,10 +87,10 @@ it is returned as it is.
 An *Entry* is a cursor to the model: a reader of one of its sequences, which keeps its own
 position in it. `setup` holds:
 
-- **`nstreams`**, the number of `w`'s sequences: as many as it has where it holds a set
+- **`nsequences`**, the number of `w`'s sequences: as many as it has where it holds a set
   number, as a trace does, else the highest its *Streams* read, by default one per *Stream*,
   numbered in the order it was given them;
-- **`stream`**, each *Entry*'s sequence number, in the order of the *Entries*: several
+- **`sequence`**, each *Entry*'s sequence number, in the order of the *Entries*: several
   *Entries* may read one sequence, of one *Stream* on several clocks or of several *Streams*
   (`sequence` in [`build_workload`](@ref)), each at its own pace;
 - **`seed`**, a `UInt64` of `w`'s own, from which a workload that draws builds its generators.

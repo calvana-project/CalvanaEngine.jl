@@ -75,14 +75,14 @@ julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
 
 julia> trace = TraceData([[0.002 => busy, 0.0005 => quiet]]);
 
-julia> w = instantiate(trace, (; nstreams=1, stream=[1]));
+julia> w = instantiate(trace, (; nsequences=1, sequence=[1]));
 
 julia> q = next_quantum!(w, 1);
 
 julia> q.value, q.requirement    # 2 ms of busy, whatever the frequency
 (CMOSActivity(1.0e-9, 0.0, 0.0), CalvanaEngine.Workload.Seconds(0.002))
 
-julia> closed = instantiate(TraceData([[busy => Cycles(2e6)]]), (; nstreams=1, stream=[1]));
+julia> closed = instantiate(TraceData([[busy => Cycles(2e6)]]), (; nsequences=1, sequence=[1]));
 
 julia> next_quantum!(closed, 1).requirement    # 1 ms at 2 GHz, 2 ms at 1 GHz
 Cycles(2.0e6)
@@ -98,7 +98,7 @@ julia> table = Dict(:busy => CMOSActivity(1e-9, 0.0, 0.0), :quiet => CMOSActivit
 
 julia> trace = TraceData([[0.002 => :busy, 0.0005 => :quiet]], table; idle=table[:quiet]);
 
-julia> w = instantiate(trace, (; nstreams=1, stream=[1]));
+julia> w = instantiate(trace, (; nsequences=1, sequence=[1]));
 
 julia> next_quantum!(w, 1).value
 CMOSActivity(1.0e-9, 0.0, 0.0)
@@ -408,14 +408,14 @@ idle_activity(w::TraceReplay) = w.trace.idle
 _sequence_count(w::TraceData) = length(w.keys)
 
 function instantiate(w::TraceData, setup)
-    streams = length(w.keys)
-    setup.nstreams == streams || throw(
+    sequences = length(w.keys)
+    setup.nsequences == sequences || throw(
         ArgumentError(
-            "the trace has $(streams) sequence$(streams == 1 ? "" : "s") and is given " *
-            "$(setup.nstreams) to run; give it as many as it has",
+            "the trace has $(sequences) sequence$(sequences == 1 ? "" : "s") and is given " *
+            "$(setup.nsequences) to run; give it as many as it has",
         ),
     )
-    return TraceReplay(w, collect(Int, setup.stream), ones(Int, length(setup.stream)))
+    return TraceReplay(w, collect(Int, setup.sequence), ones(Int, length(setup.sequence)))
 end
 
 function next_quantum!(w::TraceReplay{S,R,B}, e::Int) where {S,R,B}

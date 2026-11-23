@@ -137,7 +137,7 @@ end
         w = RooflineKernels(
             [(ops=4e6, bytes=8e6, value), (ops=4e6, bytes=0.0, value)]; chip...
         )
-        setup = (; nstreams=1, stream=[1], seed=UInt64(0))
+        setup = (; nsequences=1, sequence=[1], seed=UInt64(0))
         replay = instantiate(w, setup)
         first_q, second_q = next_quantum!(replay, 1), next_quantum!(replay, 1)
         @test first_q.value.knee == 1.25e9 && first_q.requirement == Roofline(4e6, 4, 5e9)
@@ -158,7 +158,7 @@ end
             @test ran(run) == 80
             @test all(isfinite, rows(run).progress)
         end
-        setup = (; nstreams=1, stream=[1], seed=UInt64(0))
+        setup = (; nsequences=1, sequence=[1], seed=UInt64(0))
         q = next_quantum!(instantiate(copies, setup), 1)
         @test q.requirement == Seconds(8e-4) && q.value.knee == 0
     end

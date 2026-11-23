@@ -330,7 +330,7 @@ end
             fixture, [steady => [:COMPUTE => (multiclock=:link, idle=quiet), :MEMORY]]
         )
         b = only(wl_manager.bound)
-        @test (b.workload.setup.nstreams, b.workload.setup.stream) == (2, [1, 1, 2])
+        @test (b.workload.setup.nsequences, b.workload.setup.sequence) == (2, [1, 1, 2])
         @test only(entries(wl_manager)).clock == [1, 2, 1]
         @test b.waits.linked == [[1, 2], Int[]]                       # COMPUTE linked
         @test b.idle == [quiet, CMOSActivity(0.0, 0.0, 0.0)]          # the model's default
@@ -372,10 +372,10 @@ end
         @test [m.setup for m in by_hand] == [b.workload.setup for b in staged.bound]
         @test [m.model for m in by_hand] == [compute, memory]
         # By hand, a workload need not run every Stream.
-        @test only(_instantiate_on(fixture, [compute => [:MEMORY]])).setup.stream == [1]
+        @test only(_instantiate_on(fixture, [compute => [:MEMORY]])).setup.sequence == [1]
     end
 
-    @testset "a model is told its Entries' Streams and its seed, and nothing of the chip" begin
+    @testset "a model is told its Entries' sequences and its seed, and nothing of the chip" begin
         # A model was once handed each Entry's clock, nominal frequency, `multiclock` and idle
         # value, the manager's, which no model read.
         steady = _Steady(busy, [5, 5], 10)
@@ -383,8 +383,8 @@ end
             timed, [steady => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, seed=3
         )
         setup = only(staged.bound).workload.setup
-        @test keys(setup) == (:nstreams, :stream, :seed)
-        @test setup.stream == [1, 1, 2]    # COMPUTE on two clocks: two cursors of sequence 1
+        @test keys(setup) == (:nsequences, :sequence, :seed)
+        @test setup.sequence == [1, 1, 2]    # COMPUTE on two clocks: two cursors of sequence 1
     end
 
     @testset "at_end = :restart: an Entry starts its sequence again, the run going on" begin

@@ -392,14 +392,14 @@ idle_activity(w::SampleLibrary) = w.idle
 idle_activity(w::StochasticWorkload) = w.library.idle
 
 function instantiate(w::SampleLibrary{S,L,W,R,K}, setup) where {S,L,W,R,K}
-    n = Base.length(setup.stream)
+    n = Base.length(setup.sequence)
     # Every Entry reading a sequence starts from that sequence's seed, so they draw alike.
     master = R(something(w.seed, setup.seed))
-    seeds = [R(rand(master, UInt64)) for _ in 1:(setup.nstreams)]
-    start = [copy(seeds[setup.stream[e]]) for e in 1:n]
+    seeds = [R(rand(master, UInt64)) for _ in 1:(setup.nsequences)]
+    start = [copy(seeds[setup.sequence[e]]) for e in 1:n]
     return StochasticWorkload{S,L,W,R,K}(
         w,
-        collect(Int, setup.stream),
+        collect(Int, setup.sequence),
         [copy(x) for x in start],
         start,
         zeros(Int, n),

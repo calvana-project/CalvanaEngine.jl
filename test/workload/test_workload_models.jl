@@ -113,7 +113,7 @@ CalvanaEngine.Power.activity_type(::_TaggedSteps) = _Tagged
 CalvanaEngine.Workload.idle_activity(::_TaggedSteps) = _Tagged(0.0, "idle")
 CalvanaEngine.Workload.requirement_type(::_TaggedSteps) = Seconds
 function CalvanaEngine.Power.instantiate(::_TaggedSteps, setup)
-    return _TaggedSteps(zeros(Int, length(setup.stream)), collect(setup.stream))
+    return _TaggedSteps(zeros(Int, length(setup.sequence)), collect(setup.sequence))
 end
 CalvanaEngine.Workload.rewind!(w::_TaggedSteps, e::Int) = (w.done[e]=0; w)
 function CalvanaEngine.Workload.next_quantum!(w::_TaggedSteps, e::Int)
@@ -195,7 +195,7 @@ _Follower(lead, follow) = _Follower(lead, follow, Int[], Int[])
 
 function CalvanaEngine.Power.instantiate(w::_Follower, setup)
     return _Follower(
-        w.lead, w.follow, collect(Int, setup.stream), zeros(Int, length(setup.stream))
+        w.lead, w.follow, collect(Int, setup.sequence), zeros(Int, length(setup.sequence))
     )
 end
 CalvanaEngine.Power.activity_type(::_Follower) = CMOSActivity
@@ -287,7 +287,7 @@ end
 
     @testset "TraceReplay: phases in order, then the end" begin
         @test events([0.003 => busy, 0.002 => quiet]) == [(3, busy.ceq), (2, quiet.ceq)]
-        w = instantiate(TraceData([[0.003 => busy]]), (; nstreams=1, stream=[1]))
+        w = instantiate(TraceData([[0.003 => busy]]), (; nsequences=1, sequence=[1]))
         @test requirement_type(w) === Seconds
     end
 
@@ -370,7 +370,7 @@ end
 
     @testset "TraceReplay: an Entry rewound gives its sequence again" begin
         w = instantiate(
-            TraceData([[0.002 => busy, 0.001 => quiet]]), (; nstreams=1, stream=[1])
+            TraceData([[0.002 => busy, 0.001 => quiet]]), (; nsequences=1, sequence=[1])
         )
         draw() = [next_quantum!(w, 1) for _ in 1:3]
         before = draw()
@@ -761,7 +761,7 @@ end
         first_run = dry_run(library, [1], [[1, 2]]; F, given...)
         (trace,) = as_trace(first_run)
         @test length(trace.keys) == 1 &&
-            requirement_type(instantiate(trace, (; nstreams=1, stream=[1, 1]))) ==
+            requirement_type(instantiate(trace, (; nsequences=1, sequence=[1, 1]))) ==
               Union{Cycles,Seconds}
         @test run(trace, F) == only(history(first_run))
         # At other frequencies its cycles are retimed, as the library's own would be.
@@ -1027,7 +1027,7 @@ end
 
     @testset "TraceData of Quanta asks for the kinds it holds; a bad amount is refused" begin
         kinds(streams) = requirement_type(
-            instantiate(TraceData(streams), (; nstreams=length(streams), stream=[1]))
+            instantiate(TraceData(streams), (; nsequences=length(streams), sequence=[1])),
         )
         @test kinds([[busy => Cycles(1e6)]]) === Cycles
         @test kinds([[busy => Seconds(1e-3)]]) === Seconds
@@ -1268,7 +1268,7 @@ end
         steps, period = 600, 7
         F(k) = (0.6e9, 1.0e9, 2.0e9, 1.3e9)[mod(k ÷ period, 4) + 1]
         exact, progress, kinds = _served_exactly(
-            instantiate(both, (; nstreams=1, stream=[1], seed=UInt64(0))),
+            instantiate(both, (; nsequences=1, sequence=[1], seed=UInt64(0))),
             F,
             steps,
             1e-3,
@@ -1305,7 +1305,7 @@ end
             ];
             mix=[2 => 1.0],
         )
-        built = instantiate(mixed, (; nstreams=1, stream=[1], seed=UInt64(3)))
+        built = instantiate(mixed, (; nsequences=1, sequence=[1], seed=UInt64(3)))
         quanta = [next_quantum!(built, 1) for _ in 1:200]
         @test all(quanta) do (value, requirement)
             if requirement isa Cycles
@@ -1320,7 +1320,9 @@ end
 
     @testset "a library asks for the kinds its samples ask for, and no other" begin
         kinds(samples) = requirement_type(
-            instantiate(SampleLibrary(samples), (; nstreams=1, stream=[1], seed=UInt64(1))),
+            instantiate(
+                SampleLibrary(samples), (; nsequences=1, sequence=[1], seed=UInt64(1))
+            ),
         )
         cycles = (value=busy, cycles=exactly(1e6), weight=exactly(1.0))
         seconds = (value=quiet, seconds=exactly(1e-3), weight=exactly(1.0))
@@ -1370,7 +1372,7 @@ end
         )
         @test rows(run(9), 1) == rows(run(9), 1)
         @test rows(run(9), 1) != rows(run(10), 1)
-        built = instantiate(w, (; nstreams=1, stream=[1, 1], seed=UInt64(9)))
+        built = instantiate(w, (; nsequences=1, sequence=[1, 1], seed=UInt64(9)))
         draw() = [next_quantum!(built, 1) for _ in 1:6]
         first_pass = draw()
         @test isnothing(last(first_pass)) && all(!isnothing, first_pass[1:5])
@@ -1395,7 +1397,7 @@ end
         free = SampleLibrary(library; idle=quiet)
         @test rows_of(free; seed=1) != rows_of(free; seed=2)
         twister = SampleLibrary(library; idle=quiet, seed=4, generator=MersenneTwister)
-        built = instantiate(twister, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(twister, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test built.rng isa Vector{MersenneTwister}
         @test rows_of(twister; seed=1) == rows_of(twister; seed=2)
     end
@@ -1440,7 +1442,7 @@ end
 
     @testset "any distribution `rand` draws from and `minimum` bounds is taken" begin
         w = SampleLibrary([(value=busy, cycles=_Exactly(2e6), weight=_Exactly(1.0))])
-        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(w, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test next_quantum!(built, 1) == (busy => Cycles(2e6))
     end
 
@@ -1481,10 +1483,10 @@ end
 
     @testset "a weight needs only `rand`, an amount also a finite `minimum` and `maximum`" begin
         w = SampleLibrary([(value=busy, cycles=exactly(2e6), weight=_Unbounded())])
-        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(w, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test next_quantum!(built, 1) == (busy => Cycles(2e6))
         w = SampleLibrary([(value=busy, cycles=exactly(2e6), weight=_Above(1.0))])
-        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(w, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test next_quantum!(built, 1) == (busy => Cycles(2e6))
         @test_throws "can be Inf" SampleLibrary([(
             value=busy, cycles=_Above(1e6), weight=exactly(1.0)
@@ -1496,7 +1498,7 @@ end
         # drawing from a number; a number of cycles or seconds was refused, having no
         # `minimum`; and beside a ShapedGaussian it would have been a second type.
         fixed = SampleLibrary([(value=busy, seconds=1e-3, weight=1.0)])
-        built = instantiate(fixed, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(fixed, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test next_quantum!(built, 1) == (busy => Seconds(1e-3))
         around = ShapedGaussian(; mean=2e6, bound=1e6, tightness=0.5)
         mixed = SampleLibrary(
@@ -1705,7 +1707,7 @@ end
         @test untyped.keys == empty_beside.keys
         @test run([[]], [1], [[1]]; at_end=:restart, until=3).now == 0
         @test requirement_type(
-            instantiate(TraceData([[]]; idle=quiet), (; nstreams=1, stream=[1]))
+            instantiate(TraceData([[]]; idle=quiet), (; nsequences=1, sequence=[1]))
         ) === Seconds
         @test_throws "the trace holds no Quantum and no idle value" TraceData([[]])
     end

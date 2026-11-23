@@ -368,7 +368,7 @@ the model, a reader of one sequence; which *Stream* it feeds, its clock, nominal
 `multiclock` and idle value are the manager's.
 """
 function _model_setup(setup::NamedTuple)
-    return (; nstreams=setup.nsequences, stream=setup.sequence, setup.seed)
+    return (; setup.nsequences, setup.sequence, setup.seed)
 end
 
 """
