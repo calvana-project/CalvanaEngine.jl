@@ -70,5 +70,7 @@ julia> round.(T .- 298.15; sigdigits=3)
 function steady_state(thermal::ChipThermal, P::AbstractVector, T_boundary::AbstractVector)
     # At a steady state ẋ = 0, so A x = -(B_power P + B_boundary T_b).
     x = -(thermal.A \ (thermal.B_power * P + thermal.B_boundary * T_boundary))
+    # The result is laid out as the simulation's temperature vector, every Tile by number, the
+    # states then the Boundary Tiles, so what reads or plots one reads this.
     return [x; T_boundary]
 end
