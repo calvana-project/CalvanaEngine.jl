@@ -4,11 +4,11 @@
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile
-using CalvanaEngine.Catalog: align, layername, leafpath, tiles
+using CalvanaEngine.Catalog: align, describe, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
     Selection, activities, clock_domain, domain_of, power_model, select, voltage_domain
-using CalvanaEngine.Vocabulary: ActivityName, VoltageDomain, declared_symbols
+using CalvanaEngine.Vocabulary: ActivityName, ClockDomain, VoltageDomain, declared_symbols
 using Test
 
 @testset "catalog" begin
@@ -58,6 +58,16 @@ using Test
     @testset "the names a compiled chip declares, sorted, as its codes number them" begin
         @test declared_symbols(catalog, ActivityName) == [:COMPUTE, :IO, :SPARE]
         @test declared_symbols(catalog, VoltageDomain) == [:VC_CORE, :VC_IO, :VC_SPARE]
+    end
+
+    @testset "describe writes a code as its name, its kind and the code, for a message" begin
+        @test describe(catalog, ActivityName, 2) == "IO (Activity 2)"
+        @test describe(catalog, VoltageDomain, 1) == "VC_CORE (voltage domain 1)"
+        @test describe(catalog, ClockDomain, 1) == "CLK (clock domain 1)"
+        # With no catalog, or a code the chip does not declare, only the kind and the code.
+        @test describe(nothing, ActivityName, 2) == "Activity 2"
+        @test describe(catalog, ActivityName, 4) == "Activity 4"
+        @test describe(catalog, ActivityName, 0) == "Activity 0"
     end
 
     @testset "tiles by path, read from the root with or without its slash" begin

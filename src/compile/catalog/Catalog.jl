@@ -38,4 +38,7 @@ public CompiledCatalog
 # --- questions by name ------------------------------------------------------------------
 public tiles, leafpath, layername, align
 
+# `describe` is used by `Workload` and is not public: it is the one place that writes a code
+# as a name in a message, kept internal until a caller outside the package asks for it.
+
 end # module Catalog

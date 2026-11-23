@@ -221,7 +221,7 @@ function dry_run(
     _check_frequencies(F)
     _check_until(until)
     (; streams, settings, setups) = _prepare(
-        chip, power_models_by_code, workloads, multiclock, at_end, seed
+        chip, power_models_by_code, workloads, multiclock, at_end, seed, nothing
     )
     codes = [code for stream in streams for code in stream]
     clocks = [

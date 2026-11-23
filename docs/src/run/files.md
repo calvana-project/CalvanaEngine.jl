@@ -321,7 +321,9 @@ a value table, or as the value's fields.
 
 Everything is checked as the run is set up. While it runs, only a *Stream* repeating faster than
 a step can resolve is refused. Errors met reading the files name the file and the item; those
-met by `align` and `workload` name a *Stream* by its *Activity*'s code, the names sorted.
+met by `align` name the *Activity*, and those met by `workload` write it as `IO (Activity 2)`.
+`load_setup` gives `workload` the catalog that names it; called by hand, `workload` takes
+`catalog=` for that, and without it writes `Activity 2`, the code, the names sorted.
 
 | When | Checked |
 |---|---|

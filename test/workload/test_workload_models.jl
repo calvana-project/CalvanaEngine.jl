@@ -426,7 +426,7 @@ end
         )
         next_input!(quiet_power, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
         @test all(==(quiet), first(activity_values(quiet_power)))
-        @test_throws "the Streams 1, 2 have no idle value" _workload_on(
+        @test_throws "the Streams of Activity 1, Activity 2 have no idle value" _workload_on(
             fixture, [_Empty() => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
     end
@@ -474,10 +474,10 @@ end
         )
         h = only(history(run))
         @test h.ceq[h.entry .== 1] == h.ceq[h.entry .== 2] == [busy.ceq, quiet.ceq]
-        @test_throws "the Stream 2 reads sequence 3, and its workload has 2" dry_run(
+        @test_throws "the Stream of Activity 2 reads sequence 3, and its workload has 2" dry_run(
             trace, [1, 2 => (sequence=3,)], [[1], [1]]; given...
         )
-        @test_throws "the Stream 1's `sequence` is 0" dry_run(
+        @test_throws "the `sequence` of the Stream of Activity 1 is 0" dry_run(
             trace, [1 => (sequence=0,), 2], [[1], [1]]; given...
         )
     end
@@ -526,7 +526,7 @@ end
 
     @testset "a `sequence` that is not a whole number from 1 is refused" begin
         trace = TraceData([[0.002 => busy]]; idle=quiet)
-        @test_throws "the Stream 1's `sequence` is 1.5" dry_run(
+        @test_throws "the `sequence` of the Stream of Activity 1 is 1.5" dry_run(
             trace, [1 => (sequence=1.5,)], [[1]]; F=[2e9], dt=1e-3, steps=2
         )
     end
@@ -542,7 +542,7 @@ end
         fixture = _workload_power()
         (; chip_power) = fixture
         trace = TraceData([[0.004 => busy]]; idle=quiet)
-        @test_throws "the Stream 2 reads sequence 2, and its workload has 1" _workload_on(
+        @test_throws "the Stream of Activity 2 reads sequence 2, and its workload has 1" _workload_on(
             fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
     end
@@ -717,7 +717,7 @@ end
         # It got no Entry with nothing said: its values reached no power, and a barrier on it
         # passed at once.
         trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
-        no_entry = r"the Streams 2 are on no clock domain and get no Entry"
+        no_entry = r"the Streams of Activity 2 are on no clock domain and get no Entry"
         @test_logs (:warn, no_entry) dry_run(
             trace, [1, 2], [[1], Int[]]; F=[1e9], dt=1e-3, steps=3
         )

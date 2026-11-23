@@ -120,7 +120,8 @@ The walk through at the end of this page builds one.
   the stage a *Stream* is its *Activity*'s code.
   [`workload`](@ref CalvanaEngine.Workload.workload) takes the chip, the power models by code
   and the aligned pairs, and refuses an *Activity* that drives dynamic *Channels* and no
-  workload runs.
+  workload runs. Given the `catalog` it was compiled with, which it reads for names alone,
+  it writes an error as `IO (Activity 2)`; without it, as `Activity 2`.
 - **An *Entry* is one *Stream* on one clock domain.** A workload's progress may follow the
   frequency, so a *Stream* whose *Tiles* are in two clock domains has two *Entries*, and
   `multiclock` says how they run: `:duplicate`, each at its own pace, or `:link`, waiting for

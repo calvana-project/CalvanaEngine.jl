@@ -192,7 +192,7 @@ end
     end
 
     @testset "an Activity driving dynamic Channels and run by none is refused, by code" begin
-        @test_throws "the Streams 2 are run by no workload, and drive tiles with a dynamic " *
+        @test_throws "the Streams of Activity 2 are run by no workload, and drive tiles with a dynamic " *
             "power model" _workload_on(
             fixture, [_Steady(busy, [5], 10) => [:COMPUTE]]; multiclock=:duplicate
         )
@@ -208,7 +208,7 @@ end
         unfed = [_Steady(busy, [5, 5], 10) => [:COMPUTE, :MEMORY]]
         @test _workload_on(spare, unfed; multiclock=:duplicate) isa ChipWorkload
         fed = [_Steady(busy, [5, 5, 5], 10) => [:COMPUTE, :MEMORY, :SPARE]]
-        wl_manager = @test_logs (:warn, r"the Streams 3 are on no clock domain") _workload_on(
+        wl_manager = @test_logs (:warn, r"the Streams of Activity 3 are on no clock domain") _workload_on(
             spare, fed; multiclock=:duplicate
         )
         @test only(entries(wl_manager)).stream == [1, 1, 2]
@@ -223,7 +223,7 @@ end
         )
         spare = @test_logs (:warn, r"`:SPARE`") _workload_power(; document)
         pairs = [_Steady(busy, [5, 5], 2) => [:COMPUTE, :MEMORY], _Never() => [:SPARE]]
-        wl_manager = @test_logs (:warn, r"the Streams 3 are on no clock domain") _workload_on(
+        wl_manager = @test_logs (:warn, r"the Streams of Activity 3 are on no clock domain") _workload_on(
             spare, pairs; multiclock=:duplicate
         )
         @test next_input!(wl_manager, F, V, 100, dt) == 5    # the first workload's pace alone
@@ -247,22 +247,64 @@ end
         )
     end
 
+    @testset "a catalog names the Activities and clock domains an error is about" begin
+        bare = TraceData([[0.002 => busy], [0.002 => busy]])
+        named = (; catalog=fixture.catalog)
+        @test_throws "the Streams of COMPUTE (Activity 1), MEMORY (Activity 2) have no idle value" _workload_on(
+            fixture, [bare => [:COMPUTE, :MEMORY]]; named..., multiclock=:duplicate
+        )
+        steady = _Steady(busy, [5, 5], 10)
+        @test_throws "the Streams of COMPUTE (Activity 1) (on CA (clock domain 1), CB (clock domain 2)) run on more than one clock" _workload_on(
+            fixture, [steady => [:COMPUTE, :MEMORY]]; named...
+        )
+        @test_throws "MEMORY (Activity 2)'s `multiclock` is :spread" _workload_on(
+            fixture,
+            [steady => [:COMPUTE => (multiclock=:link,), :MEMORY => (multiclock=:spread,)]];
+            named...,
+        )
+        @test_throws "the Streams of MEMORY (Activity 2) are run by no workload" _workload_on(
+            fixture, [steady => [:COMPUTE]]; named..., multiclock=:duplicate
+        )
+        switched = _workload_power(_Switch())
+        @test_throws "the Stream of MEMORY (Activity 2) drives _Switch" _workload_on(
+            switched,
+            [steady => [:COMPUTE, :MEMORY]];
+            catalog=switched.catalog,
+            multiclock=:duplicate,
+        )
+        @test_throws "the `sequence` of the Stream of COMPUTE (Activity 1) is 0" _workload_on(
+            fixture, [steady => [:COMPUTE => (sequence=0,), :MEMORY]]; named...
+        )
+    end
+
+    @testset "a catalog of another chip is refused, and changes nothing else" begin
+        other = _workload_power()
+        steady = _Steady(busy, [5, 5], 10)
+        pairs = [steady => [:COMPUTE => (multiclock=:duplicate,), :MEMORY]]
+        @test_throws "the catalog was compiled with another chip" _workload_on(
+            fixture, pairs; catalog=other.catalog
+        )
+        with = _workload_on(fixture, pairs; catalog=fixture.catalog)
+        without = _workload_on(fixture, pairs)
+        @test next_input!(with, F, V, 100, dt) == next_input!(without, F, V, 100, dt)
+    end
+
     @testset "a Stream on two clocks needs multiclock" begin
         steady = _Steady(busy, [5, 5], 10)
-        @test_throws "the Streams 1 (clock domains 1, 2) run on more than one clock" _workload_on(
+        @test_throws "the Streams of Activity 1 (on clock domain 1, clock domain 2) run on more than one clock" _workload_on(
             fixture, [steady => [:COMPUTE, :MEMORY]]
         )
         @test_throws "the default `multiclock` is :spread; give one of :duplicate, :link" _workload_on(
             fixture, [steady => [:COMPUTE, :MEMORY]]; multiclock=:spread
         )
-        @test_throws "Stream 1's `multiclock` is :spread" _workload_on(
+        @test_throws "Activity 1's `multiclock` is :spread" _workload_on(
             fixture, [steady => [:COMPUTE => (multiclock=:spread,), :MEMORY]]
         )
     end
 
     @testset "a power model reading another Activity type is refused, naming both" begin
         switched = _workload_power(_Switch())
-        @test_throws "the Stream 2 drives _Switch, which reads _SwitchActivity; its " *
+        @test_throws "the Stream of Activity 2 drives _Switch, which reads _SwitchActivity; its " *
             "workload writes CMOSActivity; give the Stream a workload that writes what " *
             "its model reads: its values of that type, or its labels with a table of " *
             "that type" _workload_on(
@@ -286,10 +328,10 @@ end
 
     @testset "every Stream needs an idle value, its own or its workload's" begin
         bare = TraceData([[0.002 => busy], [0.002 => busy]])
-        @test_throws "the Streams 1, 2 have no idle value" _workload_on(
+        @test_throws "the Streams of Activity 1, Activity 2 have no idle value" _workload_on(
             fixture, [bare => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
-        @test_throws "the Streams 2 have no idle value" _workload_on(
+        @test_throws "the Streams of Activity 2 have no idle value" _workload_on(
             fixture, [bare => [:COMPUTE => (idle=quiet,), :MEMORY]]; multiclock=:link
         )
         trace = TraceData([[0.002 => busy], [0.002 => busy]]; idle=quiet)
@@ -300,13 +342,13 @@ end
 
     @testset "an idle value of the wrong type, or a setting of no name, is refused" begin
         steady = _Steady(busy, [5, 5], 10)
-        @test_throws "the idle value of Stream 1 is a _SwitchActivity, its workload writes " *
+        @test_throws "the idle value of the Stream of Activity 1 is a _SwitchActivity, its workload writes " *
             "CMOSActivity" _workload_on(
             fixture,
             [steady => [:COMPUTE => (idle=_SwitchActivity(1e-9),), :MEMORY]];
             multiclock=:link,
         )
-        @test_throws "the Stream 1 is given `idel`; a Stream's settings are" _workload_on(
+        @test_throws "the Stream of Activity 1 is given `idel`; a Stream's settings are" _workload_on(
             fixture, [steady => [:COMPUTE => (idel=quiet,), :MEMORY]]; multiclock=:duplicate
         )
     end

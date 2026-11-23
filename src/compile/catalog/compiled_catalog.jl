@@ -406,6 +406,36 @@ function declared_symbols(
 end
 
 """
+    describe(catalog, T, code::Integer) -> String
+
+Return the name of the code `code` among the names of type `T` in the chip of `catalog`,
+with its kind and code, for a message: `IO (Activity 2)`, `CLK_MEM (clock domain 2)`. `T` is
+`ActivityName`, `ClockDomain`, `VoltageDomain`, `PowerModelType` or `Class`. Where `catalog`
+is `nothing`, or declares no name of that code, only the kind and the code: `Activity 2`.
+"""
+function describe(
+    catalog::CompiledCatalog, ::Type{T}, code::Integer
+) where {T<:AbstractTypedSymbol}
+    names = declared_symbols(catalog, T)
+    checkbounds(Bool, names, code) || return describe(nothing, T, code)
+    return "$(names[code]) ($(_kind(T)) $(code))"
+end
+function describe(::Nothing, ::Type{T}, code::Integer) where {T<:AbstractTypedSymbol}
+    return "$(_kind(T)) $(code)"
+end
+
+"""
+    _kind(T::Type{<:AbstractTypedSymbol}) -> String
+
+Return the words for the kind of name `T` holds, as a message writes them.
+"""
+_kind(::Type{ActivityName}) = "Activity"
+_kind(::Type{ClockDomain}) = "clock domain"
+_kind(::Type{VoltageDomain}) = "voltage domain"
+_kind(::Type{PowerModelType}) = "power model"
+_kind(::Type{Class}) = "class"
+
+"""
     _unknown_path(catalog::CompiledCatalog, path::NodePath) -> String
 
 Return the message for an absolute `path` that names no *Node* of `catalog`: the deepest

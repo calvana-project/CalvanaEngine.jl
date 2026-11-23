@@ -213,6 +213,10 @@ end
         memory = TraceData([[0.003 => busy]]; idle=CMOSActivity(1e-10, 0.0, 0.0))
         # The scenario feeds COMPUTE only; MEMORY drives power, so it needs a workload.
         @test_throws ArgumentError load_setup(_files(folder)...)
+        # The error names the Activity: a setup made from files has the catalog.
+        @test_throws "the Streams of MEMORY (Activity 2) are run by no workload" load_setup(
+            _files(folder)...
+        )
         setup = load_setup(_files(folder)...; workloads=[memory => [:MEMORY]])
         @test startswith(sprint(show, setup.wl_manager), "ChipWorkload: 2 workloads")
         @test_throws "listed more than once" load_setup(
