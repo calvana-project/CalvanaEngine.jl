@@ -5,25 +5,22 @@ using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Catalog: align_power_models
 using CalvanaEngine.Compile: compile_chip, nstates, ntiles
-using CalvanaEngine.Power: dynamic_map, static_map
-using CalvanaEngine.Thermal: build_thermal, steady_state
+using CalvanaEngine.Power: NoStatic, PowerModel, dynamic_map, static_map
+using CalvanaEngine.Thermal: ChipThermal, build_thermal, steady_state
 using CalvanaEngine.Simulation:
-    BackwardEuler,
-    CalvanaDefault,
-    CrankNicolson,
-    DiscreteThermal,
-    ForwardEuler,
-    ZeroOrderHold,
-    discretize
-using CalvanaEngine.Simulation: _advance!, _held_input!
-using LinearAlgebra: Diagonal, norm
+    BackwardEuler, CalvanaDefault, CrankNicolson, ForwardEuler, ZeroOrderHold, discretize
+using CalvanaEngine.Simulation: _advance!, _gershgorin, _held_input!
+using LinearAlgebra: Diagonal, eigvals, norm
+using SparseArrays: SparseMatrixCSC
 using Random: Xoshiro
 using Test
 
 # A die of `k × k` cores, each cut in four, on a copper sink through a paste, the sink cut in
 # four, the air above it at a fixed temperature: stiff, the die fast and the sink slow.
 function _stacked(k)
-    blocks = join(("      - {block: C_$(i)_$(j)}" for i in 1:k for j in 1:k), "\n")
+    blocks = join(
+        ("      - {block: C_$(i)_$(j), activity: COMPUTE}" for i in 1:k for j in 1:k), "\n"
+    )
     sites = join(
         (
             "      - {path: /S0/C_$(i)_$(j), footprint: [$(2i - 2), $(2j - 2), $(2i), " *
@@ -32,7 +29,11 @@ function _stacked(k)
         "\n",
     )
     description = parse_config("""
-        vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
+        vocabulary:
+          voltage_domains: [VDD]
+          clock_domains: [CLK]
+          power_models: [default]
+          activities: [COMPUTE]
         materials:
           silicon: {conductivity: 150, density: 2330, specific_heat: 700}
           copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -65,7 +66,7 @@ function _stacked(k)
         """)
     (; chip, catalog) = compile_chip(description, floorplan)
     chip_power = build_power(chip, align_power_models(catalog, power_model_library()))
-    return (; chip, thermal=build_thermal(chip), chip_power)
+    return (; chip, catalog, thermal=build_thermal(chip), chip_power)
 end
 
 """The exact step of `thermal` at `dt`, from the exponential of the augmented matrix."""
@@ -96,8 +97,11 @@ function _allocated(discrete, x, p, s, T_b)
            (@allocated _advance!(x_next, discrete, x, u, s, w))
 end
 
+# Every bound below is the figure measured on 2026-11-23 times one margin of 10: ZOH against
+# the exponential 9.7e-13; each sparse method against its formula 2.3e-13 at most; masked ZOH on
+# a uniform temperature 9.1e-13; a step from the steady state 8.5e-13 at most, masked 1.0e-8.
 @testset "discretization" begin
-    (; chip, thermal, chip_power) = _stacked(2)
+    (; chip, catalog, thermal, chip_power) = _stacked(2)
     n, N = nstates(chip), ntiles(chip)
     D, S = dynamic_map(chip_power), static_map(chip_power)
     rng = Xoshiro(1)
@@ -118,7 +122,7 @@ end
         got = _step(
             discretize(thermal, chip_power, 1e-4; method=ZeroOrderHold()), x, p, s, T_b
         )
-        @test norm(got - expected, Inf) < 1e-9
+        @test norm(got - expected, Inf) < 9.7e-12
     end
 
     @testset "each sparse method takes the step its formula says" begin
@@ -139,25 +143,36 @@ end
         )
         for (method, step) in expected
             got = _step(discretize(thermal, chip_power, dt; method), x, p, s, T_b)
-            @test norm(got - step, Inf) < 1e-9
+            @test norm(got - step, Inf) < 2.3e-12
         end
     end
 
-    # The bounds below are the figures measured on 2026-11-23 times one margin of 10:
-    # a step from the steady state moved it by at most 7.4e-13 K, and by 1.2e-8 K masked.
     @testset "every method keeps the steady state at a constant power, masked to within its drop" begin
         T = steady_state(thermal, D * p + S * s, T_b)
         for method in methods
             discrete = discretize(thermal, chip_power, 1e-4; method)
             moved = norm(_step(discrete, T[1:n], p, s, T_b) - T[1:n], Inf)
-            @test moved < (method == ZeroOrderHold(; mask=true) ? 1.2e-7 : 7.4e-12)
+            @test moved < (method == ZeroOrderHold(; mask=true) ? 1.0e-7 : 8.5e-12)
         end
     end
 
     @testset "masked ZeroOrderHold keeps a uniform temperature uniform with no power" begin
         discrete = discretize(thermal, chip_power, 1e-5; method=ZeroOrderHold(; mask=true))
         uniform = fill(318.15, n)
-        @test _step(discrete, uniform, zero(p), zero(s), T_b) ≈ uniform atol = 1e-11
+        @test norm(_step(discrete, uniform, zero(p), zero(s), T_b) - uniform, Inf) < 9.1e-12
+    end
+
+    @testset "masked ZeroOrderHold stores its step sparse, every conducting pair kept" begin
+        # A tolerance of half the diagonal drops every entry the rule allows to drop, so what
+        # stays besides the diagonal is the conducting pairs, kept below it.
+        discrete = discretize(
+            thermal, chip_power, 1e-4; method=ZeroOrderHold(; mask=true, rtol=0.5)
+        )
+        R = parent(discrete.R)
+        @test R isa SparseMatrixCSC
+        @test length(R.nzval) < n^2
+        A = thermal.A
+        @test all(!iszero(discrete.R[i, j]) for i in 1:n, j in 1:n if !iszero(A[i, j]))
     end
 
     # A method of order k errs by dt^(k+1) in one step, so halving dt divides the error by 4
@@ -175,22 +190,30 @@ end
         end
     end
 
-    @testset "CalvanaDefault picks by the states and dt" begin
+    @testset "the Gershgorin bound is never below the fastest rate" begin
+        @test _gershgorin(thermal) >= maximum(-real(eigvals(Matrix(thermal.A))))
+    end
+
+    @testset "CalvanaDefault picks by the states, and by dt either side of 2 over the bound" begin
         @test discretize(thermal, chip_power, 1e-4).method == ZeroOrderHold(; mask=true)
         sparse_only = CalvanaDefault(; dense_states=0)
         chosen(dt) = discretize(thermal, chip_power, dt; method=sparse_only).method
-        @test chosen(1e-7) == ForwardEuler()
-        @test chosen(1e-4) == CrankNicolson()
-        @test chosen(1.0) == BackwardEuler()
+        bound = 2 / maximum(sum(abs, thermal.A; dims=2))
+        @test chosen(0.99 * 0.01 * bound) == ForwardEuler()
+        @test chosen(1.01 * 0.01 * bound) == CrankNicolson()
+        @test chosen(0.99 * bound) == CrankNicolson()
+        @test chosen(1.01 * bound) == BackwardEuler()
     end
 
     @testset "a step past the bound is warned of, for the methods it harms" begin
-        @test_logs (:warn, r"may grow without bound") discretize(
+        @test_logs (:warn, r"may grow instead of decaying") discretize(
             thermal, chip_power, 1.0; method=ForwardEuler()
         )
         @test_logs (:warn, r"may oscillate as they decay") discretize(
             thermal, chip_power, 1.0; method=CrankNicolson()
         )
+        @test_logs discretize(thermal, chip_power, 1e-7; method=ForwardEuler())
+        @test_logs discretize(thermal, chip_power, 1e-7; method=CrankNicolson())
         @test_logs discretize(thermal, chip_power, 1.0; method=BackwardEuler())
         @test_logs discretize(thermal, chip_power, 1.0; method=ZeroOrderHold())
     end
@@ -202,12 +225,34 @@ end
         end
     end
 
-    @testset "the fingerprint follows what was discretized" begin
-        a = discretize(thermal, chip_power, 1e-4; method=CrankNicolson()).fingerprint
+    @testset "the fingerprint follows what was discretized, not which objects" begin
+        fingerprint(method=CrankNicolson(); dt=1e-4, t=thermal, c=chip_power) =
+            discretize(t, c, dt; method).fingerprint
+        a = fingerprint()
         @test length(a) == 64
-        @test a == discretize(thermal, chip_power, 1e-4; method=CrankNicolson()).fingerprint
-        @test a != discretize(thermal, chip_power, 2e-4; method=CrankNicolson()).fingerprint
-        @test a != discretize(thermal, chip_power, 1e-4; method=BackwardEuler()).fingerprint
+        rebuilt = _stacked(2)
+        @test a == fingerprint(; t=rebuilt.thermal, c=rebuilt.chip_power)
+        @test a != fingerprint(; dt=2e-4)
+        @test a != fingerprint(BackwardEuler())
+        @test fingerprint(ZeroOrderHold()) != fingerprint(ZeroOrderHold(; mask=true))
+        heavier = ChipThermal(
+            thermal.A, thermal.B_power, thermal.B_boundary, 1.01 .* thermal.capacity, chip
+        )
+        @test a != fingerprint(; t=heavier)
+        cmos = power_model_library()[:default]
+        library = Dict{Symbol,PowerModel}(:default => PowerModel(cmos.dynamic, NoStatic()))
+        no_leakage = build_power(chip, align_power_models(catalog, library))
+        @test a != fingerprint(; c=no_leakage)
+    end
+
+    @testset "the step functions leave the model as it was, so simulations may share it" begin
+        discrete = discretize(thermal, chip_power, 1e-4; method=CrankNicolson())
+        before = deepcopy((
+            discrete.R, discrete.G_dynamic, discrete.G_static, discrete.G_boundary
+        ))
+        _step(discrete, x, p, s, T_b)
+        @test before ==
+            (discrete.R, discrete.G_dynamic, discrete.G_static, discrete.G_boundary)
     end
 
     @testset "a thermal model and a power of different chips are refused" begin

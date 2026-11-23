@@ -4,9 +4,9 @@
 """
     Simulation
 
-Steps a chip's thermal model, with its power and its workload: [`discretize`](@ref) turns a
-[`ChipThermal`](@ref CalvanaEngine.Thermal.ChipThermal) into a [`DiscreteThermal`](@ref) at a
-fixed step, by one of the discretizations this module ships.
+Turns a chip's thermal model into steps: [`discretize`](@ref) makes a
+[`ChipThermal`](@ref CalvanaEngine.Thermal.ChipThermal) a [`DiscreteThermal`](@ref) at a fixed
+step, by one of the *Discretizations* this module ships.
 
 | File | Holds |
 |---|---|
@@ -32,8 +32,8 @@ using ..Power: ChipPower, dynamic_map, static_map
     DENSE_STATES
 
 The largest number of states [`CalvanaDefault`](@ref) discretizes densely, and past which
-[`discretize`](@ref) warns of a [`ZeroOrderHold`](@ref): 2,000, where a dense build takes
-seconds and its matrices some 32 MB each.
+[`discretize`](@ref) warns of a [`ZeroOrderHold`](@ref): a dense build there takes seconds and
+its matrices some 32 MB each.
 """
 const DENSE_STATES = 2_000
 

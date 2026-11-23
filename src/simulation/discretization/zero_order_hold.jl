@@ -4,7 +4,7 @@
 """
     ZeroOrderHold(; mask=false, rtol=1e-7, atol=1e-9)
 
-The exact discretization of a model whose inputs are held through each step:
+The exact *Discretization* of a model whose inputs are held through each step:
 `x₊ = exp(A dt) x + ∫₀^dt exp(A τ) dτ B u`. No error for a power held through the step; dense
 matrices, `n²` memory for `n` states, and a build of one dense eigendecomposition, `n³`
 time: about half a second at a thousand states, and some twenty seconds at four thousand.
@@ -16,15 +16,9 @@ uniform. The stepping matrix is then stored sparse, for a cheaper step; the inpu
 stay dense. Note that a masked step keeps the steady state at a constant power only to within
 what it drops: on a stiff chip of 20 states at `dt = 1e-4`, about 1e-8 K.
 
-[`discretize`](@ref) warns past `2_000` states, the size [`CalvanaDefault`](@ref) leaves it at.
+[`discretize`](@ref) warns past $(DENSE_STATES) states, the size [`CalvanaDefault`](@ref)
+leaves it at.
 
-# Examples
-```jldoctest
-julia> using CalvanaEngine.Simulation: ZeroOrderHold
-
-julia> ZeroOrderHold(; mask=true)
-ZeroOrderHold(true, 1.0e-7, 1.0e-9)
-```
 """
 Base.@kwdef struct ZeroOrderHold <: AbstractDiscretization
     "Whether the stepping matrix's smallest entries are dropped, their weight kept."
@@ -42,7 +36,10 @@ function _step_matrices(method::ZeroOrderHold, thermal::ChipThermal, dt::Float64
     # in place of e^{λ dt}: one symmetric eigendecomposition, several times faster than the
     # exponential of the augmented matrix and the same to rounding.
     r = sqrt.(capacity)
-    λ, Q = eigen(Symmetric(Matrix(A) .* r ./ transpose(r)))
+    S = Matrix(A) .* r ./ transpose(r)
+    # S is symmetric up to rounding; the mean of the two triangles makes it exact, as the
+    # implicit methods make Γ.
+    λ, Q = eigen(Symmetric((S + transpose(S)) / 2))
     scaled(f) = (Q * Diagonal(f.(λ)) * transpose(Q)) ./ r .* transpose(r)
     Ad = scaled(l -> exp(l * dt))
     Φ = scaled(l -> iszero(l) ? dt : expm1(l * dt) / l)

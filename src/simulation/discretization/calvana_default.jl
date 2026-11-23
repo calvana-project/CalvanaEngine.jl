@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    CalvanaDefault(; dense_states=2_000, euler_share=0.01)
+    CalvanaDefault(; dense_states=$(DENSE_STATES), euler_share=0.01)
 
-The engine's default discretization: it picks one of the others from the chip's number of
+The engine's default *Discretization*: it picks one of the others from the chip's number of
 states `n` and the step `dt`, against `b = 2 / ρ̂`, with `ρ̂` a bound on the model's fastest
 rate that is never below it (so `b` never above the true limit):
 
@@ -16,13 +16,6 @@ rate that is never below it (so `b` never above the true limit):
 
 [`discretize`](@ref) records the method it picked.
 
-# Examples
-```jldoctest
-julia> using CalvanaEngine.Simulation: CalvanaDefault
-
-julia> CalvanaDefault()
-CalvanaDefault(2000, 0.01)
-```
 """
 Base.@kwdef struct CalvanaDefault <: AbstractDiscretization
     "The largest number of states discretized densely."

@@ -9,13 +9,6 @@ error proportional to `dt`. **Unstable past `2 / ρ`**, `ρ` the fastest rate of
 [`discretize`](@ref) warns where `dt` passes `2` over a bound on that rate, which may come a
 little before the true limit.
 
-# Examples
-```jldoctest
-julia> using CalvanaEngine.Simulation: ForwardEuler
-
-julia> ForwardEuler()
-ForwardEuler()
-```
 """
 struct ForwardEuler <: AbstractDiscretization end
 
@@ -32,13 +25,6 @@ The implicit first-order step `(Θ + dt Γ) x₊ = Θ x + dt Θ B u`, with `Θ` 
 `dt`. A step costs two sparse triangular solves, some four to twelve times a
 [`ForwardEuler`](@ref) step.
 
-# Examples
-```jldoctest
-julia> using CalvanaEngine.Simulation: BackwardEuler
-
-julia> BackwardEuler()
-BackwardEuler()
-```
 """
 struct BackwardEuler <: AbstractDiscretization end
 
@@ -55,13 +41,6 @@ accurate than [`BackwardEuler`](@ref) while `dt` is below the model's fastest ti
 at about the same cost. **Its fastest modes oscillate past `2 / ρ`**, `ρ` the fastest rate,
 decaying while they do; [`discretize`](@ref) warns there.
 
-# Examples
-```jldoctest
-julia> using CalvanaEngine.Simulation: CrankNicolson
-
-julia> CrankNicolson()
-CrankNicolson()
-```
 """
 struct CrankNicolson <: AbstractDiscretization end
 

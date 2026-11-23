@@ -279,6 +279,7 @@ Words these pages use for what compile makes of a *Description*.
 | Term | Means | Not |
 |---|---|---|
 | *Discretization* | the way the continuous thermal model is turned into steps of a fixed length `dt`, by one of the methods `discretize` takes: exact, or forward Euler, backward Euler or Crank–Nicolson | the step `dt` itself; a *Subdivision*, which cuts a *Footprint* into *Tiles* |
+
 ```@meta
 DocTestSetup = nothing
 ```
