@@ -86,6 +86,10 @@ julia> dynamic_power!(chip_power, [0.8], [2e9], values)    # the whole core, in 
 ```
 """
 function power(chip::CompiledChip, models::AbstractVector)
+    # `models` has no default, such as the engine's library: a default would have to be
+    # aligned for this chip, which turns names into codes, and a stage after compile takes
+    # numbers only; the names are turned into numbers before the call, on the catalog's side,
+    # by `align`. So the engine's models arrive as `load_setup` gives them, aligned.
     _refuse_other_chip(chip, models)
     model_code = codes(chip, PowerModelType)
     voltage = codes(chip, VoltageDomain)
