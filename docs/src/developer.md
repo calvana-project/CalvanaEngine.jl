@@ -59,7 +59,7 @@ The walk through at the end of this page builds one.
 ## From the *Tiles* to power
 
 ```text
- CompiledCatalog ─ align(catalog, PowerModelType, library) ─► models, one per power-model code
+ CompiledCatalog ─ align_power_models(catalog, library) ─► models, one per power-model code
                                    │
  CompiledChip ─────────────────────┴─► power ─► ChipPower     the Channels, the maps, the buffers
    its Drives: the Tiles each Activity drives, by voltage domain, clock domain and power model

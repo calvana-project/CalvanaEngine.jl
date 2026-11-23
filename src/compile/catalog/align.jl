@@ -101,6 +101,58 @@ function align(
 end
 
 """
+    align_power_models(catalog::CompiledCatalog, library::AbstractDict{Symbol})
+        -> Aligned
+
+Put the power models of `library`, by the name a chip document gives them in `power_model:`,
+in the order of the codes of the power models in the chip of `catalog`, for
+[`build_power`](@ref CalvanaEngine.Power.build_power) and
+[`build_workload`](@ref CalvanaEngine.Workload.build_workload). It is
+[`align`](@ref)`(catalog, PowerModelType, library)`, with the kind of name given: see there for
+what it returns and refuses.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Power: PowerModel, power_model_library
+
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [default]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
+       tree: [{block: CORE}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+         - layer: DIE
+           extent: [0, 0, 10, 10]
+           contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
+       \"\"\");
+
+julia> (; catalog) = compile_chip(description, floorplan);
+
+julia> models = align_power_models(catalog, power_model_library());
+
+julia> length(models), models[1] isa PowerModel
+(1, true)
+```
+"""
+function align_power_models(catalog::CompiledCatalog, library::AbstractDict{Symbol})
+    return align(catalog, PowerModelType, library)
+end
+
+"""
     ResolvedStreams <: AbstractVector{Pair}
 
 Workloads paired with the *Streams* each runs, every *Stream* given by its *Activity*'s code

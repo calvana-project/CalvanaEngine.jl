@@ -10,7 +10,7 @@ Everything is passed as numbers: names are turned into them beforehand, through 
 [`compile_chip`](@ref CalvanaEngine.Compile.compile_chip_chip) returned with `chip`.
 
 `models` holds the [`PowerModel`](@ref) of each power-model code, as
-[`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
+[`align_power_models`](@ref CalvanaEngine.Compile.Catalog.align_power_models)`(catalog, library)`
 returns them for `chip`, from a library such as [`power_model_library`](@ref)`()`. The *Activities*
 are the chip's: those its *Leaves* run, as the chip document gives them.
 
@@ -39,8 +39,6 @@ whose model has a dynamic part other than [`NoDynamic`](@ref): they draw no dyna
 ```jldoctest
 julia> using CalvanaEngine.Power:
            CMOSActivity, dynamic_channels, dynamic_power!, power, power_model_library
-
-julia> using CalvanaEngine.Vocabulary: PowerModelType
 
 julia> description = parse_config(\"\"\"
        vocabulary:
@@ -72,7 +70,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> chip_power = power(chip, align(catalog, PowerModelType, power_model_library()))
+julia> chip_power = power(chip, align_power_models(catalog, power_model_library()))
 ChipPower: 1 dynamic and 4 static Channels, 1 power model
 
 julia> dynamic_channels(chip_power)
@@ -211,7 +209,7 @@ function _refuse_other_chip(chip::CompiledChip, models::AbstractVector)
     return throw(
         ArgumentError(
             "the models were not aligned for this chip; align them with the catalog compiled " *
-            "with it: `align(catalog, PowerModelType, library)`",
+            "with it: `align_power_models(catalog, library)`",
         ),
     )
 end

@@ -19,7 +19,7 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 [`power`](@ref CalvanaEngine.Power.power)`(chip, power_models_by_code)` sets up.
 
 - **`power_models_by_code`** is what `power` takes: the power models by code, as
-  [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
+  [`align_power_models`](@ref CalvanaEngine.Compile.Catalog.align_power_models)`(catalog, library)`
   returns them.
 - **`workloads`** pairs each workload with the *Streams* it runs, each with its settings
   where it has any, as `resolve_workload_streams(catalog, workloads)` returns them from the
@@ -139,7 +139,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_model_library());
+julia> models = align_power_models(catalog, power_model_library());
 
 julia> chip_power = power(chip, models);
 

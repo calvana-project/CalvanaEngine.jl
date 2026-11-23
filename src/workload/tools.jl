@@ -175,7 +175,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_model_library());
+julia> models = align_power_models(catalog, power_model_library());
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 

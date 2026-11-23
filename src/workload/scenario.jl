@@ -40,7 +40,7 @@ const DISTRIBUTIONS = (shaped_gaussian=ShapedGaussian,)
 Read the *Scenario* in the file at `path`, and the files it names, and return its workloads
 built for the chip of `catalog`, each paired with its *Streams* by *Activity* name, and the
 run's settings it gives. `models` is the power models by code, as
-[`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
+[`align_power_models`](@ref CalvanaEngine.Compile.Catalog.align_power_models)`(catalog, library)`
 returns them. The result goes to [`workload`](@ref) through `align`, as any workloads named
 by hand do, and a workload built in code may be added to its list first.
 
@@ -124,7 +124,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_model_library());
+julia> models = align_power_models(catalog, power_model_library());
 
 julia> study = mktempdir();
 

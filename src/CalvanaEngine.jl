@@ -74,7 +74,7 @@ using .Description.Format:
 # What `load_setup` calls and names, the stages in order.
 using .Vocabulary: PowerModelType
 using .Compile: compile_chip
-using .Catalog: align, resolve_workload_streams
+using .Catalog: align, align_power_models, resolve_workload_streams
 using .Power: PowerModel, load_power_models, power, power_model_library
 using .Workload: load_scenario, workload
 
@@ -87,7 +87,7 @@ export ChipDescription, ChipTree
 export load_config, load_floorplan, load_power_models, load_scenario, load_setup
 
 # --- the stages that turn documents into what a run is set up from ----------------------
-export compile_chip, resolve_workload_streams
+export align_power_models, compile_chip, resolve_workload_streams
 
 # --- the models the engine ships ---------------------------------------------------------
 export power_model_library

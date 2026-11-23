@@ -4,7 +4,7 @@
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile_chip, ntiles
-using CalvanaEngine.Catalog: align, describe, layername, leafpath, tiles
+using CalvanaEngine.Catalog: align, align_power_models, describe, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
     Selection, activities, clock_domain, domain_of, power_model, select, voltage_domain
@@ -156,6 +156,16 @@ using Test
         @test by_code.chip === chip
         rails = align(catalog, VoltageDomain, Dict(:VC_CORE => 0.9, :VC_IO => 1.2))
         @test collect(rails) == [0.9, 1.2, nothing]
+    end
+
+    @testset "align_power_models is align of the power models, with the kind given" begin
+        library = Dict(:dram => "D", :cmos => "C", :other => "X")
+        models = align_power_models(catalog, library)
+        @test collect(models) == collect(align(catalog, PowerModelType, library))
+        @test models.chip === chip
+        @test_throws "no value for the PowerModelType `:dram`" align_power_models(
+            catalog, Dict(:cmos => "C")
+        )
     end
 
     @testset "align refuses a name some tile has and the values lack" begin

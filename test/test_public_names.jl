@@ -29,6 +29,7 @@ end
         @test exported == [
             :ChipDescription,
             :ChipTree,
+            :align_power_models,
             :compile_chip,
             :load_config,
             :load_floorplan,
