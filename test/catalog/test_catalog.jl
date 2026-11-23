@@ -3,7 +3,7 @@
 
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: compile
+using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Catalog: align, describe, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
@@ -67,6 +67,13 @@ using Test
         @test describe(catalog, ClockDomain, 1) == "CLK (clock domain 1)"
         @test describe(catalog, PowerModelType, 2) == "dram (power model 2)"
         @test describe(catalog, Class, 1) == "core (class 1)"
+        # A bare number is a Tile: its Leaf and Layer, or its Layer alone where it has no Leaf.
+        @test describe(catalog, 1) == "$(string(leafpath(catalog, 1))) on DIE (Tile 1)"
+        leafless = findfirst(isnothing, [leafpath(catalog, t) for t in 1:ntiles(chip)])
+        @test describe(catalog, leafless) ==
+            "$(layername(catalog, leafless)) (Tile $(leafless))"
+        @test describe(nothing, 5) == "Tile 5"
+        @test describe(catalog, ntiles(chip) + 1) == "Tile $(ntiles(chip) + 1)"
         # With no catalog, or a code the chip does not declare, only the kind and the code.
         @test describe(nothing, ActivityName, 2) == "Activity 2"
         @test describe(catalog, ActivityName, 4) == "Activity 4"

@@ -407,11 +407,16 @@ end
 
 """
     describe(catalog, T, code::Integer) -> String
+    describe(catalog, tile::Integer) -> String
 
 Return the name of the code `code` among the names of type `T` in the chip of `catalog`,
 with its kind and code, for a message: `IO (Activity 2)`, `CLK_MEM (clock domain 2)`. `T` is
 `ActivityName`, `ClockDomain`, `VoltageDomain`, `PowerModelType` or `Class`. Where `catalog`
 is `nothing`, or declares no name of that code, only the kind and the code: `Activity 2`.
+
+With no type, a bare number is a *Tile*, as for [`leafpath`](@ref) and [`layername`](@ref):
+its *Leaf* and its *Layer*, `/CORE/ALU on DIE (Tile 5)`, or only its *Layer* where it has no
+*Leaf*, `SINK (Tile 2)`; without a catalog, `Tile 5`.
 
 # Examples
 ```jldoctest
@@ -449,6 +454,12 @@ julia> describe(catalog, PowerModelType, 2)    # the names sorted: cmos is code 
 
 julia> describe(nothing, PowerModelType, 2)    # no catalog: only the kind and the code
 "power model 2"
+
+julia> describe(catalog, 1)    # a Tile: its Leaf, its Layer and its number
+"/CORE on DIE (Tile 1)"
+
+julia> describe(catalog, 3)    # the ambient's Tile has no Leaf
+"AMBIENT (Tile 3)"
 ```
 """
 function describe(
@@ -461,6 +472,13 @@ end
 function describe(::Nothing, ::Type{T}, code::Integer) where {T<:AbstractTypedSymbol}
     return "$(_kind(T)) $(code)"
 end
+function describe(catalog::CompiledCatalog, tile::Integer)
+    checkbounds(Bool, catalog.indices.layers, tile) || return describe(nothing, tile)
+    layer, leaf = layername(catalog, tile), leafpath(catalog, tile)
+    place = isnothing(leaf) ? string(layer) : "$(string(leaf)) on $(layer)"
+    return "$(place) (Tile $(tile))"
+end
+describe(::Nothing, tile::Integer) = "Tile $(tile)"
 
 """
     _kind(T::Type{<:AbstractTypedSymbol}) -> String
