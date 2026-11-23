@@ -1,0 +1,206 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    DiscreteThermal
+
+A chip's thermal model stepped at a fixed `dt`, with its power inputs taken per *Channel*:
+what [`discretize`](@ref) returns, and what every simulation of the chip at that `dt` reads.
+It holds no temperature and no buffer, so several simulations may share one. A caller reads
+its fields `method`, the [`AbstractDiscretization`](@ref) it was built with (the one
+[`CalvanaDefault`](@ref) picked, where it was given that), `dt`, in s, and `fingerprint`, a
+SHA-256 in hexadecimal of what was discretized: the continuous model, the power maps, `dt` and
+the method.
+"""
+struct DiscreteThermal{D<:AbstractDiscretization,TR,TD,TS,TB,TL}
+    "The discretization it was built with."
+    method::D
+    "The step, in s."
+    dt::Float64
+    "The step's matrix on the states."
+    R::TR
+    "The step's matrix on the dynamic *Channels*' power."
+    G_dynamic::TD
+    "The step's matrix on the static *Channels*' power."
+    G_static::TS
+    "The step's matrix on the *Boundary Tiles*' temperatures."
+    G_boundary::TB
+    "What the step solves, or nothing to solve."
+    L::TL
+    "A SHA-256, in hexadecimal, of what was discretized."
+    fingerprint::String
+    "The `CompiledChip` the model was built for, compared by identity; it carries no data."
+    chip::CompiledChip
+end
+
+function Base.show(io::IO, discrete::DiscreteThermal)
+    n = size(discrete.R, 1)
+    print(io, "DiscreteThermal: ", n, " state", n == 1 ? "" : "s", ", dt = ", discrete.dt)
+    print(io, " s, ", discrete.method)
+    return nothing
+end
+
+"""
+    discretize(thermal::ChipThermal, chip_power::ChipPower, dt::Real;
+               method::AbstractDiscretization=CalvanaDefault()) -> DiscreteThermal
+
+Return `thermal` stepped at `dt`, in s, by `method`, with its power inputs taken per
+*Channel* of `chip_power`, so that a step reads the power the step functions of `chip_power`
+return. Heavy, done once per `dt`: by [`ZeroOrderHold`](@ref), a dense eigendecomposition; by
+the others, at most a sparse Cholesky factorization.
+
+Warns:
+
+- where `method` is a [`ZeroOrderHold`](@ref) on more than `2_000` states, naming the memory
+  its matrices take;
+- where a [`ForwardEuler`](@ref) step may be unstable, or a [`CrankNicolson`](@ref) step's
+  fastest modes may oscillate: where `dt` passes `2 / ρ̂`, `ρ̂` a bound on the model's fastest
+  rate.
+
+# Errors
+
+Throws `ArgumentError` where `thermal` and `chip_power` were built for different chips.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Simulation: discretize, CrankNicolson
+
+julia> using CalvanaEngine.Catalog: align_power_models
+
+julia> description = parse_config(\"\"\"
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default], activities: [COMPUTE]}
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
+       tree: [{block: CORE, activity: COMPUTE}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+         - layer: DIE
+           extent: [0, 0, 10, 10]
+           contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
+       \"\"\");
+
+julia> (; chip, catalog) = compile_chip(description, floorplan);
+
+julia> chip_power = build_power(chip, align_power_models(catalog, power_model_library()));
+
+julia> discretize(build_thermal(chip), chip_power, 1e-4)
+DiscreteThermal: 4 states, dt = 0.0001 s, ZeroOrderHold(true, 1.0e-7, 1.0e-9)
+
+julia> discretize(build_thermal(chip), chip_power, 1e-4; method=CrankNicolson())
+DiscreteThermal: 4 states, dt = 0.0001 s, CrankNicolson()
+```
+"""
+function discretize(
+    thermal::ChipThermal,
+    chip_power::ChipPower,
+    dt::Real;
+    method::AbstractDiscretization=CalvanaDefault(),
+)
+    thermal.chip === chip_power.chip || throw(
+        ArgumentError(
+            "`thermal` and `chip_power` were built for different chips; build both from the " *
+            "same `CompiledChip`",
+        ),
+    )
+    dt = Float64(dt)
+    chosen = _chosen(method, thermal, dt)
+    _warn(chosen, thermal, dt)
+    (; R, G, L) = _step_matrices(chosen, thermal, dt)
+    N = size(thermal.B_power, 2)
+    G_power, G_boundary = G[:, 1:N], G[:, (N + 1):end]
+    D, S = dynamic_map(chip_power), static_map(chip_power)
+    return DiscreteThermal(
+        chosen,
+        dt,
+        _stored(R),
+        _stored(G_power * D),
+        _stored(G_power * S),
+        _stored(G_boundary),
+        L,
+        _fingerprint(thermal, D, S, dt, chosen),
+        thermal.chip,
+    )
+end
+
+"""
+    _warn(method::AbstractDiscretization, thermal::ChipThermal, dt::Float64) -> Nothing
+
+Warn where `method` at `dt` is costly or may misbehave on `thermal`, as
+[`discretize`](@ref) says.
+"""
+_warn(::AbstractDiscretization, ::ChipThermal, ::Float64) = nothing
+
+function _warn(::ZeroOrderHold, thermal::ChipThermal, ::Float64)
+    n = size(thermal.A, 1)
+    n > DENSE_STATES || return nothing
+    @warn "A ZeroOrderHold of $n states builds dense matrices of $(round(8n^2 / 1e6; digits=1)) " *
+        "MB each, by a dense eigendecomposition whose time grows as the cube of the states; " *
+        "a sparse method, such as CrankNicolson(), builds in milliseconds"
+    return nothing
+end
+
+function _warn(method::Union{ForwardEuler,CrankNicolson}, thermal::ChipThermal, dt::Float64)
+    bound = 2 / _gershgorin(thermal)
+    dt > bound || return nothing
+    hazard =
+        method isa ForwardEuler ? "may grow without bound" : "may oscillate as they decay"
+    @warn "dt = $dt s passes 2 over a bound on the model's fastest rate, $bound s: the " *
+        "$(nameof(typeof(method))) step's fastest modes $hazard; BackwardEuler() does neither"
+    return nothing
+end
+
+"""
+    _fingerprint(thermal::ChipThermal, D, S, dt::Float64, method) -> String
+
+Return a SHA-256, in hexadecimal, of what [`discretize`](@ref) discretized: `thermal`'s
+matrices and capacities, the power maps `D` and `S`, `dt` and `method`.
+"""
+function _fingerprint(thermal::ChipThermal, D, S, dt::Float64, method)
+    context = SHA.SHA2_256_CTX()
+    for M in (thermal.A, thermal.B_power, thermal.B_boundary, D, S)
+        for part in (M.colptr, rowvals(M), nonzeros(M))
+            SHA.update!(context, reinterpret(UInt8, part))
+        end
+    end
+    SHA.update!(context, reinterpret(UInt8, thermal.capacity))
+    SHA.update!(context, reinterpret(UInt8, [dt]))
+    SHA.update!(context, codeunits(repr(method)))
+    return bytes2hex(SHA.digest!(context))
+end
+
+"""
+    _held_input!(u, discrete::DiscreteThermal, p, T_boundary) -> u
+
+Write into `u` the part of a step's input that holds through an *Event*: the dynamic
+*Channels*' power `p` and the *Boundary Tiles*' temperatures, through their matrices.
+Allocates nothing.
+"""
+function _held_input!(u, discrete::DiscreteThermal, p, T_boundary)
+    mul!(u, discrete.G_dynamic, p)
+    mul!(u, discrete.G_boundary, T_boundary, true, true)
+    return u
+end
+
+"""
+    _advance!(x_next, discrete::DiscreteThermal, x, u, s, w) -> x_next
+
+Write into `x_next` the states one step after `x`, under the held input `u` (see
+[`_held_input!`](@ref)) and the static *Channels*' power `s`. `w` is a work vector of the
+states' length, overwritten; `x_next`, `x` and `w` are distinct. Allocates nothing.
+"""
+function _advance!(x_next, discrete::DiscreteThermal, x, u, s, w)
+    mul!(w, discrete.R, x)
+    w .+= u
+    mul!(w, discrete.G_static, s, true, true)
+    return _solve!(x_next, discrete.L, w)
+end

@@ -146,6 +146,7 @@ function build_power(chip::CompiledChip, models::AbstractVector)
         zeros(S),
         zeros(S),
         zeros(S),
+        chip,
     )
 end
 

@@ -122,6 +122,10 @@ makedocs(;
                 "Internals: setup" => "api/workload/setup.md",
                 "Internals: the step" => "api/workload/stepping.md",
             ],
+            "Simulation" => [
+                "Overview" => "api/simulation/module.md",
+                "Internals" => "api/simulation/internals.md",
+            ],
             "Roofline" => "api/roofline.md",
             "Utilities" => "api/utilities.md",
         ],

@@ -1,0 +1,14 @@
+```@meta
+CurrentModule = CalvanaEngine
+```
+
+# Simulation — internals
+
+The internal helpers of the simulation: the form every step takes, how a step solves, and the
+step functions a simulation calls.
+
+```@autodocs
+Modules = [Main.CalvanaEngine.Simulation]
+Public = false
+Pages = ["simulation/Simulation.jl", "simulation/discretization/interface.jl", "simulation/discretization/zero_order_hold.jl", "simulation/discretization/euler.jl", "simulation/discretization/calvana_default.jl", "simulation/discrete_thermal.jl"]
+```

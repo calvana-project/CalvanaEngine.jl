@@ -58,6 +58,7 @@ include("compile/Compile.jl")
 include("thermal/Thermal.jl")
 include("power/Power.jl")
 include("workload/Workload.jl")
+include("simulation/Simulation.jl")
 
 using .Description: Description, ChipDescription
 
@@ -115,6 +116,7 @@ public Catalog,
     Grammar,
     Paths,
     Power,
+    Simulation,
     Stack,
     Thermal,
     Tree,

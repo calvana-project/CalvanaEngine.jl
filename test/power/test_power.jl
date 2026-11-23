@@ -365,6 +365,10 @@ end
         @test build_power(chip, align(catalog, PowerModelType, shipped)) isa ChipPower
     end
 
+    @testset "a ChipPower holds the chip it was built for" begin
+        @test build_power(chip, align(catalog, PowerModelType, library)).chip === chip
+    end
+
     @testset "the shipped default runs a chip that names it" begin
         document = replace(_POWER_CHIP, "[cmos, dram]" => "[default]")
         document = replace(

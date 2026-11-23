@@ -274,6 +274,11 @@ Words these pages use for what compile makes of a *Description*.
 | *Label* | a name a *Quantum* carries in place of its value, such as `busy`, which a *Value table* values: the same workload runs on another technology by another table | an *Activity*, which names an input of the power models; a value |
 | *Value table* | each *Label*'s value, all of one *Activity* type, given in code as a `Dict` from `Symbol` to value; a trace codes its *Labels* and reads each value from the table as it replays, a library or a roofline's kernels value theirs once, when built | a *Power model document*, which holds a power model's parameters |
 
+### [Simulation](@id glossary-simulation)
+
+| Term | Means | Not |
+|---|---|---|
+| *Discretization* | the way the continuous thermal model is turned into steps of a fixed length `dt`, by one of the methods `discretize` takes: exact, or forward Euler, backward Euler or Crank–Nicolson | the step `dt` itself; a *Subdivision*, which cuts a *Footprint* into *Tiles* |
 ```@meta
 DocTestSetup = nothing
 ```

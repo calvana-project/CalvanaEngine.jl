@@ -60,6 +60,8 @@ struct ChipPower{M<:Tuple}
     V_static::Vector{Float64}
     "Each static *Channel*'s temperature."
     T_static::Vector{Float64}
+    "The `CompiledChip` the power was built for, compared by identity; it carries no data."
+    chip::CompiledChip
 end
 
 function Base.show(io::IO, chip_power::ChipPower)
