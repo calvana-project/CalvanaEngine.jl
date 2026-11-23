@@ -1,0 +1,2 @@
+- {label: COPY_BIG, cycles: {type: shaped_gaussian, mean: 4.0e6, bound: 1.0e6, tightness: 0.5}, weight: 1}
+- {label: COPY_SMALL, seconds: 5.0e-4, weight: 3}

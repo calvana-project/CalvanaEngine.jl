@@ -3,9 +3,9 @@
 
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: compile, nstates, ntiles
+using CalvanaEngine.Compile: compile_chip, nstates, ntiles
 using CalvanaEngine.Geometry: Super, X_AXIS
-using CalvanaEngine.Thermal: thermal, time_constants
+using CalvanaEngine.Thermal: build_thermal, time_constants
 using CalvanaEngine.Thermal.Conductance:
     AbstractConductanceModel, OneDimensional, PathToBoundary
 using LinearAlgebra: Diagonal, issymmetric
@@ -19,6 +19,7 @@ import CalvanaEngine.Thermal.Conductance: lateral_conductance, vertical_conducta
 # a paste, cut in four; an ambient above that holds it at a fixed temperature. Lengths in
 # millimetres.
 const _THERMAL_CHIP = """
+    vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
     materials:
       silicon: {conductivity: 150, density: 2330, specific_heat: 700}
       copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -34,6 +35,9 @@ const _THERMAL_CHIP = """
       - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
     tree:
       - socket: S0
+        voltage_domain: VDD
+        clock_domain: CLK
+        power_model: default
         contains:
           - chiplet: C0
             contains: [{block: CORE_0}, {block: CORE_1}]
@@ -56,7 +60,7 @@ function _thermal_floorplan(coupling=""; sink="")
 end
 
 function _thermal_example(coupling=""; sink="")
-    return compile(parse_config(_THERMAL_CHIP), _thermal_floorplan(coupling; sink))
+    return compile_chip(parse_config(_THERMAL_CHIP), _thermal_floorplan(coupling; sink))
 end
 
 """The running example with a vertical coupling of 0, its warnings checked."""
@@ -105,7 +109,7 @@ end
 lateral_conductance(model::_Scripted, edge, a, b) = _answer(model)
 vertical_conductance(model::_Scripted, edge, a, b, interface) = _answer(model)
 
-"""Every number `thermal` returned, in one vector."""
+"""Every number `build_thermal` returned, in one vector."""
 function _numbers(model)
     return [
         nonzeros(model.A);
@@ -122,7 +126,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
 
 @testset "thermal" begin
     (; chip) = _thermal_example()
-    model = thermal(chip)
+    model = build_thermal(chip)
     (; A, B_power, B_boundary, capacity) = model
     n, N = nstates(chip), ntiles(chip)
 
@@ -136,7 +140,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
 
     @testset "what a conductance model is passed, in SI" begin
         recorder = _Recorder([])
-        thermal(chip; conductance=recorder)
+        build_thermal(chip; conductance=recorder)
         facing = only(
             c for c in recorder.calls if haskey(c, :b) &&
                 c.edge ==
@@ -176,7 +180,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
     end
 
     @testset "OneDimensional, when asked: half of each Tile's thickness" begin
-        halves = thermal(chip; conductance=OneDimensional())
+        halves = build_thermal(chip; conductance=OneDimensional())
         @test round(_conductance(halves, 1, 2); digits=4) == 0.0788
         @test round(_conductance(halves, 1, 7); digits=3) == 0.560
         @test round(_conductance(halves, 1, 9); digits=3) == 0.280
@@ -185,14 +189,16 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
     end
 
     @testset "PathToBoundary's weights share the two Tiles' resistances out" begin
-        mixed = thermal(chip; conductance=PathToBoundary(; origin=0.8, destination=0.2))
+        mixed = build_thermal(
+            chip; conductance=PathToBoundary(; origin=0.8, destination=0.2)
+        )
         r_die, r_sink, r_paste = 0.7e-3 / 150, 5e-3 / 400, 0.1e-3 / 5
         @test _conductance(mixed, 1, 7) ≈ 1.6e-5 / (0.8r_die + r_paste + 0.2r_sink)
         @test _conductance(mixed, 7, 11) ≈ 5e-5 / (0.8r_sink)
     end
 
     @testset "a coupling divides only its own Tile's resistance" begin
-        coupled = thermal(
+        coupled = build_thermal(
             _thermal_example("vertical_coupling: [{region: [1, 1, 5, 7], value: 2}]").chip
         )
         @test round(_conductance(coupled, 1, 7); digits=3) == 0.716
@@ -202,7 +208,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
     @testset "a coupling of 0 cancels vertical conduction, and nothing becomes NaN" begin
         # Over CORE_0: its edges to the heatsink carry nothing; its lateral edges still lead
         # to the heatsink through CORE_1.
-        die = thermal(
+        die = build_thermal(
             _cancelled("vertical_coupling: [{region: [1, 1, 5, 7], value: 0}]").chip
         )
         @test _conductance(die, 1, 7) == 0
@@ -213,11 +219,11 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         # the ambient, it is the origin, and conducts nothing.
         sink =
             _cancelled(; sink=", vertical_coupling: [{region: [0, 0, 10, 5], value: 0}]").chip
-        quarter = thermal(sink)
+        quarter = build_thermal(sink)
         @test _conductance(quarter, 1, 7) ≈ _conductance(model, 1, 7)
         @test _conductance(quarter, 7, 11) == 0
         @test all(isfinite, nonzeros(quarter.A))
-        halves = thermal(sink; conductance=OneDimensional())
+        halves = build_thermal(sink; conductance=OneDimensional())
         @test _conductance(halves, 1, 7) == 0
         @test all(isfinite, nonzeros(halves.A))
     end
@@ -226,7 +232,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         sealed = _cancelled(;
             sink=", vertical_coupling: [{region: [0, 0, 20, 10], value: 0}]"
         )
-        @test_throws "Tiles 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 reach no Tile held at a fixed" thermal(
+        @test_throws "Tiles 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 reach no Tile held at a fixed" build_thermal(
             sealed.chip
         )
     end
@@ -263,7 +269,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
 
     @testset "whatever a conductance model returns, the model holds no NaN" begin
         # A model is anyone's code, so this tries many: each answers from a seeded draw over
-        # every magnitude a Float64 holds, zero and the extremes included. Either `thermal`
+        # every magnitude a Float64 holds, zero and the extremes included. Either `build_thermal`
         # refuses, only because a zero stranded a Tile, or every number it returns is a
         # number; and finite, as long as no conductance reaches 1e300.
         rng = Xoshiro(20261021)
@@ -273,7 +279,7 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
                 rand(rng) < 0.5 ? rand(rng, special) : 10.0^rand(rng, -300:300) for _ in 1:7
             ]
             result = try
-                thermal(chip; conductance=_Scripted(values))
+                build_thermal(chip; conductance=_Scripted(values))
             catch problem
                 problem
             end
@@ -286,14 +292,14 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
             end
         end
         for bad in (NaN, Inf, -Inf, -1.0, -nextfloat(0.0))
-            @test_throws "a conductance must be finite and not negative" thermal(
+            @test_throws "a conductance must be finite and not negative" build_thermal(
                 chip; conductance=_Scripted([1.0, bad])
             )
         end
     end
 
     @testset "a negative conductance is refused, naming the Tiles" begin
-        @test_throws "`lateral_conductance` returned -1.0 W/K between Tiles 1 and 2 for `_Insulating()`" thermal(
+        @test_throws "`lateral_conductance` returned -1.0 W/K between Tiles 1 and 2 for `_Insulating()`" build_thermal(
             chip; conductance=_Insulating()
         )
     end

@@ -1,9 +1,11 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+include("workload_setup.jl")
+
 using CalvanaEngine: parse_floorplan
-using CalvanaEngine.Compile: compile
-using CalvanaEngine.Catalog: align, tiles
+using CalvanaEngine.Compile: compile_chip
+using CalvanaEngine.Catalog: align
 using CalvanaEngine.Power:
     CMOSActivity,
     RooflineActivity,
@@ -11,8 +13,8 @@ using CalvanaEngine.Power:
     combine_activities,
     dynamic_power!,
     instantiate,
-    power,
-    power_models
+    build_power,
+    power_model_library
 using CalvanaEngine.Workload:
     Roofline,
     RooflineKernels,
@@ -26,31 +28,35 @@ using CalvanaEngine.Workload:
     next_input!,
     next_quantum!,
     validate_workload_model,
-    workload
+    build_workload
 
 """
-Return the power of a roofline chip, whose voltage and clock domains are `VA`, `VB` and `CA`,
-`CB`: as one piece, `:unit`, the *Activity* `:ACCEL` driving a block under the shipped power
-model `model`; or as two, `:split`, `:CORE` and `:MEMORY` each a block on its own voltage and
-clock domain under `model`.
+Return a roofline chip, `(; chip, catalog, models, chip_power)`, as `_workload_power` does,
+its voltage and clock domains `VA`, `VB` and `CA`, `CB`, given the nominal frequencies
+`nominal`: as one piece, `:unit`, the *Activity* `ACCEL` driving a block under the shipped
+power model `model`; or as two, `:split`, `CORE` and `MEMORY`, codes 1 and 2, each driving a
+block on its own voltage and clock domain under `model`.
 """
-function _roofline_power(form, model)
+function _roofline_power(form, model; nominal=(2e9, 2e9))
     leaves = form === :unit ? ["ACCEL"] : ["CORE", "MEM"]
+    names = form === :unit ? ["ACCEL"] : ["CORE", "MEMORY"]
     blocks = join(
         "  - {block: $(leaf), voltage_domain: V$(c), clock_domain: C$(c), power_model: " *
-        "$(model)}\n" for (leaf, c) in zip(leaves, "AB")
+        "$(model), activity: $(name)}\n" for (leaf, name, c) in zip(leaves, names, "AB")
     )
     description =
         "vocabulary:\n" *
         "  voltage_domains: [VA, VB]\n" *
         "  clock_domains: [CA, CB]\n" *
         "  power_models: [default, roofline]\n" *
+        "  activities: [$(join(names, ", "))]\n" *
         "materials:\n" *
         "  silicon: {conductivity: 150, density: 2330, specific_heat: 700}\n" *
         "  air: {conductivity: 1000, density: .inf, specific_heat: .inf}\n" *
         "stack:\n" *
         "  - {layer: DIE, material: silicon, thickness: 0.7, datum: true}\n" *
         "  - {layer: AMBIENT, material: air, thickness: 1, on: DIE}\n" *
+        "clock_domains: {CA: {nominal: $(nominal[1])}, CB: {nominal: $(nominal[2])}}\n" *
         "tree:\n" *
         blocks
     width = 10length(leaves)
@@ -64,34 +70,27 @@ function _roofline_power(form, model)
             "      - {path: /$(leaf), footprint: [$(10(i - 1)), 0, $(10i), 10]}\n" for
             (i, leaf) in enumerate(leaves)
         )
-    (; chip, catalog) = compile(parse_config(description), parse_floorplan(floorplan))
-    names = form === :unit ? [:ACCEL] : [:CORE, :MEMORY]
-    activities = [name => tiles(catalog, "/$(leaf)") for (name, leaf) in zip(names, leaves)]
-    return power(chip, align(catalog, PowerModelType, power_models()); activities)
+    (; chip, catalog) = compile_chip(parse_config(description), parse_floorplan(floorplan))
+    models = align(catalog, PowerModelType, power_model_library())
+    return (; chip, catalog, models, chip_power=build_power(chip, models))
 end
 
 @testset "the roofline" begin
     # Four operations a cycle and 10 GB/s. The kernel, 4e6 operations over 8e6 bytes, has its
-    # knee at 1.25 GHz: 1e6 cycles on the core, 0.8 ms on memory.
+    # knee at 1.25 GHz: 1e6 cycles on the compute side, 0.8 ms on memory.
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-    kernel = (ops=4e6, bytes=8e6, value=busy, core=busy, memory=busy)
+    kernel = (ops=4e6, bytes=8e6, value=busy, compute=busy, memory=busy)
     chip = (; per_cycle=4, bandwidth=10e9)
     piece = RooflineKernels([kernel]; chip..., idle=quiet)
     parts = RooflineKernels([kernel]; chip..., form=:split, idle=quiet)
     # A run alone, with no chip: as one piece on one clock, or apart, memory on a clock of its
     # own at 1 GHz; the nominal frequency 2 GHz.
     function alone(w, F; dt=1e-5)
-        return dry_run(w, [:CORE], [[1]]; F=[F], dt, steps=10^4, nominal_frequency=[2e9])
+        return dry_run(w, [1], [[1]]; F=[F], dt, steps=10^4, nominal_frequency=[2e9])
     end
     function apart(w, F; dt=1e-5)
         return dry_run(
-            w,
-            [:CORE, :MEMORY],
-            [[1], [2]];
-            F=[F, 1e9],
-            dt,
-            steps=10^4,
-            nominal_frequency=[2e9, 1e9],
+            w, [1, 2], [[1], [2]]; F=[F, 1e9], dt, steps=10^4, nominal_frequency=[2e9, 1e9]
         )
     end
     rows(run) = only(history(run))
@@ -108,17 +107,17 @@ end
     end
 
     @testset "a kernel cut by a call whose frequency crosses the knee is retimed by piece" begin
-        chip_power = _roofline_power(:unit, "default")
+        roof = _roofline_power(:unit, "default")
         # 3 steps of 0.1 ms at 1 GHz serve 1.2e6 operations; the other 2.8e6 at 4 GHz, bound
         # by memory at 5e9 a second, take 0.56 ms: the kernel ends 0.6 into step 8. The other
         # way, 3 steps at 4 GHz serve 1.5e6, and the other 2.5e6 at 0.5 GHz take 1.25 ms: it
         # ends 0.5 into step 15.
         for (first_F, then_F, at, share) in ((1e9, 4e9, 8, 0.6), (4e9, 0.5e9, 15, 0.5))
-            wl = workload(chip_power, [piece => [:ACCEL]]; nominal_frequency=[2e9, 2e9])
-            @test next_input!(wl, [first_F, 1e9], [0.8, 0.8], 3, 1e-4) == 3
-            while next_input!(wl, [then_F, 1e9], [0.8, 0.8], 100, 1e-4) > 0
+            wl_manager = _workload_on(roof, [piece => [:ACCEL]])
+            @test next_input!(wl_manager, [first_F, 1e9], [0.8, 0.8], 3, 1e-4) == 3
+            while next_input!(wl_manager, [then_F, 1e9], [0.8, 0.8], 100, 1e-4) > 0
             end
-            h = only(history(wl))
+            h = only(history(wl_manager))
             r = findfirst(eachindex(h.start)) do r
                 return h.start[r] <= at < h.start[r] + h.steps_held[r]
             end
@@ -138,7 +137,7 @@ end
         w = RooflineKernels(
             [(ops=4e6, bytes=8e6, value), (ops=4e6, bytes=0.0, value)]; chip...
         )
-        setup = (; nstreams=1, stream=[1], seed=UInt64(0))
+        setup = (; nsequences=1, sequence=[1], seed=UInt64(0))
         replay = instantiate(w, setup)
         first_q, second_q = next_quantum!(replay, 1), next_quantum!(replay, 1)
         @test first_q.value.knee == 1.25e9 && first_q.requirement == Roofline(4e6, 4, 5e9)
@@ -159,18 +158,19 @@ end
             @test ran(run) == 80
             @test all(isfinite, rows(run).progress)
         end
-        setup = (; nstreams=1, stream=[1], seed=UInt64(0))
+        setup = (; nsequences=1, sequence=[1], seed=UInt64(0))
         q = next_quantum!(instantiate(copies, setup), 1)
         @test q.requirement == Seconds(8e-4) && q.value.knee == 0
     end
 
-    @testset "with the core and its memory apart, each side waits for the other's kernel" begin
-        # At 1 GHz, a kernel bound by the clock takes 1 ms on the core and 0.1 on memory; one
-        # bound by memory 0.25 ms on the core and 0.8 on memory. Each lasts the longer side:
-        # 2.8 ms for three, memory waiting through the first and the core through the third.
+    @testset "with its compute and its memory apart, each side waits for the other's kernel" begin
+        # At 1 GHz, a kernel bound by the clock takes 1 ms on the compute side and 0.1 on
+        # memory; one bound by memory 0.25 ms on the compute side and 0.8 on memory. Each
+        # lasts the longer side: 2.8 ms for three, memory waiting through the first and the
+        # compute side through the third.
         # After its last kernel, a side holds its idle value as idle, not waiting.
-        clock_bound = (ops=4e6, bytes=1e6, core=busy, memory=busy)
-        memory_bound = (ops=1e6, bytes=8e6, core=busy, memory=busy)
+        clock_bound = (ops=4e6, bytes=1e6, compute=busy, memory=busy)
+        memory_bound = (ops=1e6, bytes=8e6, compute=busy, memory=busy)
         two = RooflineKernels(
             [clock_bound, memory_bound, clock_bound]; chip..., form=:split, idle=quiet
         )
@@ -178,6 +178,33 @@ end
         @test ran(run) == 56
         h = rows(run)
         @test all(e -> :wait in h.state[h.entry .== e], (1, 2))
+    end
+
+    @testset "two Streams reading the compute side: the memory waits for both, each for it" begin
+        # Three kernels bound by the clock, the compute side read by two Streams at 1 and
+        # 2 GHz: 1 ms and 0.5 ms a kernel; the memory, 0.1 ms. The memory's kernel k waits
+        # for both computes' kernel k - 1, and each compute's kernel k for the memory's
+        # kernel k - 1: the fast compute ends at 1.6 ms, the memory at 2.1, the slow compute
+        # at 3.
+        kernels = RooflineKernels(
+            fill((ops=4e6, bytes=1e6, compute=busy, memory=busy), 3);
+            chip...,
+            form=:split,
+            idle=quiet,
+        )
+        run = dry_run(
+            kernels,
+            [1 => (sequence=1,), 2 => (sequence=1,), 3 => (sequence=2,)],
+            [[1], [2], [3]];
+            F=[1e9, 2e9, 1e9],
+            dt=5e-5,
+            steps=10^4,
+            nominal_frequency=[2e9, 2e9, 1e9],
+        )
+        h = rows(run)
+        until_end(e) = sum(h.steps_held[(h.entry .== e) .& (h.state .!= :idle)])
+        @test (until_end(1), until_end(2), until_end(3)) == (60, 32, 42)
+        @test :wait in h.state[h.entry .== 3]
     end
 
     @testset "RooflineDynamic draws the clock's switching up to the knee, memory's above it" begin
@@ -225,15 +252,15 @@ end
             chip...,
             idle=value,
         )
-        chip_power = _roofline_power(:unit, "roofline")
-        wl = workload(chip_power, [w => [:ACCEL]]; nominal_frequency=[2e9, 2e9])
+        roof = _roofline_power(:unit, "roofline")
+        wl_manager = _workload_on(roof, [w => [:ACCEL]])
         F, V = [2e9, 1e9], [0.8, 0.8]
-        @test next_input!(wl, F, V, 1, 1e-4) == 1
-        mixed = only(dynamic_power!(chip_power, V, F, activity_values(wl)))
+        @test next_input!(wl_manager, F, V, 1, 1e-4) == 1
+        mixed = only(dynamic_power!(roof.chip_power, V, F, activity_values(wl_manager)))
         P(x) = only(dynamic_power!(zeros(1), RooflineDynamic(), [0.8], [2e9], [x]))
         with_knee(κ) = RooflineActivity(1e-9, 1e-10, 0.05, 0.02, κ, 0.5)
         @test mixed ≈ (P(with_knee(1e11)) + P(with_knee(0.625e9))) / 2 rtol = 1e-12
-        step_value = only(only(activity_values(wl)))
+        step_value = only(only(activity_values(wl_manager)))
         @test P(combine_activities((step_value, value), (1, 0), 2e9)) ≈ mixed
     end
 
@@ -264,14 +291,13 @@ end
             ),
         )
         for (form, model, streams, many) in cases
-            wl = workload(
-                _roofline_power(form, model),
+            wl_manager = _workload_on(
+                _roofline_power(form, model; nominal=(2e9, 1e9)),
                 [many => [s => (at_end=:restart,) for s in streams]];
-                nominal_frequency=[2e9, 1e9],
                 record=false,
             )
             F, V = [2e9, 1e9], [0.8, 0.8]
-            call() = next_input!(wl, F, V, 100, 1e-5)
+            call() = next_input!(wl_manager, F, V, 100, 1e-5)
             call()
             @test all(_ -> (@allocated call()) == 0, 1:20)
         end
@@ -290,8 +316,9 @@ end
     end
 
     @testset "the shipped :roofline is RooflineDynamic" begin
-        @test power_models()[:roofline].dynamic isa RooflineDynamic
-        @test only(_roofline_power(:unit, "roofline").models).dynamic isa RooflineDynamic
+        @test power_model_library()[:roofline].dynamic isa RooflineDynamic
+        @test only(_roofline_power(:unit, "roofline").chip_power.models).dynamic isa
+            RooflineDynamic
     end
 
     @testset "a form other than :unit or :split is refused, naming it" begin
@@ -301,8 +328,8 @@ end
     @testset "a number a roofline cannot run is refused at the builder, naming it" begin
         # In one piece, a negative bytes, per_cycle or bandwidth left the kernel no history
         # row, a NaN one threw a bare InexactError during the run, and a per_cycle or
-        # bandwidth of 0 or an infinite bytes ran for ever with NaN progress; with the core
-        # and memory apart, a refusal named the amount derived, not the number given.
+        # bandwidth of 0 or an infinite bytes ran for ever with NaN progress; with the
+        # compute and memory apart, a refusal named the amount derived, not the number given.
         for form in (:unit, :split)
             bad_chip = ((-4, 10e9), (0, 10e9), (NaN, 10e9), (4, -10e9), (4, 0), (4, Inf))
             for (per_cycle, bandwidth) in bad_chip

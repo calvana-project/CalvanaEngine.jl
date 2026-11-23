@@ -66,13 +66,16 @@ therefore warns about a [*Domain*](@ref glossary-tree) conflict just as `parse_c
 
 ### Reaching a name
 
-`CalvanaEngine` exports three names: `ChipDescription`, `ChipTree` and `load_config`. It also
-publishes the submodules, the other types the documents are read into (`ChipFloorplan`,
-`ChipStack`, `ChipVocabulary`), and the readers and writers of both documents. Every other name
-is public in its submodule, reached by qualifying it or importing it by name:
+`CalvanaEngine` exports `ChipDescription`, `ChipTree`, the `load_*` calls (`load_config`,
+`load_floorplan`, `load_power_models`, `load_scenario`, and `load_setup`, which sets up a run
+from its files), the `build_*` calls that set up what a run steps, `compile_chip`,
+`align_power_models`, `resolve_workload_streams` and `power_model_library`. It also publishes the submodules, the other
+types the documents are read into (`ChipFloorplan`, `ChipStack`, `ChipVocabulary`), and the
+readers and writers of both documents. Every other name is public in its submodule, reached by
+qualifying it or importing it by name:
 
 ```julia
-using CalvanaEngine                                   # ChipDescription, ChipTree, load_config
+using CalvanaEngine                                   # ChipDescription, ChipTree, load_config, …
 
 CalvanaEngine.Tree.voltage_domain(description.tree, "SOCKET_0/CCD_0/CORE_0")
 using CalvanaEngine.Tree: select, resolved_attribute  # by name
@@ -134,7 +137,7 @@ and `from` are reserved too, so one word never means two things across the docum
 
 ```jldoctest
 julia> join(sort!(collect(CalvanaEngine.Grammar.RESERVED_WORDS)), ", ")
-"allow_empty, below, classes, clock_domains, conductivity, contains, datum, density, face, from, interface, kind, kinds, layer, matching, material, materials, on, overrides, path, power_models, root, specific_heat, stack, strict, templates, thickness, tree, vocabulary, voltage_domains, warn_conflicts, with"
+"activities, add, allow_empty, below, classes, clock_domains, conductivity, contains, datum, density, face, from, interface, kind, kinds, layer, matching, material, materials, on, overrides, path, power_models, root, specific_heat, stack, strict, templates, thickness, tree, vocabulary, voltage_domains, warn_conflicts, with"
 ```
 
 ## Writing a document back
@@ -178,6 +181,9 @@ ruling out.
 | *Chip document* | the YAML document holding a chip's vocabulary, materials, stack, domains, tree and overrides | the floorplan |
 | *Floorplan* | the YAML document saying where the parts of a chip sit on each layer, and the `ChipFloorplan` it is read into | the stack |
 | *Description* | what the two documents describe together, and the Julia structures they are read into | either document alone |
+| *Power model document* | the YAML document holding one named set of a power model's parameters: its dynamic and its static model, each named by its type's key and given its parameters; a *Chip document*'s `power_models:` section names its file | the `PowerModel` it is read into, built by `Power` |
+| *Scenario* | the YAML document saying what runs on a chip and how: the run's settings, which workloads run, the *Activities* each workload feeds, each with its *Stream*'s settings, the *Sequence* it reads among them, and the value tables; the one file naming both workloads and *Activities* | a *Workload file*, which names no *Activity* |
+| *Workload file* | the YAML document holding one workload, for any chip: its kind, its kind's parameters and its data files, its *Sequences* named where it has several | a *Scenario*, which pairs its *Sequences* with *Activities* |
 
 ### [The tree](@id glossary-tree)
 
@@ -194,8 +200,9 @@ ruling out.
 | *Attribute* | one of the engine's fixed keys, set on a *Node* with a *Typed symbol* as its value | anything a document can declare |
 | *Own* and *Resolved* | set on the *Node* itself; inherited from the nearest ancestor that sets it | interchangeable: `own_attributes` and `resolved_attribute` ask different questions |
 | *Selection* | a path pattern and conditions, naming a set of *Nodes* | the nodes it matches, which are its members |
-| *Domain* | a voltage or a clock rail a *Node* is on | any set cut across the tree, which is a *Membership set* |
-| *Membership set* | a set of *Nodes* named by *Selection*, with a per-node override and a precedence rule | a *Domain*, which is one instance of it |
+| *Domain* | a property every *Leaf* carries, one value of each kind, by *Attribute* or by membership: its voltage rail, its clock, its power model | any set cut across the tree, which is a *Membership set*; an *Activity*, of which a *Leaf* may run several or none |
+| *Membership set* | a set of *Nodes* named by *Selection*, with a per-node override and a precedence rule | a *Domain* or an *Activity*, which are instances of it |
+| *Property* | a fact about a *Domain* itself, kept with its name: a rail's or a clock's `nominal` value, a power model's `file` | its members, which membership decides |
 
 ### [The plane](@id glossary-plane)
 
@@ -245,23 +252,27 @@ Words these pages use for what compile makes of a *Description*.
 | *Tile* | one temperature in the compiled model: a state, or fixed where its *Material*'s capacity is infinite | a *Node*, and never a "thermal node" |
 | *Boundary Tile* | a *Tile* held at a fixed temperature, since its *Material*'s capacity is infinite: numbered after every state, and an input of the thermal model | a *Tile* at the edge of the chip |
 | *Subdivision* | the named scheme cutting a *Footprint*, or a *Remainder*, into *Tiles*: only that of the *Site* or *Layer* it is written on | a count; inherited |
+| *Drive* | one *Activity* driving its *Tiles* within one voltage domain, one clock domain and one power model, as compile groups them: `COMPUTE` on the cores of one clock is one *Drive*, on those of another clock a second; a *Tile* is in one *Drive* for each *Activity* its *Leaf* runs | a *Channel*, which is power's and exists only where the power model draws that kind of power; an *Entry*, one *Stream* on one clock domain, whatever the voltage domain and power model |
 | *Tier* | one of description, compile and runtime | a *Layer* |
 
 ### [Power](@id glossary-power)
 
 | Term | Means | Not |
 |---|---|---|
-| *Activity* | a name, such as `COMPUTE`, for values a workload supplies, driving the *Leaves* of the *Nodes* it names; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Stream*, the sequence of its values a workload runs |
-| *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it | a *Tile*, which may take power from several *Channels* |
+| *Activity* | a name, such as `COMPUTE`, for an input of the power models: the chip document gives it to *Leaves*, by the `activity` *Attribute* or by membership, and a workload supplies its values; power keys its *Channels* by it, and each dynamic model reads its values in a type of its own, such as `CMOSActivity` | a *Node*; a *Domain*, since a *Leaf* may run several *Activities* or none; a *Stream*, the values it is given over a run |
+| *Channel* | one value a power model computes: the power of one whole *Leaf*, drawn alike by every *Leaf* the same in what the model reads, such as its voltage and clock *Domains*; each *Tile* of such a *Leaf* takes its share of it. A dynamic *Channel* is a *Drive* whose power model draws dynamic power | a *Tile*, which may take power from several *Channels*; a *Drive*, which is the chip's whatever its power model |
 
 ### [Workload](@id glossary-workload)
 
 | Term | Means | Not |
 |---|---|---|
 | *Workload* | a model with its own state that gives the *Streams* it runs their *Quanta*; the manager turns them into each step's values at the frequencies and voltages the simulation runs at | a trace, which is one kind of workload |
-| *Stream* | the sequence of one *Activity*'s values a workload runs, one per *Activity*: a trace's column, or what a stochastic model draws | an *Activity*, which names the values and the *Tiles* they drive; a phase, one part of the sequence |
-| *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
-| *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Streams* of its workload having served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
+| *Stream* | the values one *Activity* is given over a run, idle stretches and restarts included: drawn from the one *Sequence* it reads, as its settings say (its idle value, what it does at its end). It is never named on its own: a caller, and a *Scenario*, write the *Activity*, and the stages take it by the *Activity*'s code | an *Activity*, the name of the input it feeds; a *Sequence*, the workload's *Quanta* it is drawn from, which several *Streams* may read; a phase, one part of a *Sequence* |
+| *Sequence* | one of a workload's sequences of *Quanta*, numbered: a trace's in the order written, a roofline's kernels apart `1` the compute and `2` the memory, a library's one per *Stream*; a *Stream* reads one, by its `sequence` setting, several may read the same, and a barrier names one | a *Stream*, which reads a *Sequence* for one *Activity* |
+| *Entry* | one *Stream* on one clock domain: what a workload writes a value for and holds it over; a *Stream* whose *Tiles* are in one clock domain has one, and one whose *Activity* drives no dynamic *Channel* has none | a *Channel*, which also splits by voltage domain and power model, and which an *Entry*'s values reach |
+| *Quantum* | one value of an *Entry*'s sequence and how much it asks for, in seconds or in cycles, so that its time follows from the frequency, and, where it waits, what it waits for: other *Sequences* of its workload having been served so many; several may fall within one step, which is their mix | a step, which is the simulation's, and a phase of a trace, which a *Quantum* stands for |
+| *Label* | a name a *Quantum* carries in place of its value, such as `busy`, which a *Value table* values: the same workload runs on another technology by another table | an *Activity*, which names an input of the power models; a value |
+| *Value table* | each *Label*'s value, all of one *Activity* type, given in code as a `Dict` from `Symbol` to value; a trace codes its *Labels* and reads each value from the table as it replays, a library or a roofline's kernels value theirs once, when built | a *Power model document*, which holds a power model's parameters |
 
 ```@meta
 DocTestSetup = nothing

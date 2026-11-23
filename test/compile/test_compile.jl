@@ -5,14 +5,18 @@ using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile:
     CompiledChip,
+    activity_map,
     codes,
-    compile,
+    compile_chip,
+    drive_map,
+    drives,
     edges,
     interface,
     lateral,
     layer,
     layer_properties,
     metres_per_unit,
+    nominal,
     nstates,
     ntiles,
     power_weight,
@@ -34,6 +38,8 @@ using Test
 const _CHIP_DOCUMENT = """
     vocabulary:
       voltage_domains: [VC_CORE, VC_IO]
+      clock_domains: [CLK]
+      power_models: [default]
     materials:
       silicon: {conductivity: 150, density: 2330, specific_heat: 700}
       copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -53,6 +59,8 @@ const _CHIP_DOCUMENT = """
           kind: block
     tree:
       - socket: S0
+        clock_domain: CLK
+        power_model: default
         contains:
           - chiplet: C0
             contains: [{block: CORE_0}, {block: CORE_1}]
@@ -75,7 +83,7 @@ const _FLOORPLAN = """
 @testset "compile" begin
     description = parse_config(_CHIP_DOCUMENT)
     floorplan = parse_floorplan(_FLOORPLAN)
-    result = compile(description, floorplan)
+    result = compile_chip(description, floorplan)
     (; chip, catalog) = result
 
     @testset "returns the chip and its catalog, by name" begin
@@ -116,13 +124,25 @@ const _FLOORPLAN = """
         end
     end
 
+    @testset "a chip that declares no Activity runs none and has no Drive" begin
+        @test size(activity_map(chip)) == (ntiles(chip), 0)
+        @test isempty(drives(chip).activity)
+        @test size(drive_map(chip)) == (ntiles(chip), 0)
+    end
+
+    @testset "a domain given no nominal value has NaN" begin
+        @test all(isnan, nominal(chip, VoltageDomain))
+        @test length(nominal(chip, VoltageDomain)) == 2
+        @test all(isnan, nominal(chip, ClockDomain))
+    end
+
     @testset "prints one line" begin
         @test sprint(show, chip) == "CompiledChip: 11 Tiles (10 states), 3 Layers"
         @test sprint(show, catalog) == "CompiledCatalog: 11 Tiles, 5 Nodes"
     end
 
     @testset "the same documents give the same numbers" begin
-        again = compile(description, floorplan).chip
+        again = compile_chip(description, floorplan).chip
         @test regions(again) == regions(chip)
         @test again.tiles.layers == chip.tiles.layers
         @test again.tiles.voltage_domains == chip.tiles.voltage_domains
@@ -131,7 +151,7 @@ const _FLOORPLAN = """
     @testset "editing the documents afterwards changes nothing compiled" begin
         edited_description = parse_config(_CHIP_DOCUMENT)
         edited_floorplan = parse_floorplan(_FLOORPLAN)
-        (; chip, catalog) = compile(edited_description, edited_floorplan)
+        (; chip, catalog) = compile_chip(edited_description, edited_floorplan)
         hbm = resolve_node(edited_description.tree, "/S0/HBM_0")
         set_attribute!(
             edited_description.tree, hbm, :voltage_domain, VoltageDomain(:VC_CORE)
@@ -194,10 +214,11 @@ const _FLOORPLAN = """
     end
 
     @testset "the accessors read what the chip holds, by Tile and by Layer code" begin
-        # HBM_0 is on VC_IO, the cores on VC_CORE; no clock domain or power model is written.
+        # HBM_0 is on VC_IO, the cores on VC_CORE, every Leaf on CLK and the power model
+        # `default`. The heatsink's and the ambient's Tiles have no Leaf, and code 0.
         @test codes(chip, VoltageDomain) == Int32[1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0]
-        @test codes(chip, ClockDomain) == zeros(Int32, 11)
-        @test codes(chip, PowerModelType) == zeros(Int32, 11)
+        @test codes(chip, ClockDomain) == Int32[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
+        @test codes(chip, PowerModelType) == Int32[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
         @test layer.(Ref(chip), 1:11) == Int32[fill(1, 6); fill(2, 4); 3]
         @test layer_properties(chip, 2) ==
             (; thickness=5.0, conductivity=400.0, density=8960.0, specific_heat=385.0)
@@ -228,7 +249,7 @@ const _FLOORPLAN = """
                 "    vertical_coupling: [{region: [0, 0, 10, 10], value: 4}]\n",
         )
         @test count("vertical_coupling", coupled) == 2
-        (; chip) = compile(description, parse_floorplan(coupled))
+        (; chip) = compile_chip(description, parse_floorplan(coupled))
         coupling = chip.tiles.vertical_coupling
         # Half of CORE_0 is coupled by 3, the other half by 1.
         @test coupling[1] == 2
@@ -255,7 +276,7 @@ const _FLOORPLAN = """
         )
         @test count("vertical_coupling", crossed) == 1
         message = try
-            compile(description, parse_floorplan(crossed))
+            compile_chip(description, parse_floorplan(crossed))
             ""
         catch error
             sprint(showerror, error)
@@ -275,7 +296,7 @@ const _FLOORPLAN = """
 
     @testset "a gap wider than the adjacency distance makes no row" begin
         capped = "vocabulary:\n  adjacency_distance: 1.5\n" * _FLOORPLAN
-        (; chip) = compile(description, parse_floorplan(capped))
+        (; chip) = compile_chip(description, parse_floorplan(capped))
         pairs = [(row.a, row.b) for row in edges(lateral(chip))]
         @test (1, 2) in pairs
         @test (3, 6) ∉ pairs
@@ -291,7 +312,7 @@ const _FLOORPLAN = """
 
     @testset "a tile with nothing above it reaches the ambient through its neighbours" begin
         @test count("[0, 0, 10, 10]", narrow) == 2
-        (; chip) = compile(description, parse_floorplan(narrow))
+        (; chip) = compile_chip(description, parse_floorplan(narrow))
         @test (5, 6) in [(row.a, row.b) for row in edges(lateral(chip))]
         @test all(row.a != 6 for row in edges(vertical(chip)))
     end
@@ -299,7 +320,7 @@ const _FLOORPLAN = """
     @testset "tiles that reach no tile held at a fixed temperature are refused" begin
         capped = "vocabulary:\n  adjacency_distance: 1.5\n" * narrow
         message = try
-            compile(description, parse_floorplan(capped))
+            compile_chip(description, parse_floorplan(capped))
             ""
         catch error
             sprint(showerror, error)
@@ -324,7 +345,7 @@ const _FLOORPLAN = """
         @test count("[6, 0, 10, 10]", over_one) == 2
         capped = "vocabulary:\n  adjacency_distance: 0.5\n" * over_one
         message = try
-            compile(description, parse_floorplan(capped))
+            compile_chip(description, parse_floorplan(capped))
             ""
         catch error
             sprint(showerror, error)
@@ -355,7 +376,7 @@ const _FLOORPLAN = """
         )
         @test occursin("grid_2x2}\n", cut)
         capped = "vocabulary:\n  adjacency_distance: 1.5\n" * cut
-        @test_throws "have 1 problem:" compile(description, parse_floorplan(capped))
+        @test_throws "have 1 problem:" compile_chip(description, parse_floorplan(capped))
     end
 
     @testset "a chip with no tile held at a fixed temperature compiles, with a warning" begin
@@ -364,7 +385,7 @@ const _FLOORPLAN = """
             "density: .inf, specific_heat: .inf" => "density: 1.2, specific_heat: 1000",
         )
         @test !occursin(".inf", finite)
-        (; chip) = @test_logs (:warn, r"no tile held at a fixed temperature") compile(
+        (; chip) = @test_logs (:warn, r"no tile held at a fixed temperature") compile_chip(
             parse_config(finite), floorplan
         )
         @test nstates(chip) == ntiles(chip)
@@ -372,7 +393,7 @@ const _FLOORPLAN = """
 
     @testset "refuses what validate_chip refuses" begin
         misspelt = replace(_FLOORPLAN, "/S0/C0/CORE_0" => "/S0/C0/CORE_9")
-        @test_throws "the chip document and the floorplan have" compile(
+        @test_throws "the chip document and the floorplan have" compile_chip(
             description, parse_floorplan(misspelt)
         )
     end

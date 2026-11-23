@@ -6,7 +6,7 @@
     time_constants(A::AbstractMatrix, capacity::AbstractVector) -> Vector{Float64}
 
 Return the time constants of a thermal model, in seconds, one for each state, slowest
-first: the `NamedTuple` [`thermal`](@ref) returns, or its `A` and `capacity`.
+first: the `NamedTuple` [`build_thermal`](@ref) returns, or its `A` and `capacity`.
 
 The slowest is how long the chip takes to settle; the fastest bounds the time step a
 simulation may take. A group of states whose heat reaches no *Boundary Tile* has an
@@ -21,15 +21,19 @@ Throws `DimensionMismatch` where `A` is not square with one row per entry of `ca
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Thermal: thermal, time_constants
+julia> using CalvanaEngine.Thermal: build_thermal, time_constants
 
 julia> description = parse_config(\"\"\"
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree: [{block: CORE}]
        \"\"\");
 
@@ -41,9 +45,9 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
-julia> round.(time_constants(thermal(chip)); sigdigits=4)
+julia> round.(time_constants(build_thermal(chip)); sigdigits=4)
 1-element Vector{Float64}:
  0.005328
 ```

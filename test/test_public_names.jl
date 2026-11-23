@@ -19,14 +19,29 @@ function _package_modules(root::Module)
 end
 
 @testset "public names" begin
-    @testset "the top module exports only the chip document's entry names" begin
+    @testset "the top module exports only the chip document's and the run's entry names" begin
         # Exporting is a promise kept across releases, so a new export is a decision and
         # changing this list is where it is taken.
         exported = sort!([
             name for name in names(CalvanaEngine) if
             name !== :CalvanaEngine && Base.isexported(CalvanaEngine, name)
         ])
-        @test exported == [:ChipDescription, :ChipTree, :load_config]
+        @test exported == [
+            :ChipDescription,
+            :ChipTree,
+            :align_power_models,
+            :build_power,
+            :build_thermal,
+            :build_workload,
+            :compile_chip,
+            :load_config,
+            :load_floorplan,
+            :load_power_models,
+            :load_scenario,
+            :load_setup,
+            :power_model_library,
+            :resolve_workload_streams,
+        ]
     end
 
     @testset "a public name means one thing across the package" begin

@@ -22,12 +22,12 @@
 const _TIE = 1e-9
 
 """
-    _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64) -> Nothing
+    _step!(b::_Bound, wl_manager::ChipWorkload, steps_left::Int, dt::Float64) -> Nothing
 
 Write the values, holds and account of each of `b`'s *Entries* whose values have run out,
 serving their *Quanta* through the step at their frequencies.
 """
-function _step!(b::_Bound, wl::ChipWorkload, steps_left::Int, dt::Float64)
+function _step!(b::_Bound, wl_manager::ChipWorkload, steps_left::Int, dt::Float64)
     for e in eachindex(b.held)
         written = iszero(b.held[e])
         b.writing[e] = b.fresh[e] = written
@@ -334,8 +334,8 @@ end
 
 Return whether `condition`, of *Entry* `e`'s barrier, holds: a `Tuple` or an [`AllOf`](@ref)
 where all its conditions do, an [`AnyOf`](@ref) where one does, and `s => c` where every *Entry*
-of *Stream* `s` has served `c` *Quanta* in `e`'s repetition, is in a later one, or will not
-start again.
+reading sequence `s` has served `c` *Quanta* in `e`'s repetition, is in a later one, or will
+not start again.
 """
 _holds(b::_Bound, e::Int, conditions::Tuple) = _all_hold(b, e, conditions)
 _holds(b::_Bound, e::Int, condition::AllOf) = _all_hold(b, e, condition.conditions)
@@ -484,7 +484,7 @@ sequence repeats in less than Float64 can resolve in a step of `dt`.
 @noinline function _too_short(b::_Bound, e::Int, dt::Float64)
     return throw(
         ArgumentError(
-            "the Stream `:$(b.streams[b.stream[e]])` repeats in less than Float64 can " *
+            "the Stream $(b.streams[b.stream[e]]) repeats in less than Float64 can " *
             "resolve in a step: at $(_as_written(b.frequency[e])) Hz, in steps of " *
             "$(_as_written(dt)) s, a repetition ended within $(_as_written(eps(1.0))) of a " *
             "step of the one before, and would start again there for ever; give its " *
@@ -660,7 +660,7 @@ function _deadlock(b::_Bound, stuck::Vector{Int})
     return throw(
         ArgumentError(
             "the Entries $(join(stuck, ", ")) of the Streams " *
-            join(unique("`:$(b.streams[b.stream[e]])`" for e in stuck), ", ") *
+            join(unique(b.streams[b.stream[e]] for e in stuck), ", ") *
             " wait for each other, and none can go on",
         ),
     )

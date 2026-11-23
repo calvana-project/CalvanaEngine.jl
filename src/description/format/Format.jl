@@ -7,12 +7,16 @@
 The YAML documents a chip is described in: reading each into memory, and writing it back
 out.
 
-There are two documents, and each is read and written on its own:
+There are three documents read and written, each on its own, and the files of a run read:
 
 | Document | Holds | Read with | Written with |
 |---|---|---|---|
 | *Chip document* | the names it declares, its *Materials* and *Stack*, and its logical tree with its *Domains* and overrides | [`load_config`](@ref), [`parse_config`](@ref) | [`emit_config`](@ref) |
 | *Floorplan* | each *Layer* of the *Stack* and what sits on it, with the *Templates* they reuse | [`load_floorplan`](@ref), [`parse_floorplan`](@ref) | [`emit_floorplan`](@ref) |
+| *Power model document* | one named set of a power model's parameters: its dynamic and its static model, each by its type's key | [`load_power_model_document`](@ref), [`parse_power_model_document`](@ref) | [`emit_power_model_document`](@ref) |
+| *Scenario* | what runs on a chip and how: the run's settings, the workloads and the *Activities* each feeds, with the settings of each *Activity*'s *Stream*, the value tables | [`load_scenario_document`](@ref) | — |
+| *Workload file* | one workload: its kind, its parameters, its data files | [`load_workload_document`](@ref) | [`save_workload_document`](@ref), with CSV data files |
+| *Value table* | each *Label*'s value | [`load_value_table_document`](@ref) | — |
 
 | File | Holds |
 |---|---|
@@ -20,14 +24,18 @@ There are two documents, and each is read and written on its own:
 | `write_description.jl` | [`emit_config`](@ref) |
 | `read_floorplan.jl` | [`parse_floorplan`](@ref) and [`load_floorplan`](@ref): a *Floorplan* read into a `ChipFloorplan` |
 | `write_floorplan.jl` | [`emit_floorplan`](@ref) |
-| `values.jl` | every value either document spells, read and written side by side |
-| `yaml.jl` | what both documents share about YAML itself: loading text, refusing a key written twice, quoting a scalar on the way out |
+| `read_power_model.jl` | [`parse_power_model_document`](@ref) and [`load_power_model_document`](@ref): a *Power model document* read into a plain `NamedTuple`, which `Power` builds the model from |
+| `write_power_model.jl` | [`emit_power_model_document`](@ref) |
+| `write_workload.jl` | [`save_workload_document`](@ref): a *Workload file* and its CSV data files written from their plain form |
+| `read_scenario.jl` | [`load_scenario_document`](@ref), [`load_workload_document`](@ref) and [`load_value_table_document`](@ref): a *Scenario*, a *Workload file* with its data files, and a *Value table* read into plain values, which `Workload` builds the workloads from |
+| `values.jl` | every value the documents spell, read and written side by side |
+| `yaml.jl` | what the documents share about YAML itself: loading text, refusing a key written twice, quoting a scalar on the way out |
 
 A `load_*` function reads a file and the matching `parse_*` function reads a string; both
 return the same thing. A *Floorplan* names tree *Nodes* by *Path*, so it is read without a
 tree.
 
-In either document a key written twice in one mapping is an error, and so is a key that
+In every document a key written twice in one mapping is an error, and so is a key that
 overrides one merged in with YAML's `<<:`, which these documents do not support.
 
 A *Chip document*:
@@ -85,17 +93,21 @@ templates:
         footprint: [0.2, 2.5, 3.2, 7.5]
 ```
 
-The pages under `docs/src/description/` are the reference for both documents: the overview
-for what they share, and a page each for the tree, the *Stack* and the *Floorplan*.
+The pages under `docs/src/description/` are the reference for the *Chip document* and the
+*Floorplan*: the overview for what they share, and a page each for the tree, the *Stack* and
+the *Floorplan*.
 """
 module Format
 
+using DelimitedFiles: readdlm
 using Logging: Logging
 using YAML: YAML
 
 using ..Grammar
 using ..Vocabulary:
     AbstractTypedSymbol,
+    ActivityList,
+    ActivityName,
     Class,
     ClockDomain,
     ChipVocabulary,
@@ -113,13 +125,17 @@ using ..Tree:
     Node,
     Selection,
     add_node!,
+    define_activity!,
     define_domain!,
+    domain_properties,
+    domain_property,
     kind_names,
     own_attributes,
     parts,
     resolve_kind,
     resolve_node,
     set_attribute!,
+    set_domain_property!,
     validate_tree
 using ..Floorplan:
     ChipFloorplan, Site, Subdivision, footprint, haspath, template, validate_floorplan
@@ -131,6 +147,13 @@ public emit_config, load_config, parse_config
 
 # --- the floorplan ----------------------------------------------------------------------
 public emit_floorplan, load_floorplan, parse_floorplan
+
+# --- the power model document -----------------------------------------------------------
+public emit_power_model_document, load_power_model_document, parse_power_model_document
+
+# --- the scenario and its files ---------------------------------------------------------
+public load_scenario_document, load_workload_document, load_value_table_document
+public save_workload_document
 
 """
     _DECLARED
@@ -145,16 +168,22 @@ const _DECLARED = (
     voltage_domains=VoltageDomain,
     clock_domains=ClockDomain,
     classes=Class,
+    activities=ActivityName,
     power_models=PowerModelType,
 )
 
 """
-    _DOMAIN_TYPES
+    _MEMBERSHIP_TYPES
 
-The *Domain* type each *Domain* section of a *Chip document* defines, by the role of the
-section in `Grammar.DOCUMENT`.
+The type of the names each membership section of a *Chip document* defines, by the role of
+the section in `Grammar.DOCUMENT`: the three *Domain* types, and the *Activities*.
 """
-const _DOMAIN_TYPES = (voltage_domains=VoltageDomain, clock_domains=ClockDomain)
+const _MEMBERSHIP_TYPES = (
+    voltage_domains=VoltageDomain,
+    clock_domains=ClockDomain,
+    power_models=PowerModelType,
+    activities=ActivityName,
+)
 
 include("yaml.jl")
 include("values.jl")
@@ -162,5 +191,9 @@ include("read_description.jl")
 include("write_description.jl")
 include("read_floorplan.jl")
 include("write_floorplan.jl")
+include("read_power_model.jl")
+include("write_power_model.jl")
+include("read_scenario.jl")
+include("write_workload.jl")
 
 end # module Format

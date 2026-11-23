@@ -17,21 +17,22 @@ be given as `value => requirement` instead.
 `after` is a `Tuple` of conditions, all of which must hold; `()` waits for nothing. A condition
 is one of:
 
-- **`s => c`**, met once **every *Entry* of *Stream* `s`** has served `c` *Quanta* in the
-  waiting *Entry*'s repetition of its sequence, has gone on to a later repetition, or has
-  ended and will not start again, having done all it ever will;
+- **`s => c`**, met once **every *Entry* reading sequence `s`** has served `c` *Quanta* in
+  the waiting *Entry*'s repetition of its sequence, has gone on to a later repetition, or
+  has ended and will not start again, having done all it ever will;
 - **[`AllOf`](@ref)`(conditions...)`**, met once all of them are;
 - **[`AnyOf`](@ref)`(conditions...)`**, met once any of them is.
 
 What a condition names:
 
-- **`s` numbers the workload's own *Streams***, in the order [`workload`](@ref) pairs them with
-  *Activities*, as a trace numbers its sequences, and is one of them: a [`TraceData`](@ref)
-  refuses another when it is built, and a model of one's own that names another fails during
-  the run. A model never names an *Entry* or a clock
-  domain: the manager waits for each *Entry* of `s`, on whatever clocks the chip gives it.
+- **`s` numbers the workload's own sequences**, as a trace numbers them, and is one of them:
+  a [`TraceData`](@ref) refuses another when it is built, and a model of one's own that
+  names another fails during the run. A model never names an *Activity*, an *Entry* or a
+  clock domain: the manager waits for every *Entry* reading `s`, for whichever *Streams*
+  read it (see `sequence` in [`build_workload`](@ref)), on whatever clocks the chip gives them; a
+  sequence no *Entry* reads passes at once.
 - **`c` counts within a repetition.** A *Quantum* waits for the same repetition of the
-  *Streams* it names as its own: a sequence that starts again waits again as the first time,
+  sequences it names as its own: a sequence that starts again waits again as the first time,
   and one already a repetition ahead has passed.
 
 **Until `after` holds, the *Entry* holds its *Stream*'s idle value**, and it starts at the
@@ -60,7 +61,7 @@ struct Quantum{S<:AbstractActivity,R<:AbstractRequirement,B<:Tuple}
     value::S
     "How much it asks for."
     requirement::R
-    "Its barrier: conditions on the workload's *Streams*, all of which must hold."
+    "Its barrier: conditions on the workload's sequences, all of which must hold."
     after::B
 end
 

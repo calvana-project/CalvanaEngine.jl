@@ -4,7 +4,7 @@
 """
     PathToBoundary(; origin=1.0, destination=0.0)
 
-The conductance model [`thermal`](@ref CalvanaEngine.Thermal.thermal) uses unless told
+The conductance model [`build_thermal`](@ref CalvanaEngine.Thermal.build_thermal) uses unless told
 otherwise: vertically, heat leaves a *Tile*, the origin, and crosses its whole thickness on
 the way to a fixed temperature; laterally, it flows as in [`OneDimensional`](@ref).
 

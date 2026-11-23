@@ -1,8 +1,8 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# `CalvanaEngine` exports only the chip document's entry names, so the examples import the
-# rest the way a user does. Keep this list in step with what the docstrings actually use, and
+# `CalvanaEngine` exports only the chip document's and the run's entry names, so the examples
+# import the rest the way a user does. Keep this list in step with what the docstrings actually use, and
 # with `docs/src/index.md` §Running the examples, which shows the same lines to a reader: change
 # the two together.
 #
@@ -99,7 +99,7 @@ DocMeta.setdocmeta!(
         using CalvanaEngine.Compile:
             CompiledChip,
             TileGraph,
-            compile,
+            compile_chip,
             edges,
             lateral,
             neighbors,
@@ -111,7 +111,14 @@ DocMeta.setdocmeta!(
             regions,
             validate_chip,
             vertical
-        using CalvanaEngine.Catalog: CompiledCatalog, align, layername, leafpath, tiles
+        using CalvanaEngine.Catalog:
+            CompiledCatalog,
+            align,
+            describe,
+            layername,
+            leafpath,
+            resolve_workload_streams,
+            tiles
         using CalvanaEngine.Stack:
             ChipStack, Interface, Layer, Material, contacts, elevation, validate_stack
         using CalvanaEngine.Description: ChipDescription

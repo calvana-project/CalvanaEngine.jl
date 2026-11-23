@@ -4,7 +4,14 @@
 using CalvanaEngine
 using CalvanaEngine.Format: load_config
 using CalvanaEngine.Tree:
-    KindTable, Selection, descendants, domain_members, own_attributes, set_attribute!
+    KindTable,
+    Selection,
+    descendants,
+    domain_members,
+    domain_property,
+    own_attributes,
+    power_model,
+    set_attribute!
 using CalvanaEngine.Vocabulary: declared_symbols
 using Test
 
@@ -115,6 +122,55 @@ clock_domains:
           VC2: "S0"
         """)
         @test _names(domain_members(shorthand, VoltageDomain, :VC2)) == ["S0"]
+    end
+
+    @testset "a domain's properties are read beside its rule, or alone" begin
+        read = _parse_tree("""
+        vocabulary:
+          voltage_domains: [VDD]
+          clock_domains: [CLK]
+          power_models: [cmos, sram]
+        tree:
+          - socket: S0
+            contains: [{block: CORE_0}, {block: L2, power_model: sram}]
+        voltage_domains:
+          VDD: {nominal: 0.8, matching: ["S0"]}
+        clock_domains:
+          CLK: {nominal: 2e9}
+        power_models:
+          cmos: {file: models/cmos.yaml, matching: ["S0/CORE_0"]}
+          sram: {file: models/sram.yaml}
+        """)
+        @test domain_property(read, VoltageDomain, :VDD, :nominal) == 0.8
+        @test domain_property(read, ClockDomain, :CLK, :nominal) == 2e9
+        @test domain_property(read, PowerModelType, :sram, :file) == "models/sram.yaml"
+        # Properties alone define no membership; with `matching:`, both are kept.
+        @test !haskey(read.clock_domains, :CLK) && !haskey(read.power_models, :sram)
+        @test _names(domain_members(read, PowerModelType, :cmos)) == ["CORE_0"]
+        @test power_model(read, "S0/L2") == PowerModelType(:sram)
+    end
+
+    @testset "a property the type does not carry, or of the wrong type, is refused" begin
+        document(body) = """
+            vocabulary: {clock_domains: [CLK], power_models: [cmos]}
+            $(body)
+            """
+        @test_throws "file" _parse_tree(document("clock_domains: {CLK: {file: a.yaml}}"))
+        @test_throws "must be a number" _parse_tree(
+            document("clock_domains: {CLK: {nominal: fast}}")
+        )
+        @test_throws "not a name" _parse_tree(document("power_models: {cmos: {file: 7}}"))
+        @test_throws "the nominal value of the ClockDomain `:CLK` is -2.0e9" _parse_tree(
+            document("clock_domains: {CLK: {nominal: -2e9}}")
+        )
+    end
+
+    @testset "allow_empty with no matching rule is refused: it belongs to the rule" begin
+        refused = "`clock_domains.CLK` writes `allow_empty` and no `matching`"
+        @test_throws refused _parse_tree("""
+            vocabulary: {clock_domains: [CLK]}
+            clock_domains: {CLK: {nominal: 2e9, allow_empty: true}}
+            """)
     end
 
     @testset "the empty document is a tree with no nodes" begin

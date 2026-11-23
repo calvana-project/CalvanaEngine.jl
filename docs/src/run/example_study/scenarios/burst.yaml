@@ -1,0 +1,17 @@
+# What runs on the chip, and how: the run's settings, then each workload with the Activities
+# it feeds.
+until: last                      # the run ends once every Activity has reached its end
+seed: 1                          # the seeds of the workloads that draw derive from it
+values: ../workloads/values/cmos_7nm.yaml   # the default value table
+workloads:
+  - workload: ../workloads/gemm.yaml
+    activities:                  # both compute units read the one compute Sequence
+      SM0: {sequence: compute, idle: IDLE}
+      SM1: {sequence: compute, idle: IDLE}
+      HBM: {sequence: memory, idle: IDLE}
+  - workload: ../workloads/io.yaml
+    activities:
+      IO: {idle: IDLE, at_end: restart}
+  - workload: ../workloads/copy.yaml
+    activities:
+      COPY: {idle: IDLE}

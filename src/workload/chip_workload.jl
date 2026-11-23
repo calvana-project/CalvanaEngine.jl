@@ -2,26 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    _Same()
-
-The delivery of a workload's values to a power model that reads them as they are.
-"""
-struct _Same end
-(::_Same)(x, V, F) = x
-
-"""
-    _Route{D}
+    _Route
 
 Where one workload's *Entries* go among one power model's dynamic *Channels*: entry `j` sends
-*Entry* `entries[j]` to the model's *Channel* `channels[j]`, through `deliver`.
+*Entry* `entries[j]`'s value to the model's *Channel* `channels[j]`, as it is.
 """
-struct _Route{D}
+struct _Route
     "The workload's *Entries*, one per *Channel* fed."
     entries::Vector{Int}
     "The power model's dynamic *Channels*, numbered within the model, from 1."
     channels::Vector{Int}
-    "What turns an *Entry*'s value into the *Channel*'s, given its `V` and `F`: `(x, V, F) -> y`."
-    deliver::D
 end
 
 # The hold of an Entry that holds a value until something else happens: long enough never to be
@@ -54,7 +44,7 @@ What a workload's *Entries* wait for, read only where they may wait: each *Strea
 its barrier, with the *Quanta* each has served in its current repetition.
 """
 struct _Waits{B}
-    "Each *Stream*'s *Entries*."
+    "Each sequence's *Entries*, those reading it, for any *Stream*."
     members::Vector{Vector{Int}}
     "The *Entries* of each *Stream* that wait for each other, `link`ed; empty where they do not."
     linked::Vector{Vector{Int}}
@@ -82,11 +72,11 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     # once this was made a reference.
     "The workload model, built for its *Entries*."
     const workload::W
-    "Its *Streams*' names, in the order it numbers them."
-    const streams::Vector{Symbol}
+    "Its *Streams*' codes, in the order it numbers them."
+    const streams::Vector{Int}
     "Each *Entry*'s *Stream*, by its number in `streams`."
     const stream::Vector{Int}
-    "Each *Entry*'s clock domain code, `0` for none."
+    "Each *Entry*'s clock domain code."
     const clock::Vector{Int}
     "Each *Entry*'s nominal frequency, in Hz; `NaN` where it is not known."
     const nominal::Vector{Float64}
@@ -168,7 +158,7 @@ end
 """
     ChipWorkload
 
-The workloads of a chip, set up by [`workload`](@ref) for one chip's power: each workload
+The workloads of a chip, set up by [`build_workload`](@ref) for one chip's power: each workload
 model built for its *Entries*, the state of each *Entry*'s current *Quantum*, the routes from
 *Entries* to the power models' dynamic *Channels*, the buffers, the account of progress and the
 history, held together so that they stay consistent with each other. Advance it with
@@ -184,10 +174,6 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     const bound::B
     "Each power model's dynamic *Channels*' *Activity* values, in the order of the models."
     const values::V
-    "Each power model's dynamic *Channels*' voltage domain codes, `0` for none."
-    const channel_voltage::Vector{Vector{Int}}
-    "Each power model's dynamic *Channels*' clock domain codes, `0` for none."
-    const channel_clock::Vector{Vector{Int}}
     "Whether a history is recorded."
     const record::Bool
     "When the run ends: `:first`, `:last`, `:limit`, or a number of repetitions."
@@ -200,10 +186,10 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     closing::Bool
 end
 
-function Base.show(io::IO, wl::ChipWorkload)
-    entries = sum(b -> length(b.stream), wl.bound; init=0)
-    streams = sum(b -> length(b.streams), wl.bound; init=0)
-    n = length(wl.bound)
+function Base.show(io::IO, wl_manager::ChipWorkload)
+    entries = sum(b -> length(b.stream), wl_manager.bound; init=0)
+    streams = sum(b -> length(b.streams), wl_manager.bound; init=0)
+    n = length(wl_manager.bound)
     print(io, "ChipWorkload: ", n, " workload", n == 1 ? "" : "s", ", ")
     print(io, streams, " Stream", streams == 1 ? "" : "s", ", ", entries, " Entr")
     print(io, entries == 1 ? "y" : "ies")
@@ -211,19 +197,19 @@ function Base.show(io::IO, wl::ChipWorkload)
 end
 
 """
-    activity_values(wl::ChipWorkload) -> Tuple
+    activity_values(wl_manager::ChipWorkload) -> Tuple
 
 Return the *Activity* values of each power model's dynamic *Channels*, as
 [`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!) takes them: one vector per model,
-in the order of the chip's power models. They are buffers `wl` holds, rewritten by each
-[`next_input!`](@ref): read them; do not modify them.
+in the order of the chip's power models. They are buffers `wl_manager` holds, rewritten by
+each [`next_input!`](@ref): read them; do not modify them.
 """
-activity_values(wl::ChipWorkload) = wl.values
+activity_values(wl_manager::ChipWorkload) = wl_manager.values
 
 """
-    report(wl::ChipWorkload) -> Tuple
+    report(wl_manager::ChipWorkload) -> Tuple
 
-Return each workload's live account, in the order [`workload`](@ref) was given them, as the
+Return each workload's live account, in the order [`build_workload`](@ref) was given them, as the
 latest [`next_input!`](@ref) left it and readable while the run goes on: a `NamedTuple` with,
 for each *Entry*, the work of its current event,
 
@@ -238,14 +224,14 @@ for each *Entry*, the work of its current event,
 and **`model`**, the workload model's own report, or `nothing` where it keeps none. Read them;
 do not modify them.
 """
-function report(wl::ChipWorkload)
-    return map(b -> (; b.progress, b.nominal_progress, model=b.report), wl.bound)
+function report(wl_manager::ChipWorkload)
+    return map(b -> (; b.progress, b.nominal_progress, model=b.report), wl_manager.bound)
 end
 
 """
-    history(wl::ChipWorkload) -> Tuple
+    history(wl_manager::ChipWorkload) -> Tuple
 
-Return each workload's history, in the order [`workload`](@ref) was given them: a
+Return each workload's history, in the order [`build_workload`](@ref) was given them: a
 `NamedTuple` of `Vector`s, one row per (event, *Entry*), with the columns
 
 - **`event`**, the number of the call that wrote the row, from 1, and **`entry`**, the *Entry*'s
@@ -260,29 +246,29 @@ Return each workload's history, in the order [`workload`](@ref) was given them: 
 
 **Each *Entry*'s rows cover every step run, one after the other, with no gap:** a row starts
 where the one before it ends, from step 0 to the current step. A row holding until the *Entry*
-is written again grows with the run, and ends where the run ends. Empty where `wl` was built
-with `record=false`. A `NamedTuple` of `Vector`s is a table to any package reading Tables.jl
-tables, such as `DataFrame(history(wl)[1])`. Read it; do not modify it.
+is written again grows with the run, and ends where the run ends. Empty where `wl_manager`
+was built with `record=false`. A `NamedTuple` of `Vector`s is a table to any package reading
+Tables.jl tables, such as `DataFrame(history(wl_manager)[1])`. Read it; do not modify it.
 """
-history(wl::ChipWorkload) = map(b -> b.history, wl.bound)
+history(wl_manager::ChipWorkload) = map(b -> b.history, wl_manager.bound)
 
 """
-    entries(wl::ChipWorkload) -> Tuple
+    entries(wl_manager::ChipWorkload) -> Tuple
 
-Return what each workload's *Entries* are, in the order [`workload`](@ref) was given them: a
+Return what each workload's *Entries* are, in the order [`build_workload`](@ref) was given them: a
 `NamedTuple` of `Vector`s, one row per *Entry*, in the order [`history`](@ref) numbers them,
-with the columns **`stream`**, its *Stream*'s name, **`clock`**, its clock domain code, `0` for
-none, and **`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the history
-is. Read it; do not modify it.
+with the columns **`stream`**, its *Stream*'s code, **`clock`**, its clock domain code, and
+**`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the history is. Read
+it; do not modify it.
 """
-function entries(wl::ChipWorkload)
+function entries(wl_manager::ChipWorkload)
     return map(
         b -> (;
             stream=b.streams[b.stream],
             clock=copy(b.clock),
             nominal_frequency=copy(b.nominal),
         ),
-        wl.bound,
+        wl_manager.bound,
     )
 end
 
@@ -298,57 +284,52 @@ function _each_bound(f, bound::Tuple)
 end
 
 """
-    _fan_out!(values::Tuple, routes::Tuple, b::_Bound, wl::ChipWorkload, V, F, j) -> Nothing
+    _fan_out!(values::Tuple, routes::Tuple, b::_Bound) -> Nothing
 
-Write, for each power model in turn, the values of `b`'s *Entries* written at the latest call
-into the model's dynamic *Channels* they feed, each through its route's delivery at the
-*Channel*'s own voltage and frequency; `j` numbers the models, from 1.
+Copy, for each power model in turn, the values of `b`'s *Entries* written at the latest call
+into the model's dynamic *Channels* they feed.
 """
-_fan_out!(::Tuple{}, ::Tuple{}, b, wl, V, F, j) = nothing
-function _fan_out!(values::Tuple, routes::Tuple, b, wl, V, F, j)
+_fan_out!(::Tuple{}, ::Tuple{}, b) = nothing
+function _fan_out!(values::Tuple, routes::Tuple, b)
     a, route = first(values), first(routes)
-    voltage, clock = wl.channel_voltage[j], wl.channel_clock[j]
     for (e, c) in zip(route.entries, route.channels)
         b.fresh[e] || continue
-        v = iszero(voltage[c]) ? 0.0 : Float64(V[voltage[c]])
-        f = iszero(clock[c]) ? 0.0 : Float64(F[clock[c]])
-        a[c] = route.deliver(b.out[e], v, f)
+        a[c] = b.out[e]
     end
-    return _fan_out!(Base.tail(values), Base.tail(routes), b, wl, V, F, j + 1)
+    return _fan_out!(Base.tail(values), Base.tail(routes), b)
 end
 
 """
     _deliver_idle!(values::Tuple, routes::Tuple, b::_Bound) -> Nothing
 
 Write, for each power model in turn, to each dynamic *Channel* `b` feeds, the idle value of the
-*Entry* feeding it, as its route delivers it at `0` V and `0` Hz, as to a *Channel* with no
-domain.
+*Entry* feeding it.
 """
 _deliver_idle!(::Tuple{}, ::Tuple{}, b) = nothing
 function _deliver_idle!(values::Tuple, routes::Tuple, b)
     a, route = first(values), first(routes)
     for (e, c) in zip(route.entries, route.channels)
-        a[c] = route.deliver(_idle(b, e), 0.0, 0.0)
+        a[c] = _idle(b, e)
     end
     return _deliver_idle!(Base.tail(values), Base.tail(routes), b)
 end
 
 """
-    _record!(b::_Bound, wl::ChipWorkload) -> Nothing
+    _record!(b::_Bound, wl_manager::ChipWorkload) -> Nothing
 
 Add a row to `b`'s history for each of its *Entries* written in the call under way, closing the
 row it held open; a row whose values hold until the *Entry* is written again is left open, to
 grow with the run.
 """
-function _record!(b::_Bound, wl::ChipWorkload)
+function _record!(b::_Bound, wl_manager::ChipWorkload)
     h = b.history
     for e in eachindex(b.writing)
         b.writing[e] || continue
-        push!(h.event, wl.events)
+        push!(h.event, wl_manager.events)
         push!(h.entry, e)
         push!(h.state, b.state[e])
         push!(h.repetition, b.repetition[e])
-        push!(h.start, wl.now)
+        push!(h.start, wl_manager.now)
         open = b.held[e] >= _FOREVER
         push!(h.steps_held, open ? 0 : b.held[e])
         push!(h.progress, b.progress[e])
@@ -394,7 +375,7 @@ end
 # `docs/src/workload/structure.md`.
 
 """
-    next_input!(wl::ChipWorkload, F, V, steps_left, dt) -> Int
+    next_input!(wl_manager::ChipWorkload, F, V, steps_left, dt) -> Int
 
 Write the next *Activity* values of every *Entry* whose values have run out, deliver them to
 the power models' dynamic *Channels*, and return the number of steps until the first values
@@ -402,7 +383,7 @@ run out: the steps the simulation runs before calling again.
 
 - **`F`** holds each clock domain's frequency, in Hz, and **`V`** each voltage domain's
   voltage, in V, by code, as [`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!)
-  takes them.
+  takes them. The workloads the engine ships read `F` alone.
 - **`steps_left`**, at least `1`, is the number of steps to the next instant at which `F` or
   `V` may change, or to the end of the run; the steps returned are never more.
 - **`dt`** is the length of a step, in s.
@@ -429,8 +410,8 @@ limit of ever shorter repetitions, it has made all of them at that instant. The 
 the deciding end falls in, or before it where the end falls at its start; the history then
 ends there too, no row holding past it.
 
-Records a history row for each *Entry* written, where `wl` records one; allocates nothing
-otherwise.
+Records a history row for each *Entry* written, where `wl_manager` records one; allocates
+nothing otherwise.
 
 # Errors
 
@@ -442,44 +423,46 @@ Throws `ArgumentError`:
   instant where it was, so it would end and start again there for ever. The message names the
   *Stream*, its frequency and `dt`.
 """
-function next_input!(wl::ChipWorkload, F, V, steps_left::Integer, dt::Real)
-    if wl.closing
-        _close_history!(wl)
+function next_input!(wl_manager::ChipWorkload, F, V, steps_left::Integer, dt::Real)
+    # `V` is taken, and read by nothing, so that the call keeps its place for a workload that
+    # reacts to the voltage: the simulation holds both and passes them alike.
+    if wl_manager.closing
+        _close_history!(wl_manager)
         return 0
     end
-    wl.events += 1
+    wl_manager.events += 1
     start = (; reached=false, any_at_start=false, all_at_start=true)
-    ends = _call!(wl.bound, wl, F, V, Int(steps_left), Float64(dt), start)
-    if _finished(wl)
+    ends = _call!(wl_manager.bound, wl_manager, F, Int(steps_left), Float64(dt), start)
+    if _finished(wl_manager)
         # The deciding end is the first under :first, the last of those this call saw otherwise.
-        if wl.until === :first ? ends.any_at_start : ends.all_at_start
-            wl.closing = true
-            _close_history!(wl)
+        if wl_manager.until === :first ? ends.any_at_start : ends.all_at_start
+            wl_manager.closing = true
+            _close_history!(wl_manager)
             return 0
         end
-        wl.closing = true
+        wl_manager.closing = true
     end
-    n = _shortest(wl.bound, Int(steps_left))
-    _spend!(wl.bound, n)
-    wl.record && _grow_open!(wl.bound, n)
-    wl.now += n
+    n = _shortest(wl_manager.bound, Int(steps_left))
+    _spend!(wl_manager.bound, n)
+    wl_manager.record && _grow_open!(wl_manager.bound, n)
+    wl_manager.now += n
     return n
 end
 
 """
-    _close_history!(wl::ChipWorkload) -> Nothing
+    _close_history!(wl_manager::ChipWorkload) -> Nothing
 
 End every workload's history at the run's end: drop the rows that start at it, and cut those
 that run past it to it.
 """
-function _close_history!(wl::ChipWorkload)
-    wl.record || return nothing
-    _each_bound(wl.bound) do b
+function _close_history!(wl_manager::ChipWorkload)
+    wl_manager.record || return nothing
+    _each_bound(wl_manager.bound) do b
         h = b.history
-        keep = [r for r in eachindex(h.start) if h.start[r] < wl.now]
+        keep = [r for r in eachindex(h.start) if h.start[r] < wl_manager.now]
         length(keep) == length(h.start) || foreach(column -> keepat!(column, keep), h)
         for r in eachindex(h.start)
-            h.steps_held[r] = min(h.steps_held[r], wl.now - h.start[r])
+            h.steps_held[r] = min(h.steps_held[r], wl_manager.now - h.start[r])
         end
         fill!(b.open_row, 0)
         return nothing
@@ -488,60 +471,63 @@ function _close_history!(wl::ChipWorkload)
 end
 
 """
-    _finished(wl::ChipWorkload) -> Bool
+    _finished(wl_manager::ChipWorkload) -> Bool
 
-Return whether the run has reached the end `wl`'s `until` says.
+Return whether the run has reached the end `wl_manager`'s `until` says.
 """
-function _finished(wl::ChipWorkload)
-    until = wl.until
+function _finished(wl_manager::ChipWorkload)
+    until = wl_manager.until
     until === :limit && return false
     times = until === :first || until === :last ? 1 : until
-    until === :first && return _most_ends(wl.bound, 0) >= 1
-    return _fewest_ends(wl.bound, typemax(Int)) >= times
+    until === :first && return _most_ends(wl_manager.bound, 0) >= 1
+    return _fewest_ends(wl_manager.bound, typemax(Int)) >= times
 end
 
 """
     _fewest_ends(bound::Tuple, n::Int) -> Int
 
-Return the fewest times any *Entry* of `bound` has reached its end, and at most `n`.
+Return the fewest times any *Entry* of `bound` has reached its end, and at most `n`. A
+workload with no *Entry* holds nothing back.
 """
 _fewest_ends(::Tuple{}, n::Int) = n
 function _fewest_ends(bound::Tuple, n::Int)
-    return _fewest_ends(Base.tail(bound), min(n, minimum(first(bound).ended)))
+    return _fewest_ends(Base.tail(bound), minimum(first(bound).ended; init=n))
 end
 
 """
     _most_ends(bound::Tuple, n::Int) -> Int
 
-Return the most times any *Entry* of `bound` has reached its end, and at least `n`.
+Return the most times any *Entry* of `bound` has reached its end, and at least `n`. A
+workload with no *Entry* adds none.
 """
 _most_ends(::Tuple{}, n::Int) = n
 function _most_ends(bound::Tuple, n::Int)
-    return _most_ends(Base.tail(bound), max(n, maximum(first(bound).ended)))
+    return _most_ends(Base.tail(bound), maximum(first(bound).ended; init=n))
 end
 
 """
-    _call!(bound, wl::ChipWorkload, F, V, steps_left::Int, dt::Float64, ends) -> NamedTuple
+    _call!(bound, wl_manager::ChipWorkload, F, steps_left::Int, dt::Float64, ends)
+        -> NamedTuple
 
 Step each workload of `bound` whose *Entries* include one whose values have run out, deliver
 what changed and record it; return `ends`, `(; reached, any_at_start, all_at_start)`,
 updated: whether a *Stream* reached the number of ends the run waits for at this call, and
 whether any, and every one, that did reached it at the start of the step. `bound` is a `Tuple` of them, walked unrolled, or one.
 """
-_call!(::Tuple{}, wl::ChipWorkload, F, V, steps_left, dt, ends) = ends
-function _call!(bound::Tuple, wl::ChipWorkload, F, V, steps_left, dt, ends)
-    ends = _call!(first(bound), wl, F, V, steps_left, dt, ends)
-    return _call!(Base.tail(bound), wl, F, V, steps_left, dt, ends)
+_call!(::Tuple{}, wl_manager::ChipWorkload, F, steps_left, dt, ends) = ends
+function _call!(bound::Tuple, wl_manager::ChipWorkload, F, steps_left, dt, ends)
+    ends = _call!(first(bound), wl_manager, F, steps_left, dt, ends)
+    return _call!(Base.tail(bound), wl_manager, F, steps_left, dt, ends)
 end
-function _call!(b::_Bound, wl::ChipWorkload, F, V, steps_left, dt, ends)
+function _call!(b::_Bound, wl_manager::ChipWorkload, F, steps_left, dt, ends)
     if !any(iszero, b.held)
         fill!(b.fresh, false)
         return ends
     end
     for e in eachindex(b.held)
-        b.frequency[e] = iszero(b.clock[e]) ? 0.0 : Float64(F[b.clock[e]])
+        b.frequency[e] = Float64(F[b.clock[e]])
     end
-    _step!(b, wl, steps_left, dt)
+    _step!(b, wl_manager, steps_left, dt)
     for e in eachindex(b.ended_at)
         b.ended_at[e] < 0 && continue
         at_start = iszero(b.ended_at[e])
@@ -551,19 +537,20 @@ function _call!(b::_Bound, wl::ChipWorkload, F, V, steps_left, dt, ends)
             all_at_start=ends.all_at_start & at_start,
         )
     end
-    wl.record && _record!(b, wl)
-    _fan_out!(wl.values, b.routes, b, wl, V, F, 1)
+    wl_manager.record && _record!(b, wl_manager)
+    _fan_out!(wl_manager.values, b.routes, b)
     return ends
 end
 
 """
     _shortest(bound::Tuple, n::Int) -> Int
 
-Return the fewest steps any *Entry* of `bound` still holds, and at most `n`.
+Return the fewest steps any *Entry* of `bound` still holds, and at most `n`. A workload with
+no *Entry*, all its *Streams* on no clock domain, holds nothing back.
 """
 _shortest(::Tuple{}, n::Int) = n
 function _shortest(bound::Tuple, n::Int)
-    return _shortest(Base.tail(bound), min(n, minimum(first(bound).held)))
+    return _shortest(Base.tail(bound), minimum(first(bound).held; init=n))
 end
 
 """
@@ -578,15 +565,15 @@ function _spend!(bound::Tuple, n::Int)
 end
 
 """
-    reset!(wl::ChipWorkload) -> wl
+    reset!(wl_manager::ChipWorkload) -> wl_manager
 
-Restart every workload of `wl` from its beginning, rewinding each of its *Entries*, clear its
-history and its repetitions, and return it; the next [`next_input!`](@ref) writes every
-*Entry*. Each *Entry*'s values, and those its power models' *Channels* read, start again as
-its *Stream*'s idle value, as when `wl` was set up. Allocates nothing.
+Restart every workload of `wl_manager` from its beginning, rewinding each of its *Entries*,
+clear its history and its repetitions, and return it; the next [`next_input!`](@ref) writes
+every *Entry*. Each *Entry*'s values, and those its power models' *Channels* read, start
+again as its *Stream*'s idle value, as when `wl_manager` was set up. Allocates nothing.
 """
-function reset!(wl::ChipWorkload)
-    _each_bound(wl.bound) do b
+function reset!(wl_manager::ChipWorkload)
+    _each_bound(wl_manager.bound) do b
         for e in eachindex(b.held)
             rewind!(b.workload, e)
         end
@@ -609,9 +596,9 @@ function reset!(wl::ChipWorkload)
         for e in eachindex(b.held)
             b.out[e] = b.value[e] = _idle(b, e)
         end
-        _deliver_idle!(wl.values, b.routes, b)
+        _deliver_idle!(wl_manager.values, b.routes, b)
         return nothing
     end
-    wl.now, wl.events, wl.closing = 0, 0, false
-    return wl
+    wl_manager.now, wl_manager.events, wl_manager.closing = 0, 0, false
+    return wl_manager
 end

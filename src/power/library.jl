@@ -2,17 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    power_models() -> Dict{Symbol,PowerModel}
+    power_model_library() -> Dict{Symbol,PowerModel}
 
 Return the power models the engine ships, by the name a chip document gives them in
 `power_model:`, as a new dictionary: add to it, directly or with
-[`add_power_model!`](@ref), and pass it to [`power`](@ref), which uses this one where it is
-given none.
+[`add_power_model!`](@ref), and align it for a chip with
+[`align_power_models`](@ref CalvanaEngine.Compile.Catalog.align_power_models)`(catalog, library)`,
+which [`build_power`](@ref) takes.
 
-- **`:default`**: [`CMOSDynamic`](@ref) with [`ExponentialLeakageLaw`](@ref) of `icc = 1e4`
+- **`:default`**: [`CMOSDynamic`](@ref) with [`ExponentialStaticLaw`](@ref) of `icc = 1e4`
   A/m², `vexp = 1`, doubling every `0.1` V above `0.8` V and every `25` K above `318` K.
 - **`:roofline`**: [`RooflineDynamic`](@ref), for hardware bound by its clock up to a knee and
   by memory above it, with the same leakage.
+- **`:none`**: [`NoDynamic`](@ref) and [`NoStatic`](@ref), a model that draws no power.
 
 !!! warning "The leakage's constants are illustrative"
     They are orders of magnitude, about 0.8 W/cm² of leakage at 0.8 V and 45 °C, chosen so
@@ -20,21 +22,23 @@ given none.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: power_models
+julia> using CalvanaEngine.Power: power_model_library
 
-julia> sort!(collect(keys(power_models())))
-2-element Vector{Symbol}:
+julia> sort!(collect(keys(power_model_library())))
+3-element Vector{Symbol}:
  :default
+ :none
  :roofline
 ```
 """
-function power_models()
-    leakage = ExponentialLeakageLaw(;
+function power_model_library()
+    leakage = ExponentialStaticLaw(;
         icc=1e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0
     )
     return Dict{Symbol,PowerModel}(
         :default => PowerModel(CMOSDynamic(), leakage),
         :roofline => PowerModel(RooflineDynamic(), leakage),
+        :none => PowerModel(NoDynamic(), NoStatic()),
     )
 end
 
@@ -49,16 +53,17 @@ which `model` then replaces.
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Power:
-           CMOSDynamic, ExponentialLeakageLaw, PowerModel, add_power_model!, power_models
+           CMOSDynamic, ExponentialStaticLaw, PowerModel, add_power_model!, power_model_library
 
-julia> sram = PowerModel(CMOSDynamic(), ExponentialLeakageLaw(; icc=4e3, vexp=1.0,
+julia> sram = PowerModel(CMOSDynamic(), ExponentialStaticLaw(; icc=4e3, vexp=1.0,
                          vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0));
 
-julia> library = add_power_model!(power_models(), :sram, sram);
+julia> library = add_power_model!(power_model_library(), :sram, sram);
 
 julia> sort!(collect(keys(library)))
-3-element Vector{Symbol}:
+4-element Vector{Symbol}:
  :default
+ :none
  :roofline
  :sram
 ```

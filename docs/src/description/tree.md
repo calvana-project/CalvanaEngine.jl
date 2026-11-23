@@ -1,13 +1,14 @@
 # The logical tree
 
 The logical tree says how a chip is **organised**: what its parts are called, how they nest, what
-each one is, and which rails and clocks each is on. It holds no geometry: where a part sits is
-the [*Floorplan*](@ref glossary-documents)'s job, and what it is built from is the
-[*Stack*](@ref glossary-stack)'s.
+each one is, which rails, clocks and power models each is on, and which *Activities* it runs. It
+holds no geometry: where a part sits is the [*Floorplan*](@ref glossary-documents)'s job, and
+what it is built from is the [*Stack*](@ref glossary-stack)'s.
 
 The tree is written in the chip document, under `vocabulary:`, `tree:`, `overrides:`,
-`voltage_domains:` and `clock_domains:`, and read into a `ChipTree`, the `tree` of the
-`ChipDescription` that `load_config` returns. Its functions are in `CalvanaEngine.Tree`.
+`voltage_domains:`, `clock_domains:`, `power_models:` and `activities:`, and read into a
+`ChipTree`, the `tree` of the `ChipDescription` that `load_config` returns. Its functions are in
+`CalvanaEngine.Tree`.
 
 ## Nodes
 
@@ -126,6 +127,7 @@ vocabulary:
   clock_domains: [CD1]
   classes: [core, cache]
   power_models: [cmos_7nm, sram_7nm]
+  activities: [COMPUTE, MEMORY]
 ```
 
 ### Strict and non-strict
@@ -152,6 +154,7 @@ Attribute keys are **not declarable**. The engine defines them, and the type eac
 | `clock_domain` | `ClockDomain` | the clock this node is on |
 | `class` | `Class` | what the node is: core, cache, phy |
 | `power_model` | `PowerModelType` | the power model the node is evaluated with |
+| `activity` | `ActivityList`, a list of `ActivityName`s | the [*Activities*](@ref glossary-power) the node runs |
 
 So a misspelled key is an **error**, naming every key there is, rather than a line silently
 ignored: `powr_model` is refused. It is also what tells the reader how to read a value: a bare
@@ -160,7 +163,8 @@ ignored: `powr_model` is refused. It is also what tells the reader how to read a
 ### Every value is a declared name
 
 There are no bare numbers and no free words among the values. **Every attribute value is a
-*Typed symbol* the document declares**, in the `vocabulary:` list for its type. That is where
+*Typed symbol* the document declares**, in the `vocabulary:` list for its type, or for
+`activity`, a list of them. That is where
 `strict` gets its reach: a value that were a plain word or number would be the one place a typo
 could pass.
 
@@ -280,21 +284,31 @@ the failure the strict vocabulary exists to prevent. The way out is written down
 
 ## Domains
 
-A [*Domain*](@ref glossary-tree) is a voltage or a clock rail. Rails and clocks **cut across the
-tree**: they cross block and component boundaries, and one chiplet may carry several, each
-spanning several components. Nesting is a tree; domains are not.
+A [*Domain*](@ref glossary-tree) is a property every *Leaf* carries, one value of each kind:
 
-So there are **two ways to say that a node is in a domain**, and both work.
+| Kind | Attribute | Section | What it says |
+|---|---|---|---|
+| voltage | `voltage_domain` | `voltage_domains:` | the rail the *Leaf* is on |
+| clock | `clock_domain` | `clock_domains:` | the clock the *Leaf* runs at |
+| power model | `power_model` | `power_models:` | the power model its power is computed with |
+
+Domains **cut across the tree**: a rail crosses block and component boundaries, one chiplet may
+carry several, each spanning several components, and one power model may serve blocks anywhere.
+Nesting is a tree; domains are not.
+
+So there are **two ways to say that a node is in a domain**, and both work, the same for every
+kind.
 
 ### 1. By attribute
 
-Write `voltage_domain:` or `clock_domain:` on the node. Attributes inherit, so writing it on a
+Write `voltage_domain:`, `clock_domain:` or `power_model:` on the node. Attributes inherit, so writing it on a
 component puts the whole subtree below it in the domain, and writing it again lower down
 overrides it for that branch. One domain may be named on any number of nodes, anywhere.
 
 ### 2. By membership
 
-Define the domain once, as a *Selection*: the author states a rule instead of visiting nodes.
+Define the domain once, as a *Selection*, in the section of its kind: the author states a rule
+instead of visiting nodes.
 
 ```text
 voltage_domains:
@@ -321,7 +335,7 @@ voltage_domains:
 
 | | Layer | What it is |
 |---|---|---|
-| 1 | **the tree** | the node's *Resolved* `voltage_domain` or `clock_domain` attribute; within the tree, a value on the node beats one inherited from an ancestor |
+| 1 | **the tree** | the node's *Resolved* domain attribute, such as `voltage_domain`; within the tree, a value on the node beats one inherited from an ancestor |
 | 2 | **membership** | the domain definitions whose selection matches the node |
 
 Read as one sentence: **the tree, then membership**, and within the tree, children over
@@ -373,6 +387,110 @@ Neither is more correct. They fail differently:
     and which no definition selects, reports `nothing`, even where its leaves are each in a
     domain: telling *mixed* from *none* is a [future feature](future.md).
 
+### Every *Leaf* carries every domain
+
+A *Leaf* is a heat source, so it needs a rail, a clock and a power model: **compile refuses a
+*Leaf* that lacks any of them**, naming the *Leaf* and what it lacks. A description being built
+or read may be incomplete; the check is compile's, where *Leaves* become *Tiles* that draw
+power. A part that dissipates nothing, a silicon bridge or a dummy die, is not in the tree: it
+belongs to the floorplan, or is the die's own material.
+
+A block with no clock, such as an analog block or a regulator, is put in a clock domain of its
+own, declared like any other and given a frequency, usually `0`. The pages call it
+`UNCLOCKED`; the name is a convention, not a word the engine knows.
+
+```text
+vocabulary:
+  clock_domains: [CLK_CORE, UNCLOCKED]
+tree:
+  - block: LDO
+    clock_domain: UNCLOCKED
+```
+
+### Properties
+
+A domain's name may carry **properties**, facts about the domain itself rather than about which
+*Nodes* are in it: a rail's and a clock's `nominal` value, in V and in Hz, and a power model's
+`file`, which holds its parameters. They are written in the domain's body, beside its rule or
+alone:
+
+```text
+clock_domains:
+  CLK_CORE:
+    nominal: 2.0e9                     # beside a rule
+    matching: [{path: "**/CORE_*"}]
+  CLK_MEM: {nominal: 1.6e9}            # alone: the domain reaches its nodes by attribute
+power_models:
+  cmos_7nm: {file: power_models/cmos_7nm.yaml}
+```
+
+- **Properties and membership are independent.** A body with properties and no `matching:`
+  defines no membership; `allow_empty:` belongs to a `matching:` rule, so writing it without
+  one is refused.
+- **A `nominal` value is a finite number above `0`**, or left out where it is unknown;
+  anything else is refused, naming the domain and the value.
+- **In Julia**, `set_domain_property!(tree, ClockDomain, :CLK_CORE; nominal=2e9)` sets them,
+  and `domain_property(tree, ClockDomain, :CLK_CORE, :nominal)` reads one back.
+- **Compile carries the nominal values** to the compiled chip, by code, `NaN` where none is
+  given: [`nominal`](@ref CalvanaEngine.Compile.nominal)`(chip, ClockDomain)` holds each clock's
+  nominal frequency in the order `F` is passed, and the workload measures progress at it.
+
+## Activities
+
+An [*Activity*](@ref glossary-power), such as `COMPUTE`, names an input of the power models: the
+values a workload feeds, and the *Leaves* those values drive. This document says which
+*Leaves* run which *Activities*; the workload's side is its [*Stream*](@ref glossary-workload),
+the values it is given over a run. A *Scenario*, and a caller, write the *Activity*'s name,
+never the *Stream*'s.
+
+Unlike a domain, **a *Leaf* may run several *Activities*, or none**, so they are a set, given
+two ways.
+
+### By attribute: replace or add
+
+`activity:` takes a list. Like any attribute it inherits, and a node writing its own either
+**replaces** what it inherits, with a list, or **adds** to it, with `{add: [...]}`:
+
+```text
+tree:
+  - cluster: CLUSTER
+    activity: [COMPUTE]                   # its leaves run COMPUTE
+    contains:
+      - {block: CORE_0}                   # inherits: COMPUTE
+      - {block: CORE_1, activity: [IO]}   # replaces: IO only
+      - {block: CORE_2, activity: {add: [IO]}}   # adds: COMPUTE and IO
+```
+
+A single name stands for a list of one: `activity: IO` is `activity: [IO]`. There is no
+`remove`: a node running less than it inherits replaces its list.
+
+### By membership: only adds
+
+```text
+activities:
+  MEMORY: [{path: "/CLUSTER/CORE_0"}]     # CORE_0 runs COMPUTE and MEMORY
+```
+
+**Membership only adds**: it never takes away an *Activity* the attribute gives, and a *Leaf*
+named by both runs the *Activity* once. Replacing by membership would overrule the tree, which
+membership never does.
+
+### A set
+
+- **A name written twice in one list is kept once**, with a warning naming the node: an
+  *Activity* run twice is not twice the activity. Twice the switching is said by its values.
+- **The order does not matter**: lists are sorted, and written back sorted.
+- **A selection's condition on `activity` means "contains"**, and reads the attribute only, as
+  every condition does: `{activity: IO}` matches a node whose list, with what it inherits,
+  includes `IO`. Membership is not read, so no rule depends on another.
+
+In Julia, `activities(tree, node)` returns what a node runs, both sources together.
+
+Compile records which *Tiles* run each *Activity*,
+[`activity_map`](@ref CalvanaEngine.Compile.activity_map)`(chip)`, one column per declared
+*Activity* in sorted order, and warns of one declared that no *Leaf* runs. The catalog answers
+by name: `tiles(catalog, ActivityName(:COMPUTE))` and `activities(catalog, tile)`.
+
 ## Classes
 
 `class` is **not a level**. It is an attribute whose value is a declared `Class`, a tag to select
@@ -395,6 +513,7 @@ vocabulary:
   clock_domains: [CD1]
   classes: [core, cache]
   power_models: [cmos_7nm]
+  activities: [COMPUTE, MEMORY]
 ```
 
 There is **no `attributes:` key**: the engine owns that namespace.

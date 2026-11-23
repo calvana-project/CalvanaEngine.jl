@@ -1,0 +1,3 @@
+# A trace: one Sequence of Quanta, each asking for seconds, cycles or both.
+type: trace
+data: data/io.csv

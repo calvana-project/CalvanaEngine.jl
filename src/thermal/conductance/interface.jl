@@ -7,12 +7,12 @@
 The supertype of a conductance model, which turns each place two *Tiles* meet into a
 conductance in W/K. A model is a subtype with one method of [`lateral_conductance`](@ref),
 for two *Tiles* of one *Layer* facing each other, and one of
-[`vertical_conductance`](@ref), for two *Tiles* of *Layers* in *Contact*. [`thermal`](@ref CalvanaEngine.Thermal.thermal)
+[`vertical_conductance`](@ref), for two *Tiles* of *Layers* in *Contact*. [`build_thermal`](@ref CalvanaEngine.Thermal.build_thermal)
 calls them once for each such place, and [`PathToBoundary`](@ref) is the model it uses
 unless told otherwise.
 
 Add the methods to the functions of this module, by `import` or by qualifying them: a
-function of the same name defined elsewhere is a different function, and `thermal` never
+function of the same name defined elsewhere is a different function, and `build_thermal` never
 calls it. [`validate_conductance_model`](@ref) checks a new model on a small case.
 
 # Examples
@@ -47,7 +47,7 @@ abstract type AbstractConductanceModel end
 
 Return the conductance, in W/K, across `edge`, where two *Tiles* of one *Layer*, `a` and
 `b`, face each other. A conductance model adds a method;
-[`thermal`](@ref CalvanaEngine.Thermal.thermal) calls it once for each edge of
+[`build_thermal`](@ref CalvanaEngine.Thermal.build_thermal) calls it once for each edge of
 [`lateral`](@ref CalvanaEngine.Compile.lateral)`(chip)`, and refuses a result that is
 negative, infinite or `NaN`.
 
@@ -73,7 +73,7 @@ function lateral_conductance end
 
 Return the conductance, in W/K, across `edge`, where a *Tile* `a` of a lower *Layer* and a
 *Tile* `b` of the *Layer* resting on it share an *Area*. A conductance model adds a method;
-[`thermal`](@ref CalvanaEngine.Thermal.thermal) calls it once for each edge of
+[`build_thermal`](@ref CalvanaEngine.Thermal.build_thermal) calls it once for each edge of
 [`vertical`](@ref CalvanaEngine.Compile.vertical)`(chip)`, and refuses a result that is
 negative, infinite or `NaN`.
 
@@ -89,13 +89,13 @@ function vertical_conductance end
 """
     validate_conductance_model(model::AbstractConductanceModel) -> model
 
-Check that `model` is a conductance model [`thermal`](@ref CalvanaEngine.Thermal.thermal) can use: call its
+Check that `model` is a conductance model [`build_thermal`](@ref CalvanaEngine.Thermal.build_thermal) can use: call its
 [`lateral_conductance`](@ref) on two silicon *Tiles* of 1 mm side side by side, 1 mm apart,
 and its [`vertical_conductance`](@ref) on a copper *Tile* resting on one of them through a
 paste, and check that each returns a `Float64` that is finite and positive. Return `model`.
 
 Julia enforces no interface, so this is the check a new model can be run through before
-`thermal` meets it on a whole chip.
+`build_thermal` meets it on a whole chip.
 
 # Errors
 

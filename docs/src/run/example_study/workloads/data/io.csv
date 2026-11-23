@@ -1,0 +1,4 @@
+seconds,cycles,label
+0.004,,POLL
+,2.0e6,BURST
+0.002,3.0e6,BURST

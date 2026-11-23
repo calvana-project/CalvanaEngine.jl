@@ -4,6 +4,8 @@
 using CalvanaEngine
 using CalvanaEngine.Vocabulary:
     ATTRIBUTE_TYPES,
+    ActivityList,
+    ActivityName,
     ChipVocabulary,
     Class,
     ClockDomain,
@@ -13,6 +15,7 @@ using CalvanaEngine.Vocabulary:
     declare!,
     isattribute,
     isdeclared,
+    name_type,
     resolve!,
     declared_symbols,
     validate_attribute!
@@ -49,9 +52,10 @@ struct Unlisted <: AbstractTypedSymbol
     name::Symbol
 end
 
-@testset "a vocabulary declares a name for every attribute's value type, and no other" begin
+@testset "a vocabulary declares a name for every attribute's name type, and no other" begin
     vocabulary = ChipVocabulary()
-    @test Set(keys(vocabulary.symbols)) == Set(values(ATTRIBUTE_TYPES))
+    @test Set(keys(vocabulary.symbols)) == Set(name_type.(values(ATTRIBUTE_TYPES)))
+    @test name_type(ActivityList) === ActivityName
 
     # A typed symbol that no attribute takes is named in the message, with the ones that are.
     @test_throws "`Unlisted` is not a type a vocabulary declares" isdeclared(
@@ -163,10 +167,10 @@ end
     # either, or a word could be refused as a kind for two different reasons.
     @test isempty(intersect(keys(ATTRIBUTE_TYPES), Grammar.RESERVED_WORDS))
 
-    # Every attribute value is a declared symbol. A key whose value were a bare `Symbol` or
-    # `Int` would be the one place a typo could pass under `strict`, which is the failure the
-    # vocabulary exists to prevent.
-    @test all(T -> T <: AbstractTypedSymbol, values(ATTRIBUTE_TYPES))
+    # Every name an attribute value holds is a declared symbol, as the value itself or each
+    # name of a list. A key whose value held a bare `Symbol` or `Int` would be the one place
+    # a typo could pass under `strict`, the failure the vocabulary exists to prevent.
+    @test all(T -> name_type(T) <: AbstractTypedSymbol, values(ATTRIBUTE_TYPES))
     @test Grammar.isreserved(:contains)
     @test Grammar.isreserved(:tree)
     @test Grammar.isreserved(:root)

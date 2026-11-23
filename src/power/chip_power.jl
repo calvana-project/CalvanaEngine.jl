@@ -1,30 +1,16 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
+# Every Channel has a code: a Channel is a Leaf's, and compile refuses a Leaf without a
+# voltage or a clock domain.
 """
-    _Gather
+    _gather!(buffer::Vector{Float64}, codes::Vector{Int}, values::AbstractVector) -> buffer
 
-Which *Channels* take a value from a vector indexed by code, and the code each takes: entry
-`j` sends element `codes[j]` to *Channel* `channels[j]`. A *Channel* listed nowhere keeps the
-`0` its buffer starts with.
+Write into `buffer` each *Channel*'s value from `values`, the one at its code in `codes`.
 """
-struct _Gather
-    "The *Channels* that take a value."
-    channels::Vector{Int}
-    "The code, or index, each takes its value from."
-    codes::Vector{Int}
-end
-
-"""
-    _gather!(buffer::Vector{Float64}, gather::_Gather, values::AbstractVector) -> buffer
-
-Write into `buffer` each listed *Channel*'s value from `values`, leaving the others as they
-are.
-"""
-function _gather!(buffer::Vector{Float64}, gather::_Gather, values::AbstractVector)
-    (; channels, codes) = gather
-    for j in eachindex(channels, codes)
-        buffer[channels[j]] = values[codes[j]]
+function _gather!(buffer::Vector{Float64}, codes::Vector{Int}, values::AbstractVector)
+    for k in eachindex(buffer, codes)
+        buffer[k] = values[codes[k]]
     end
     return buffer
 end
@@ -32,19 +18,19 @@ end
 """
     ChipPower
 
-A chip's power, set up by [`power`](@ref) for one compiled chip: its dynamic and static
+A chip's power, set up by [`build_power`](@ref) for one compiled chip: its dynamic and static
 *Channels*, the maps from *Channels* to *Tiles*, its power models built for its *Channels*,
 and every buffer the step functions write into. Evaluate it with
 [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), which allocate
 nothing; read its maps with [`dynamic_map`](@ref) and [`static_map`](@ref), and what its
-dynamic *Channels* are with [`dynamic_channels`](@ref) and [`activity_names`](@ref), and its
-power models, built for its *Channels*, with [`models`](@ref).
+dynamic *Channels* are with [`dynamic_channels`](@ref), and its power models, built for its
+*Channels*, with [`models`](@ref).
 
 Note that the step functions write into buffers it holds, and return them: a result is
 overwritten by the next call, and one `ChipPower` is not used from two threads at once.
 """
 struct ChipPower{M<:Tuple}
-    "The power models, one per power-model code with *Channels*, built for their *Channels*."
+    "The power models, one per power-model code a *Tile* has, built for their *Channels*."
     models::M
     "Each model's dynamic *Channels*, in the order of `models`."
     dynamic_ranges::Vector{UnitRange{Int}}
@@ -54,18 +40,12 @@ struct ChipPower{M<:Tuple}
     dynamic_map::SparseMatrixCSC{Float64,Int}
     "*Tiles* × static *Channels*: each *Tile*'s power weight, on the *Channel* of that *Tile*."
     static_map::SparseMatrixCSC{Float64,Int}
-    "The *Activities*' names, in the order `power` was given them."
-    activity_names::Vector{Symbol}
     "Each dynamic *Channel*'s *Activity*, voltage and clock codes, and position in `models`."
     dynamic_channels::@NamedTuple{
         activity::Vector{Int}, voltage::Vector{Int}, clock::Vector{Int}, model::Vector{Int}
     }
-    "Where each dynamic *Channel* takes its voltage from."
-    dynamic_voltage::_Gather
-    "Where each dynamic *Channel* takes its frequency from."
-    dynamic_clock::_Gather
-    "Where each static *Channel* takes its voltage from."
-    static_voltage::_Gather
+    "Each static *Channel*'s voltage domain code."
+    static_voltage::Vector{Int}
     "Each static *Channel*'s *Tile*, the one whose temperature it reads."
     tile::Vector{Int}
     "Each dynamic *Channel*'s power, in W: what [`dynamic_power!`](@ref) returns."
@@ -117,20 +97,12 @@ weight where *Channel* `k` is that *Tile*'s, so that `static_map(chip_power) * s
 static_map(chip_power::ChipPower) = chip_power.static_map
 
 """
-    activity_names(chip_power::ChipPower) -> Vector{Symbol}
-
-Return the names of the *Activities* [`power`](@ref) was given, in the order it was given
-them: the order of the *Activity* numbers [`dynamic_channels`](@ref) gives. Read it; do not
-modify it.
-"""
-activity_names(chip_power::ChipPower) = chip_power.activity_names
-
-"""
     models(chip_power::ChipPower) -> Tuple
 
 Return `chip_power`'s power models, each a [`PowerModel`](@ref) built for its *Channels*: one
-per power-model code with *Channels*, in code order, the order [`dynamic_power!`](@ref) takes
-their *Activity* values in. Read them; do not modify them.
+per power-model code some *Tile* has, in code order, as
+[`used_codes`](@ref CalvanaEngine.Compile.used_codes) gives them, which is the order
+[`dynamic_power!`](@ref) takes their *Activity* values in. Read them; do not modify them.
 """
 models(chip_power::ChipPower) = chip_power.models
 
@@ -140,7 +112,8 @@ models(chip_power::ChipPower) = chip_power.models
 
 Return what each dynamic *Channel* stands for, one entry per *Channel*, in their order:
 
-- **`activity`**, the number of its *Activity*, in the order of [`activity_names`](@ref);
+- **`activity`**, the code of its *Activity*, a column of the chip's
+  [`activity_map`](@ref CalvanaEngine.Compile.activity_map);
 - **`voltage`** and **`clock`**, its voltage and clock domain codes, `0` for none;
 - **`model`**, the position of its power model in [`models`](@ref)`(chip_power)`, which is the position
   of its values in what [`dynamic_power!`](@ref) is given.
@@ -189,9 +162,6 @@ that the next call overwrites. Allocates nothing.
   [`activity_type`](@ref)`(model.dynamic)` returns and as long as the model's dynamic
   *Channels*, in their order (see [`dynamic_channels`](@ref)).
 
-A *Channel* whose *Tiles* have no voltage domain reads `0` V, and one with no clock domain
-`0` Hz.
-
 # Errors
 
 Throws `DimensionMismatch` where `values` holds a number of vectors other than the number of
@@ -206,8 +176,8 @@ function dynamic_power!(chip_power::ChipPower, V, F, values::Tuple)
             "has $(length(models)) models, and takes one vector for each",
         ),
     )
-    _gather!(V_dynamic, chip_power.dynamic_voltage, V)
-    _gather!(F_dynamic, chip_power.dynamic_clock, F)
+    _gather!(V_dynamic, chip_power.dynamic_channels.voltage, V)
+    _gather!(F_dynamic, chip_power.dynamic_channels.clock, F)
     _each_model(models, values) do model, a, j
         range = dynamic_ranges[j]
         dynamic_power!(
@@ -226,7 +196,6 @@ for [`dynamic_power!`](@ref), and let each static model compute once what depend
 Call it before the first [`static_power!`](@ref), and again whenever a voltage changes; until
 it is first called, `static_power!` returns `NaN`. Allocates nothing.
 
-A *Channel* whose *Tile* has no voltage domain reads `0` V.
 """
 function static_voltage!(chip_power::ChipPower, V)
     (; V_static, static_ranges) = chip_power

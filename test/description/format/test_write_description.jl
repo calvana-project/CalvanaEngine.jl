@@ -30,16 +30,23 @@ tree:
           - block: PHY_WEST
             class: phy
 voltage_domains:
+  VC2:
+    nominal: 0.75
   VC3:
+    nominal: 0.9
     matching:
       - path: "SOCKET_1/IO/**"
         kind: block
 clock_domains:
   CD1:
+    nominal: 2.5e9
     matching:
       - path: "SOCKET_1/COMPUTE/**"
         kind: block
         class: core
+power_models:
+  cmos:
+    file: models/cmos.yaml
 """
 
 """Return the top-level keys of a written document, in the order written."""
@@ -50,6 +57,14 @@ _sections(text) = [m.captures[1] for m in eachmatch(r"^([a-z_]+):"m, text)]
 
     @testset "read → write → read gives an equal tree" begin
         @test parse_config(emit_config(description)) == description
+    end
+
+    @testset "a domain's properties are written before its rule, or alone" begin
+        written = emit_config(description)
+        @test occursin("  VC2:\n    nominal: 0.75\n  VC3:\n    nominal: 0.9\n", written)
+        @test occursin(
+            "power_models:\n  cmos:\n    file: models/cmos.yaml\nactivities:", written
+        )
     end
 
     @testset "writing is deterministic" begin

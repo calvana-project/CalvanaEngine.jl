@@ -6,7 +6,7 @@
 
 A conductance model in which heat flows in one dimension between the centres of two
 *Tiles*, each a lumped temperature, half of each *Tile*'s thickness on a vertical edge. Pass
-it to [`thermal`](@ref CalvanaEngine.Thermal.thermal) as `conductance=OneDimensional()`;
+it to [`build_thermal`](@ref CalvanaEngine.Thermal.build_thermal) as `conductance=OneDimensional()`;
 [`PathToBoundary`](@ref) is the default.
 
 - **Lateral:** from `a`'s centroid to its *Face*, across the gap, and on to `b`'s centroid,

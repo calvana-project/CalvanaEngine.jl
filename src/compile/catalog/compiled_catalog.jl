@@ -5,10 +5,11 @@
     CompiledCatalog
 
 The names of a compiled chip, and the *Tile* numbers each one has.
-[`compile`](@ref CalvanaEngine.Compile.compile) returns one.
+[`compile_chip`](@ref CalvanaEngine.Compile.compile_chip) returns one.
 
 Ask it which *Tiles* something is with [`tiles`](@ref), and what a *Tile* is with
-[`leafpath`](@ref), [`layername`](@ref), `voltage_domain`, `clock_domain` and `domain_of`.
+[`leafpath`](@ref), [`layername`](@ref), `voltage_domain`, `clock_domain`, `domain_of` and
+`activities`.
 Every answer about a *Tile* is a name, never a `Node` or a `Layer`: the catalog holds no
 tree and no *Stack*.
 
@@ -18,13 +19,18 @@ it holds that chip too.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {voltage_domains: [VC_CORE, VC_IO]}
+       vocabulary:
+         voltage_domains: [VC_CORE, VC_IO]
+         clock_domains: [CLK]
+         power_models: [default]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree:
          - socket: S0
            voltage_domain: VC_CORE
@@ -41,7 +47,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /S0/HBM, footprint: [12, 0, 20, 10]}
        \"\"\");
 
-julia> (; chip, catalog) = compile(description, floorplan);
+julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> catalog
 CompiledCatalog: 6 Tiles, 3 Nodes
@@ -79,7 +85,9 @@ Return the numbers of the *Tiles* that `x` has, sorted. `x` is one of:
 - a vector of `Node`s, such as `select` returns: the *Tiles* of each, together;
 - a *Layer*'s name, as a `Symbol`: every *Tile* on that *Layer*;
 - a voltage domain, clock domain, power model or class, such as `VoltageDomain(:VC_CORE)`:
-  every *Tile* whose *Leaf* has it. A name declared that no *Tile* has gives no *Tiles*.
+  every *Tile* whose *Leaf* has it. A name declared that no *Tile* has gives no *Tiles*;
+- an *Activity*, such as `ActivityName(:COMPUTE)`: every *Tile* whose *Leaf* runs it, none
+  where no *Leaf* does.
 
 Read the result; do not modify it.
 
@@ -91,13 +99,18 @@ does not have, or a name its *Vocabulary* does not declare.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {voltage_domains: [VC_CORE, VC_IO]}
+       vocabulary:
+         voltage_domains: [VC_CORE, VC_IO]
+         clock_domains: [CLK]
+         power_models: [default]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree:
          - socket: S0
            voltage_domain: VC_CORE
@@ -114,7 +127,7 @@ julia> floorplan = parse_floorplan(\"\"\"
              - {path: /S0/HBM, footprint: [12, 0, 20, 10]}
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> tiles(catalog, "/S0/CORE")
 4-element Vector{Int64}:
@@ -163,15 +176,29 @@ end
 
 function tiles(catalog::CompiledCatalog, name::AbstractTypedSymbol)
     table = _codes(catalog, typeof(name))
-    code = findfirst(==(name), table.names)
+    return findall(==(_code(table.names, name)), table.codes)
+end
+
+function tiles(catalog::CompiledCatalog, name::ActivityName)
+    sets = catalog.indices.activities
+    return rowvals(sets.map)[nzrange(sets.map, _code(sets.names, name))]
+end
+
+"""
+    _code(names::Vector{T}, name::T) -> Int
+
+Return the code of `name`, its position in `names`. Throws `ArgumentError` where `names`,
+every name of its kind the chip's *Vocabulary* declares, does not hold it, naming them.
+"""
+function _code(names::Vector{T}, name::T) where {T<:AbstractTypedSymbol}
+    code = findfirst(==(name), names)
     code === nothing && throw(
         ArgumentError(
-            "the chip's vocabulary declares no $(nameof(typeof(name))) `:$(name.name)`; " *
-            "it declares " *
-            _listing(getfield.(table.names, :name)),
+            "the chip's vocabulary declares no $(nameof(T)) `:$(name.name)`; it declares " *
+            _listing(getfield.(names, :name)),
         ),
     )
-    return findall(==(code), table.codes)
+    return code
 end
 
 """
@@ -185,6 +212,7 @@ Throws `BoundsError` for a number that is no *Tile*.
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -193,6 +221,9 @@ julia> description = parse_config(\"\"\"
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: SINK, material: copper, thickness: 5, on: DIE}
          - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree: [{block: CORE}]
        \"\"\");
 
@@ -205,7 +236,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [1, 1, 9, 9]}]
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> leafpath(catalog, 1)
 NodePath("/CORE")
@@ -231,24 +262,30 @@ layername(catalog::CompiledCatalog, tile::Integer) = catalog.indices.layers[tile
 """
     domain_of(catalog::CompiledCatalog, T, tile::Integer) -> Union{T,Nothing}
 
-Return the *Domain* of type `T`, `VoltageDomain` or `ClockDomain`, that `tile` is in: the
-*Domain* its *Leaf* is in, as the tree resolved it when the chip was compiled. Returns
-`nothing` for a *Tile* with no *Leaf*, or whose *Leaf* is in no *Domain* of that type.
-`voltage_domain(catalog, tile)` and `clock_domain(catalog, tile)` are the same for one type.
+Return the *Domain* of type `T`, `VoltageDomain`, `ClockDomain` or `PowerModelType`, that
+`tile` is in: the *Domain* its *Leaf* is in, as the tree resolved it when the chip was
+compiled. Returns `nothing` for a *Tile* with no *Leaf*, or whose *Leaf* is in no *Domain*
+of that type. `voltage_domain(catalog, tile)`, `clock_domain(catalog, tile)` and
+`power_model(catalog, tile)` are the same for one type.
 
 Throws `BoundsError` for a number that is no *Tile*, and `ArgumentError` for a `T` that is
-neither *Domain* type.
+no *Domain* type.
 
 # Examples
 ```jldoctest
 julia> description = parse_config(\"\"\"
-       vocabulary: {voltage_domains: [VC_CORE]}
+       vocabulary:
+         voltage_domains: [VC_CORE]
+         clock_domains: [CLK]
+         power_models: [default]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree: [{block: CORE, voltage_domain: VC_CORE}]
        \"\"\");
 
@@ -260,26 +297,24 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [1, 1, 9, 9]}]
        \"\"\");
 
-julia> (; catalog) = compile(description, floorplan);
+julia> (; catalog) = compile_chip(description, floorplan);
 
 julia> voltage_domain(catalog, 1)
 VoltageDomain(:VC_CORE)
 
-julia> clock_domain(catalog, 1) === nothing
-true
+julia> clock_domain(catalog, 1)
+ClockDomain(:CLK)
 ```
 """
 function domain_of(
     catalog::CompiledCatalog, ::Type{T}, tile::Integer
 ) where {T<:AbstractTypedSymbol}
-    T === VoltageDomain ||
-        T === ClockDomain ||
-        throw(
-            ArgumentError(
-                "`$(_as_written(T))` is not a domain type; a tile's domain is a VoltageDomain or a" *
-                " ClockDomain",
-            ),
-        )
+    T in (VoltageDomain, ClockDomain, PowerModelType) || throw(
+        ArgumentError(
+            "`$(_as_written(T))` is not a domain type; a tile's domain is a " *
+            "VoltageDomain, a ClockDomain or a PowerModelType",
+        ),
+    )
     table = _codes(catalog, T)
     code = table.codes[tile]
     return iszero(code) ? nothing : table.names[code]
@@ -291,6 +326,65 @@ end
 function clock_domain(catalog::CompiledCatalog, tile::Integer)
     return domain_of(catalog, ClockDomain, tile)
 end
+function power_model(catalog::CompiledCatalog, tile::Integer)
+    return domain_of(catalog, PowerModelType, tile)
+end
+
+"""
+    activities(catalog::CompiledCatalog, tile::Integer) -> Vector{ActivityName}
+
+Return the *Activities* `tile` runs, sorted: those its *Leaf* runs, as the tree resolved
+them when the chip was compiled; none for a *Tile* with no *Leaf*. Throws `BoundsError` for
+a number that is no *Tile*.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Tree: activities
+
+julia> using CalvanaEngine.Vocabulary: ActivityName
+
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [default]
+         activities: [COMPUTE, IO]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
+       activities: {IO: "/CORE"}
+       tree: [{block: CORE, activity: COMPUTE}]
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+         - layer: DIE
+           extent: [0, 0, 10, 10]
+           contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
+       \"\"\");
+
+julia> (; catalog) = compile_chip(description, floorplan);
+
+julia> activities(catalog, 1)    # COMPUTE by attribute, IO by membership
+2-element Vector{ActivityName}:
+ ActivityName(:COMPUTE)
+ ActivityName(:IO)
+
+julia> activities(catalog, 2)    # the ambient's Tile runs none
+ActivityName[]
+```
+"""
+function activities(catalog::CompiledCatalog, tile::Integer)
+    sets = catalog.indices.activities
+    return sets.names[findall(sets.map[tile, :])]
+end
 
 """
     _codes(catalog::CompiledCatalog, T) -> TileCodes{T}
@@ -301,6 +395,101 @@ _codes(catalog::CompiledCatalog, ::Type{VoltageDomain}) = catalog.indices.voltag
 _codes(catalog::CompiledCatalog, ::Type{ClockDomain}) = catalog.indices.clock_domains
 _codes(catalog::CompiledCatalog, ::Type{PowerModelType}) = catalog.indices.power_models
 _codes(catalog::CompiledCatalog, ::Type{Class}) = catalog.indices.classes
+
+function declared_symbols(catalog::CompiledCatalog, ::Type{ActivityName})
+    return Symbol[n.name for n in catalog.indices.activities.names]
+end
+function declared_symbols(
+    catalog::CompiledCatalog, ::Type{T}
+) where {T<:AbstractTypedSymbol}
+    return Symbol[n.name for n in _codes(catalog, T).names]
+end
+
+"""
+    describe(catalog, T, code::Integer) -> String
+    describe(catalog, tile::Integer) -> String
+
+Return the name of the code `code` among the names of type `T` in the chip of `catalog`,
+with its kind and code, for a message: `IO (Activity 2)`, `CLK_MEM (clock domain 2)`. `T` is
+`ActivityName`, `ClockDomain`, `VoltageDomain`, `PowerModelType` or `Class`. Where `catalog`
+is `nothing`, or declares no name of that code, only the kind and the code: `Activity 2`.
+
+With no type, a bare number is a *Tile*, as for [`leafpath`](@ref) and [`layername`](@ref):
+its *Leaf* and its *Layer*, `/CORE/ALU on DIE (Tile 5)`, or only its *Layer* where it has no
+*Leaf*, `SINK (Tile 2)`; without a catalog, `Tile 5`.
+
+# Examples
+```jldoctest
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [cmos, dram]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: "**"}
+       tree:
+         - {block: CORE, voltage_domain: VDD, power_model: cmos}
+         - {block: HBM, voltage_domain: VDD, power_model: dram}
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 20, 10]}
+         - layer: DIE
+           extent: [0, 0, 20, 10]
+           contains:
+             - {path: /CORE, footprint: [0, 0, 10, 10]}
+             - {path: /HBM, footprint: [12, 0, 20, 10]}
+       \"\"\");
+
+julia> (; catalog) = compile_chip(description, floorplan);
+
+julia> describe(catalog, PowerModelType, 2)    # the names sorted: cmos is code 1, dram code 2
+"dram (power model 2)"
+
+julia> describe(nothing, PowerModelType, 2)    # no catalog: only the kind and the code
+"power model 2"
+
+julia> describe(catalog, 1)    # a Tile: its Leaf, its Layer and its number
+"/CORE on DIE (Tile 1)"
+
+julia> describe(catalog, 3)    # the ambient's Tile has no Leaf
+"AMBIENT (Tile 3)"
+```
+"""
+function describe(
+    catalog::CompiledCatalog, ::Type{T}, code::Integer
+) where {T<:AbstractTypedSymbol}
+    names = declared_symbols(catalog, T)
+    checkbounds(Bool, names, code) || return describe(nothing, T, code)
+    return "$(names[code]) ($(_kind(T)) $(code))"
+end
+function describe(::Nothing, ::Type{T}, code::Integer) where {T<:AbstractTypedSymbol}
+    return "$(_kind(T)) $(code)"
+end
+function describe(catalog::CompiledCatalog, tile::Integer)
+    checkbounds(Bool, catalog.indices.layers, tile) || return describe(nothing, tile)
+    layer, leaf = layername(catalog, tile), leafpath(catalog, tile)
+    place = isnothing(leaf) ? string(layer) : "$(string(leaf)) on $(layer)"
+    return "$(place) (Tile $(tile))"
+end
+describe(::Nothing, tile::Integer) = "Tile $(tile)"
+
+"""
+    _kind(T::Type{<:AbstractTypedSymbol}) -> String
+
+Return the words for the kind of name `T` holds, as a message writes them.
+"""
+_kind(::Type{ActivityName}) = "Activity"
+_kind(::Type{ClockDomain}) = "clock domain"
+_kind(::Type{VoltageDomain}) = "voltage domain"
+_kind(::Type{PowerModelType}) = "power model"
+_kind(::Type{Class}) = "class"
 
 """
     _unknown_path(catalog::CompiledCatalog, path::NodePath) -> String

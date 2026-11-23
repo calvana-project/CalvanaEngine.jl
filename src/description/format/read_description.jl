@@ -104,8 +104,9 @@ function _read_description(document::AbstractDict, warn_conflicts::Union{Nothing
         _read_node!(tree, tree.root, entry)
     end
     _read_overrides!(tree, get(document, String(sections.overrides), nothing))
-    for (role, T) in pairs(_DOMAIN_TYPES)
-        _read_domains!(tree, T, get(document, String(sections[role]), nothing))
+    for (role, T) in pairs(_MEMBERSHIP_TYPES)
+        word = sections[role]
+        _read_memberships!(tree, T, get(document, String(word), nothing), word)
     end
     validate_tree(tree)
     stack = ChipStack()
@@ -266,31 +267,71 @@ end
 # --- domains ----------------------------------------------------------------------------
 
 """
-    _read_domains!(tree::ChipTree, ::Type{T}, section) -> Nothing
+    _read_property(::Val{key}, value, context::AbstractString)
 
-Define every *Domain* of type `T` that `section` names, in sorted name order.
+Return `value` read as the *Domain* property `key`: `nominal` a number, as `Float64`, and
+`file` a plain string.
+"""
+_read_property(::Val{:nominal}, value, context) = Float64(_read(Real, value, context))
+_read_property(::Val{:file}, value, context) = _read(String, value, context)
 
-A *Domain*'s body is the whole rule, `matching:` and an `allow_empty:` defaulting to
-`false`, or one *Selection* entry alone: a *Path* string, or a mapping carrying `path:`. A
-`section` of `nothing` defines nothing. The *Domain*'s name is resolved as it is defined:
-undeclared, it is refused under a strict *Vocabulary* and declared with a warning otherwise.
+"""
+    _rule_properties(T) -> Tuple{Vararg{Symbol}}
+
+Return the properties a membership section's body may write for a name of type `T`: a
+*Domain*'s, and none for an *Activity*.
+"""
+_rule_properties(::Type{T}) where {T<:AbstractTypedSymbol} = domain_properties(T)
+_rule_properties(::Type{ActivityName}) = ()
+
+"""
+    _define_rule!(tree::ChipTree, T, name::Symbol, selection, allow_empty::Bool)
+
+Store the membership rule `name` of type `T`: a *Domain*'s through `define_domain!`, an
+*Activity*'s through `define_activity!`.
+"""
+function _define_rule!(
+    tree::ChipTree, ::Type{T}, name::Symbol, selection, allow_empty::Bool
+) where {T}
+    define_domain!(tree, T, name, selection; allow_empty)
+    return nothing
+end
+function _define_rule!(
+    tree::ChipTree, ::Type{ActivityName}, name::Symbol, selection, allow_empty::Bool
+)
+    define_activity!(tree, name, selection; allow_empty)
+    return nothing
+end
+
+"""
+    _read_memberships!(tree::ChipTree, ::Type{T}, section, word::Symbol) -> Nothing
+
+Define every *Domain* of type `T`, or every *Activity* where `T` is `ActivityName`, that
+`section`, the section called `word`, names, in sorted name order, and give each the
+properties its body writes.
+
+A body is the whole rule, `matching:`, an `allow_empty:` defaulting to `false` and the
+properties [`_rule_properties`](@ref)`(T)` names, such as `nominal:`; or one
+*Selection* entry alone: a *Path* string, or a mapping carrying `path:`. A rule that writes
+properties and no `matching:` defines no membership: the *Domain* reaches its *Nodes* by
+*Attribute*. A `section` of `nothing` defines nothing. The *Domain*'s name is resolved as it
+is defined: undeclared, it is refused under a strict *Vocabulary* and declared with a
+warning otherwise.
 
 # Errors
 
 Throws `ArgumentError` if:
 
 - `section` is not a mapping;
-- a rule carries a key that is not a rule key, or writes a rule key beside `path:`;
-- `allow_empty` is not a boolean;
+- a rule carries a key that is neither a rule key nor a property of `T`, writes a rule key
+  beside `path:`, or writes `allow_empty:` with no `matching:`;
+- `allow_empty` is not a boolean, a `nominal` not a number, a `file` not a plain string;
 - a body yields no *Selection*.
 """
-function _read_domains!(tree::ChipTree, ::Type{T}, section) where {T<:AbstractTypedSymbol}
+function _read_memberships!(
+    tree::ChipTree, ::Type{T}, section, word::Symbol
+) where {T<:AbstractTypedSymbol}
     section === nothing && return nothing
-    word = if T === VoltageDomain
-        Grammar.DOCUMENT.voltage_domains
-    else
-        Grammar.DOCUMENT.clock_domains
-    end
     entries = _as_mapping(section, "`$(word)`")
     rule = Grammar.DOMAIN
     path = String(Grammar.SELECTION.path)
@@ -314,7 +355,29 @@ function _read_domains!(tree::ChipTree, ::Type{T}, section) where {T<:AbstractTy
         elseif body isa AbstractDict
             # A mapping with no `path:` is the rule; checking it against the rule keys is what
             # names a misspelled one, rather than reporting a missing `path`.
-            _check_keys(body, rule, "`$(context)`", "key")
+            properties = _rule_properties(T)
+            _check_keys(body, (rule..., properties...), "`$(context)`", "key")
+            haskey(body, String(rule.allow_empty)) &&
+                !haskey(body, String(rule.matching)) &&
+                throw(
+                    ArgumentError(
+                        "`$(context)` writes `$(rule.allow_empty)` and no " *
+                        "`$(rule.matching)`; `$(rule.allow_empty)` belongs to a " *
+                        "`$(rule.matching)` rule, and `$(name)` has none",
+                    ),
+                )
+            given = [key for key in properties if haskey(body, String(key))]
+            if !isempty(given)
+                values = NamedTuple(
+                    key =>
+                        _read_property(Val(key), body[String(key)], "`$(context).$(key)`")
+                    for key in given
+                )
+                set_domain_property!(tree, T, Symbol(name); values...)
+                # Properties alone define no membership: the Domain reaches its Nodes by
+                # attribute.
+                haskey(body, String(rule.matching)) || continue
+            end
             allow_empty = _read(
                 Bool,
                 get(body, String(rule.allow_empty), false),
@@ -323,7 +386,7 @@ function _read_domains!(tree::ChipTree, ::Type{T}, section) where {T<:AbstractTy
             selection_entries = get(body, String(rule.matching), [])
         end
         selection = _read_selection(tree, selection_entries, context)
-        define_domain!(tree, T, Symbol(name), selection; allow_empty=allow_empty)
+        _define_rule!(tree, T, Symbol(name), selection, allow_empty)
     end
     return nothing
 end

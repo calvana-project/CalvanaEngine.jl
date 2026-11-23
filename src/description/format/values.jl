@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Every value either document spells, read and written side by side: each `_read` method has
+# Every value the documents spell, read and written side by side: each `_read` method has
 # its `_emit` beneath it, so a spelling is changed in one place and the round trip is visible
 # in one screen.
 
@@ -86,6 +86,33 @@ function _read(::Type{T}, value, context::AbstractString) where {T<:AbstractType
 end
 _emit(name::AbstractTypedSymbol) = _emit(name.name)
 
+# A list of Activities is written bare where it replaces what a Node inherits, and as
+# `{add: [...]}` where it adds to it; a single name stands for a list of one.
+function _read(::Type{ActivityList}, value, context::AbstractString)
+    add = Grammar.LIST.add
+    if value isa AbstractDict
+        _check_keys(value, Grammar.LIST, context, "key")
+        haskey(value, String(add)) ||
+            throw(ArgumentError("$(context) is a mapping with no `$(add)`; write a list"))
+        names = _read_names(value[String(add)], "$(context).$(add)")
+        return ActivityList(names; add=true, context)
+    end
+    return ActivityList(_read_names(value, context); context)
+end
+function _emit(list::ActivityList)
+    return list.add ? "{$(Grammar.LIST.add): $(_emit(list.names))}" : _emit(list.names)
+end
+
+"""
+    _read_names(value, context::AbstractString) -> Vector{Symbol}
+
+Return the names `value` holds: a list of names, or one name standing for a list of one.
+"""
+function _read_names(value, context::AbstractString)
+    value isa AbstractVector || return [_read(Symbol, value, context)]
+    return Symbol[_read(Symbol, name, "$(context)[$(i)]") for (i, name) in enumerate(value)]
+end
+
 # A subdivision is not a declared name: the engine defines them, and building one checks it.
 function _read(::Type{Subdivision}, value, context::AbstractString)
     name = _read(Symbol, value, context)
@@ -121,6 +148,9 @@ _emit(flag::Bool) = string(flag)
 
 # `Bool` is refused before `Real`, which it would otherwise pass: `true` reaching a
 # coordinate as a 1 is a number the document never wrote.
+# YAML.jl reads a whole number too large for an `Int64`, such as `100000000000000000000`,
+# as an overflow error before it reaches here, where `1e20` reads as a `Float64`. The writer
+# never writes one: it writes a whole number as an integer only up to `maxintfloat()`.
 function _read(::Type{Real}, value, context::AbstractString)
     value isa Bool &&
         throw(ArgumentError("$(context) is the boolean `$(value)`, not a number"))

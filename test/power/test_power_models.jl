@@ -4,10 +4,11 @@
 using CalvanaEngine.Power:
     CMOSActivity,
     CMOSDynamic,
-    ExponentialLeakage,
-    ExponentialLeakageLaw,
+    ExponentialStatic,
+    ExponentialStaticLaw,
     NoActivity,
     NoDynamic,
+    NoStatic,
     PowerModel,
     activity_type,
     dynamic_power!,
@@ -22,7 +23,7 @@ using Test
 The leakage of `bound` for a *Channel* whose *Leaf* has *Area* `area`, at `V` and `T`, as
 its formula is written: three powers.
 """
-function _leakage_as_written(bound::ExponentialLeakage, area, V, T)
+function _leakage_as_written(bound::ExponentialStatic, area, V, T)
     (; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep) = bound.law
     return icc * area * V^vexp * vbase^((V - vnom) / vstep) * tbase^((T - tnom) / tstep)
 end
@@ -42,7 +43,7 @@ function _leakage(
     tnom=318.0,
     tstep=20.0,
 )
-    model = ExponentialLeakageLaw(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
+    model = ExponentialStaticLaw(; icc, vexp, vbase, vnom, vstep, tbase, tnom, tstep)
     return instantiate(model, (; area))
 end
 
@@ -65,7 +66,7 @@ end
     @testset "a power model pairs a dynamic model and a static law" begin
         leakage = _leakage().law
         model = PowerModel(CMOSDynamic(), leakage)
-        @test model isa PowerModel{CMOSDynamic,ExponentialLeakageLaw}
+        @test model isa PowerModel{CMOSDynamic,ExponentialStaticLaw}
         @test model.dynamic === CMOSDynamic()
         @test model.static === leakage
     end
@@ -80,10 +81,24 @@ end
         @test leakage == _leakage().law
     end
 
+    @testset "a CMOSActivity is given by name too, coff and pact left at 0" begin
+        @test CMOSActivity(; ceq=1e-9) == CMOSActivity(1e-9, 0.0, 0.0)
+        @test CMOSActivity(; ceq=1e-9, coff=0.2, pact=0.1) == CMOSActivity(1e-9, 0.2, 0.1)
+    end
+
     @testset "each dynamic model names the Activity values it reads" begin
         @test activity_type(CMOSDynamic()) === CMOSActivity
         @test activity_type(NoDynamic()) === NoActivity
         @test isbitstype(CMOSActivity) && isbitstype(NoActivity)
+    end
+
+    @testset "NoStatic: every Channel's static power is 0, at any voltage and temperature" begin
+        model = NoStatic()
+        @test static_voltage!(model, [0.5, 1.2]) === model
+        s = ones(3)
+        @test static_power!(s, model, [250.0, 330.0, 400.0]) === s
+        @test s == zeros(3)
+        @test instantiate(model, (; area=[1e-6, 2e-6, 3e-6])) === model
     end
 
     @testset "CMOSDynamic: V² (F C_eq + C_off) + P_act, one value per Channel" begin
@@ -117,12 +132,12 @@ end
         end
     end
 
-    @testset "ExponentialLeakage: the formula as written, to 1e-12" begin
+    @testset "ExponentialStatic: the formula as written, to 1e-12" begin
         rng = Xoshiro(20261021)
         n = 50
         for _ in 1:20
             area = 1e-6 .* (0.5 .+ rand(rng, n))
-            model = ExponentialLeakageLaw(;
+            model = ExponentialStaticLaw(;
                 icc=1e4 * rand(rng),
                 vexp=3 * rand(rng),
                 vbase=4 * rand(rng),
@@ -140,14 +155,14 @@ end
         end
     end
 
-    @testset "ExponentialLeakage: a Channel's power follows its Leaf's Area" begin
+    @testset "ExponentialStatic: a Channel's power follows its Leaf's Area" begin
         bound = _leakage([1e-6, 2e-6, 0.0])
         s = _leak!(zeros(3), bound, fill(0.8, 3), fill(318.0, 3))
         @test bound.scale == [0.02, 0.04, 0.0]
         @test s ≈ [0.016, 0.032, 0.0] rtol = 1e-14
     end
 
-    @testset "ExponentialLeakage: NaN until a voltage is given; each new voltage is kept" begin
+    @testset "ExponentialStatic: NaN until a voltage is given; each new voltage is kept" begin
         bound = _leakage([1e-6])
         @test isnan(only(static_power!(zeros(1), bound, [318.0])))
         @test _leak!(zeros(1), bound, [0.8], [318.0]) ≈ [0.016] rtol = 1e-14
@@ -155,7 +170,7 @@ end
         @test static_power!(zeros(1), bound, [318.0]) ≈ [0.036] rtol = 1e-14
     end
 
-    @testset "ExponentialLeakage: a base of 0 gives 0 at every voltage and temperature" begin
+    @testset "ExponentialStatic: a base of 0 gives 0 at every voltage and temperature" begin
         # Written as powers, 0^0 is 1 and 0 to a negative power is Inf, at a voltage or
         # temperature at or below the nominal one.
         V, T = [0.7, 0.8, 0.9], [318.0, 300.0, 340.0]
@@ -164,7 +179,7 @@ end
         @test _leak!(zeros(3), _leakage(; icc=0.0, tstep=1e-300), V, T) == zeros(3)
     end
 
-    @testset "ExponentialLeakage: V^vexp at a voltage of 0" begin
+    @testset "ExponentialStatic: V^vexp at a voltage of 0" begin
         one = [1e-6]
         s = _leak!(zeros(1), _leakage(one; vexp=0.0), [0.0], [318.0])
         expected = _leakage_as_written(_leakage(one; vexp=0.0), 1e-6, 0.0, 318.0)
@@ -172,19 +187,19 @@ end
         @test _leak!(zeros(1), _leakage(one; vexp=1.0), [0.0], [318.0]) == [0.0]
     end
 
-    @testset "ExponentialLeakage: a step of 0 is read as 1, with a warning" begin
+    @testset "ExponentialStatic: a step of 0 is read as 1, with a warning" begin
         bound = @test_logs (:warn, r"`vstep` is 0") _leakage(; vstep=0)
         @test bound.law.vstep == 1.0
         bound = @test_logs (:warn, r"`tstep` is 0") _leakage(; tstep=0.0)
         @test bound.law.tstep == 1.0
     end
 
-    @testset "ExponentialLeakage: a negative or NaN base is refused" begin
+    @testset "ExponentialStatic: a negative or NaN base is refused" begin
         @test_throws "`vbase` is -2.0; a base must not be negative" _leakage(; vbase=-2.0)
         @test_throws "`tbase` is NaN" _leakage(; tbase=NaN)
     end
 
-    @testset "ExponentialLeakage: no NaN over every magnitude, where nothing overflows" begin
+    @testset "ExponentialStatic: no NaN over every magnitude, where nothing overflows" begin
         # NaN needs an intermediate to overflow: two terms of the voltage's exponent to
         # opposite infinities, `icc` times the Area, or the voltage's factor or the
         # temperature's `exp` to Inf where the other is 0. vexp log V alone is infinite at
@@ -195,7 +210,7 @@ end
         for _ in 1:2000
             # A step drawn as 0 is read as 1, and warned about each time.
             model = with_logger(NullLogger()) do
-                ExponentialLeakageLaw(;
+                ExponentialStaticLaw(;
                     icc=either_sign(rng),
                     vexp=either_sign(rng),
                     vbase=_magnitude(rng),

@@ -12,7 +12,6 @@ using CalvanaEngine.Workload:
     AnyOf,
     ChipWorkload,
     Cycles,
-    Reroute,
     SampleLibrary,
     Seconds,
     ShapedGaussian,
@@ -33,7 +32,7 @@ using CalvanaEngine.Workload:
     rewind!,
     service_rate,
     validate_workload_model,
-    workload
+    build_workload
 using Random: Random, AbstractRNG, MersenneTwister, Xoshiro
 using Test
 
@@ -114,7 +113,7 @@ CalvanaEngine.Power.activity_type(::_TaggedSteps) = _Tagged
 CalvanaEngine.Workload.idle_activity(::_TaggedSteps) = _Tagged(0.0, "idle")
 CalvanaEngine.Workload.requirement_type(::_TaggedSteps) = Seconds
 function CalvanaEngine.Power.instantiate(::_TaggedSteps, setup)
-    return _TaggedSteps(zeros(Int, length(setup.stream)), collect(setup.stream))
+    return _TaggedSteps(zeros(Int, length(setup.sequence)), collect(setup.sequence))
 end
 CalvanaEngine.Workload.rewind!(w::_TaggedSteps, e::Int) = (w.done[e]=0; w)
 function CalvanaEngine.Workload.next_quantum!(w::_TaggedSteps, e::Int)
@@ -196,7 +195,7 @@ _Follower(lead, follow) = _Follower(lead, follow, Int[], Int[])
 
 function CalvanaEngine.Power.instantiate(w::_Follower, setup)
     return _Follower(
-        w.lead, w.follow, collect(Int, setup.stream), zeros(Int, length(setup.stream))
+        w.lead, w.follow, collect(Int, setup.sequence), zeros(Int, length(setup.sequence))
     )
 end
 CalvanaEngine.Power.activity_type(::_Follower) = CMOSActivity
@@ -267,20 +266,18 @@ Run `phases` as *Stream* `:MEMORY`, on one clock, `:COMPUTE` holding `quiet` bes
 the run ends or `calls` calls; return `:MEMORY`'s rows, `(steps held, value)`, and the run.
 """
 function _events(phases; quiet, steps_left=10^6, calls=10^4, at_end=:hold, idle=quiet)
-    chip_power, _ = _workload_power()
+    fixture = _workload_power()
+    (; chip_power) = fixture
     trace = TraceData([phases, [Inf => quiet]]; idle)
-    wl = workload(
-        chip_power,
-        [trace => [:MEMORY, :COMPUTE]];
-        multiclock=:duplicate,
-        at_end,
-        until=:first,
+    wl_manager = _workload_on(
+        fixture, [trace => [:MEMORY, :COMPUTE]]; multiclock=:duplicate, at_end, until=:first
     )
     for _ in 1:calls
-        iszero(next_input!(wl, [2e9, 1e9], [0.8, 0.9], steps_left, 1e-3)) && break
+        iszero(next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], steps_left, 1e-3)) && break
     end
-    h = only(history(wl))
-    return [(h.steps_held[r], h.ceq[r]) for r in eachindex(h.entry) if h.entry[r] == 1], wl
+    h = only(history(wl_manager))
+    return [(h.steps_held[r], h.ceq[r]) for r in eachindex(h.entry) if h.entry[r] == 1],
+    wl_manager
 end
 
 @testset "workload models" begin
@@ -290,7 +287,7 @@ end
 
     @testset "TraceReplay: phases in order, then the end" begin
         @test events([0.003 => busy, 0.002 => quiet]) == [(3, busy.ceq), (2, quiet.ceq)]
-        w = instantiate(TraceData([[0.003 => busy]]), (; nstreams=1, stream=[1]))
+        w = instantiate(TraceData([[0.003 => busy]]), (; nsequences=1, sequence=[1]))
         @test requirement_type(w) === Seconds
     end
 
@@ -300,13 +297,13 @@ end
     end
 
     @testset "TraceReplay: phases shorter than a step are mixed, keeping their energy" begin
-        rows, wl = _events([0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]; quiet)
+        rows, wl_manager = _events([0.0003 => busy, 0.0002 => quiet, 0.0005 => busy]; quiet)
         ((n, ceq),) = rows
         @test n == 1
         # Each piece is weighted by its exact time: what is left is floating-point rounding.
         within = 1e-12
         @test ceq ≈ 0.8e-9 + 0.2e-10 rtol = within
-        h = only(history(wl))
+        h = only(history(wl_manager))
         r = findfirst(==(1), h.entry)
         mixed = CMOSActivity(h.ceq[r], h.coff[r], h.pact[r])
         energy = (0.0008 * cmos(0.8, 2e9, busy) + 0.0002 * cmos(0.8, 2e9, quiet))
@@ -330,7 +327,7 @@ end
         for F in (2e9, 1e9), (w, clocks) in ((alone, [[1]]), (waits, [[1], [1]]))
             h = only(
                 history(
-                    dry_run(w, [:A, :B][1:length(clocks)], clocks; F=[F], dt=1e-3, steps=1)
+                    dry_run(w, [1, 2][1:length(clocks)], clocks; F=[F], dt=1e-3, steps=1)
                 ),
             )
             r = findfirst(==(1), h.entry)
@@ -359,18 +356,21 @@ end
     end
 
     @testset "TraceReplay: every Entry of a Stream replays it in the same time" begin
-        chip_power, _ = _workload_power()
+        fixture = _workload_power()
+        (; chip_power) = fixture
         trace = TraceData([[0.002 => busy, 0.0015 => quiet], [0.004 => quiet]]; idle=quiet)
-        wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
-        h = only(history(wl))
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
+        next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
+        h = only(history(wl_manager))
         @test h.steps_held[1:2] == [2, 2] && h.ceq[1:2] == [busy.ceq, busy.ceq]
-        @test only(report(wl)).progress[1:2] ≈ [0.002, 0.002]
+        @test only(report(wl_manager)).progress[1:2] ≈ [0.002, 0.002]
     end
 
     @testset "TraceReplay: an Entry rewound gives its sequence again" begin
         w = instantiate(
-            TraceData([[0.002 => busy, 0.001 => quiet]]), (; nstreams=1, stream=[1])
+            TraceData([[0.002 => busy, 0.001 => quiet]]), (; nsequences=1, sequence=[1])
         )
         draw() = [next_quantum!(w, 1) for _ in 1:3]
         before = draw()
@@ -381,130 +381,177 @@ end
     end
 
     @testset "TraceReplay: through the stage, every Stream run to the last one's end" begin
-        chip_power, catalog = _workload_power()
+        fixture = _workload_power()
+        (; chip_power, catalog) = fixture
         trace = TraceData([[0.004 => busy, 0.0025 => quiet], [0.003 => quiet]]; idle=quiet)
-        wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
         steps = 0
-        while (n = next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)) > 0
+        while (n = next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)) > 0
             steps += n
         end
         @test steps == 7                    # COMPUTE's 6.5 ms, the last to end
-        h = only(history(wl))
+        h = only(history(wl_manager))
         memory = h.entry .== 3
         @test sum(h.steps_held[memory .& (h.state .== :run)]) == 3      # then idle
         @test sum(h.steps_held[memory]) == steps                       # every step a row
     end
 
     @testset "no row is written for a repetition that never ran" begin
-        chip_power, _ = _workload_power()
+        fixture = _workload_power()
+        (; chip_power) = fixture
         trace = TraceData([[0.002 => busy, 0.001 => quiet], [0.004 => quiet]]; idle=quiet)
-        wl = workload(
-            chip_power,
+        wl_manager = _workload_on(
+            fixture,
             [trace => [:MEMORY, :COMPUTE]];
             multiclock=:duplicate,
             at_end=:restart,
             until=3,
         )
-        while next_input!(wl, [2e9, 1e9], [0.8, 0.9], 100, 1e-3) > 0
+        while next_input!(wl_manager, [2e9, 1e9], [0.8, 0.9], 100, 1e-3) > 0
         end
-        h = only(history(wl))
-        @test maximum(h.start .+ h.steps_held) == wl.now
+        h = only(history(wl_manager))
+        @test maximum(h.start .+ h.steps_held) == wl_manager.now
     end
 
     @testset "a Stream that gives nothing holds its idle value" begin
-        chip_power, _ = _workload_power()
-        quiet_power = workload(
-            chip_power,
+        fixture = _workload_power()
+        (; chip_power) = fixture
+        quiet_power = _workload_on(
+            fixture,
             [_Empty() => [:COMPUTE => (idle=quiet,), :MEMORY => (idle=quiet,)]];
             multiclock=:duplicate,
             until=:limit,
         )
         next_input!(quiet_power, [2e9, 1e9], [0.8, 0.9], 100, 1e-3)
         @test all(==(quiet), first(activity_values(quiet_power)))
-        @test_throws "the Streams `:COMPUTE`, `:MEMORY` have no idle value" workload(
-            chip_power, [_Empty() => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        @test_throws "the Streams of Activity 1, Activity 2 have no idle value" _workload_on(
+            fixture, [_Empty() => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
     end
 
     @testset "after its end, an Entry's live account is 0, not its last event's" begin
-        rows, wl = _events([0.002 => busy]; at_end=:idle, idle=quiet, quiet)
-        account = only(report(wl))
+        rows, wl_manager = _events([0.002 => busy]; at_end=:idle, idle=quiet, quiet)
+        account = only(report(wl_manager))
         @test account.progress[1] == 0 && account.nominal_progress[1] == 0
     end
 
     @testset "TraceReplay: no allocation, whole steps and mixed ones alike" begin
-        chip_power, _ = _workload_power()
+        fixture = _workload_power()
+        (; chip_power) = fixture
         trace = TraceData(
             [repeat([0.0015 => busy, 0.0004 => quiet], 1000) for _ in 1:2]; idle=quiet
         )
-        wl = workload(
-            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
         F, V = [2e9, 1e9], [0.8, 0.9]
-        call() = next_input!(wl, F, V, 100, 1e-3)
+        call() = next_input!(wl_manager, F, V, 100, 1e-3)
         call()
         @test all(_ -> (@allocated call()) == 0, 1:20)
     end
 
+    @testset "TraceData: a literal mixing phases and pairs, widened to Pair{Any,Any}, is taken" begin
+        # `[0.002 => busy, busy => Cycles(2e6)]` is a `Vector{Pair{Any,Any}}`, which was
+        # refused with a MethodError though a sequence may mix the forms.
+        mixed = [0.002 => busy, busy => Cycles(2e6)]
+        @test eltype(mixed) == Pair{Any,Any}
+        trace = TraceData([mixed]; idle=quiet)
+        @test trace.keys ==
+            TraceData([Any[0.002 => busy, busy => Cycles(2e6)]]; idle=quiet).keys
+        labelled = TraceData(
+            [[0.002 => :busy, :quiet => Cycles(2e6)]], Dict(:busy => busy, :quiet => quiet)
+        )
+        @test labelled.keys == [Int32[1, 2]]
+    end
+
+    @testset "two Streams reading one sequence each replay it; an unread one is warned about" begin
+        trace = TraceData([[0.002 => busy, 0.001 => quiet], [0.003 => quiet]]; idle=quiet)
+        given = (; F=[2e9], dt=1e-3, steps=6)
+        run = @test_logs (:warn, r"sequence 2 of 2 is read by no Stream") dry_run(
+            trace, [1 => (sequence=1,), 2 => (sequence=1,)], [[1], [1]]; given...
+        )
+        h = only(history(run))
+        @test h.ceq[h.entry .== 1] == h.ceq[h.entry .== 2] == [busy.ceq, quiet.ceq]
+        @test_throws "the Stream of Activity 2 reads sequence 3, and its workload has 2" dry_run(
+            trace, [1, 2 => (sequence=3,)], [[1], [1]]; given...
+        )
+        @test_throws "the `sequence` of the Stream of Activity 1 is 0" dry_run(
+            trace, [1 => (sequence=0,), 2], [[1], [1]]; given...
+        )
+    end
+
+    @testset "two Streams reading one sequence keep their own settings" begin
+        # Settings are the Stream's, the sequence the workload's: one Stream starts it again,
+        # the other holds its own idle value after it.
+        trace = TraceData([[0.002 => busy]]; idle=quiet)
+        resting = CMOSActivity(0.0, 0.0, 0.2)
+        run = dry_run(
+            trace,
+            [1 => (sequence=1, at_end=:restart), 2 => (sequence=1, idle=resting)],
+            [[1], [1]];
+            F=[2e9],
+            dt=1e-3,
+            steps=4,
+            until=:limit,
+        )
+        h = only(history(run))
+        @test h.ceq[h.entry .== 1] == [busy.ceq, busy.ceq]
+        @test h.pact[h.entry .== 2] == [busy.pact, resting.pact]
+    end
+
+    @testset "a run whose Streams read sequences out of order is traced and replayed" begin
+        # The run's barriers name the model's sequences; the trace has one per Stream, so a
+        # barrier is rewritten onto the Streams that read the sequence it named, and the
+        # replay, in the trace's own order, waits as the run did.
+        loads = TraceData(
+            [
+                [Quantum(busy, Seconds(0.002)), Quantum(busy, Seconds(0.002))],
+                [
+                    Quantum(quiet, Seconds(0.001), (1 => 1,)),
+                    Quantum(quiet, Seconds(0.001), (1 => 2,)),
+                ],
+            ];
+            idle=quiet,
+        )
+        given = (; F=[2e9], dt=1e-3, steps=20)
+        first_run = dry_run(
+            loads, [1 => (sequence=2,), 2 => (sequence=1,)], [[1], [1]]; given...
+        )
+        (trace,) = as_trace(first_run)
+        @test only(history(dry_run(trace, [1, 2], [[1], [1]]; given...))) ==
+            only(history(first_run))
+    end
+
+    @testset "a `sequence` that is not a whole number from 1 is refused" begin
+        trace = TraceData([[0.002 => busy]]; idle=quiet)
+        @test_throws "the `sequence` of the Stream of Activity 1 is 1.5" dry_run(
+            trace, [1 => (sequence=1.5,)], [[1]]; F=[2e9], dt=1e-3, steps=2
+        )
+    end
+
     @testset "TraceData: a negative or NaN duration is refused" begin
-        @test_throws "phase 2 of Stream 1 of the trace lasts -0.001 s" TraceData([[
+        @test_throws "phase 2 of sequence 1 of the trace lasts -0.001 s" TraceData([[
             0.001 => busy, -0.001 => quiet
         ]])
         @test_throws "lasts NaN s" TraceData([[NaN => busy]])
     end
 
-    @testset "TraceData: given another number of Streams than its own, it is refused" begin
-        chip_power, _ = _workload_power()
+    @testset "TraceData: a Stream reading a sequence the trace lacks is refused" begin
+        fixture = _workload_power()
+        (; chip_power) = fixture
         trace = TraceData([[0.004 => busy]]; idle=quiet)
-        @test_throws "the trace has 1 Stream and is given 2 to run" workload(
-            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        @test_throws "the Stream of Activity 2 reads sequence 2, and its workload has 1" _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
         )
-    end
-end
-
-@testset "Reroute" begin
-    busy, quiet = CMOSActivity(1e-9, 0.2, 0.1), CMOSActivity(1e-10, 0.0, 0.1)
-    cmos(v, f, a) = v^2 * (f * a.ceq + a.coff) + a.pact
-    switched, catalog = _workload_power(_Switch())
-    V, F = [0.8, 0.9], [2e9, 1e9]
-    trace = TraceData([[0.004 => busy], [0.003 => busy]]; idle=quiet)
-    folded = Reroute(trace, _SwitchActivity) do a, v, f
-        _SwitchActivity(a.ceq + a.coff / f + a.pact / (v^2 * f))
-    end
-
-    @testset "a folded trace gives the CMOS power at each Channel's own V and F" begin
-        wl = workload(switched, [folded => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        next_input!(wl, F, V, 100, 1e-3)
-        cmos_values, switch_values = activity_values(wl)
-        @test cmos_values == [busy, busy, busy]          # the CMOS Channels, unconverted
-        p = dynamic_power!(switched, V, F, activity_values(wl))
-        # MEMORY's Channel on CORE_2: voltage domain VB, clock domain CA.
-        @test last(p) ≈ cmos(V[2], F[1], busy) rtol = 1e-12
-    end
-
-    @testset "rerouting again feeds a third type, and keeps the first two" begin
-        third = Reroute(folded, CMOSActivity) do a, v, f
-            CMOSActivity(2a.ceq, a.coff, a.pact)
-        end
-        wl = workload(switched, [third => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        next_input!(wl, F, V, 100, 1e-3)
-        cmos_values, switch_values = activity_values(wl)
-        @test cmos_values == fill(CMOSActivity(2e-9, 0.2, 0.1), 3)
-        @test only(switch_values).ceq ≈ 1e-9 + 0.2 / F[1] + 0.1 / (V[2]^2 * F[1])
-    end
-
-    @testset "a rerouted workload is built, reset and reported as its inner one" begin
-        wl = workload(switched, [folded => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        b = only(wl.bound)
-        @test b.workload isa Reroute && isnothing(b.report)
-        @test requirement_type(b.workload) === Seconds
-        @test rewind!(b.workload, 1) === b.workload
     end
 end
 
 @testset "writing and checking a workload" begin
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-    chip_power, catalog = _workload_power()
+    fixture = _workload_power()
+    (; chip_power, catalog) = fixture
     F, V = [2e9, 1e9], [0.8, 0.9]
 
     @testset "validate_workload_model passes a workload the stage can run" begin
@@ -531,10 +578,10 @@ end
 
     @testset "dry_run runs a workload alone, and stops at its steps" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
-        wl = dry_run(trace, chip_power, [:MEMORY]; F, dt=1e-3, steps=10)
-        h = only(history(wl))
-        @test sum(h.steps_held) == 10 && wl.now == 10
-        @test only(entries(wl)).stream == [:MEMORY]
+        wl_manager = _dry_run_on(fixture, [trace => [:MEMORY]]; F, dt=1e-3, steps=10)
+        h = only(history(wl_manager))
+        @test sum(h.steps_held) == 10 && wl_manager.now == 10
+        @test only(entries(wl_manager)).stream == [2]
     end
 
     @testset "dry_run needs no chip: the Streams' clocks are given, the same run comes out" begin
@@ -542,11 +589,42 @@ end
             [repeat([0.0015 => busy, 0.0004 => quiet], 4), [0.003 => busy]]; idle=quiet
         )
         given = (; F, dt=1e-3, steps=12, multiclock=:duplicate)
-        on_chip = dry_run(trace, chip_power, [:COMPUTE, :MEMORY]; given...)
-        alone = dry_run(trace, [:COMPUTE, :MEMORY], [[1, 2], [1]]; given...)
+        on_chip = _dry_run_on(fixture, [trace => [:COMPUTE, :MEMORY]]; given...)
+        alone = dry_run(trace, [1, 2], [[1, 2], [1]]; given...)
         @test only(history(alone)) == only(history(on_chip))
         @test only(entries(alone)).clock == [1, 2, 1]
-        @test_throws DimensionMismatch dry_run(trace, [:COMPUTE, :MEMORY], [[1]]; given...)
+        @test_throws DimensionMismatch dry_run(trace, [1, 2], [[1]]; given...)
+    end
+
+    @testset "dry_run refuses a clock domain code outside F, 0 included" begin
+        # The manager reads an Entry's frequency with no check of its code, as on a chip; a
+        # code of 0 was read as 0 Hz, and one past F failed in the run.
+        trace = TraceData([[0.002 => busy]]; idle=quiet)
+        @test_throws (
+            "Stream 1 runs on the clock domain 0, and `F` gives 1; give each Stream clock " *
+            "domain codes from 1 to 1"
+        ) dry_run(trace, [1], [[0]]; F=[2e9], dt=1e-3, steps=3)
+        @test_throws "Stream 1 runs on the clock domain 3, and `F` gives 2" dry_run(
+            trace, [1], [[1, 3]]; F=[2e9, 1e9], dt=1e-3, steps=3, multiclock=:duplicate
+        )
+    end
+
+    @testset "dry_run on a chip refuses an F short of the chip's clock domains" begin
+        # It failed in the run with a BoundsError, reading the missing frequency.
+        @test_throws (
+            "runs on the clock domain 2, and `F` gives 1; give a frequency for each of the " *
+            "chip's clock domains, by code"
+        ) _dry_run_on(
+            fixture,
+            [
+                TraceData([[0.002 => busy], [0.002 => busy]]; idle=quiet) =>
+                    [:COMPUTE, :MEMORY],
+            ];
+            F=[2e9],
+            dt=1e-3,
+            steps=3,
+            multiclock=:duplicate,
+        )
     end
 
     @testset "dry_run refuses a frequency not finite or below 0, naming its clock" begin
@@ -554,7 +632,7 @@ end
         # ended every Quantum of cycles at once, leaving the history no row.
         cycles = TraceData([[busy => Cycles(2e6), quiet => Cycles(2e6)]]; idle=quiet)
         run(f) =
-            dry_run(cycles, [:S], [[1]]; F=[f], dt=1e-4, steps=20, nominal_frequency=[2e9])
+            dry_run(cycles, [1], [[1]]; F=[f], dt=1e-4, steps=20, nominal_frequency=[2e9])
         for f in (NaN, Inf, -1e9)
             @test_throws ArgumentError run(f)
         end
@@ -569,12 +647,14 @@ end
 
     @testset "a frozen trace writes the run's values at the same steps, at any frequency" begin
         trace = TraceData([repeat([0.0015 => busy, 0.0004 => quiet], 10)]; idle=quiet)
-        first_run = dry_run(trace, chip_power, [:MEMORY]; F, dt=1e-3, steps=15)
+        first_run = _dry_run_on(fixture, [trace => [:MEMORY]]; F, dt=1e-3, steps=15)
         (replay,) = frozen_trace(first_run, 1e-3)
         a = only(history(first_run))
         for F2 in (F, [0.5e9, 0.7e9])
             b = only(
-                history(dry_run(replay, chip_power, [:MEMORY]; F=F2, dt=1e-3, steps=15))
+                history(
+                    _dry_run_on(fixture, [replay => [:MEMORY]]; F=F2, dt=1e-3, steps=15)
+                ),
             )
             @test b.start == a.start && b.steps_held == a.steps_held
             @test b.ceq ≈ a.ceq rtol = 1e-12
@@ -584,23 +664,22 @@ end
 
     @testset "a frozen trace refuses a Stream on two clocks" begin
         trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
-        run = dry_run(
-            trace,
-            chip_power,
-            [:COMPUTE, :MEMORY];
+        run = _dry_run_on(
+            fixture,
+            [trace => [:COMPUTE, :MEMORY]];
             F,
             dt=1e-3,
             steps=3,
             multiclock=:duplicate,
         )
-        @test_throws "the Stream `:COMPUTE` runs on 2 clock domains" frozen_trace(run, 1e-3)
+        @test_throws "the Stream 1 runs on 2 clock domains" frozen_trace(run, 1e-3)
     end
 
     @testset "a frozen trace refuses a step that is not finite and above 0" begin
         # A step of 0 or Inf once gave phases of 0 s or Inf s with nothing said, and one below 0
         # or NaN a message about a phase's duration rather than the step.
         run = dry_run(
-            TraceData([[0.002 => busy]]; idle=quiet), [:S], [[1]]; F=[1e9], dt=1e-3, steps=3
+            TraceData([[0.002 => busy]]; idle=quiet), [1], [[1]]; F=[1e9], dt=1e-3, steps=3
         )
         for dt in (0.0, -1e-3, NaN, Inf)
             @test_throws "`dt`, the run's step, is $(dt) s" frozen_trace(run, dt)
@@ -612,12 +691,12 @@ end
         # mix averaging to a whole level did not, so the failure hung on the data.
         trace = TraceData([[0.0015 => _Level(1), 0.001 => _Level(2)]]; idle=_Level(0))
         @test_throws "the Activity type `_Level` has the field `level`, a `Int64`" dry_run(
-            trace, [:S], [[1]]; F=[1e9], dt=1e-3, steps=3
+            trace, [1], [[1]]; F=[1e9], dt=1e-3, steps=3
         )
         own = TraceData(
             [[0.0015 => _OwnLevel(1), 0.001 => _OwnLevel(2)]]; idle=_OwnLevel(0)
         )
-        h = only(history(dry_run(own, [:S], [[1]]; F=[1e9], dt=1e-3, steps=3)))
+        h = only(history(dry_run(own, [1], [[1]]; F=[1e9], dt=1e-3, steps=3)))
         @test h.level[2] == 1    # the step held 1 for 0.5 ms and 2 for 0.5 ms: argmax gives 1
     end
 
@@ -638,10 +717,11 @@ end
         # It got no Entry with nothing said: its values reached no power, and a barrier on it
         # passed at once.
         trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
-        @test_logs (:warn, r"the Streams `:B` are on no clock domain and get no Entry") dry_run(
-            trace, [:A, :B], [[1], Int[]]; F=[1e9], dt=1e-3, steps=3
+        no_entry = r"the Streams of Activity 2 are on no clock domain and get no Entry"
+        @test_logs (:warn, no_entry) dry_run(
+            trace, [1, 2], [[1], Int[]]; F=[1e9], dt=1e-3, steps=3
         )
-        @test_logs dry_run(trace, [:A, :B], [[1], [1]]; F=[1e9], dt=1e-3, steps=3)
+        @test_logs dry_run(trace, [1, 2], [[1], [1]]; F=[1e9], dt=1e-3, steps=3)
     end
 
     @testset "dry_run refuses a step that is not finite and above 0" begin
@@ -650,7 +730,7 @@ end
         trace = TraceData([[0.002 => busy]]; idle=quiet)
         for dt in (0.0, -1e-3, NaN, Inf)
             @test_throws "`dt`, the run's step, is $(dt) s" dry_run(
-                trace, [:S], [[1]]; F=[1e9], dt, steps=3
+                trace, [1], [[1]]; F=[1e9], dt, steps=3
             )
         end
     end
@@ -662,13 +742,13 @@ end
             [
                 (
                     value=busy,
-                    cycles=ShapedGaussian(2e6, 0.3, 1e6),
-                    weight=ShapedGaussian(2, 0.5, 1),
+                    cycles=ShapedGaussian(; mean=2e6, bound=1e6, tightness=0.3),
+                    weight=ShapedGaussian(; mean=2, bound=1, tightness=0.5),
                 ),
                 (
                     value=quiet,
-                    seconds=ShapedGaussian(1e-3, 0.3, 5e-4),
-                    weight=ShapedGaussian(1, 0.5, 0.5),
+                    seconds=ShapedGaussian(; mean=1e-3, bound=5e-4, tightness=0.3),
+                    weight=ShapedGaussian(; mean=1, bound=0.5, tightness=0.5),
                 ),
             ];
             mix=[1 => 0.7, 2 => 0.3],
@@ -677,11 +757,11 @@ end
             seed=7,
         )
         given = (; dt=1e-3, steps=60, multiclock=:duplicate, nominal_frequency=[2e9, 2e9])
-        run(w, F) = only(history(dry_run(w, [:S], [[1, 2]]; F, given...)))
-        first_run = dry_run(library, [:S], [[1, 2]]; F, given...)
+        run(w, F) = only(history(dry_run(w, [1], [[1, 2]]; F, given...)))
+        first_run = dry_run(library, [1], [[1, 2]]; F, given...)
         (trace,) = as_trace(first_run)
-        @test length(trace.values) == 1 &&
-            requirement_type(instantiate(trace, (; nstreams=1, stream=[1, 1]))) ==
+        @test length(trace.keys) == 1 &&
+            requirement_type(instantiate(trace, (; nsequences=1, sequence=[1, 1]))) ==
               Union{Cycles,Seconds}
         @test run(trace, F) == only(history(first_run))
         # At other frequencies its cycles are retimed, as the library's own would be.
@@ -690,17 +770,9 @@ end
 
     @testset "a trace of its Quanta refuses a Stream whose Entries were given different ones" begin
         run = dry_run(
-            _ByEntry(busy, quiet),
-            [:S],
-            [[1, 2]];
-            F,
-            dt=1e-3,
-            steps=3,
-            multiclock=:duplicate,
+            _ByEntry(busy, quiet), [1], [[1, 2]]; F, dt=1e-3, steps=3, multiclock=:duplicate
         )
-        @test_throws "the Entries of the Stream `:S` were given different Quanta" as_trace(
-            run
-        )
+        @test_throws "the Entries of the Stream 1 were given different Quanta" as_trace(run)
     end
 
     @testset "a barrier waits for every Entry of the Stream it names, and ends with its sequence" begin
@@ -710,7 +782,7 @@ end
         model = _Follower(busy => Cycles(5e6), quiet => Seconds(1e-3))
         run = dry_run(
             model,
-            [:A, :B],
+            [1, 2],
             [[1, 2], [1]];
             F,
             dt=1e-3,
@@ -729,17 +801,15 @@ end
     @testset "a trace keeps its Quanta's barriers, on any clocks its Streams are given" begin
         model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
         given = (; F, dt=1e-3, steps=20)
-        first_run = dry_run(model, [:A, :B], [[1], [1]]; given...)
+        first_run = dry_run(model, [1, 2], [[1], [1]]; given...)
         a = only(history(first_run))
         @test :wait in a.state                       # the second Stream waited
         (trace,) = as_trace(first_run)
         @test trace.afters[2] == [(1 => k,) for k in 1:4]
-        @test only(history(dry_run(trace, [:A, :B], [[1], [1]]; given...))) == a
+        @test only(history(dry_run(trace, [1, 2], [[1], [1]]; given...))) == a
         # The first Stream on two clocks: the second is now Entry 3, and waits as it did.
         moved = only(
-            history(
-                dry_run(trace, [:A, :B], [[1, 2], [1]]; given..., multiclock=:duplicate)
-            ),
+            history(dry_run(trace, [1, 2], [[1, 2], [1]]; given..., multiclock=:duplicate))
         )
         rows(h, e) = [
             (h.start[r], h.steps_held[r], h.state[r], h.ceq[r]) for
@@ -751,7 +821,7 @@ end
             [fill(busy => Seconds(2.5e-3), 4), fill(quiet => Seconds(1e-3), 4)]; idle=quiet
         )
         @test !(
-            :wait in only(history(dry_run(unbound, [:A, :B], [[1], [1]]; given...))).state
+            :wait in only(history(dry_run(unbound, [1, 2], [[1], [1]]; given...))).state
         )
     end
 
@@ -803,13 +873,13 @@ end
                 _ in 1:h.steps_held[r] if h.entry[r] == 1
             ]
         end
-        run = dry_run(_TaggedSteps(), [:A, :B], [[1], [1]]; F=[1e9], dt=1e-3, steps=12)
+        run = dry_run(_TaggedSteps(), [1, 2], [[1], [1]]; F=[1e9], dt=1e-3, steps=12)
         # 1.5 ms Quanta: each step holds the Quantum it holds longest, the first of two halves.
         @test run.now == 9
         @test tags(run)[1:6] == ["q1", "q1", "q2", "q3", "q3", "idle"]
         together = dry_run(
             _TaggedSteps(),
-            [:A, :B],
+            [1, 2],
             [[1], [1]];
             F=[1e9],
             dt=1e-3,
@@ -825,31 +895,34 @@ end
 
     @testset "the values the power models read start as the idle values, and again at reset!" begin
         # They were left undefined until the first call, and kept the last values after reset!.
-        chip_power, _ = _workload_power()
+        fixture = _workload_power()
+        (; chip_power) = fixture
         idle = CMOSActivity(1e-11, 0.0, 0.05)
         trace = TraceData([[0.002 => busy], [0.002 => busy]]; idle)
-        wl = workload(chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate)
-        @test all(v -> all(==(idle), v), activity_values(wl))
-        next_input!(wl, [1e9, 1e9], [0.8, 0.9], 1, 1e-3)
-        @test all(v -> all(==(busy), v), activity_values(wl))
-        reset!(wl)
-        @test all(v -> all(==(idle), v), activity_values(wl))
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate
+        )
+        @test all(v -> all(==(idle), v), activity_values(wl_manager))
+        next_input!(wl_manager, [1e9, 1e9], [0.8, 0.9], 1, 1e-3)
+        @test all(v -> all(==(busy), v), activity_values(wl_manager))
+        reset!(wl_manager)
+        @test all(v -> all(==(idle), v), activity_values(wl_manager))
     end
 
     @testset "as_trace types its trace by the Quanta given, not by what the model could give" begin
         U = Quantum{CMOSActivity,Union{Cycles,Seconds},Tuple{}}
         declared = TraceData([U[U(busy, Seconds(1e-3), ())]]; idle=quiet)
-        run = dry_run(declared, [:S], [[1]]; F=[1e9], dt=1e-3, steps=2)
+        run = dry_run(declared, [1], [[1]]; F=[1e9], dt=1e-3, steps=2)
         @test only(as_trace(run)) isa TraceData{CMOSActivity,Seconds,Tuple{}}
     end
 
     @testset "a trace whose barrier names a Stream it does not have is refused, not run" begin
         # It was accepted, and the run failed on an index once the barrier was read.
         waits(after) = TraceData([[Quantum(busy, Seconds(1e-3), after)], [0.001 => quiet]])
-        @test_throws "Quantum 1 of Stream 1 of the trace waits for Stream 3" waits((
+        @test_throws "Quantum 1 of sequence 1 of the trace waits for sequence 3" waits((
             3 => 1,
         ))
-        @test_throws "waits for Stream 0" waits((AnyOf(2 => 1, AllOf(0 => 1)),))
+        @test_throws "waits for sequence 0" waits((AnyOf(2 => 1, AllOf(0 => 1)),))
         @test waits((AnyOf(2 => 1, AllOf(1 => 1)),)) isa TraceData
     end
 
@@ -867,9 +940,7 @@ end
                 idle=quiet,
             )
             h = only(
-                history(
-                    dry_run(trace, [:A, :B, :C], [[1], [1], [1]]; F, dt=1e-3, steps=20)
-                ),
+                history(dry_run(trace, [1, 2, 3], [[1], [1], [1]]; F, dt=1e-3, steps=20)),
             )
             third = h.entry .== 3
             h.start[third][findfirst(==(heavy.ceq), h.ceq[third])]
@@ -899,7 +970,7 @@ end
         h = only(
             history(
                 dry_run(
-                    trace, [:A => (at_end=:restart,), :B], [[1], [1]]; F, dt=1e-3, steps=20
+                    trace, [1 => (at_end=:restart,), 2], [[1], [1]]; F, dt=1e-3, steps=20
                 ),
             ),
         )
@@ -914,7 +985,7 @@ end
         model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
         run = dry_run(
             model,
-            [:A, :B],
+            [1, 2],
             [[1], [1]];
             F,
             dt=1e-3,
@@ -931,7 +1002,7 @@ end
         # The rows of a workload whose Entries may wait once kept the state of the row before
         # them, `:run`, through a barrier, a link and the idle value after the end.
         model = _Follower(busy => Seconds(2.5e-3), quiet => Seconds(1e-3))
-        h = only(history(dry_run(model, [:A, :B], [[1], [1]]; F, dt=1e-3, steps=20)))
+        h = only(history(dry_run(model, [1, 2], [[1], [1]]; F, dt=1e-3, steps=20)))
         follower = findfirst(==(2), h.entry)
         @test (h.start[follower], h.steps_held[follower], h.state[follower]) ==
             (0, 2, :wait)
@@ -940,7 +1011,7 @@ end
         linked = TraceData([[busy => Cycles(3e6)]]; idle=quiet)
         run = dry_run(
             linked,
-            [:S],
+            [1],
             [[1, 2]];
             F=[2e9, 1e9],
             dt=1e-3,
@@ -956,13 +1027,13 @@ end
 
     @testset "TraceData of Quanta asks for the kinds it holds; a bad amount is refused" begin
         kinds(streams) = requirement_type(
-            instantiate(TraceData(streams), (; nstreams=length(streams), stream=[1]))
+            instantiate(TraceData(streams), (; nsequences=length(streams), sequence=[1])),
         )
         @test kinds([[busy => Cycles(1e6)]]) === Cycles
         @test kinds([[busy => Seconds(1e-3)]]) === Seconds
         @test kinds([[busy => Cycles(1e6), quiet => Seconds(1e-3)]]) ==
             Union{Cycles,Seconds}
-        @test_throws "Quantum 2 of Stream 1 of the trace asks for -1.0" TraceData([[
+        @test_throws "Quantum 2 of sequence 1 of the trace asks for -1.0" TraceData([[
             busy => Cycles(1e6), quiet => Cycles(-1.0)
         ]])
         @test_throws "asks for NaN" TraceData([[busy => Seconds(NaN)]])
@@ -976,15 +1047,12 @@ end
             [repeat([busy => Cycles(3e6), quiet => Seconds(4e-4)], 1000) for _ in 1:2];
             idle=quiet,
         )
+        timed = _workload_power(; nominal=(2e9, 2e9))
         for trace in (seconds, both)
-            wl = workload(
-                chip_power,
-                [trace => [:COMPUTE, :MEMORY]];
-                multiclock=:duplicate,
-                record=false,
-                nominal_frequency=[2e9, 2e9],
+            wl_manager = _workload_on(
+                timed, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
             )
-            call() = next_input!(wl, F, V, 100, 1e-3)
+            call() = next_input!(wl_manager, F, V, 100, 1e-3)
             call()
             @test all(_ -> (@allocated call()) == 0, 1:20)
         end
@@ -992,48 +1060,60 @@ end
 
     @testset "as_trace and frozen_trace refuse a run that kept no history" begin
         trace = TraceData([[0.002 => busy], [0.001 => quiet]]; idle=quiet)
-        wl = workload(
-            chip_power, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
+        wl_manager = _workload_on(
+            fixture, [trace => [:COMPUTE, :MEMORY]]; multiclock=:duplicate, record=false
         )
-        @test_throws "built with `record=false`" as_trace(wl)
-        @test_throws "built with `record=false`" frozen_trace(wl, 1e-3)
+        @test_throws "built with `record=false`" as_trace(wl_manager)
+        @test_throws "built with `record=false`" frozen_trace(wl_manager, 1e-3)
     end
 end
 
 @testset "ShapedGaussian" begin
     rng = Xoshiro(20261023)
-    draws(shape) = [rand(rng, ShapedGaussian(10.0, shape, 2.0)) for _ in 1:20_000]
-    @testset "no value leaves m ± D, at any shape; minimum and maximum say so" begin
-        @test all(shape -> all(v -> 8 <= v <= 12, draws(shape)), (0.0, 0.3, 0.7, 1.0))
-        d = ShapedGaussian(10.0, 0.5, -2.0)
+    draws(t) =
+        [rand(rng, ShapedGaussian(; mean=10.0, bound=2.0, tightness=t)) for _ in 1:20_000]
+    @testset "no value leaves mean ± bound, at any tightness; minimum and maximum say so" begin
+        @test all(t -> all(v -> 8 <= v <= 12, draws(t)), (0.0, 0.3, 0.7, 1.0))
+        d = ShapedGaussian(; mean=10.0, bound=-2.0, tightness=0.5)
         @test minimum(d) == 8.0 && maximum(d) == 12.0
     end
-    @testset "shape gathers the values: the spread falls as shape grows" begin
+    @testset "tightness gathers the values: the spread falls as tightness grows" begin
         # The formula once divided by the spread it had multiplied by, so shape changed nothing.
         spread(x) = sqrt(sum(abs2, x .- sum(x) / length(x)) / length(x))
-        spreads = [spread(draws(shape)) for shape in (0.0, 0.5, 1.0)]
+        spreads = [spread(draws(t)) for t in (0.0, 0.5, 1.0)]
         @test spreads[1] > spreads[2] > spreads[3]
         @test spreads[3] < spreads[1] / 20
     end
-    @testset "D = 0 gives m; a seeded generator repeats the values" begin
-        @test rand(Xoshiro(1), ShapedGaussian(3.0, 0.5, 0.0)) == 3.0
-        @test rand(Xoshiro(5), ShapedGaussian(0.0, 0.2, 1.0)) ==
-            rand(Xoshiro(5), ShapedGaussian(0.0, 0.2, 1.0))
+    @testset "bound = 0 gives mean; a seeded generator repeats the values" begin
+        @test rand(Xoshiro(1), ShapedGaussian(; mean=3.0, bound=0.0, tightness=0.5)) == 3.0
+        d = ShapedGaussian(; mean=0.0, bound=1.0, tightness=0.2)
+        @test rand(Xoshiro(5), d) == rand(Xoshiro(5), d)
     end
-    @testset "a NaN shape or D is refused, where it once drew for ever" begin
-        @test_throws "`shape` and `D` are NaN and 1.0" ShapedGaussian(1.0, NaN, 1.0)
-        @test_throws "`shape` and `D` are 0.5 and NaN" ShapedGaussian(1.0, 0.5, NaN)
+    @testset "a NaN tightness or bound is refused, where it once drew for ever" begin
+        @test_throws "are 1.0, 1.0 and NaN" ShapedGaussian(;
+            mean=1.0, bound=1.0, tightness=NaN
+        )
+        @test_throws "are 1.0, NaN and 0.5" ShapedGaussian(;
+            mean=1.0, bound=NaN, tightness=0.5
+        )
         # A NaN m was accepted, and its draws, all NaN, made every choice of a library uniform.
-        @test_throws "`m` is NaN" ShapedGaussian(NaN, 0.5, 1.0)
+        @test_throws "are NaN, 1.0 and 0.5" ShapedGaussian(;
+            mean=NaN, bound=1.0, tightness=0.5
+        )
+    end
+    @testset "by keywords only: the positional form is gone" begin
+        @test_throws MethodError ShapedGaussian(10.0, 0.5, 2.0)
     end
 end
 
 @testset "StochasticWorkload" begin
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-    chip_power, catalog = _workload_power()
+    fixture = _workload_power()
+    (; chip_power, catalog) = fixture
     V = [0.8, 0.9]
-    nominal = [2e9, 2e9]
-    exactly(x) = ShapedGaussian(x, 0.0, 0.0)
+    # The same chip, its two clocks given a nominal frequency of 2 GHz.
+    timed = _workload_power(; nominal=(2e9, 2e9))
+    exactly(x) = ShapedGaussian(; mean=x, bound=0.0, tightness=0.0)
     # One sample of exactly `cycles` cycles: every event alike.
     fixed(cycles; kw...) = SampleLibrary(
         [(value=busy, cycles=exactly(cycles), weight=exactly(1.0))]; idle=quiet, kw...
@@ -1041,13 +1121,13 @@ end
     library = [
         (
             value=busy,
-            cycles=ShapedGaussian(2e6, 0.3, 1.5e6),
-            weight=ShapedGaussian(2, 0.5, 1),
+            cycles=ShapedGaussian(; mean=2e6, bound=1.5e6, tightness=0.3),
+            weight=ShapedGaussian(; mean=2, bound=1, tightness=0.5),
         ),
         (
             value=quiet,
-            cycles=ShapedGaussian(1e6, 0.3, 8e5),
-            weight=ShapedGaussian(1, 0.5, 1),
+            cycles=ShapedGaussian(; mean=1e6, bound=8e5, tightness=0.3),
+            weight=ShapedGaussian(; mean=1, bound=1, tightness=0.5),
         ),
     ]
     rows(h, e) = [
@@ -1057,25 +1137,19 @@ end
     # `w` run as `:MEMORY`, on one clock; `:COMPUTE` holds `quiet` beside it.
     function on_memory(w; until)
         beside = TraceData([[Inf => quiet]]; idle=quiet)
-        return workload(
-            chip_power,
-            [w => [:MEMORY], beside => [:COMPUTE]];
-            multiclock=:duplicate,
-            nominal_frequency=nominal,
-            until,
+        return _workload_on(
+            timed, [w => [:MEMORY], beside => [:COMPUTE]]; multiclock=:duplicate, until
         )
     end
 
     @testset "progress is the work's time at the nominal frequency, nominal progress the time served" begin
-        run = dry_run(
-            fixed(2e6),
-            chip_power,
-            [:COMPUTE];
+        run = _dry_run_on(
+            timed,
+            [fixed(2e6) => [:COMPUTE]];
             F=[2e9, 1e9],
             dt=1e-3,
             steps=4,
             multiclock=:duplicate,
-            nominal_frequency=nominal,
         )
         h = only(history(run))
         fast, slow = h.entry .== 1, h.entry .== 2
@@ -1089,15 +1163,7 @@ end
         # The account once added the seconds to the cycles, as if both were cycles. At 1 GHz,
         # nominal 2 GHz: 0.5 ms of 5e5 cycles, which would take 0.25 ms, then 0.5 ms of seconds.
         model = _Alternating(busy, quiet, Cycles(5e5), Seconds(5e-4))
-        run = dry_run(
-            model,
-            chip_power,
-            [:MEMORY];
-            F=[1e9, 1e9],
-            dt=1e-3,
-            steps=4,
-            nominal_frequency=nominal,
-        )
+        run = _dry_run_on(timed, [model => [:MEMORY]]; F=[1e9, 1e9], dt=1e-3, steps=4)
         h = only(history(run))
         @test all(≈(7.5e-4), h.progress) && all(≈(1e-3), h.nominal_progress)
     end
@@ -1107,15 +1173,13 @@ end
             [(value=busy, seconds=exactly(2e-3), weight=exactly(1.0))]; idle=quiet
         )
         for (w, held) in ((waits, [2, 2]), (fixed(2e6), [1, 2]))
-            run = dry_run(
-                w,
-                chip_power,
-                [:COMPUTE];
+            run = _dry_run_on(
+                timed,
+                [w => [:COMPUTE]];
                 F=[2e9, 1e9],
                 dt=1e-3,
                 steps=4,
                 multiclock=:duplicate,
-                nominal_frequency=nominal,
             )
             h = only(history(run))
             @test [h.steps_held[findfirst(==(e), h.entry)] for e in 1:2] == held
@@ -1126,7 +1190,9 @@ end
         # A sample of m = Inf cycles was accepted and stalled its Stream on one draw for the
         # whole run; a mix probability of Inf normalised to NaN and blended at random.
         quanta(d) = [(value=busy, cycles=d, weight=exactly(1.0))]
-        @test_throws "can be Inf" SampleLibrary(quanta(ShapedGaussian(Inf, 0.5, 1e6)))
+        @test_throws "can be Inf" SampleLibrary(
+            quanta(ShapedGaussian(; mean=Inf, bound=1e6, tightness=0.5))
+        )
         @test_throws "can be Inf" SampleLibrary(quanta(_Exactly(Inf)))
         two = [
             quanta(exactly(1e6));
@@ -1144,7 +1210,7 @@ end
             (value=quiet, seconds=exactly(1e-3), weight=exactly(-1.0)),
         ]
         unweighted = SampleLibrary(two; length=400, seed=3, idle=quiet)
-        h = only(history(dry_run(unweighted, [:S], [[1]]; F=[2e9], dt=1e-3, steps=400)))
+        h = only(history(dry_run(unweighted, [1], [[1]]; F=[2e9], dt=1e-3, steps=400)))
         @test length(h.ceq) == 400
         @test 0.4 < count(==(busy.ceq), h.ceq) / 400 < 0.6
     end
@@ -1163,21 +1229,22 @@ end
             (seconds, 0.9e9, [8, 12], 0.012),
         )
         for (w, F2, calls, after) in cases
-            wl = on_memory(w; until=:first)
-            held = [next_input!(wl, [2e9, 1e9], V, 8, 1e-3)]
-            while (n = next_input!(wl, [F2, 1e9], V, 1000, 1e-3)) > 0
+            wl_manager = on_memory(w; until=:first)
+            held = [next_input!(wl_manager, [2e9, 1e9], V, 8, 1e-3)]
+            while (n = next_input!(wl_manager, [F2, 1e9], V, 1000, 1e-3)) > 0
                 push!(held, n)
             end
-            h = first(history(wl))
+            h = first(history(wl_manager))
             @test held == calls
             @test sum(h.progress) ≈ 0.02          # the work's time at the nominal 2 GHz
             @test sum(h.nominal_progress) ≈ 0.008 + after
         end
-        wl = on_memory(cycles; until=:first)
-        next_input!(wl, [2e9, 1e9], V, 8, 1e-3)
-        next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
-        next_input!(wl, [0.9e9, 1e9], V, 1000, 1e-3)
-        @test first(history(wl)).ceq[end] ≈ (2 * busy.ceq + quiet.ceq) / 3 rtol = 1e-12
+        wl_manager = on_memory(cycles; until=:first)
+        next_input!(wl_manager, [2e9, 1e9], V, 8, 1e-3)
+        next_input!(wl_manager, [0.9e9, 1e9], V, 1000, 1e-3)
+        next_input!(wl_manager, [0.9e9, 1e9], V, 1000, 1e-3)
+        @test first(history(wl_manager)).ceq[end] ≈ (2 * busy.ceq + quiet.ceq) / 3 rtol =
+            1e-12
     end
 
     @testset "cycles and seconds under a changing clock: each step's exact mean, however cut" begin
@@ -1185,13 +1252,13 @@ end
             [
                 (
                     value=busy,
-                    cycles=ShapedGaussian(3e6, 0.3, 2e6),
-                    weight=ShapedGaussian(2, 0.5, 1),
+                    cycles=ShapedGaussian(; mean=3e6, bound=2e6, tightness=0.3),
+                    weight=ShapedGaussian(; mean=2, bound=1, tightness=0.5),
                 ),
                 (
                     value=quiet,
-                    seconds=ShapedGaussian(1.2e-3, 0.3, 9e-4),
-                    weight=ShapedGaussian(1, 0.5, 0.5),
+                    seconds=ShapedGaussian(; mean=1.2e-3, bound=9e-4, tightness=0.3),
+                    weight=ShapedGaussian(; mean=1, bound=0.5, tightness=0.5),
                 ),
             ];
             mix=[1 => 0.7, 2 => 0.3],
@@ -1201,7 +1268,7 @@ end
         steps, period = 600, 7
         F(k) = (0.6e9, 1.0e9, 2.0e9, 1.3e9)[mod(k ÷ period, 4) + 1]
         exact, progress, kinds = _served_exactly(
-            instantiate(both, (; nstreams=1, stream=[1], seed=UInt64(0))),
+            instantiate(both, (; nsequences=1, sequence=[1], seed=UInt64(0))),
             F,
             steps,
             1e-3,
@@ -1210,13 +1277,15 @@ end
         @test kinds == Set([Cycles, Seconds])
         # Cut where the clock changes, then at every step: the same steps either way.
         for cut_every_step in (false, true)
-            wl = on_memory(both; until=:limit)
+            wl_manager = on_memory(both; until=:limit)
             k = 0
             while k < steps
                 to_change = cut_every_step ? 1 : period - k % period
-                k += next_input!(wl, [F(k), 1e9], V, min(to_change, steps - k), 1e-3)
+                k += next_input!(
+                    wl_manager, [F(k), 1e9], V, min(to_change, steps - k), 1e-3
+                )
             end
-            h = first(history(wl))
+            h = first(history(wl_manager))
             ceq = zeros(steps)
             for r in eachindex(h.start), s in h.start[r] .+ (0:(h.steps_held[r] - 1))
                 ceq[s + 1] = h.ceq[r]
@@ -1236,7 +1305,7 @@ end
             ];
             mix=[2 => 1.0],
         )
-        built = instantiate(mixed, (; nstreams=1, stream=[1], seed=UInt64(3)))
+        built = instantiate(mixed, (; nsequences=1, sequence=[1], seed=UInt64(3)))
         quanta = [next_quantum!(built, 1) for _ in 1:200]
         @test all(quanta) do (value, requirement)
             if requirement isa Cycles
@@ -1251,7 +1320,9 @@ end
 
     @testset "a library asks for the kinds its samples ask for, and no other" begin
         kinds(samples) = requirement_type(
-            instantiate(SampleLibrary(samples), (; nstreams=1, stream=[1], seed=UInt64(1))),
+            instantiate(
+                SampleLibrary(samples), (; nsequences=1, sequence=[1], seed=UInt64(1))
+            ),
         )
         cycles = (value=busy, cycles=exactly(1e6), weight=exactly(1.0))
         seconds = (value=quiet, seconds=exactly(1e-3), weight=exactly(1.0))
@@ -1260,14 +1331,12 @@ end
     end
 
     @testset "a linked Entry ends an event, idles until the others end it, and they go on together" begin
-        run = dry_run(
-            fixed(3e6),
-            chip_power,
-            [:COMPUTE => (multiclock=:link, idle=quiet)];
+        run = _dry_run_on(
+            timed,
+            [fixed(3e6) => [:COMPUTE => (multiclock=:link, idle=quiet)]];
             F=[2e9, 1e9],
             dt=1e-3,
             steps=6,
-            nominal_frequency=nominal,
         )
         h = only(history(run))
         fast = rows(h, 1)
@@ -1279,16 +1348,14 @@ end
     end
 
     @testset "every Entry of a duplicated Stream runs the same sequence" begin
-        run = dry_run(
-            SampleLibrary(library; mix=[1 => 0.7, 2 => 0.3], idle=quiet),
-            chip_power,
-            [:COMPUTE];
+        run = _dry_run_on(
+            timed,
+            [SampleLibrary(library; mix=[1 => 0.7, 2 => 0.3], idle=quiet) => [:COMPUTE]];
             F=[2e9, 2e9],
             dt=1e-3,
             steps=40,
             multiclock=:duplicate,
             seed=3,
-            nominal_frequency=nominal,
         )
         h = only(history(run))
         @test rows(h, 1) == rows(h, 2)
@@ -1298,21 +1365,14 @@ end
         w = SampleLibrary(library; length=5, idle=quiet)
         run(seed) = only(
             history(
-                dry_run(
-                    w,
-                    chip_power,
-                    [:MEMORY];
-                    F=[2e9, 1e9],
-                    dt=1e-3,
-                    steps=10^6,
-                    seed,
-                    nominal_frequency=nominal,
+                _dry_run_on(
+                    timed, [w => [:MEMORY]]; F=[2e9, 1e9], dt=1e-3, steps=10^6, seed
                 ),
             ),
         )
         @test rows(run(9), 1) == rows(run(9), 1)
         @test rows(run(9), 1) != rows(run(10), 1)
-        built = instantiate(w, (; nstreams=1, stream=[1, 1], seed=UInt64(9)))
+        built = instantiate(w, (; nsequences=1, sequence=[1, 1], seed=UInt64(9)))
         draw() = [next_quantum!(built, 1) for _ in 1:6]
         first_pass = draw()
         @test isnothing(last(first_pass)) && all(!isnothing, first_pass[1:5])
@@ -1325,15 +1385,8 @@ end
         rows_of(w; seed) = rows(
             only(
                 history(
-                    dry_run(
-                        w,
-                        chip_power,
-                        [:MEMORY];
-                        F=[2e9, 1e9],
-                        dt=1e-3,
-                        steps=30,
-                        seed,
-                        nominal_frequency=nominal,
+                    _dry_run_on(
+                        timed, [w => [:MEMORY]]; F=[2e9, 1e9], dt=1e-3, steps=30, seed
                     ),
                 ),
             ),
@@ -1344,34 +1397,20 @@ end
         free = SampleLibrary(library; idle=quiet)
         @test rows_of(free; seed=1) != rows_of(free; seed=2)
         twister = SampleLibrary(library; idle=quiet, seed=4, generator=MersenneTwister)
-        built = instantiate(twister, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(twister, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test built.rng isa Vector{MersenneTwister}
         @test rows_of(twister; seed=1) == rows_of(twister; seed=2)
     end
 
     @testset "a sequence of `length` Quanta ends its Stream" begin
-        run = dry_run(
-            fixed(2e6; length=3),
-            chip_power,
-            [:MEMORY];
-            F=[2e9, 1e9],
-            dt=1e-3,
-            steps=100,
-            nominal_frequency=nominal,
+        run = _dry_run_on(
+            timed, [fixed(2e6; length=3) => [:MEMORY]]; F=[2e9, 1e9], dt=1e-3, steps=100
         )
         @test run.now == 3
     end
 
     @testset "at 0 Hz an Entry makes no progress, and holds for every step left" begin
-        run = dry_run(
-            fixed(2e6),
-            chip_power,
-            [:MEMORY];
-            F=[0.0, 1e9],
-            dt=1e-3,
-            steps=7,
-            nominal_frequency=nominal,
-        )
+        run = _dry_run_on(timed, [fixed(2e6) => [:MEMORY]]; F=[0.0, 1e9], dt=1e-3, steps=7)
         h = only(history(run))
         @test h.steps_held == [7] && h.progress == [0.0] && h.nominal_progress ≈ [7e-3]
     end
@@ -1380,16 +1419,15 @@ end
         both = [library; [(value=quiet, seconds=exactly(3e-4), weight=exactly(1.0))]]
         for samples in (library, both)
             w = SampleLibrary(samples; mix=[1 => 0.7, 2 => 0.3], idle=quiet)
-            wl = workload(
-                chip_power,
+            wl_manager = _workload_on(
+                timed,
                 [w => [:COMPUTE, :MEMORY]];
                 multiclock=:duplicate,
                 record=false,
                 seed=1,
-                nominal_frequency=nominal,
             )
             F = [2e9, 1e9]
-            call() = next_input!(wl, F, V, 100, 1e-3)
+            call() = next_input!(wl_manager, F, V, 100, 1e-3)
             call()
             @test all(_ -> (@allocated call()) == 0, 1:50)
         end
@@ -1404,19 +1442,21 @@ end
 
     @testset "any distribution `rand` draws from and `minimum` bounds is taken" begin
         w = SampleLibrary([(value=busy, cycles=_Exactly(2e6), weight=_Exactly(1.0))])
-        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(w, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test next_quantum!(built, 1) == (busy => Cycles(2e6))
     end
 
     @testset "a workload of cycles with no nominal frequency runs, its progress NaN" begin
         # It was once refused at setup, though the nominal frequency changes no timing and
         # only the account of progress reads it.
-        @test workload(
-            chip_power,
+        @test _workload_on(
+            fixture,
             [SampleLibrary(library; idle=quiet) => [:COMPUTE, :MEMORY]];
             multiclock=:duplicate,
         ) isa ChipWorkload
-        run = dry_run(fixed(2e6), chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=4)
+        run = _dry_run_on(
+            fixture, [fixed(2e6) => [:MEMORY]]; F=[2e9, 1e9], dt=1e-3, steps=4
+        )
         h = only(history(run))
         @test all(isnan, h.progress) && h.nominal_progress ≈ h.steps_held .* 1e-3
         @test all(isnan, entries(run)[1].nominal_frequency)
@@ -1424,7 +1464,9 @@ end
             [(value=busy, seconds=exactly(1e-3), weight=exactly(1.0))]; idle=quiet
         )
         h = only(
-            history(dry_run(waits, chip_power, [:MEMORY]; F=[2e9, 1e9], dt=1e-3, steps=3))
+            history(
+                _dry_run_on(fixture, [waits => [:MEMORY]]; F=[2e9, 1e9], dt=1e-3, steps=3)
+            ),
         )
         @test all(≈(1e-3), h.progress) && h.nominal_progress == h.progress    # seconds count their time
     end
@@ -1433,7 +1475,7 @@ end
         never(d) = [(value=busy, cycles=d, weight=exactly(1.0))]
         @test_throws "sample 1's `cycles` can be 0.0" SampleLibrary(never(exactly(0.0)))
         @test_throws "can be -500000.0" SampleLibrary(
-            never(ShapedGaussian(1e6, 0.5, 1.5e6))
+            never(ShapedGaussian(; mean=1e6, bound=1.5e6, tightness=0.5))
         )
         @test_throws "can be NaN" SampleLibrary(never(_Exactly(NaN)))
         @test_throws "has no method of `minimum`" SampleLibrary(never(_Unbounded()))
@@ -1441,14 +1483,35 @@ end
 
     @testset "a weight needs only `rand`, an amount also a finite `minimum` and `maximum`" begin
         w = SampleLibrary([(value=busy, cycles=exactly(2e6), weight=_Unbounded())])
-        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(w, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test next_quantum!(built, 1) == (busy => Cycles(2e6))
         w = SampleLibrary([(value=busy, cycles=exactly(2e6), weight=_Above(1.0))])
-        built = instantiate(w, (; nstreams=1, stream=[1], seed=UInt64(1)))
+        built = instantiate(w, (; nsequences=1, sequence=[1], seed=UInt64(1)))
         @test next_quantum!(built, 1) == (busy => Cycles(2e6))
         @test_throws "can be Inf" SampleLibrary([(
             value=busy, cycles=_Above(1e6), weight=exactly(1.0)
         )])
+    end
+
+    @testset "a weight written as a number failed in the run; a number is now a draw of itself" begin
+        # A weight written as a number was taken at build and failed in the run, `rand` not
+        # drawing from a number; a number of cycles or seconds was refused, having no
+        # `minimum`; and beside a ShapedGaussian it would have been a second type.
+        fixed = SampleLibrary([(value=busy, seconds=1e-3, weight=1.0)])
+        built = instantiate(fixed, (; nsequences=1, sequence=[1], seed=UInt64(1)))
+        @test next_quantum!(built, 1) == (busy => Seconds(1e-3))
+        around = ShapedGaussian(; mean=2e6, bound=1e6, tightness=0.5)
+        mixed = SampleLibrary(
+            [
+                (value=busy, cycles=around, weight=1.0),
+                (value=quiet, cycles=1e6, weight=3.0),
+            ];
+            idle=quiet,
+        )
+        run = dry_run(
+            mixed, [1], [[1]]; F=[2e9], dt=1e-3, steps=20, nominal_frequency=[2e9]
+        )
+        @test sum(only(history(run)).steps_held) == 20
     end
 
     @testset "a sample of both kinds, of neither, or of a missing field, refused" begin
@@ -1494,7 +1557,7 @@ end
 @testset "time inside a step" begin
     busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
     heavy = CMOSActivity(2e-9, 0.0, 0.0)
-    alone(sequences, streams=[:S], clocks=[[1]]; kw...) =
+    alone(sequences, streams=[1], clocks=[[1]]; kw...) =
         dry_run(TraceData(sequences; idle=quiet), streams, clocks; F=[1e9], kw...)
     function rows(r; entry=1)
         h = only(history(r))
@@ -1563,7 +1626,7 @@ end
             [Quantum(busy, Seconds(2e-6), (2 => 1,))], [Quantum(heavy, Seconds(2.5e-6))]
         ]
         r = alone(
-            sequences, [:A, :B], [[1], [1]]; dt=1e-3, steps=3, at_end=:restart, until=:limit
+            sequences, [1, 2], [[1], [1]]; dt=1e-3, steps=3, at_end=:restart, until=:limit
         )
         # The first step holds A's first wait, 2.5 µs; the second, 400 whole repetitions.
         second = only(s for s in rows(r) if s[1] == 1)
@@ -1580,21 +1643,21 @@ end
     @testset "a sequence of no length under :restart once started again for ever" begin
         # Each restart ended at once, inside one step, for ever. As the limit of ever shorter
         # repetitions, it has made all of them at once: the run ends there, at any count.
-        r = run([[0.0 => busy]], [:S], [[1]]; at_end=:restart, until=3)
+        r = run([[0.0 => busy]], [1], [[1]]; at_end=:restart, until=3)
         @test r.now == 0 && isempty(only(history(r)).entry)
         # One a billionth of a step long takes time: it repeats as asked, its three
         # repetitions inside the first step.
-        r = run([[1e-12 => busy]], [:S], [[1]]; at_end=:restart, until=3)
+        r = run([[1e-12 => busy]], [1], [[1]]; at_end=:restart, until=3)
         @test r.now == 1
         # One that takes time repeats as asked.
-        r = run([[0.0 => busy, 0.001 => quiet]], [:S], [[1]]; at_end=:restart, until=3)
+        r = run([[0.0 => busy, 0.001 => quiet]], [1], [[1]]; at_end=:restart, until=3)
         @test r.now == 3
     end
 
     @testset "Entries that may wait, of no length, once started again for ever" begin
         linked = run(
             [[busy => Cycles(0.0)]],
-            [:S],
+            [1],
             [[1, 2]];
             at_end=:restart,
             until=3,
@@ -1604,7 +1667,7 @@ end
         # A group restarting together, every repetition of no time, once threw a deadlock.
         together = run(
             [[0.0 => busy], [0.0 => quiet]],
-            [:A, :B],
+            [1, 2],
             [[1], [1]];
             at_end=:restart_together,
             until=3,
@@ -1617,17 +1680,17 @@ end
         # and the run went on to the simulation's limit.
         r = run(
             [[0.001 => busy], [0.002 => quiet]],
-            [:A => (at_end=:restart,), :B],
+            [1 => (at_end=:restart,), 2],
             [[1], [1]];
             until=3,
         )
         @test r.now == 3
-        @test run([[0.0 => busy]], [:S], [[1]]; at_end=:idle, until=3).now == 0
+        @test run([[0.0 => busy]], [1], [[1]]; at_end=:idle, until=3).now == 0
     end
 
     @testset "a model that gives nothing under :restart reaches every end" begin
         r = dry_run(
-            _Empty(), [:S => (idle=quiet,)], [[1]]; given..., at_end=:restart, until=2
+            _Empty(), [1 => (idle=quiet,)], [[1]]; given..., at_end=:restart, until=2
         )
         @test r.now == 0
     end
@@ -1637,14 +1700,14 @@ end
         empty_beside = TraceData(
             [[0.001 => busy], Pair{Float64,CMOSActivity}[]]; idle=quiet
         )
-        r = dry_run(empty_beside, [:A, :B], [[1], [1]]; given..., until=:last)
+        r = dry_run(empty_beside, [1, 2], [[1], [1]]; given..., until=:last)
         @test r.now == 1                       # the first Stream's 1 ms, the second's none
         @test only(history(r)).ceq[only(history(r)).entry .== 2] == [quiet.ceq]
         untyped = TraceData([[0.001 => busy], []]; idle=quiet)
-        @test untyped.values == empty_beside.values
-        @test run([[]], [:S], [[1]]; at_end=:restart, until=3).now == 0
+        @test untyped.keys == empty_beside.keys
+        @test run([[]], [1], [[1]]; at_end=:restart, until=3).now == 0
         @test requirement_type(
-            instantiate(TraceData([[]]; idle=quiet), (; nstreams=1, stream=[1]))
+            instantiate(TraceData([[]]; idle=quiet), (; nsequences=1, sequence=[1]))
         ) === Seconds
         @test_throws "the trace holds no Quantum and no idle value" TraceData([[]])
     end
@@ -1658,7 +1721,7 @@ end
                 [fill(0.001 => busy, 2), [Quantum(heavy, Seconds(1e-3), (1 => 1,))]];
                 idle=quiet,
             ),
-            [:A, :B => (at_end=:restart,)],
+            [1, 2 => (at_end=:restart,)],
             [[1], [1]];
             given...,
             until=:limit,
@@ -1671,7 +1734,7 @@ end
                 [fill(0.001 => busy, 2), [Quantum(heavy, Seconds(1e-3), (1 => 5,))]];
                 idle=quiet,
             ),
-            [:A, :B],
+            [1, 2],
             [[1], [1]];
             given...,
         )
@@ -1691,11 +1754,7 @@ end
         h = only(
             history(
                 dry_run(
-                    trace,
-                    [:A => (at_end=:restart,), :B],
-                    [[1], [1]];
-                    given...,
-                    until=:limit,
+                    trace, [1 => (at_end=:restart,), 2], [[1], [1]]; given..., until=:limit
                 ),
             ),
         )

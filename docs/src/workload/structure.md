@@ -30,11 +30,11 @@ interval the simulation runs this loop:
 # One control interval of N steps of dt, at the frequencies F and voltages V.
 k = 0
 while k < N
-    n = next_input!(wl, F, V, N - k, dt)     # the steps the values now written hold
-    n == 0 && break                          # the run has ended
-    dynamic_power!(chip_power, V, F, activity_values(wl))
+    n = next_input!(wl_manager, F, V, N - k, dt)   # the steps the values now written hold
+    n == 0 && break                                # the run has ended
+    dynamic_power!(chip_power, V, F, activity_values(wl_manager))
     for _ in 1:n
-        static_power!(chip_power, T)         # and one step of the thermal model
+        static_power!(chip_power, T)               # and one step of the thermal model
     end
     k += n
 end
@@ -61,16 +61,18 @@ Three properties shape the rest of the design:
 ## The objects: *Streams*, *Entries*, *Channels*
 
 ```text
- Activity  COMPUTE ──► Stream  (the sequence of COMPUTE's values a workload runs)
+ Activity  COMPUTE ──► Stream  (COMPUTE's values over a run)
                          │
                          ├─► Entry (COMPUTE, clock A) ──► every dynamic Channel of COMPUTE on clock A
                          └─► Entry (COMPUTE, clock B) ──► every dynamic Channel of COMPUTE on clock B
 ```
 
-- A **[*Stream*](@ref glossary-workload)** is the sequence of values one *Activity* is given.
-  A workload runs one or more *Streams*; [`workload`](@ref CalvanaEngine.Workload.workload)
-  pairs each workload with the *Activities* it runs, by name, and refuses an *Activity* run by
-  two workloads or by none.
+- A **[*Stream*](@ref glossary-workload)** is the values one *Activity* is given over a run,
+  idle stretches and restarts included, drawn from the one *Sequence* it reads.
+  A workload runs one or more *Streams*. A caller pairs each workload with the *Activities* it
+  runs, by name; `resolve_workload_streams(catalog, pairs)` turns them into the *Activities*' codes,
+  refusing a name listed twice, and [`build_workload`](@ref CalvanaEngine.Workload.build_workload) refuses
+  an *Activity* that drives dynamic *Channels* and no workload runs.
 - An **[*Entry*](@ref glossary-workload)** is one *Stream* on one clock domain. The *Tiles* an
   *Activity* drives may sit in several clock domains, and work bound by the clock progresses at
   each domain's own rate: the same *Stream* is at different points of its sequence on two
@@ -78,8 +80,16 @@ Three properties shape the rest of the design:
   *Entries* of one *Stream* relate. With `:duplicate`, each runs the sequence at its own pace.
   With `:link`, they wait for each other at the end of each *Quantum*, the faster holding an
   idle value meanwhile.
-- A **dynamic [*Channel*](@ref glossary-power)** is split by *Activity*, voltage domain, clock
-  domain and power model ([`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)). An
+- **A *Stream* with no *Entry* is never asked for a *Quantum*.** Its *Activity* drives no
+  dynamic *Channel*, as one no *Leaf* runs, so it has no clock domain, and its model is built
+  with no cursor on it. Whatever a model does to make a *Quantum*, reading a trace or drawing
+  through a costly formula, never runs for it; feeding it costs only the manager's walk over
+  its workload at each call.
+- A **dynamic [*Channel*](@ref glossary-power)** is one of the chip's
+  [*Drives*](@ref glossary-compile), split by *Activity*, voltage domain, clock domain and power
+  model, whose power model draws dynamic power
+  ([`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)). `build_power` and `build_workload`
+  both read the layout from the chip and the power models, so the two agree on it. An
   *Entry* ``(s, c)`` feeds every dynamic *Channel* of its *Activity* on clock ``c``, whatever its
   voltage domain and power model. The voltage does not split an *Entry*, because nothing in the
   workload's progress depends on it.
@@ -318,9 +328,7 @@ long, serving every *Entry* once per interval is a small cost against the interv
 needs no branch on whether `F` changed. Recomputing every *Entry* at every call instead would
 redo the division for all of them at each workload event, where now only the due ones are
 served. `V` is not tracked at all. A *Quantum*'s value is fixed when it is drawn, and its
-duration depends on `F` alone. `V` is read only by a
-[`Reroute`](@ref CalvanaEngine.Workload.Reroute)'s delivery, and every *Entry* is delivered
-again at each interval.
+duration depends on `F` alone; no workload the engine ships reads `V`.
 
 ## The account of progress
 
@@ -339,8 +347,9 @@ progress** is the time it was served. For `Cycles` a piece counts ``\tau F / \ha
 `Seconds` ``\tau`` at any frequency. Their ratio is the speed relative to nominal: ``F/\hat{F}``
 for work bound by the clock, ``1`` for work that is not, and in between for a mix.
 
-- **The nominal frequency** is a property of each clock domain, given once at setup
-  (`nominal_frequency` in [`workload`](@ref CalvanaEngine.Workload.workload)), and never the
+- **The nominal frequency** is a property of each clock domain, written once in the chip
+  document (`clock_domains: {CLK: {nominal: 2.0e9}}`, read as
+  [`nominal`](@ref CalvanaEngine.Compile.nominal)`(chip, ClockDomain)`), and never the
   frequency the run starts at. It changes no timing: only the account reads it. Where it is
   not given, the account still runs: `Seconds` count their time, and `Cycles` count `NaN`.
 - **Why time, and not cycles.** Within one step an *Entry* may serve a *Quantum* of cycles and
@@ -414,26 +423,34 @@ Some *Entries* wait for others before starting a *Quantum*:
   of conditions, nested as deep as wanted.
 - **`:restart_together`**, above.
 
-**Why a barrier is part of the *Quantum*, and names *Streams*.** A model is written without a
-chip: it knows its own *Streams*, the roles it defines, in its own order, as a trace knows its
-sequences. It does not know the *Entries* or the clocks the chip gives them, so a barrier
-names a *Stream*, and the manager waits for each of its *Entries*. Carried by the *Quantum*,
-the barrier exists only where the *Quantum* does: no barrier can be asked for a *Quantum*
-after the last. It also travels with the *Quantum* into a trace. A *Quantum* waits for the same
-repetition of the *Streams* it names as its own: a sequence that starts again waits again as
+**Which sequence a *Stream* reads.** A workload holds its sequences, numbered: a trace's in
+the order written, a roofline's kernels apart `1` the compute and `2` the memory, a library's
+one per *Stream*. Each *Stream* reads one, its `sequence` setting, by default its position
+among the *Streams* its workload is given. Several *Streams* may read one sequence, each of
+its *Entries* a reader of its own, and a sequence no *Stream* reads gives no *Entry*. The
+pairing is the caller's, never the workload's: a workload names no *Activity*.
+
+**Why a barrier is part of the *Quantum*, and names sequences.** A model is written without a
+chip: it knows its own sequences, the roles it defines, in its own order, as a trace knows its
+sequences. It does not know which *Streams* read them, nor the *Entries* or the clocks the chip
+gives them, so a barrier names a sequence, and the manager waits for every *Entry* reading it,
+whichever *Stream* it feeds. Carried by the *Quantum*, the barrier exists only where the
+*Quantum* does: no barrier can be asked for a *Quantum* after the last. It also travels with
+the *Quantum* into a trace. A *Quantum* waits for the same repetition of the sequences it names
+as its own: a sequence that starts again waits again as
 the first time, and one already a repetition ahead has passed. Uses:
 
-- **load, then compute**: compute block ``k``, on *Stream* 2, waits for *Stream* 1 to have
+- **load, then compute**: compute block ``k``, on sequence 2, waits for sequence 1 to have
   loaded ``k``;
-- **rounds in step**: no core starts round ``k + 1`` before every core's *Stream* has served
+- **rounds in step**: no core starts round ``k + 1`` before every core's sequence has served
   round ``k``;
-- **a launch**: an accelerator's kernel waits for the host's *Stream* to have prepared it;
+- **a launch**: an accelerator's kernel waits for the host's sequence to have prepared it;
 - **the first to finish**: a reduction starts on whichever of two producers gives its result
   first, `(AnyOf(2 => k, 3 => k),)`.
 
 Formally, with ``r(e)`` *Entry* ``e``'s repetition and ``d(k)`` the *Quanta* *Entry* ``k`` has
 served in its own, a condition ``s \Rightarrow c`` holds for ``e`` where, for every *Entry* ``k``
-of ``s``, ``r(k) > r(e)``, or ``r(k) = r(e)`` and ``d(k) \ge c``, or ``k`` will not start
+reading ``s``, ``r(k) > r(e)``, or ``r(k) = r(e)`` and ``d(k) \ge c``, or ``k`` will not start
 again: it has done all it ever will, as `until` reads it, and waiting on it for more could
 only wait for ever. Waiting *Entries* are written
 again whenever an *Entry* their barrier names is, the soonest the barrier can change, whether
@@ -465,18 +482,18 @@ two are the same type, and refuses it otherwise, naming both.
 - **Why a type and not field names.** Two models may both have a field called `ceq` with
   different meanings. Matching by type means a model is only ever given values made for it, and
   no field is merged across models.
-- **Bridging two types** is the caller's, through [`Reroute`](@ref
-  CalvanaEngine.Workload.Reroute)`(w, T) do x, V, F … end`. It wraps a workload so that its
-  values reach models reading `T` converted, at the voltage and frequency of each *Channel*
-  they reach. No model is edited.
+- **Bridging two types** is a *Value table*'s job: a workload written with *Labels* runs on
+  models reading another type by a table of that type, and no model is edited. One *Stream*
+  feeds dynamic models of one type.
 
 ## What a caller writes, and what runs
 
 A caller writes a workload without a chip: a [`TraceData`](@ref CalvanaEngine.Workload.TraceData),
 phases in seconds per *Stream*, or a [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary),
-samples to draw from. Neither is itself a model. [`workload`](@ref
-CalvanaEngine.Workload.workload) builds each into the model for one chip's *Entries*, by
-[`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`. It passes `setup`, which
+samples to draw from. Neither is itself a model.
+[`build_workload_models`](@ref CalvanaEngine.Workload.build_workload_models)`(chip, power_models_by_code, workloads)`
+builds each into the model for one chip's *Entries*, by `instantiate(w, setup)`, and
+[`build_workload`](@ref CalvanaEngine.Workload.build_workload) steps the models it builds. It passes `setup`, which
 holds the number of *Streams*, each *Entry*'s *Stream* and a seed, and nothing else: to a model
 an *Entry* is a cursor, a reader of one *Stream*'s sequence that keeps its own position in it.
 Its clock, nominal frequency, how it waits for its *Stream*'s other *Entries* and its idle value
@@ -508,10 +525,10 @@ answer both; [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) lists 
 requirement type is the union of the kinds its samples ask for: only a library that mixes kinds
 carries the union.
 
-**Random numbers.** One `seed` given to [`workload`](@ref CalvanaEngine.Workload.workload)
-derives a seed for each workload, and each workload a generator per *Stream*. Every *Entry* of
-a *Stream* starts from a copy of the same generator, so a duplicated *Stream* draws the same
-sequence on each clock, each at its own pace. A rewind restores the copy, so a restart draws the
+**Random numbers.** One `seed` given to [`build_workload`](@ref CalvanaEngine.Workload.build_workload)
+derives a seed for each workload, and each workload a generator per sequence. Every *Entry*
+reading a sequence starts from a copy of the same generator, so a *Stream* on two clocks, or two
+*Streams* reading one sequence, draw the same sequence, each at its own pace. A rewind restores the copy, so a restart draws the
 sequence again.
 
 ## The history
@@ -564,8 +581,9 @@ ms]` at 2 GHz and `[2 ms, 2 ms]` at 1 GHz, and no one sequence in seconds replay
   reads the frequency gives them.
 - `frozen_trace` refuses a *Stream* on more than one clock domain.
 
-**Barriers travel with their *Quanta*.** They name the trace's own *Streams*, so a trace replays
-its barriers on any clocks its *Streams* are given. `link` is a *Stream* setting, given again
+**Barriers travel with their *Quanta*.** They name the trace's own sequences, one for each
+*Stream* the run traced, each barrier rewritten onto the *Streams* that read the sequence it
+named, so a trace replays its barriers on any clocks its *Streams* are given. `link` is a *Stream* setting, given again
 at replay, and needs nothing stored.
 
 ## Rules the code keeps
@@ -591,12 +609,12 @@ at replay, and needs nothing stored.
 | `src/workload/interface.jl` | the model interface: `next_quantum!`, `rewind!`, `requirement_type`, and the optional `barrier_type`, `idle_activity`, `default_report` |
 | `src/workload/quantum.jl` | `Quantum`, a *Quantum* that carries a barrier |
 | `src/workload/requirement.jl` | `AbstractRequirement`, `Seconds`, `Cycles`, `amount`, `service_rate` |
-| `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
+| `src/workload/workload_setup.jl` | the stage `build_workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
 | `src/workload/stepping.jl` | the stepping: instants in a step, ends on a step boundary, mixing, service, the account, ends, waiting |
-| `src/workload/reroute.jl` | `Reroute` |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |
+| `src/workload/value_table.jl` | a workload's *Labels* given their values: the internal `ValueTable` and the checks of *Labels* |
 | `src/workload/models/` | `TraceData` and `TraceReplay`; `SampleLibrary` and `StochasticWorkload`; in `roofline/`, the roofline's `Roofline`, `knee` and `RooflineKernels` |
 | `src/power/models/roofline_dynamic.jl` | the roofline's power, `RooflineDynamic` and `RooflineActivity` |
 | `src/power/activity.jl` | `AbstractActivity`, `activity_type`, `combine_activities` |

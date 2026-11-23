@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: codes, compile, nstates, ntiles, power_weights, region
+using CalvanaEngine.Compile:
+    codes, compile_chip, drives, nstates, ntiles, power_weights, region
 using CalvanaEngine.Catalog: align, tiles
 using CalvanaEngine.Geometry: area
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
@@ -12,33 +13,36 @@ using CalvanaEngine.Power:
     ChipPower,
     CMOSActivity,
     CMOSDynamic,
-    ExponentialLeakageLaw,
+    ExponentialStaticLaw,
     NoActivity,
     NoDynamic,
+    NoStatic,
     PowerModel,
-    activity_names,
     activity_type,
     add_power_model!,
     dynamic_channels,
     dynamic_map,
     dynamic_power!,
     models,
-    power,
-    power_models,
+    build_power,
+    power_model_library,
     static_map,
     static_power!,
     static_voltage!
 using Random: Xoshiro
 using Test
 
-# Three cores on a die, CORE_0 cut in four, CORE_2 on its own voltage domain; a pad with no
-# power model; a heatsink of no Leaf; and a board drawn over the whole ambient, a Leaf held at
-# a fixed temperature, whose memory model draws no dynamic power.
+# Three cores on a die, CORE_0 cut in four, CORE_2 on its own voltage domain; a heatsink of
+# no Leaf; and a board drawn over the whole ambient, a Leaf held at a fixed temperature,
+# whose memory model draws no dynamic power. The Activities, coded in sorted order: COMPUTE
+# 1, IO 2, MEMORY 3, STORE 4; core 1 and 2 run on one operating point, core 3 on another,
+# and the board runs STORE, which its model reads nothing of.
 const _POWER_CHIP = """
     vocabulary:
       voltage_domains: [VA, VB]
       clock_domains: [CLK]
       power_models: [cmos, dram]
+      activities: [COMPUTE, IO, MEMORY, STORE]
     materials:
       silicon: {conductivity: 150, density: 2330, specific_heat: 700}
       copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -50,11 +54,26 @@ const _POWER_CHIP = """
     tree:
       - socket: S0
         contains:
-          - {block: CORE_0, voltage_domain: VA, clock_domain: CLK, power_model: cmos}
-          - {block: CORE_1, voltage_domain: VA, clock_domain: CLK, power_model: cmos}
-          - {block: CORE_2, voltage_domain: VB, clock_domain: CLK, power_model: cmos}
-          - {block: PAD}
-          - {block: BOARD, voltage_domain: VA, power_model: dram}
+          - block: CORE_0
+            voltage_domain: VA
+            clock_domain: CLK
+            power_model: cmos
+            activity: [COMPUTE, IO, MEMORY]
+          - block: CORE_1
+            voltage_domain: VA
+            clock_domain: CLK
+            power_model: cmos
+            activity: [COMPUTE, MEMORY]
+          - block: CORE_2
+            voltage_domain: VB
+            clock_domain: CLK
+            power_model: cmos
+            activity: COMPUTE
+          - block: BOARD
+            voltage_domain: VA
+            clock_domain: CLK
+            power_model: dram
+            activity: STORE
     """
 
 const _POWER_FLOORPLAN = """
@@ -69,26 +88,26 @@ const _POWER_FLOORPLAN = """
           - {path: /S0/CORE_0, footprint: [0, 0, 4, 4], subdivision: grid_2x2}
           - {path: /S0/CORE_1, footprint: [4, 0, 8, 4]}
           - {path: /S0/CORE_2, footprint: [8, 0, 12, 4]}
-          - {path: /S0/PAD, footprint: [12, 0, 16, 4]}
     """
 
-# The Activities log's example: core 1 and 2 on one operating point, core 3 on another.
+# The Leaves each Activity drawing dynamic power runs on, in code order, for checking by
+# hand.
 const _ACTIVITY_PATHS = [
     :COMPUTE => ["/S0/CORE_0", "/S0/CORE_1", "/S0/CORE_2"],
-    :MEMORY => ["/S0/CORE_0", "/S0/CORE_1"],
     :IO => ["/S0/CORE_0"],
+    :MEMORY => ["/S0/CORE_0", "/S0/CORE_1"],
 ]
 
 """The leakage model with one `icc` and the constants the power tests share."""
 function _test_leakage(icc)
-    return ExponentialLeakageLaw(;
+    return ExponentialStaticLaw(;
         icc, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=20.0
     )
 end
 
 """The chip of the power tests, compiled from `document` and `plan`."""
 function _power_compile(document=_POWER_CHIP, plan=_POWER_FLOORPLAN)
-    return compile(parse_config(document), parse_floorplan(plan))
+    return compile_chip(parse_config(document), parse_floorplan(plan))
 end
 
 """The *Activity* values of a dynamic model reading one capacitance, named as `CMOSActivity`'s."""
@@ -128,14 +147,6 @@ function _values(chip_power, X)
     return Tuple(of(j, m) for (j, m) in enumerate(models(chip_power)))
 end
 
-"""`activities` by *Path* turned into *Tile* numbers through `catalog`."""
-function _by_tile(catalog, activities)
-    return [
-        name => reduce(vcat, [tiles(catalog, path) for path in paths]) for
-        (name, paths) in activities
-    ]
-end
-
 @testset "power" begin
     (; chip, catalog) = _power_compile()
     library = Dict(
@@ -143,19 +154,18 @@ end
         :dram => PowerModel(NoDynamic(), _test_leakage(5e3)),
     )
     power_models_by_code = align(catalog, PowerModelType, library)
-    activities = _by_tile(catalog, _ACTIVITY_PATHS)
-    chip_power = power(chip, power_models_by_code; activities)
+    chip_power = build_power(chip, power_models_by_code)
     N = ntiles(chip)
     V = [something(v) for v in align(catalog, VoltageDomain, Dict(:VA => 0.8, :VB => 0.9))]
     F = [something(f) for f in align(catalog, ClockDomain, Dict(:CLK => 2e9))]
     rng = Xoshiro(20261021)
-    X = hcat(1e-9 .* rand(rng, 3), 0.1 .* rand(rng, 3), rand(rng, 3))
+    X = hcat(1e-9 .* rand(rng, 4), 0.1 .* rand(rng, 4), rand(rng, 4))
     values = _values(chip_power, X)
     T = 300 .+ 40 .* rand(rng, N)
     allocations(f, args...) = (f(args...); @allocated f(args...))
 
-    @testset "the Activities log's example gives four dynamic Channels" begin
-        # COMPUTE at (VA, CLK) and at (VB, CLK); MEMORY and IO at (VA, CLK).
+    @testset "the chip's Activities give four dynamic Channels" begin
+        # COMPUTE at (VA, CLK) and at (VB, CLK); IO and MEMORY at (VA, CLK).
         @test size(dynamic_map(chip_power)) == (N, 4)
         @test sprint(show, chip_power) ==
             "ChipPower: 4 dynamic and 7 static Channels, 2 power models"
@@ -166,7 +176,13 @@ end
             clock=[1, 1, 1, 1],
             model=[1, 1, 1, 1],
         )
-        @test activity_names(chip_power) == [:COMPUTE, :MEMORY, :IO]
+    end
+
+    @testset "the dynamic Channels are those power sets up, told without setting it up" begin
+        @test dynamic_channels(chip, power_models_by_code) == dynamic_channels(chip_power)
+        @test_throws "the models were not aligned for this chip" dynamic_channels(
+            chip, [library[:cmos], library[:dram]]
+        )
     end
 
     @testset "a static Channel per powered Tile, the board held fixed included" begin
@@ -174,18 +190,19 @@ end
         powered = reduce(vcat, [tiles(catalog, "/S0/$(leaf)") for leaf in cores])
         @test sort(chip_power.tile) == sort(powered)
         @test any(>(nstates(chip)), chip_power.tile)
-        for none in (tiles(catalog, :SINK)..., tiles(catalog, "/S0/PAD")...)
+        for none in tiles(catalog, :SINK)
             @test iszero(sum(static_map(chip_power)[none, :]))
             @test iszero(sum(dynamic_map(chip_power)[none, :]))
         end
     end
 
     @testset "a Tile drawing no dynamic power gets no dynamic Channel, though driven" begin
+        # The board's Drive of STORE is the chip's; power drops it, its model being
+        # NoDynamic.
         board = tiles(catalog, "/S0/BOARD")
-        stored = power(chip, power_models_by_code; activities=[activities; :STORE => board])
-        @test size(dynamic_map(stored)) == size(dynamic_map(chip_power))
-        @test iszero(sum(dynamic_map(stored)[board, :]))
-        @test stored.dynamic_ranges == chip_power.dynamic_ranges
+        @test 4 in drives(chip).activity
+        @test !(4 in dynamic_channels(chip_power).activity)
+        @test iszero(sum(dynamic_map(chip_power)[board, :]))
     end
 
     @testset "each model's Channels are consecutive, the models in code order" begin
@@ -200,7 +217,8 @@ end
         by_tile = dynamic_map(chip_power) * p
         voltage, weights = codes(chip, VoltageDomain), power_weights(chip)
         expected = zeros(N)
-        for (i, (_, driven)) in enumerate(activities), t in driven
+        driven(paths) = reduce(vcat, [tiles(catalog, path) for path in paths])
+        for (i, (_, paths)) in enumerate(_ACTIVITY_PATHS), t in driven(paths)
             v = V[voltage[t]]
             expected[t] += weights[t] * (v^2 * (F[1] * X[i, 1] + X[i, 2]) + X[i, 3])
         end
@@ -211,6 +229,22 @@ end
         whole = sum(V[1]^2 * (F[1] * X[i, 1] + X[i, 2]) + X[i, 3] for i in 1:3)
         @test sum(by_tile[core_0]) ≈ whole rtol = 1e-12
         @test all(≈(whole / 4; rtol=1e-12), by_tile[core_0])
+    end
+
+    @testset "a Tile whose model draws no static power gets no static Channel, and reads 0" begin
+        quiet_library = Dict(
+            :cmos => PowerModel(CMOSDynamic(), _test_leakage(2e4)),
+            :dram => PowerModel(NoDynamic(), NoStatic()),
+        )
+        quiet = build_power(chip, align(catalog, PowerModelType, quiet_library))
+        board = tiles(catalog, "/S0/BOARD")
+        @test isempty(intersect(quiet.tile, board))
+        @test quiet.static_ranges[1] == chip_power.static_ranges[1]
+        @test isempty(quiet.static_ranges[2])
+        @test length(models(quiet)) == 2
+        by_tile = static_map(quiet) * static_power!(static_voltage!(quiet, V), T)
+        @test iszero(by_tile[board])
+        @test all(>(0), by_tile[tiles(catalog, "/S0/CORE_0")])
     end
 
     @testset "static power per Tile through the map, against each Tile by hand" begin
@@ -267,17 +301,11 @@ end
         # CORE_2 switches under a model reading only `ceq`, as CMOSActivity's first field is
         # named; COMPUTE's two Channels then belong to two models and take two values.
         document = replace(_POWER_CHIP, "[cmos, dram]" => "[cmos, dram, lite]")
-        document = replace(
-            document,
-            "VB, clock_domain: CLK, power_model: cmos" => "VB, clock_domain: CLK, power_model: lite",
-        )
+        on_core_2 = "power_model: cmos\n        activity: COMPUTE"    # CORE_2's alone
+        document = replace(document, on_core_2 => replace(on_core_2, "cmos" => "lite"))
         variant = _power_compile(document)
         both = merge(library, Dict(:lite => PowerModel(_CeqOnly(), _test_leakage(2e4))))
-        mixed = power(
-            variant.chip,
-            align(variant.catalog, PowerModelType, both);
-            activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
-        )
+        mixed = build_power(variant.chip, align(variant.catalog, PowerModelType, both))
         @test dynamic_channels(mixed).model == [1, 1, 1, 3]
         cmos = [
             CMOSActivity(1e-9, 0.0, 0.0),
@@ -296,93 +324,60 @@ end
 
     @testset "models aligned for another compile of the chip are refused" begin
         other = _power_compile()
-        @test_throws "the models were not aligned for this chip" power(
-            other.chip, power_models_by_code; activities
+        @test_throws "the models were not aligned for this chip" build_power(
+            other.chip, power_models_by_code
         )
-        @test_throws "the models were not aligned for this chip" power(
-            chip, [library[:cmos], library[:dram]]; activities
+        @test_throws "the models were not aligned for this chip" build_power(
+            chip, [library[:cmos], library[:dram]]
         )
     end
 
-    @testset "compile warns, by name, of a Leaf with a power model and no voltage domain" begin
-        # Each variant gets names of its own: assigning `chip` here would change the outer one.
-        document = replace(_POWER_CHIP, "voltage_domain: VB, " => "")
-        variant = @test_logs (:warn, r"`/S0/CORE_2` have a power model and no voltage") (_power_compile(
-            document
-        ))
-        quiet = @test_logs power(
-            variant.chip,
-            align(variant.catalog, PowerModelType, library);
-            activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
-        )
-        s = static_power!(static_voltage!(quiet, V), T)
-        core_2 = findfirst(==(only(tiles(variant.catalog, "/S0/CORE_2"))), quiet.tile)
-        @test s[core_2] == 0.0
+    @testset "compile refuses a Leaf with a power model and no voltage domain" begin
+        document = replace(_POWER_CHIP, "        voltage_domain: VB\n" => "")
+        @test_throws "`/S0/CORE_2` has no voltage domain" _power_compile(document)
     end
 
-    @testset "a driven Tile with no clock domain is warned about, and reads 0 Hz" begin
-        document = replace(_POWER_CHIP, "VB, clock_domain: CLK, " => "VB, ")
-        variant = _power_compile(document)
-        core_2 = only(tiles(variant.catalog, "/S0/CORE_2"))
-        quiet = @test_logs (:warn, Regex("Tiles $(core_2) are driven but have no clock")) power(
-            variant.chip,
-            align(variant.catalog, PowerModelType, library);
-            activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
-        )
-        p = dynamic_power!(quiet, V, F, _values(quiet, zeros(3, 3) .+ [1e-9 0.0 0.0]))
-        @test count(iszero, p) == 1
+    @testset "compile refuses a Leaf with a power model and no clock domain" begin
+        document = replace(_POWER_CHIP, "VB\n        clock_domain: CLK\n" => "VB\n")
+        @test_throws "`/S0/CORE_2` has no clock domain" _power_compile(document)
     end
 
     @testset "Tiles with a dynamic model and no Activity are warned about, by number" begin
-        core_2 = only(tiles(catalog, "/S0/CORE_2"))
-        some = _by_tile(catalog, [:COMPUTE => ["/S0/CORE_0", "/S0/CORE_1"]])
-        @test_logs (:warn, Regex("Tiles $(core_2) have a dynamic power model, but no")) power(
-            chip, power_models_by_code; activities=some
+        quiet_core = replace(_POWER_CHIP, "        activity: COMPUTE\n" => "")
+        variant = _power_compile(quiet_core)
+        core_2 = only(tiles(variant.catalog, "/S0/CORE_2"))
+        @test_logs (:warn, Regex("Tiles $(core_2) have a dynamic power model, but no")) build_power(
+            variant.chip, align(variant.catalog, PowerModelType, library)
         )
         # The board's memory model draws no dynamic power, and is not warned about.
-        @test_logs power(chip, power_models_by_code; activities)
-    end
-
-    @testset "an Activity driving Tiles with no power model is refused, naming both" begin
-        pad = only(tiles(catalog, "/S0/PAD"))
-        leak = [:COMPUTE => tiles(catalog, "/S0/CORE_0"), :LEAK => [pad]]
-        @test_throws "the Activity `:LEAK` drives Tiles $(pad), which have no power" power(
-            chip, power_models_by_code; activities=leak
-        )
-    end
-
-    @testset "an Activity listed twice is refused, naming it" begin
-        twice = _by_tile(
-            catalog,
-            [:COMPUTE => ["/S0/CORE_0"], :IO => ["/S0/CORE_1"], :COMPUTE => ["/S0/CORE_2"]],
-        )
-        @test_throws "the Activities `:COMPUTE` are listed more than once" power(
-            chip, power_models_by_code; activities=twice
-        )
+        @test_logs build_power(chip, power_models_by_code)
     end
 
     @testset "the shipped library, added to directly or through the API" begin
-        shipped = power_models()
-        @test sort!(collect(keys(shipped))) == [:default, :roofline]
+        shipped = power_model_library()
+        @test sort!(collect(keys(shipped))) == [:default, :none, :roofline]
         shipped[:cmos] = library[:cmos]
         @test (@test_logs add_power_model!(shipped, :dram, library[:dram])) === shipped
         @test_logs (:warn, r"`:dram` replaces") add_power_model!(
             shipped, :dram, library[:dram]
         )
-        @test sort!(collect(keys(shipped))) == [:cmos, :default, :dram, :roofline]
-        @test power(chip, align(catalog, PowerModelType, shipped); activities) isa ChipPower
+        @test sort!(collect(keys(shipped))) == [:cmos, :default, :dram, :none, :roofline]
+        @test build_power(chip, align(catalog, PowerModelType, shipped)) isa ChipPower
     end
 
     @testset "the shipped default runs a chip that names it" begin
         document = replace(_POWER_CHIP, "[cmos, dram]" => "[default]")
-        document = replace(document, "cmos}" => "default}", "dram}" => "default}")
-        variant = _power_compile(document)
-        # The board now has the default's dynamic model, and no Activity drives it.
-        defaulted = @test_logs (:warn, r"have a dynamic power model") power(
-            variant.chip,
-            align(variant.catalog, PowerModelType, power_models());
-            activities=_by_tile(variant.catalog, _ACTIVITY_PATHS),
+        document = replace(
+            document,
+            "power_model: cmos" => "power_model: default",
+            "power_model: dram" => "power_model: default",
         )
+        variant = _power_compile(document)
+        # The board now has the default's dynamic model, so STORE draws dynamic power on it.
+        defaulted = build_power(
+            variant.chip, align(variant.catalog, PowerModelType, power_model_library())
+        )
+        @test 4 in dynamic_channels(defaulted).activity
         @test length(defaulted.models) == 1
         @test only(defaulted.models).dynamic isa CMOSDynamic
     end

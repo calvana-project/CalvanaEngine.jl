@@ -4,7 +4,7 @@
 """
     Power
 
-A chip's power: what a power model is, the models the engine ships, and [`power`](@ref),
+A chip's power: what a power model is, the models the engine ships, and [`build_power`](@ref),
 which sets up a compiled chip's power for a simulation to evaluate at every step. A power
 model is the assembly of a dynamic model, which turns voltages, frequencies and *Activity*
 values into power, and a static model, which turns voltages and temperatures into power; each
@@ -17,28 +17,48 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `models/cmos_dynamic.jl` | [`CMOSDynamic`](@ref), the switching power of CMOS logic, and [`CMOSActivity`](@ref), what it reads |
 | `models/roofline_dynamic.jl` | [`RooflineDynamic`](@ref), the switching power of hardware bound by its clock up to a knee and by memory above it, and [`RooflineActivity`](@ref), what it reads |
 | `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power |
-| `models/exponential_leakage.jl` | [`ExponentialLeakageLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialLeakage`](@ref), the static model built from it for one chip |
-| `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
+| `models/no_static.jl` | [`NoStatic`](@ref), the static model of no power |
+| `models/exponential_static.jl` | [`ExponentialStaticLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialStatic`](@ref), the static model built from it for one chip |
+| `library.jl` | [`power_model_library`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
+| `power_model_document.jl` | the keys a *Power model document* names each model's type by, [`DYNAMIC_MODELS`](@ref) and [`STATIC_MODELS`](@ref); a model built from a document and written back, [`parse_power_model`](@ref), [`load_power_model`](@ref) and [`emit_power_model`](@ref); and [`load_power_models`](@ref), every document a chip document binds |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
-| `power_setup.jl` | [`power`](@ref), which numbers the *Channels* and builds a `ChipPower` |
+| `power_setup.jl` | [`build_power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Power.PowerModel`, or import it by
-name.
+Nothing here is exported by the module; `using CalvanaEngine` gives [`build_power`](@ref),
+[`power_model_library`](@ref) and [`load_power_models`](@ref). Qualify another name as
+`CalvanaEngine.Power.PowerModel`, or import it by name.
 """
 module Power
 
-using SparseArrays: SparseMatrixCSC, sparse
+using SparseArrays: SparseMatrixCSC, findnz, rowvals, sparse
 using ..Geometry: area
-using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
-using ..Compile: CompiledChip, codes, metres_per_unit, ntiles, power_weights, region
+using ..Description: ChipDescription
+using ..Description.Vocabulary: ClockDomain, PowerModelType, VoltageDomain, declared_symbols
+using ..Description.Tree: domain_property
+using ..Description.Format:
+    emit_power_model_document, load_power_model_document, parse_power_model_document
+using ..Compile:
+    CompiledChip,
+    activity_map,
+    codes,
+    drive_map,
+    drives,
+    metres_per_unit,
+    ntiles,
+    power_weights,
+    region,
+    used_codes
+using ..Utilities: _as_written
 
 include("activity.jl")
 include("interface.jl")
 include("models/cmos_dynamic.jl")
 include("models/roofline_dynamic.jl")
 include("models/no_dynamic.jl")
-include("models/exponential_leakage.jl")
+include("models/no_static.jl")
+include("models/exponential_static.jl")
 include("library.jl")
+include("power_model_document.jl")
 include("chip_power.jl")
 include("power_setup.jl")
 
@@ -48,14 +68,19 @@ public AbstractActivity, activity_type, NoActivity, combine_activities, weighted
 # --- what a model is ------------------------------------------------------------------------
 public AbstractDynamicModel, AbstractStaticModel, PowerModel
 public dynamic_power!, static_voltage!, static_power!, instantiate
+public model_parameter_names, model_parameters
 
 # --- the models -----------------------------------------------------------------------------
 public CMOSDynamic, CMOSActivity, NoDynamic
 public RooflineDynamic, RooflineActivity
-public ExponentialLeakageLaw, ExponentialLeakage
-public power_models, add_power_model!
+public ExponentialStaticLaw, ExponentialStatic, NoStatic
+public power_model_library, add_power_model!
+
+# --- the power model document -----------------------------------------------------------------
+public DYNAMIC_MODELS, STATIC_MODELS
+public parse_power_model, load_power_model, emit_power_model, load_power_models
 
 # --- the stage and its steps ------------------------------------------------------------------
-public power, ChipPower, dynamic_map, static_map, dynamic_channels, activity_names, models
+public build_power, ChipPower, dynamic_map, static_map, dynamic_channels, models
 
 end # module Power

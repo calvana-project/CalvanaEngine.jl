@@ -1,0 +1,32 @@
+# What the chip is: an accelerator with two compute units, a memory stack, an I/O block and a
+# copy engine, each running an Activity of its own.
+vocabulary:
+  voltage_domains: [VDD_CORE, VDD_MEM]
+  clock_domains: [CLK_CORE, CLK_MEM]
+  power_models: [gpu_7nm]
+  activities: [SM0, SM1, HBM, IO, COPY]
+materials:
+  silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+  air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+stack:
+  - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+  - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+voltage_domains:
+  VDD_CORE: {nominal: 0.8}
+  VDD_MEM: {nominal: 0.75}
+clock_domains:
+  CLK_CORE: {nominal: 1.5e9}
+  CLK_MEM: {nominal: 1.0e9}
+power_models:
+  gpu_7nm: {file: power_models/gpu_7nm.yaml}   # its parameters, in a file of their own
+tree:
+  - chiplet: GPU
+    power_model: gpu_7nm
+    voltage_domain: VDD_CORE
+    clock_domain: CLK_CORE
+    contains:
+      - {block: SM0, activity: SM0}
+      - {block: SM1, activity: SM1}
+      - {block: HBM, activity: HBM, voltage_domain: VDD_MEM, clock_domain: CLK_MEM}
+      - {block: IO, activity: IO}
+      - {block: DMA, activity: COPY}

@@ -4,18 +4,23 @@
 """
     SampleLibrary(samples; mix=[1 => 1.0], length=nothing, idle=nothing, seed=nothing,
                   generator=Xoshiro)
+    SampleLibrary(samples, table; <keyword arguments>)
 
-A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws each
-*Stream*'s sequence at random. It is not itself a workload model:
+A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws its
+sequences at random, one for each *Stream* by default. It is not itself a workload model:
 [`instantiate`](@ref CalvanaEngine.Power.instantiate) builds the workload from it for one chip's
-*Entries*, which [`workload`](@ref) does for each library it is given.
+*Entries*, which [`build_workload`](@ref) does for each library it is given.
 
 - **`samples`** holds each sample as `(value = a, cycles = d, weight = g)` or `(value = a,
   seconds = d, weight = g)`: its *Activity* value; how much it asks for, cycles, which run
   faster at a higher clock, or seconds, which last the same at any, drawn from `d`; and its
   weight, a score drawn from `g` at each *Quantum*, which decides how likely it is to be
   chosen, a draw below 0 read as 0. Where every draw is 0, or any is `NaN`, the *Quantum*
-  chooses among the samples uniformly. `d` and `g` are distributions, below.
+  chooses among the samples uniformly. `d` and `g` are distributions, below, or numbers,
+  each drawn as itself every time.
+- **`table`**, given, lets each sample's `value` be a label, a `Symbol`, which the table, an
+  `AbstractDict` from each label to its value, values once, when the library is built; a
+  label no sample uses may be in the table. The keywords are the same.
 - **`mix`** gives how many samples one *Quantum* blends, and the probability of each count:
   `[1 => 0.8, 2 => 0.2]`. A *Quantum* is of its first sample's kind, cycles or seconds, and
   blends samples of that kind only: its value is theirs weighted by what each asks for, and
@@ -23,14 +28,14 @@ A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) dr
 - **`length`**, the number of *Quanta* in a sequence, after which the *Stream* ends; left out,
   it never ends.
 - **`idle`**, a value of the samples' type, is what an *Entry* holds while it waits; left out,
-  the library gives none.
+  the library gives none. It is a value with a `table` too: `idle = table[:quiet]`.
 - **`seed`**, an integer, the seed its generators are built from; left out, the one
-  [`workload`](@ref) derives from its own `seed`. **`generator`**, the type of its generators,
+  [`build_workload`](@ref) derives from its own `seed`. **`generator`**, the type of its generators,
   `Xoshiro` unless given: any `AbstractRNG` built from an integer seed and copied by
   `copy!`.
 
 The progress of its samples of cycles is measured at each *Entry*'s nominal frequency, and is
-`NaN` where none is given (see [`workload`](@ref)).
+`NaN` where none is given (see [`build_workload`](@ref)).
 
 # Distributions
 
@@ -41,6 +46,10 @@ A sample's `cycles`, `seconds` and `weight` are each a distribution: a value `d`
   constructor reads once and requires to be finite and above 0, so that every *Quantum* lasts
   some time; Base's `minimum` of a collection does not count;
 - **`maximum(d)`**, optional, the most it draws, required to be finite where `d` gives it.
+
+A number is taken as a [`ShapedGaussian`](@ref) of bound `0`, which draws it every time, so
+it sits beside `ShapedGaussian`s as one type; beside a distribution of another type it is
+two types, refused below.
 
 [`ShapedGaussian`](@ref) answers all three, as does every univariate distribution of
 [Distributions.jl](https://github.com/JuliaStats/Distributions.jl). One whose values reach 0
@@ -54,11 +63,14 @@ Throws `ArgumentError`:
 
 - where `samples` is empty, or a sample has no `value` or `weight`, or gives both `cycles`
   and `seconds`, or neither;
+- where a sample's `value` is a label and no `table` is given, or is a value and a `table` is
+  given, naming the sample;
+- where `table` has no value for some of the samples' labels, naming every one;
 - where a sample's `cycles` or `seconds` can be 0 or less, its `minimum` not above 0, or its
   distribution has no `minimum`;
 - where a sample's `cycles` or `seconds` can be infinite, its `minimum`, or its `maximum`
   where it has one, not finite: a *Quantum* ends, and a *Stream* that repeats or holds its
-  samples says so with `at_end` (see [`workload`](@ref));
+  samples says so with `at_end` (see [`build_workload`](@ref));
 - where a distribution is a `Tuple` or an array, which `rand` would draw an element of;
 - where the samples' `cycles` and `seconds` are not all of one type, or their weights not all
   of one;
@@ -77,9 +89,11 @@ julia> using CalvanaEngine.Workload: SampleLibrary, ShapedGaussian, validate_wor
 
 julia> compute, memory = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(2e-10, 0.0, 0.1);
 
+julia> around(mean, bound) = ShapedGaussian(; mean, bound, tightness=0.5);
+
 julia> samples = [
-           (value = compute, cycles = ShapedGaussian(2e6, 0.5, 1e6), weight = ShapedGaussian(2.0, 0.5, 1.0)),
-           (value = memory, seconds = ShapedGaussian(4e-4, 0.5, 2e-4), weight = ShapedGaussian(1.0, 0.5, 0.5)),
+           (value = compute, cycles = around(2e6, 1e6), weight = around(2.0, 1.0)),
+           (value = memory, seconds = around(4e-4, 2e-4), weight = around(1.0, 0.5)),
        ];
 
 julia> w = SampleLibrary(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
@@ -87,8 +101,8 @@ julia> w = SampleLibrary(samples; mix = [1 => 0.8, 2 => 0.2], length = 100);
 julia> validate_workload_model(w) === w
 true
 
-julia> SampleLibrary([(value = compute, cycles = ShapedGaussian(1e6, 0.5, 2e6), weight = ShapedGaussian(1.0, 0.0, 0.0))])
-ERROR: ArgumentError: sample 1's `cycles` can be -1.0e6, the least its distribution draws; a Quantum lasts some time, so give one whose `minimum` is above 0, such as a ShapedGaussian(m, shape, D) with m − |D| > 0
+julia> SampleLibrary([(value = compute, cycles = around(1e6, 2e6), weight = around(1.0, 0.0))])
+ERROR: ArgumentError: sample 1's `cycles` can be -1.0e6, the least its distribution draws; a Quantum lasts some time, so give one whose `minimum` is above 0, such as a ShapedGaussian with mean − |bound| > 0
 ```
 A distribution of one's own, uniform between two bounds:
 ```jldoctest
@@ -157,7 +171,11 @@ function SampleLibrary(
     isnothing(length) ||
         length >= 1 ||
         throw(ArgumentError("`length` is $(length); a sequence has 1 event or more"))
+    samples = [_as_draws(i, sample) for (i, sample) in enumerate(samples)]
     foreach(_check_sample, eachindex(samples), samples)
+    _check_unlabelled(
+        samples, (:value,), "sample", "the library", "SampleLibrary(samples, table; …)"
+    )
     amounts = [
         haskey(sample, :cycles) ? sample.cycles : sample.seconds for sample in samples
     ]
@@ -189,6 +207,44 @@ function SampleLibrary(
         idle,
         isnothing(seed) ? nothing : UInt64(seed),
     )
+end
+
+function SampleLibrary(
+    samples::AbstractVector{<:NamedTuple}, table::AbstractDict{Symbol}; kw...
+)
+    valued = _valued(samples, (:value,), table, "sample", "SampleLibrary(samples; …)")
+    return SampleLibrary(valued; kw...)
+end
+
+"""
+    _as_draws(i::Int, sample::NamedTuple) -> NamedTuple
+
+Return `sample`, the `i`-th, with each number given for `cycles`, `seconds` or `weight`
+replaced by a [`ShapedGaussian`](@ref) of bound `0`, which draws that number every time.
+Throws `ArgumentError` for a number that is `NaN`, naming the sample and the field.
+"""
+function _as_draws(i::Int, sample::NamedTuple)
+    for key in (:cycles, :seconds, :weight)
+        haskey(sample, key) &&
+            sample[key] isa Real &&
+            isnan(sample[key]) &&
+            throw(
+                ArgumentError(
+                    "sample $(i)'s `$(key)` is NaN; give a number or a distribution"
+                ),
+            )
+    end
+    # A number is not a distribution: `rand` cannot draw from it and it has no `minimum`. A
+    # ShapedGaussian of bound 0 gives its mean at once, and is of the type the other samples
+    # most often use, so that a role keeps one type.
+    fixed = (;
+        (
+            key => ShapedGaussian(; mean=sample[key], bound=0, tightness=0) for
+            key in (:cycles, :seconds, :weight) if
+            haskey(sample, key) && sample[key] isa Real
+        )...,
+    )
+    return merge(sample, fixed)
 end
 
 """
@@ -245,7 +301,7 @@ function _check_sample(i::Int, sample::NamedTuple)
         ArgumentError(
             "sample $(i)'s `$(key)` can be $(least), the least its distribution draws; a " *
             "Quantum lasts some time, so give one whose `minimum` is above 0, such as a " *
-            "ShapedGaussian(m, shape, D) with m − |D| > 0",
+            "ShapedGaussian with mean − |bound| > 0",
         ),
     )
     # A distribution need not say the most it draws; where it does, that is checked too.
@@ -272,7 +328,7 @@ function _check_distribution(i::Int, key::Symbol, d)
     return throw(
         ArgumentError(
             "sample $(i)'s `$(key)` is $(_as_written(d)), which `rand` draws an element " *
-            "of; give a distribution, such as `ShapedGaussian(m, shape, D)`",
+            "of; give a distribution, such as a `ShapedGaussian`",
         ),
     )
 end
@@ -296,9 +352,9 @@ end
 """
     StochasticWorkload{S,L,W,R,K}
 
-The closed-loop workload model drawing each *Stream*'s sequence at random from a
+The closed-loop workload model drawing its sequences at random from a
 [`SampleLibrary`](@ref), built for one chip's *Entries* by
-[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s *Stream*, its
+[`instantiate`](@ref CalvanaEngine.Power.instantiate): each *Entry*'s sequence, its
 generator, and the *Quanta* it has drawn. Each *Quantum* blends as many samples as `mix` draws,
 chosen by their weights, the first of either kind and the others of its kind, its value the
 mean of each of their fields, weighted by what each asks for: it asks for their
@@ -307,16 +363,16 @@ or their [`Seconds`](@ref), which last the same at any. Its [`requirement_type`]
 `Cycles` or `Seconds` where every sample asks for that kind, `Union{Cycles,Seconds}` where its
 samples ask for both.
 
-- **Every *Entry* of a *Stream* draws from a generator seeded alike**, so a duplicated
-  *Stream* runs the same sequence at each clock, each at its own pace, and an *Entry* rewound
-  draws the same sequence again.
+- **Every *Entry* reading a sequence draws from a generator seeded alike**, so a *Stream* on
+  two clocks, or two *Streams* reading one sequence, run the same draws, each at its own pace,
+  and an *Entry* rewound draws the same sequence again.
 - **Every draw is a *Quantum***: none is of no length, so a sequence of `length` holds that
   many *Quanta*, drawn one each.
 """
 struct StochasticWorkload{S<:AbstractActivity,L,W,R<:AbstractRNG,K} <: AbstractWorkloadModel
     "The library its sequences are drawn from."
     library::SampleLibrary{S,L,W,R,K}
-    "Each *Entry*'s *Stream*."
+    "Each *Entry*'s sequence."
     stream::Vector{Int}
     "Each *Entry*'s generator."
     rng::Vector{R}
@@ -336,14 +392,14 @@ idle_activity(w::SampleLibrary) = w.idle
 idle_activity(w::StochasticWorkload) = w.library.idle
 
 function instantiate(w::SampleLibrary{S,L,W,R,K}, setup) where {S,L,W,R,K}
-    n = Base.length(setup.stream)
-    # Every Entry of a Stream starts from its Stream's seed, so duplicates draw alike.
+    n = Base.length(setup.sequence)
+    # Every Entry reading a sequence starts from that sequence's seed, so they draw alike.
     master = R(something(w.seed, setup.seed))
-    seeds = [R(rand(master, UInt64)) for _ in 1:(setup.nstreams)]
-    start = [copy(seeds[setup.stream[e]]) for e in 1:n]
+    seeds = [R(rand(master, UInt64)) for _ in 1:(setup.nsequences)]
+    start = [copy(seeds[setup.sequence[e]]) for e in 1:n]
     return StochasticWorkload{S,L,W,R,K}(
         w,
-        collect(Int, setup.stream),
+        collect(Int, setup.sequence),
         [copy(x) for x in start],
         start,
         zeros(Int, n),

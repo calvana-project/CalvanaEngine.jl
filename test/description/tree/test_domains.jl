@@ -3,7 +3,16 @@
 
 using CalvanaEngine
 using CalvanaEngine.Tree:
-    DOMAIN_ATTRIBUTES, Selection, domain_members, set_attribute!, validate_tree
+    DOMAIN_ATTRIBUTES,
+    DOMAIN_TYPES,
+    Selection,
+    domain_members,
+    domain_properties,
+    domain_property,
+    power_model,
+    set_attribute!,
+    set_domain_property!,
+    validate_tree
 using CalvanaEngine.Tree: domain_of
 using Test
 
@@ -366,4 +375,99 @@ end
     @test_throws "`:VC2` by `SOCKET_1/** where kind == block`, `:VC3` by `**/TOP_ROW`" validate_tree(
         tree
     )
+end
+
+@testset "the power model is a domain, read like the two rails" begin
+    vocabulary = ChipVocabulary(; warn_conflicts=false)
+    declare!(vocabulary, PowerModelType, :cmos)
+    declare!(vocabulary, PowerModelType, :sram)
+    tree = ChipTree(vocabulary)
+    socket = add_node!(tree, "", :S0, :socket)
+    core = add_node!(tree, socket, :CORE_0, :block)
+    cache = add_node!(tree, socket, :L2, :block)
+    define_domain!(tree, PowerModelType, :cmos, Selection("S0/*"))
+    set_attribute!(tree, cache, :power_model, PowerModelType(:sram))
+    @test power_model(tree, core) == PowerModelType(:cmos)
+    @test power_model(tree, cache) == PowerModelType(:sram)    # the attribute wins
+    @test DOMAIN_ATTRIBUTES[PowerModelType] === :power_model
+    @test DOMAIN_TYPES == (VoltageDomain, ClockDomain, PowerModelType)
+end
+
+@testset "a domain's properties, kept apart from its membership" begin
+    @testset "each domain type names the properties it carries" begin
+        @test domain_properties(VoltageDomain) == (:nominal,)
+        @test domain_properties(ClockDomain) == (:nominal,)
+        @test domain_properties(PowerModelType) == (:file,)
+        @test_throws "`Class` is not a domain type" domain_properties(Class)
+    end
+
+    @testset "a name given properties alone, with no membership, carries them" begin
+        tree = _domain_tree()
+        @test set_domain_property!(tree, ClockDomain, :CD1; nominal=2e9) == (nominal=2e9,)
+        @test domain_property(tree, ClockDomain, :CD1, :nominal) === 2.0e9
+        @test isempty(tree.clock_domains)
+        declare!(tree.vocabulary, PowerModelType, :cmos_7nm)
+        set_domain_property!(tree, PowerModelType, :cmos_7nm; file="models/cmos.yaml")
+        @test domain_property(tree, PowerModelType, :cmos_7nm, :file) == "models/cmos.yaml"
+    end
+
+    @testset "a name given none has none: its nominal value is unknown" begin
+        @test domain_property(_domain_tree(), VoltageDomain, :VC2, :nominal) === nothing
+    end
+
+    @testset "setting them again replaces them" begin
+        tree = _domain_tree()
+        set_domain_property!(tree, VoltageDomain, :VC2; nominal=0.8)
+        set_domain_property!(tree, VoltageDomain, :VC2; nominal=0.9)
+        @test domain_property(tree, VoltageDomain, :VC2, :nominal) == 0.9
+    end
+
+    @testset "a property the type does not carry, or one missing, is refused" begin
+        tree = _domain_tree()
+        refused = "a ClockDomain carries the properties `nominal`; got `file`"
+        @test_throws refused set_domain_property!(tree, ClockDomain, :CD1; file="x.yaml")
+        @test_throws "got none" set_domain_property!(tree, ClockDomain, :CD1)
+        @test isempty(tree.clock_properties)
+        @test_throws "`file` is not one" domain_property(tree, ClockDomain, :CD1, :file)
+    end
+
+    @testset "a nominal value not finite and above 0 is refused, naming the domain" begin
+        tree = _domain_tree()
+        for bad in (0.0, -0.8, Inf, NaN)
+            refused = "the nominal value of the VoltageDomain `:VC2` is $(bad)"
+            @test_throws refused set_domain_property!(
+                tree, VoltageDomain, :VC2; nominal=bad
+            )
+        end
+        @test_throws "in Hz" set_domain_property!(tree, ClockDomain, :CD1; nominal=-1)
+        @test isempty(tree.voltage_properties) && isempty(tree.clock_properties)
+        # Refused before the name is resolved: a non-strict vocabulary declares nothing.
+        loose = _domain_tree(; strict=false)
+        @test_throws "nominal" set_domain_property!(loose, VoltageDomain, :VC9; nominal=0)
+        @test !CalvanaEngine.Vocabulary.isdeclared(loose.vocabulary, VoltageDomain, :VC9)
+    end
+
+    @testset "an empty file path is refused, naming the power model" begin
+        refused = "the file of the PowerModelType `:sram` is an empty path"
+        @test_throws refused parse_config("""
+        vocabulary:
+          power_models: [sram]
+        power_models:
+          sram: {file: ""}
+        """)
+        tree = parse_config("vocabulary: {power_models: [sram]}").tree
+        @test_throws refused set_domain_property!(tree, PowerModelType, :sram; file="")
+        @test isempty(tree.power_model_properties)
+        set_domain_property!(tree, PowerModelType, :sram; file="missing.yaml")
+        @test domain_property(tree, PowerModelType, :sram, :file) == "missing.yaml"
+    end
+
+    @testset "the name is resolved against the vocabulary, as for membership" begin
+        @test_throws "VoltageDomain" set_domain_property!(
+            _domain_tree(), VoltageDomain, :VC9; nominal=0.8
+        )
+        tree = _domain_tree(; strict=false)
+        @test_logs (:warn,) set_domain_property!(tree, VoltageDomain, :VC9; nominal=0.8)
+        @test CalvanaEngine.Vocabulary.isdeclared(tree.vocabulary, VoltageDomain, :VC9)
+    end
 end

@@ -16,6 +16,9 @@ using CalvanaEngine.Floorplan: Subdivision
     chip_text = """
         vocabulary:
           classes: [core, cache, phy, memory]
+          voltage_domains: [VDD]
+          clock_domains: [CLK]
+          power_models: [default]
         materials:
           ambient: {conductivity: 25, density: .inf, specific_heat: .inf}
           copper: {conductivity: 400, density: 8960, specific_heat: 385}
@@ -38,6 +41,9 @@ using CalvanaEngine.Floorplan: Subdivision
             on: HEATSINK
         tree:
           - socket: S0
+            voltage_domain: VDD
+            clock_domain: CLK
+            power_model: default
             contains:
               - chiplet: CCD_0
                 contains:
@@ -309,9 +315,7 @@ using CalvanaEngine.Floorplan: Subdivision
             # VC_CORE. The attribute wins, and each core is warned about.
             conflicting = replace(
                 chip_text,
-                "  classes: [core, cache, phy, memory]\n" =>
-                    "  classes: [core, cache, phy, memory]\n" *
-                    "  voltage_domains: [VC_CORE, VC_SOC]\n",
+                "  voltage_domains: [VDD]\n" => "  voltage_domains: [VDD, VC_CORE, VC_SOC]\n",
                 "      - chiplet: CCD_0\n" => "      - chiplet: CCD_0\n        voltage_domain: VC_SOC\n",
             )
             conflicting *= """

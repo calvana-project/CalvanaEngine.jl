@@ -7,8 +7,8 @@
 
 using CalvanaEngine
 
-# `CalvanaEngine` exports only the chip document's entry names, so the test files reach the
-# rest the way a user does.
+# `CalvanaEngine` exports only the chip document's and the run's entry names, so the test files
+# reach the rest the way a user does.
 using CalvanaEngine.Vocabulary:
     AbstractTypedSymbol,
     ChipVocabulary,

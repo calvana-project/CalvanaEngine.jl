@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    validate_workload_model(w, nstreams::Integer=1) -> w
+    validate_workload_model(w, nsequences::Integer=1) -> w
 
 Check that `w`, a workload model or what one is built from, joins the workload model
-interface [`workload`](@ref) relies on, and return `w`: build it for `nstreams` *Streams*, each
-read by two *Entries*, and call each of its methods once, on a setup made up for the purpose. It checks the interface, not the model: that each method exists,
+interface [`build_workload`](@ref) relies on, and return `w`: build it for `nsequences` sequences,
+each read by two *Entries*, and call each of its methods once, on a setup made up for the purpose. It checks the interface, not the model: that each method exists,
 takes what the manager passes, and returns what the manager reads. Whether the values are
 right is for the model's tests.
 
@@ -31,11 +31,11 @@ Checked:
 Throws `ArgumentError` naming what failed. A method that throws on the inputs made up throws
 through this function unchanged.
 """
-function validate_workload_model(w, nstreams::Integer=1)
+function validate_workload_model(w, nsequences::Integer=1)
     fail(message) = throw(ArgumentError("`$(_as_written(typeof(w)))`: $(message)"))
     hasmethod(activity_type, Tuple{typeof(w)}) ||
         fail("add a method of `CalvanaEngine.Power.activity_type`")
-    T = _written_type(w)
+    T = activity_type(w)
     (T <: AbstractActivity && isconcretetype(T)) ||
         fail("its values, $(_as_written(T)), are not of one concrete AbstractActivity type")
     idle = idle_activity(w)
@@ -43,14 +43,16 @@ function validate_workload_model(w, nstreams::Integer=1)
         "`idle_activity` gave a $(_as_written(typeof(idle))), not a $(_as_written(T)) or " *
         "`nothing`",
     )
-    setup = (; nstreams=Int(nstreams), stream=repeat(1:nstreams; inner=2), seed=UInt64(1))
+    setup = (;
+        nsequences=Int(nsequences), sequence=repeat(1:nsequences; inner=2), seed=UInt64(1)
+    )
     built = instantiate(w, setup)
     built isa AbstractWorkloadModel || fail(
         "`instantiate` returned a $(_as_written(typeof(built))), not an " *
         "AbstractWorkloadModel",
     )
-    _written_type(built) === T || fail(
-        "the model built writes $(_as_written(_written_type(built))), where it was given " *
+    activity_type(built) === T || fail(
+        "the model built writes $(_as_written(activity_type(built))), where it was given " *
         "$(_as_written(T))",
     )
     hasmethod(requirement_type, Tuple{typeof(built)}) ||
@@ -66,7 +68,7 @@ function validate_workload_model(w, nstreams::Integer=1)
         "its barriers, $(_as_written(B)), are not tuples of conditions, `Pair{Int,Int}`, " *
         "`AllOf` or `AnyOf`",
     )
-    for e in 1:(2 * nstreams)
+    for e in 1:(2 * nsequences)
         quantum = next_quantum!(built, e)
         given =
             isnothing(quantum) ||
@@ -94,39 +96,54 @@ function validate_workload_model(w, nstreams::Integer=1)
 end
 
 """
-    dry_run(w, streams::AbstractVector, clocks::AbstractVector;
-            F, dt, steps, multiclock=nothing, at_end=:idle, until=:last,
-            nominal_frequency=nothing, seed=nothing) -> ChipWorkload
-    dry_run(w, chip_power::ChipPower, streams::AbstractVector; F, dt, steps, …)
+    dry_run(chip::CompiledChip, power_models_by_code::AbstractVector,
+            workloads::AbstractVector{<:Pair};
+            F, dt, steps, multiclock=nothing, at_end=:idle, until=:last, seed=nothing)
+        -> ChipWorkload
+    dry_run(w, streams::AbstractVector, clocks::AbstractVector; F, dt, steps,
+            multiclock=nothing, at_end=:idle, until=:last, nominal_frequency=nothing,
+            seed=nothing) -> ChipWorkload
 
-Run `w` alone on the *Streams* `streams`, with no power computed, for `steps` steps of `dt` s
-or until the run ends as `until` says, and return it as a [`ChipWorkload`](@ref) holding its
-[`history`](@ref). No chip is needed: `clocks` gives each *Stream* the clock domain codes it
-runs on, in the order of `streams`, so `[[1, 2], [1]]` puts the first on two clocks and the
-second on one. Given a chip's power instead, each *Stream* runs on the clock domains of its
-*Activity*'s *Tiles*.
+Run workloads with no power computed, for `steps` steps of `dt` s or until the run ends as
+`until` says, and return the run as a [`ChipWorkload`](@ref) holding its [`history`](@ref).
+
+- **On a chip**, every workload of `workloads` runs as [`build_workload`](@ref) sets it up with
+  `chip` and `power_models_by_code`, and `until` counts across all of them:
+  [`build_workload`](@ref) without the power. Each *Stream* runs on the clock domains of its
+  *Activity*'s dynamic *Channels*, and each *Entry*'s nominal frequency is its clock
+  domain's.
+- **With no chip**, the one workload `w` runs its *Streams* `streams`, each a code or a code
+  and its settings, `1 => (at_end = :restart,)`, as `build_workload` is given them once aligned;
+  `clocks` gives each the clock domain codes it runs on, at its place, so `[[1, 2], [1]]`
+  puts the first on two clocks and the second on one. `nominal_frequency` holds each clock
+  domain's nominal frequency, in Hz, by code, `NaN` or left out where it is not known.
 
 `F` holds each clock domain's frequency, in Hz, by code, held for the whole run; no voltage is
-asked for, since no power is computed and a model is told none. `streams`, each a name or a
-name and its settings, `multiclock`, `at_end`, `until`, `nominal_frequency` and `seed` are
-as [`workload`](@ref) takes them, the run also ending after `steps`.
+asked for, since no power is computed and a model is told none. `multiclock`, `at_end`,
+`until` and `seed` are as `build_workload` takes them, the run also ending after `steps`.
 
-For writing and checking a workload, and for making a trace with [`as_trace`](@ref) or
-[`frozen_trace`](@ref).
+For writing and checking a workload, for running a scenario's workloads without power, and
+for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 
 # Errors
 
 - `ArgumentError` where `dt` is not finite and above 0.
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
+- On a chip, `ArgumentError` as `build_workload` throws, except that no *Activity* needs a
+  workload; and where `F` gives no frequency for a clock domain a *Stream* runs on, naming
+  the *Stream* and the code.
+- With no chip, `ArgumentError` where a *Stream* is listed twice, or its code is not a
+  positive integer, or it is given a clock domain code outside `1:length(F)`, naming it;
+  `DimensionMismatch` where `clocks` and `streams` differ in length.
 - `ArgumentError` where a *Stream* repeats in less than Float64 can resolve in a step, or
   *Entries* wait for each other with none able to go on, as [`next_input!`](@ref) throws.
-- `DimensionMismatch` where `clocks` and `streams` differ in length.
 
 # Examples
-A trace run alone for 10 steps of 1 ms, then turned into traces: of its *Quanta*, and frozen:
+A trace run on a chip for 10 steps of 1 ms, then turned into traces: of its *Quanta*, and
+frozen:
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSActivity, power, power_models
+julia> using CalvanaEngine.Power: CMOSActivity, power_model_library
 
 julia> using CalvanaEngine.Workload: TraceData, amount, as_trace, dry_run, frozen_trace, history
 
@@ -135,6 +152,7 @@ julia> description = parse_config(\"\"\"
          voltage_domains: [VDD]
          clock_domains: [CLK]
          power_models: [default]
+         activities: [COMPUTE]
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
@@ -142,7 +160,11 @@ julia> description = parse_config(\"\"\"
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
        tree:
-         - {block: CORE, voltage_domain: VDD, clock_domain: CLK, power_model: default}
+         - block: CORE
+           voltage_domain: VDD
+           clock_domain: CLK
+           power_model: default
+           activity: COMPUTE
        \"\"\");
 
 julia> floorplan = parse_floorplan(\"\"\"
@@ -153,16 +175,17 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
        \"\"\");
 
-julia> (; chip, catalog) = compile(description, floorplan);
+julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> chip_power = power(chip, align(catalog, PowerModelType, power_models());
-                          activities=[:COMPUTE => tiles(catalog, "/CORE")]);
+julia> models = align_power_models(catalog, power_model_library());
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 
 julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
-julia> run = dry_run(trace, chip_power, [:COMPUTE]; F=[2e9], dt=1e-3, steps=10);
+julia> workloads = resolve_workload_streams(catalog, [trace => [:COMPUTE]]);
+
+julia> run = dry_run(chip, models, workloads; F=[2e9], dt=1e-3, steps=10);
 
 julia> only(history(run)).steps_held    # 2 ms; 1 ms; the last 0.5 ms, then idle
 3-element Vector{Int64}:
@@ -183,6 +206,51 @@ julia> amount.(only(only(frozen_trace(run, 1e-3)).requirements))    # its steps
 ```
 """
 function dry_run(
+    chip::CompiledChip,
+    power_models_by_code::AbstractVector,
+    workloads::AbstractVector{<:Pair};
+    F,
+    dt::Real,
+    steps::Integer,
+    multiclock=nothing,
+    at_end=:idle,
+    until=:last,
+    seed::Union{Nothing,Integer}=nothing,
+)
+    _check_step(dt)
+    _check_frequencies(F)
+    _check_until(until)
+    (; streams, settings, setups) = _prepare(
+        chip, power_models_by_code, workloads, multiclock, at_end, seed, nothing
+    )
+    codes = [code for stream in streams for code in stream]
+    clocks = [
+        setup.clock[setup.stream .== s] for (i, setup) in enumerate(setups) for
+        s in eachindex(streams[i])
+    ]
+    _check_clocks(
+        codes,
+        clocks,
+        length(F),
+        "give a frequency for each of the chip's clock domains, by code",
+    )
+    built = _built(workloads, setups)
+    goal = until isa Integer ? Int(until) : 0
+    bound = Tuple(
+        _bind(
+            model,
+            streams[i],
+            setups[i],
+            (),
+            true,
+            Symbol[s.at_end for s in settings[i]],
+            goal,
+        ) for (i, model) in enumerate(built)
+    )
+    return _dry_run(bound, F, Float64(dt), Int(steps), until)
+end
+
+function dry_run(
     w,
     streams::AbstractVector,
     clocks::AbstractVector{<:AbstractVector{<:Integer}};
@@ -202,6 +270,57 @@ function dry_run(
         ),
     )
     _check_step(dt)
+    _check_frequencies(F)
+    _check_until(until)
+    codes = Int[first(_named(stream)) for stream in streams]
+    _refuse_twice(codes)
+    _check_clocks(
+        codes,
+        clocks,
+        length(F),
+        "give each Stream clock domain codes from 1 to $(length(F)), as on a chip, where " *
+        "a block with no clock is on a clock of 0 Hz",
+    )
+    # The clock domains each Stream runs on, by its code, as a chip's Activities have them.
+    by_code = [Int[] for _ in 1:maximum(codes; init=0)]
+    for (code, c) in zip(codes, clocks)
+        by_code[code] = sort!(unique(Int.(c)))
+    end
+    alone = _alone(w, streams, by_code, multiclock, at_end, nominal_frequency, seed)
+    goal = until isa Integer ? Int(until) : 0
+    ends = Symbol[set.at_end for set in alone.settings]
+    model = only(_built([w => streams], [alone.setup]))
+    bound = _bind(model, alone.streams, alone.setup, (), true, ends, goal)
+    return _dry_run((bound,), F, Float64(dt), Int(steps), until)
+end
+
+"""
+    _check_clocks(codes::Vector{Int}, clocks, n::Int, advice::String) -> Nothing
+
+Throw `ArgumentError` where a *Stream*, whose code is at its place in `codes`, runs on a clock
+domain whose code, in `clocks` at the same place, is outside `1:n`, `n` the frequencies `F`
+gives: naming the *Stream* and the code, and ending with `advice`.
+"""
+function _check_clocks(codes::Vector{Int}, clocks, n::Int, advice::String)
+    # The manager reads each Entry's frequency as `F[code]`, with no check of the code: on a
+    # chip every Leaf has a clock domain, a block with no clock being on one of 0 Hz.
+    for (code, cs) in zip(codes, clocks), c in cs
+        1 <= c <= n || throw(
+            ArgumentError(
+                "Stream $(code) runs on the clock domain $(c), and `F` gives $(n); $(advice)",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    _check_frequencies(F) -> Nothing
+
+Throw `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its
+clock domain code.
+"""
+function _check_frequencies(F)
     for (c, f) in enumerate(F)
         isfinite(f) && f >= 0 || throw(
             ArgumentError(
@@ -209,50 +328,36 @@ function dry_run(
             ),
         )
     end
-    names = Symbol[first(_named(stream)) for stream in streams]
-    codes = [sort!(unique(Int.(c))) for c in clocks]
-    alone = _alone(w, names, codes, streams, multiclock, at_end, nominal_frequency, seed)
-    return _dry_run(w, alone, F, Float64(dt), Int(steps), until)
-end
-
-function dry_run(w, chip_power::ChipPower, streams::AbstractVector; kw...)
-    names, clocks = activity_names(chip_power), _clocks(chip_power)
-    _feeders([Symbol[first(_named(stream)) for stream in streams]], names; every=false)
-    index = Dict(name => a for (a, name) in enumerate(names))
-    return dry_run(w, streams, [clocks[index[first(_named(s))]] for s in streams]; kw...)
+    return nothing
 end
 
 """
-    _dry_run(w, alone::NamedTuple, F, dt::Float64, steps::Int, until) -> ChipWorkload
+    _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until) -> ChipWorkload
 
-Run `w`, resolved for its *Streams* as `alone` says, in a manager of its own feeding no power
-model, for `steps` steps or until the run ends.
+Run the workloads `bound`, each built for its *Streams*, in a manager of their own feeding
+no power model, for `steps` steps or until the run ends.
 """
-function _dry_run(w, alone, F, dt::Float64, steps::Int, until)
-    _check_until(until)
-    ends = Symbol[set.at_end for set in alone.settings]
+function _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until)
     until = until isa Symbol ? until : Int(until)
-    goal = until isa Int ? until : 0
-    bound = _bind(w, alone.streams, alone.setup, (), true, ends, goal)
-    wl = ChipWorkload((bound,), (), Vector{Int}[], Vector{Int}[], true, until, 0, 0, false)
+    wl_manager = ChipWorkload(bound, (), true, until, 0, 0, false)
     run = 0
     while run < steps
         # No Channel is fed, so the voltages, read only to deliver to Channels, are none.
-        n = next_input!(wl, F, (), steps - run, dt)
+        n = next_input!(wl_manager, F, (), steps - run, dt)
         iszero(n) && break
         run += n
     end
-    return wl
+    return wl_manager
 end
 
 """
-    as_trace(wl::ChipWorkload) -> Tuple
+    as_trace(wl_manager::ChipWorkload) -> Tuple
 
-Return the *Quanta* the run `wl` recorded was given, as traces, one [`TraceData`](@ref) per
-workload, in the order [`workload`](@ref) was given them, each with one sequence per *Stream*:
-each value with its requirement, as its model gave them in each sequence's first repetition,
-barriers included (see [`Quantum`](@ref)). A trace's idle value is its *Streams*', where they
-share one, and none otherwise.
+Return the *Quanta* the run `wl_manager` recorded was given, as traces, one
+[`TraceData`](@ref) per workload, in the order [`build_workload`](@ref) was given them, each with
+one sequence per *Stream*: each value with its requirement, as its model gave them in each
+sequence's first repetition, barriers included (see [`Quantum`](@ref)). A trace's idle value
+is its *Streams*', where they share one, and none otherwise.
 
 Replayed with the run's settings, frequencies and `dt`, the trace writes
 the values the run wrote, at the same steps. Replayed at other frequencies, its
@@ -264,24 +369,25 @@ given at its own pace. For the steps the run wrote, fixed in time, see [`frozen_
 
 Throws `ArgumentError`:
 
-- where `wl` was built with `record=false`, and so holds no history;
+- where `wl_manager` was built with `record=false`, and so holds no history;
 - where the *Entries* of a *Stream* were given different *Quanta*, as a model that reads the
   frequency gives, naming the *Stream*.
 
 See [`dry_run`](@ref) for an example.
 """
-function as_trace(wl::ChipWorkload)
-    _check_recorded(wl)
-    return map(_as_trace, wl.bound)
+function as_trace(wl_manager::ChipWorkload)
+    _check_recorded(wl_manager)
+    return map(_as_trace, wl_manager.bound)
 end
 
 """
-    frozen_trace(wl::ChipWorkload, dt::Real) -> Tuple
+    frozen_trace(wl_manager::ChipWorkload, dt::Real) -> Tuple
 
-Return the steps the run `wl` recorded wrote, as traces, one [`TraceData`](@ref) per workload,
-in the order [`workload`](@ref) was given them, each with one sequence per *Stream*: one phase
-of [`Seconds`](@ref) per event, the values held for its `steps_held` steps of `dt`, in s. A
-trace's idle value is its *Streams*', where they share one, and none otherwise.
+Return the steps the run `wl_manager` recorded wrote, as traces, one [`TraceData`](@ref) per
+workload, in the order [`build_workload`](@ref) was given them, each with one sequence per
+*Stream*: one phase of [`Seconds`](@ref) per event, the values held for its `steps_held`
+steps of `dt`, in s. A trace's idle value is its *Streams*', where they share one, and none
+otherwise.
 
 Replayed with the same `dt`, a frozen trace writes the values the run wrote, at the same steps,
 at any frequency: it is open-loop, with the run's frequencies built into its timing and its
@@ -297,17 +403,17 @@ between calls, the phases' durations are wrong.
 
 Throws `ArgumentError`:
 
-- where `wl` was built with `record=false`, and so holds no history;
+- where `wl_manager` was built with `record=false`, and so holds no history;
 - where `dt` is not finite and above 0;
 - where a *Stream* runs on more than one clock domain, naming it: its *Entries* ran each at its
   own pace, and one sequence in seconds cannot replay them all.
 
 See [`dry_run`](@ref) for an example.
 """
-function frozen_trace(wl::ChipWorkload, dt::Real)
-    _check_recorded(wl)
+function frozen_trace(wl_manager::ChipWorkload, dt::Real)
+    _check_recorded(wl_manager)
     _check_step(dt)
-    return map(b -> _as_frozen_trace(b, Float64(dt)), wl.bound)
+    return map(b -> _as_frozen_trace(b, Float64(dt)), wl_manager.bound)
 end
 
 """
@@ -326,13 +432,13 @@ function _check_step(dt::Real)
 end
 
 """
-    _check_recorded(wl::ChipWorkload) -> Nothing
+    _check_recorded(wl_manager::ChipWorkload) -> Nothing
 
-Throw `ArgumentError` where `wl` was built with `record=false`, and so holds no history to
-turn into traces.
+Throw `ArgumentError` where `wl_manager` was built with `record=false`, and so holds no
+history to turn into traces.
 """
-function _check_recorded(wl::ChipWorkload)
-    wl.record || throw(
+function _check_recorded(wl_manager::ChipWorkload)
+    wl_manager.record || throw(
         ArgumentError("the workloads were built with `record=false`, and hold no history"),
     )
     return nothing
@@ -342,10 +448,14 @@ end
     _as_trace(b::_Bound) -> TraceData
 
 Return the *Quanta* `b`'s *Entries* were given as a trace, one sequence per *Stream*, with what
-each *Quantum* waited for where `b`'s model has barriers of its own.
+each *Quantum* waited for where `b`'s model has barriers of its own, each barrier naming the
+trace's sequences: the *Streams* that read the sequence it named in the run.
 """
 function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
     g = b.given
+    # A barrier names the model's sequences, and the trace has one sequence per Stream: each
+    # sequence named becomes the Streams that read it, so that a replay waits as the run did.
+    readers = [sort!(unique(b.stream[e] for e in entries)) for entries in b.waits.members]
     sequences = map(eachindex(b.streams)) do s
         entries = findall(==(s), b.stream)
         # A slower Entry may have been given fewer Quanta when the run stopped: the Entry given
@@ -362,20 +472,38 @@ function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
                 view(afters, 1:n) == g.afters[e]
             same || throw(
                 ArgumentError(
-                    "the Entries of the Stream `:$(b.streams[s])` were given different " *
+                    "the Entries of the Stream $(b.streams[s]) were given different " *
                     "Quanta, as a model that reads the frequency gives, and a trace holds " *
                     "one sequence per Stream; run the Stream on one clock domain to trace it",
                 ),
             )
         end
-        return Quantum{T,R,B}[
-            Quantum{T,R,B}(values[q], requirements[q], afters[q]) for q in eachindex(values)
+        return [
+            Quantum(values[q], requirements[q], _retarget(afters[q], readers)) for
+            q in eachindex(values)
         ]
     end
     # Typed by the Quanta given, not by what the model could give, so that a replay carries no
     # kind or barrier the run never used.
     kinds, barriers = _types_present(sequences)
     return TraceData{T,kinds,barriers}(sequences; idle=_shared_idle(b))
+end
+
+"""
+    _retarget(after, readers::Vector{Vector{Int}})
+
+Return the barrier `after`, or one of its conditions, with each condition `s => c`, on the
+model's sequence `s`, naming instead the *Streams* `readers[s]` that read it: the one
+*Stream* `t`, as `t => c`; several, as an [`AllOf`](@ref) of them; none, as an `AllOf` of
+none, which holds at once, as a sequence no *Entry* reads does.
+"""
+_retarget(after::Tuple, readers) = map(x -> _retarget(x, readers), after)
+_retarget(c::AllOf, readers) = AllOf(map(x -> _retarget(x, readers), c.conditions))
+_retarget(c::AnyOf, readers) = AnyOf(map(x -> _retarget(x, readers), c.conditions))
+function _retarget((s, c)::Pair{Int,Int}, readers)
+    streams = s <= length(readers) ? readers[s] : Int[]
+    length(streams) == 1 && return only(streams) => c
+    return AllOf(Tuple(t => c for t in streams))
 end
 
 """
@@ -389,9 +517,9 @@ function _as_frozen_trace(b::_Bound{W,T}, dt::Float64) where {W,T}
         n = count(==(s), b.stream)
         n == 1 || throw(
             ArgumentError(
-                "the Stream `:$(b.streams[s])` runs on $(n) clock domains, each Entry at its " *
-                "own pace, and one sequence in seconds cannot replay them all; use `as_trace` " *
-                "for a trace of its Quanta",
+                "the Stream $(b.streams[s]) runs on $(n) clock domains, each Entry at " *
+                "its own pace, and one sequence in seconds cannot replay them all; use " *
+                "`as_trace` for a trace of its Quanta",
             ),
         )
     end

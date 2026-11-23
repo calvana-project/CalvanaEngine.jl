@@ -1,7 +1,7 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# What both documents share about YAML itself: loading text, the shapes a value can arrive
+# What the documents share about YAML itself: loading text, the shapes a value can arrive
 # in, and how a scalar is quoted on the way out. What a value means is in `values.jl`.
 
 # YAML.jl keeps the last of two equal keys in a mapping and only logs it, and its own strict

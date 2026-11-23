@@ -8,7 +8,9 @@ The supertype of a dynamic power model, which turns each *Channel*'s voltage, fr
 *Activity* values into its power. A model is a subtype with one method of
 [`dynamic_power!`](@ref) and one of [`activity_type`](@ref), naming the
 [`AbstractActivity`](@ref) it reads; an instance holds the model's constants, if it has any.
-[`PowerModel`](@ref) pairs one with a static model.
+[`PowerModel`](@ref) pairs one with a static model. Every dynamic model also has one method of
+[`model_parameter_names`](@ref) and one of [`model_parameters`](@ref), which say what a
+*Power model document* writes for it.
 
 Add the methods to the functions of this module, by `import` or by qualifying them: a
 function of the same name defined elsewhere is a different function, and the engine never
@@ -54,8 +56,11 @@ voltages when they change and computes once what depends on them alone, and one 
 [`static_power!`](@ref), which takes the temperatures at every step. A model that needs
 something of each *Channel* from the chip, such as its *Leaf*'s *Area*, is built for one chip
 by [`instantiate`](@ref) from a value that holds its formula and constants for any chip, such
-as an [`ExponentialLeakageLaw`](@ref), which is not itself a model. [`PowerModel`](@ref) pairs
-one, or the value it is built from, with a dynamic model.
+as an [`ExponentialStaticLaw`](@ref), which is not itself a model. [`PowerModel`](@ref) pairs
+one, or the value it is built from, with a dynamic model. Every static model a user writes, or
+the value it is built from where the two differ, such as an `ExponentialStaticLaw`, also has
+one method of [`model_parameter_names`](@ref) and one of [`model_parameters`](@ref), as a
+dynamic model does; a model built for a chip by `instantiate` needs neither.
 
 Add the methods to the functions of this module, by `import` or by qualifying them, as for
 [`AbstractDynamicModel`](@ref).
@@ -120,7 +125,7 @@ function static_power! end
 Return the model `x` stands for, built for the *Channels* `channels` describes: everything it
 needs of each *Channel* from the chip, and everything it can compute before the first step,
 computed once. `x` is a model, or what one is built from, such as an
-[`ExponentialLeakageLaw`](@ref). Called once for each, when the *Channels* are numbered; `x` is
+[`ExponentialStaticLaw`](@ref). Called once for each, when the *Channels* are numbered; `x` is
 not changed, and may be instantiated again for another chip.
 
 `channels` holds one entry per *Channel*, in the order of the *Channels*:
@@ -135,23 +140,99 @@ instantiate(model::AbstractDynamicModel, channels) = model
 instantiate(model::AbstractStaticModel, channels) = model
 
 """
+    model_parameter_names(T::Type) -> Tuple{Vararg{Symbol}}
+
+Return the parameters of the power model type `T`: the keys a *Power model document* writes
+for it, and the keywords its constructor takes. Part of the interface of every dynamic model,
+and of every static model a user writes or the value it is built from, such as an
+[`ExponentialStaticLaw`](@ref): such a type has one method of this function and one of
+[`model_parameters`](@ref), and no default stands in for either, since a type's parameters
+need not be its fields.
+
+The two answer the questions a document asks of a type:
+
+- **`model_parameter_names(T)`**, which keys build a `T`, asked before one is built: a reader
+  refuses a document whose keys are not these, listing them;
+- **[`model_parameters`](@ref)`(m)`**, what keys and values a model `m` is written as: a
+  writer writes them.
+
+They agree, and the constructor takes them: `T(; model_parameters(m)...) == m`, and
+`keys(model_parameters(m)) == model_parameter_names(T)`, in that order, which is the order a
+writer writes them in. Every parameter is a real number, since a document writes numbers. A
+type of no parameters returns `()` and `(;)`.
+
+Add the methods to the functions of this module, as for [`AbstractDynamicModel`](@ref).
+
+# Examples
+A dynamic model of one parameter, `k`, which stores the capacitance it gives rather than `k`
+itself:
+```jldoctest
+julia> import CalvanaEngine.Power: model_parameter_names, model_parameters
+
+julia> using CalvanaEngine.Power: AbstractDynamicModel
+
+julia> struct Scaled <: AbstractDynamicModel
+           capacitance::Float64    # k × 1 nF
+       end
+
+julia> Scaled(; k) = Scaled(k * 1e-9);
+
+julia> model_parameter_names(::Type{Scaled}) = (:k,);
+
+julia> model_parameters(m::Scaled) = (k=m.capacitance / 1e-9,);
+
+julia> m = Scaled(; k=2.0);
+
+julia> model_parameter_names(Scaled), fieldnames(Scaled)    # what a document writes, and what is stored
+((:k,), (:capacitance,))
+
+julia> Scaled(; model_parameters(m)...) == m
+true
+```
+"""
+function model_parameter_names end
+
+"""
+    model_parameters(m) -> NamedTuple
+
+Return the parameters of the power model `m`, by name, as a *Power model document* writes
+them: one entry for each of [`model_parameter_names`](@ref)`(typeof(m))`, in that order. See
+[`model_parameter_names`](@ref) for the interface the two make.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialStaticLaw, model_parameters
+
+julia> model_parameters(CMOSDynamic())
+NamedTuple()
+
+julia> law = ExponentialStaticLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                    tbase=2.0, tnom=318.0, tstep=20.0);
+
+julia> model_parameters(law)
+(icc = 20000.0, vexp = 1.0, vbase = 2.0, vnom = 0.8, vstep = 0.1, tbase = 2.0, tnom = 318.0, tstep = 20.0)
+```
+"""
+function model_parameters end
+
+"""
     PowerModel(dynamic, static)
 
 A power model: a dynamic model and a static model, evaluated together for the *Tiles* a
 *Node* naming the model covers. Read the two from the fields `dynamic` and `static`. In a
 library, each half is a model or what [`instantiate`](@ref) builds one from, such as an
-[`ExponentialLeakageLaw`](@ref); [`power`](@ref) builds both for the chip.
+[`ExponentialStaticLaw`](@ref); [`build_power`](@ref) builds both for the chip.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialLeakageLaw, PowerModel
+julia> using CalvanaEngine.Power: CMOSDynamic, ExponentialStaticLaw, PowerModel
 
-julia> law = ExponentialLeakageLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
-                                     tbase=2.0, tnom=318.0, tstep=20.0);
+julia> law = ExponentialStaticLaw(; icc=2e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1,
+                                    tbase=2.0, tnom=318.0, tstep=20.0);
 
 julia> cmos = PowerModel(CMOSDynamic(), law);
 
-julia> cmos isa PowerModel{CMOSDynamic,ExponentialLeakageLaw}
+julia> cmos isa PowerModel{CMOSDynamic,ExponentialStaticLaw}
 true
 ```
 """

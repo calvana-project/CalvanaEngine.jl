@@ -18,8 +18,8 @@ The output is fully expanded: every section appears, in a fixed order, with defa
 out.
 
 - **Sections** are `vocabulary:`, `materials:`, `stack:`, `voltage_domains:`,
-  `clock_domains:`, `tree:` and `overrides:`, always in that order. An empty one is written
-  as `[]` or `{}`, never omitted.
+  `clock_domains:`, `power_models:`, `activities:`, `tree:` and `overrides:`, always in that
+  order. An empty one is written as `[]` or `{}`, never omitted.
 - **Vocabulary** lists both flags, the *Kinds* and every declared symbol, whether or not the
   source set them.
 - **Materials** are sorted by name, one line each.
@@ -73,6 +73,7 @@ vocabulary:
   clock_domains: []
   classes: []
   power_models: [cmos, sram]
+  activities: []
 materials:
   silicon: {conductivity: 150, density: 2330, specific_heat: 700}
 stack:
@@ -83,6 +84,10 @@ stack:
 voltage_domains:
   {}
 clock_domains:
+  {}
+power_models:
+  {}
+activities:
   {}
 tree:
   - socket: S0
@@ -176,21 +181,27 @@ Write the body of `overrides:`, which is always empty: an override is written ba
 _emit_overrides(io::IO, ::ChipTree) = (println(io, "  {}"); nothing)
 
 """
-    _emit_domains(io::IO, definitions::AbstractDict)
+    _emit_memberships(io::IO, definitions::AbstractDict, properties::AbstractDict)
 
-Write the body of a *Domain* section: each *Domain*'s rule, sorted by name, or `{}` when
-there are none.
+Write the body of a membership section: each *Domain* or *Activity* named by a membership
+rule or given properties, sorted by name, or `{}` when there are none.
 
-Each rule writes `allow_empty:` and then `matching:`, one entry per part of the *Selection*:
-its *Path*, its *Kind* if any, and its *Attribute* conditions sorted by key.
+Each writes its properties in the order they are declared, then, where it has a rule,
+`allow_empty:` and `matching:`, one entry per part of the *Selection*: its *Path*, its
+*Kind* if any, and its *Attribute* conditions sorted by key.
 """
-function _emit_domains(io::IO, definitions::AbstractDict)
-    isempty(definitions) && println(io, "  {}")
+function _emit_memberships(io::IO, definitions::AbstractDict, properties::AbstractDict)
+    names = sort!(collect(union(keys(definitions), keys(properties))))
+    isempty(names) && println(io, "  {}")
     rule = Grammar.DOMAIN
     words = Grammar.SELECTION
-    for name in sort!(collect(keys(definitions)))
-        definition = definitions[name]
+    for name in names
         println(io, "  ", _emit(name), ":")
+        for (key, value) in pairs(get(properties, name, (;)))
+            println(io, "    ", key, ": ", _emit(value))
+        end
+        definition = get(definitions, name, nothing)
+        definition === nothing && continue
         println(io, "    ", rule.allow_empty, ": ", _emit(definition.allow_empty))
         println(io, "    ", rule.matching, ":")
         for part in parts(definition.selection)
@@ -296,9 +307,17 @@ const _SECTION_WRITERS = (
     vocabulary=_emit_vocabulary,
     materials=(io, description) -> _emit_materials(io, description.stack.materials),
     stack=(io, description) -> _emit_stack(io, description.stack),
-    voltage_domains=(io, description) ->
-        _emit_domains(io, description.tree.voltage_domains),
-    clock_domains=(io, description) -> _emit_domains(io, description.tree.clock_domains),
+    voltage_domains=(io, description) -> _emit_memberships(
+        io, description.tree.voltage_domains, description.tree.voltage_properties
+    ),
+    clock_domains=(io, description) -> _emit_memberships(
+        io, description.tree.clock_domains, description.tree.clock_properties
+    ),
+    power_models=(io, description) -> _emit_memberships(
+        io, description.tree.power_models, description.tree.power_model_properties
+    ),
+    activities=(io, description) ->
+        _emit_memberships(io, description.tree.activities, Dict{Symbol,NamedTuple}()),
     tree=(io, description) -> _emit_tree(io, description.tree),
     overrides=(io, description) -> _emit_overrides(io, description.tree),
 )

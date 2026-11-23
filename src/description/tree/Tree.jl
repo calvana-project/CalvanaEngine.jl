@@ -40,9 +40,13 @@ using ..Vocabulary
 using ..Vocabulary:
     AbstractTypedSymbol,
     ChipVocabulary,
+    ActivityList,
+    ActivityName,
     ClockDomain,
+    PowerModelType,
     VoltageDomain,
     attribute_type,
+    name_type,
     resolve!,
     validate_attribute!
 using ...Utilities: _as_written
@@ -64,7 +68,20 @@ public Selection, parts, select, matches, descendants, isroot, isleaf
 
 # --- domains ----------------------------------------------------------------------------
 public DomainDefinition,
-    define_domain!, domain_of, domain_members, voltage_domain, clock_domain
+    DOMAIN_TYPES,
+    DOMAIN_ATTRIBUTES,
+    define_domain!,
+    domain_of,
+    domain_members,
+    voltage_domain,
+    clock_domain,
+    power_model
+
+# --- domain properties ------------------------------------------------------------------
+public domain_properties, domain_property, set_domain_property!
+
+# --- activities -------------------------------------------------------------------------
+public define_activity!, activity_members, activities
 
 """
     AbstractSelection
@@ -85,5 +102,6 @@ include("kinds.jl")
 include("selection.jl")
 include("chip_tree.jl")
 include("domains.jl")
+include("activities.jl")
 
 end # module Tree

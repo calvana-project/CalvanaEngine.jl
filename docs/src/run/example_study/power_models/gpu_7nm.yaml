@@ -1,0 +1,12 @@
+# One named set of a power model's parameters: each part names its formula after `type:`.
+dynamic: {type: cmos_dynamic}
+static:
+  type: exponential_static
+  icc: 2.0e4
+  vexp: 1.0
+  vbase: 2.0
+  vnom: 0.8
+  vstep: 0.1
+  tbase: 2.0
+  tnom: 318.0
+  tstep: 20.0

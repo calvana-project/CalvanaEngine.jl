@@ -4,7 +4,7 @@
 """
     Grammar
 
-The words the two documents spend on structure, as `Symbol`s, grouped by where they appear.
+The words the documents spend on structure, as `Symbol`s, grouped by where they appear.
 
 Each group is a `NamedTuple` whose field names are roles and whose values are spellings, in
 the order the format writes them: `Grammar.PLACEMENT.target` is the word `:of`. A reader
@@ -27,6 +27,15 @@ holding YAML `String` keys converts at its own boundary, for example with
 | [`COUPLING`](@ref) | an entry of a *Layer*'s `vertical_coupling:` |
 | [`SITE`](@ref) | a *Site* |
 | [`PLACEMENT`](@ref) | the *Handle* form of a *Site*'s `origin:` |
+| [`POWER_MODEL_DOCUMENT`](@ref) | a *Power model document*'s top level |
+| [`MODEL`](@ref) | a model's entry in a document, beyond its type's parameters |
+| [`SCENARIO`](@ref) | a *Scenario*'s top level |
+| [`SCENARIO_ITEM`](@ref) | an item of its `workloads:` |
+| [`STREAM`](@ref) | the settings of an *Activity* under an item's `activities:`, those of its *Stream* |
+| [`WORKLOAD_DOCUMENT`](@ref) | a *Workload file* |
+| [`VALUE_TABLE`](@ref) | a *Value table*'s file |
+| [`SAMPLE`](@ref) | a sample in a library's samples file |
+| [`DATA_COLUMN`](@ref), [`LABEL_COLUMNS`](@ref) | a data file's header, beyond a value's fields |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Grammar.isreserved`, or import it
 by name.
@@ -38,10 +47,18 @@ module Grammar
 # the file to it.
 
 # --- the chip document ------------------------------------------------------------------
-public DOCUMENT, VOCABULARY, MATERIAL, STACK_LAYER, INTERFACE, NODE, DOMAIN, SELECTION, ROOT
+public DOCUMENT, VOCABULARY, MATERIAL, STACK_LAYER, INTERFACE, NODE, DOMAIN, LIST, SELECTION
+public ROOT
 
 # --- the floorplan document -------------------------------------------------------------
 public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, COUPLING, SITE, PLACEMENT
+
+# --- the power model document -----------------------------------------------------------
+public POWER_MODEL_DOCUMENT, MODEL
+
+# --- the scenario and its files ---------------------------------------------------------
+public SCENARIO, SCENARIO_ITEM, STREAM, WORKLOAD_DOCUMENT, VALUE_TABLE, SAMPLE, DATA_COLUMN
+public LABEL_COLUMNS
 
 # --- reserved words ---------------------------------------------------------------------
 public RESERVED_WORDS, isreserved
@@ -59,6 +76,8 @@ const DOCUMENT = (
     stack=:stack,
     voltage_domains=:voltage_domains,
     clock_domains=:clock_domains,
+    power_models=:power_models,
+    activities=:activities,
     tree=:tree,
     overrides=:overrides,
 )
@@ -69,8 +88,8 @@ const DOCUMENT = (
 The keys of a *Chip document*'s `vocabulary:` section, by role.
 
 `strict` and `warn_conflicts` are flags; `kinds` lists the tree's *Kinds* outermost first;
-the others each declare the names one *Attribute* may take. The two *Domain* keys are
-spelled as the sections that define the *Domains*' members.
+the others each declare the names one *Attribute* may take. The *Domain* keys are spelled
+as the sections that define the *Domains*' members.
 """
 const VOCABULARY = (
     strict=:strict,
@@ -79,7 +98,8 @@ const VOCABULARY = (
     voltage_domains=DOCUMENT.voltage_domains,
     clock_domains=DOCUMENT.clock_domains,
     classes=:classes,
-    power_models=:power_models,
+    power_models=DOCUMENT.power_models,
+    activities=DOCUMENT.activities,
 )
 
 """
@@ -133,6 +153,14 @@ The keys of a *Domain* definition, by role: its *Selection* entries, and whether
 match no *Node*.
 """
 const DOMAIN = (matching=:matching, allow_empty=:allow_empty)
+
+"""
+    LIST
+
+The key of an *Attribute* list written as a mapping, by role: `add`, whose list adds to what
+the *Node* inherits; a list written bare replaces it.
+"""
+const LIST = (add=:add,)
 
 """
     SELECTION
@@ -220,6 +248,111 @@ displacement.
 """
 const PLACEMENT = (handle=:handle, target=:of, target_handle=:at, offset=:offset)
 
+"""
+    POWER_MODEL_DOCUMENT
+
+The top-level keys of a *Power model document*, by role, in the order the writer emits them:
+the dynamic model and the static model.
+"""
+const POWER_MODEL_DOCUMENT = (dynamic=:dynamic, static=:static)
+
+"""
+    MODEL
+
+The key a model's entry names its type by, in a *Power model document*: every other key of
+the entry is one of that type's parameters.
+"""
+const MODEL = (type=:type,)
+
+"""
+    SCENARIO
+
+The top-level keys of a *Scenario*, by role: the run's settings, which are keywords of the
+workload stage, then the default value table and the workloads that run.
+"""
+const SCENARIO = (
+    until=:until,
+    record=:record,
+    seed=:seed,
+    at_end=:at_end,
+    multiclock=:multiclock,
+    values=:values,
+    workloads=:workloads,
+)
+
+"""
+    SCENARIO_ITEM
+
+The keys of one item of a *Scenario*'s `workloads:`, by role: its *Workload file*, the value
+table replacing the default, the workload's own seed, and the *Activities* it feeds, each with
+the settings of its *Stream*.
+"""
+const SCENARIO_ITEM = (
+    workload=:workload,
+    values=SCENARIO.values,
+    seed=SCENARIO.seed,
+    activities=DOCUMENT.activities,
+)
+
+"""
+    STREAM
+
+The settings an *Activity* is given under a *Scenario* item's `activities:`, which are its
+*Stream*'s, by role: the *Sequence* it reads, what it does at
+its end, how its *Entries* on several clock domains run, and its idle value, a label or the value's
+fields.
+"""
+const STREAM = (
+    sequence=:sequence, at_end=SCENARIO.at_end, multiclock=SCENARIO.multiclock, idle=:idle
+)
+
+"""
+    WORKLOAD_DOCUMENT
+
+The keys of a *Workload file*, by role: its kind, by its key, the kind's parameters, and its
+data, one file or *Sequence* names mapped to files.
+"""
+const WORKLOAD_DOCUMENT = (type=MODEL.type, parameters=:parameters, data=:data)
+
+"""
+    VALUE_TABLE
+
+The key of a *Value table*'s file: each *Label*'s value.
+"""
+const VALUE_TABLE = (values=SCENARIO.values,)
+
+"""
+    SAMPLE
+
+The keys of one sample in a library's samples file, by role: its *Label*, how much it asks
+for, cycles or seconds, and its weight.
+"""
+const SAMPLE = (label=:label, cycles=:cycles, seconds=:seconds, weight=:weight)
+
+"""
+    DATA_COLUMN
+
+The columns a data file's header may name beside a value's fields, by role: what a trace's
+row asks for, a kernel's operations and bytes, and the *Labels*, one or, for a roofline's
+kernels apart, one for each side.
+"""
+const DATA_COLUMN = (
+    seconds=SAMPLE.seconds,
+    cycles=SAMPLE.cycles,
+    ops=:ops,
+    bytes=:bytes,
+    label=SAMPLE.label,
+    compute=:compute,
+    memory=:memory,
+)
+
+"""
+    LABEL_COLUMNS
+
+The columns of a data file whose cells are *Labels*; every other cell is a number.
+"""
+const LABEL_COLUMNS = (DATA_COLUMN.label, DATA_COLUMN.compute, DATA_COLUMN.memory)
+
 # The floorplan is a separate document, so its words are not keys on a node. But a reader of
 # both should not have to hold two meanings for one word, and a kind named `from` would give
 # it one. Only these two are reserved: widening the set would take away kind names that
@@ -249,6 +382,7 @@ const RESERVED_WORDS = Set{Symbol}(
         INTERFACE,
         NODE,
         DOMAIN,
+        LIST,
         SELECTION,
         (ROOT,),
         _RESERVED_FLOORPLAN_WORDS,

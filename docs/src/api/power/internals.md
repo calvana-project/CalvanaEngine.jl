@@ -5,10 +5,10 @@ CurrentModule = CalvanaEngine
 # Power — internals
 
 The internal helpers of the power setup: how the *Channels* are numbered and gathered, and
-what `power` warns about or refuses.
+what `build_power` warns about or refuses.
 
 ```@autodocs
 Modules = [Main.CalvanaEngine.Power]
 Public = false
-Pages = ["power/activity.jl", "power/chip_power.jl", "power/power_setup.jl"]
+Pages = ["power/activity.jl", "power/chip_power.jl", "power/power_setup.jl", "power/power_model_document.jl"]
 ```

@@ -22,10 +22,14 @@ import ...Utilities: _as_written
 # kind; do not treat them as part of the user surface when changing them.
 
 # --- typed symbols ----------------------------------------------------------------------
-public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModelType
+public AbstractTypedSymbol, VoltageDomain, ClockDomain, Class, PowerModelType, ActivityName
+
+# --- lists of typed symbols -------------------------------------------------------------
+public ActivityList
 
 # --- attributes -------------------------------------------------------------------------
 public ATTRIBUTE_TYPES, attribute_keys, attribute_type, isattribute, validate_attribute!
+public name_type
 
 # --- the vocabulary ---------------------------------------------------------------------
 public ChipVocabulary, declare!, declared_symbols, isdeclared, resolve!
@@ -104,6 +108,76 @@ struct PowerModelType <: AbstractTypedSymbol
 end
 
 """
+    ActivityName(name::Symbol)
+
+An *Activity*: an input of the power models, which a workload feeds. The type of the names
+in an `activity` *Attribute*'s [`ActivityList`](@ref).
+"""
+struct ActivityName <: AbstractTypedSymbol
+    "The *Activity*'s name."
+    name::Symbol
+end
+
+"""
+    ActivityList(names; add=false, context="")
+
+The value of an `activity` *Attribute*: the *Activities* a *Node* runs, a set.
+
+- **`names`** are [`ActivityName`](@ref)s or plain names. They are kept sorted and each
+  once: a name given twice is kept once, with a warning naming it, opening with `context`
+  where it is not empty.
+- **`add`** says what the list does to what the *Node* inherits: `false`, it replaces it;
+  `true`, it adds to it.
+
+Read the two from the fields `names` and `add`. Two lists are equal when their names and
+`add` are.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Vocabulary: ActivityList
+
+julia> list = ActivityList([:IO, :COMPUTE]; add=true);
+
+julia> [activity.name for activity in list.names], list.add
+([:COMPUTE, :IO], true)
+```
+"""
+struct ActivityList
+    "The *Activities*, sorted, each once."
+    names::Vector{ActivityName}
+    "Whether the list adds to what the *Node* inherits, rather than replacing it."
+    add::Bool
+
+    # Canonicalises: the names are a set, so they are sorted and each kept once, which `==`
+    # and the writer rely on. A repeat is a defined resolution, so it warns and carries on.
+    function ActivityList(
+        names::Vector{ActivityName}, add::Bool; context::AbstractString=""
+    )
+        unique_names = sort!(unique(names); by=name -> name.name)
+        repeated = sort!(unique(n.name for n in names if count(==(n), names) > 1))
+        isempty(repeated) || @warn _in(
+            context,
+            "the activity list names " *
+            join(("`:$(n)`" for n in repeated), ", ") *
+            " more than once; it is kept once",
+        )
+        return new(unique_names, add)
+    end
+end
+
+function ActivityList(names::AbstractVector; add::Bool=false, context::AbstractString="")
+    activities = ActivityName[
+        name isa ActivityName ? name : ActivityName(Symbol(name)) for name in names
+    ]
+    return ActivityList(activities, add; context)
+end
+
+Base.:(==)(a::ActivityList, b::ActivityList) = a.names == b.names && a.add == b.add
+function Base.hash(list::ActivityList, h::UInt)
+    return hash(list.add, hash(list.names, hash(:ActivityList, h)))
+end
+
+"""
     ATTRIBUTE_TYPES
 
 The engine's *Attribute* namespace: every *Attribute* key, and the type its value must take.
@@ -116,6 +190,7 @@ Keys are not declarable. An unrecognised key is an error, not a new *Attribute*.
 | `clock_domain` | [`ClockDomain`](@ref) | the clock this *Node* is on; beats *Domain* membership |
 | `class` | [`Class`](@ref) | what the *Node* is: core, cache, phy |
 | `power_model` | [`PowerModelType`](@ref) | the power model to evaluate the *Node* with |
+| `activity` | [`ActivityList`](@ref) | the *Activities* the *Node* runs, replacing or adding to those it inherits |
 
 # Examples
 ```jldoctest
@@ -128,11 +203,21 @@ const ATTRIBUTE_TYPES = Dict{Symbol,Type}(
     :clock_domain => ClockDomain,
     :class => Class,
     :power_model => PowerModelType,
+    :activity => ActivityList,
 )
 
-# Every symbol type a vocabulary declares is the value type of an attribute, so the types are
+"""
+    name_type(T::Type) -> Type{<:AbstractTypedSymbol}
+
+Return the type of the names an *Attribute* value of type `T` holds: `T` itself for a
+*Typed symbol*, [`ActivityName`](@ref) for an [`ActivityList`](@ref).
+"""
+name_type(::Type{T}) where {T<:AbstractTypedSymbol} = T
+name_type(::Type{ActivityList}) = ActivityName
+
+# Every symbol type a vocabulary declares is the name type of an attribute, so the types are
 # read off `ATTRIBUTE_TYPES` rather than listed a second time. A declared name that is not an
-# attribute value would break that, and would need its own list.
+# attribute's would break that, and would need its own list.
 
 """
     isattribute(key::Symbol) -> Bool
@@ -186,7 +271,7 @@ end
 
 function ChipVocabulary(; strict::Bool=true, warn_conflicts::Bool=true)
     symbols = Dict{DataType,Set{Symbol}}(
-        T => Set{Symbol}() for T in values(ATTRIBUTE_TYPES)
+        name_type(T) => Set{Symbol}() for T in values(ATTRIBUTE_TYPES)
     )
     return ChipVocabulary(strict, warn_conflicts, symbols)
 end
@@ -226,8 +311,10 @@ end
 
 """
     declared_symbols(vocabulary, T::Type{<:AbstractTypedSymbol}) -> Vector{Symbol}
+    declared_symbols(catalog, T::Type{<:AbstractTypedSymbol}) -> Vector{Symbol}
 
-Return the names declared as type `T`, sorted, as a fresh vector.
+Return the names declared as type `T`, sorted, as a fresh vector: by a chip's `vocabulary`,
+or by the chip a `catalog` was compiled with, whose codes number them in that order.
 """
 function declared_symbols(
     vocabulary::ChipVocabulary, ::Type{T}
@@ -350,6 +437,24 @@ function attribute_type(key::Symbol; context::AbstractString="")
 end
 
 """
+    _resolve_value!(vocabulary, value, context) -> Nothing
+
+Resolve every name `value` holds against `vocabulary`: a *Typed symbol* itself, or each name
+of an [`ActivityList`](@ref).
+"""
+function _resolve_value!(vocabulary::ChipVocabulary, value::AbstractTypedSymbol, context)
+    resolve!(vocabulary, typeof(value), value.name; context)
+    return nothing
+end
+
+function _resolve_value!(vocabulary::ChipVocabulary, list::ActivityList, context)
+    for activity in list.names
+        resolve!(vocabulary, ActivityName, activity.name; context)
+    end
+    return nothing
+end
+
+"""
     validate_attribute!(vocabulary, key::Symbol, value; context="") -> value
 
 Validate that `value` is a legal value for the *Attribute* `key`, and return it.
@@ -377,7 +482,7 @@ function validate_attribute!(
             ),
         )
     end
-    resolve!(vocabulary, typeof(value)::Type{<:AbstractTypedSymbol}, value.name; context)
+    _resolve_value!(vocabulary, value, context)
     return value
 end
 
@@ -428,5 +533,9 @@ _render(names) = isempty(names) ? "none" : join(("`:$(n)`" for n in names), ", "
 # A *Typed symbol* is written by its name, `:core`, rather than as the `Class(:core)` it is
 # held as.
 _as_written(value::AbstractTypedSymbol) = ":$(value.name)"
+function _as_written(list::ActivityList)
+    names = "[" * join((":$(activity.name)" for activity in list.names), ", ") * "]"
+    return list.add ? "add $(names)" : names
+end
 
 end # module Vocabulary

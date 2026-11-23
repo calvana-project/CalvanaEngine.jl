@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary())
+    build_thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary())
         -> @NamedTuple{A, B_power, B_boundary, capacity}
 
 Return the continuous thermal model of `chip`,
@@ -38,15 +38,19 @@ Throws `ArgumentError`:
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Thermal: thermal
+julia> using CalvanaEngine.Thermal: build_thermal
 
 julia> description = parse_config(\"\"\"
+       vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
        materials:
          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
        stack:
          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       voltage_domains: {VDD: "**"}
+       clock_domains: {CLK: "**"}
+       power_models: {default: "**"}
        tree: [{block: CORE}]
        \"\"\");
 
@@ -58,9 +62,9 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
        \"\"\");
 
-julia> (; chip) = compile(description, floorplan);
+julia> (; chip) = compile_chip(description, floorplan);
 
-julia> (; A, B_power, B_boundary) = thermal(chip);
+julia> (; A, B_power, B_boundary) = build_thermal(chip);
 
 julia> size(A), size(B_power), size(B_boundary)
 ((4, 4), (4, 5), (4, 1))
@@ -75,7 +79,9 @@ julia> round.(x; digits=6)
  25.0
 ```
 """
-function thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary())
+function build_thermal(
+    chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary()
+)
     tiles = _tiles(chip)
     Γ = _conductance_matrix(conductance, chip, tiles)
     n, N = nstates(chip), ntiles(chip)

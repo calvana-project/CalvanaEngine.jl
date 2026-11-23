@@ -5,33 +5,44 @@
     DOMAIN_ATTRIBUTES
 
 The *Attribute* key that carries each *Domain* type: `VoltageDomain => :voltage_domain`,
-`ClockDomain => :clock_domain`.
+`ClockDomain => :clock_domain`, `PowerModelType => :power_model`.
 
 Keyed by the type itself, so look one up as `DOMAIN_ATTRIBUTES[VoltageDomain]`. Setting that
 *Attribute* on a *Node* is what overrides membership; see [`domain_of`](@ref).
 """
 const DOMAIN_ATTRIBUTES = Dict{Type,Symbol}(
-    VoltageDomain => :voltage_domain, ClockDomain => :clock_domain
+    VoltageDomain => :voltage_domain,
+    ClockDomain => :clock_domain,
+    PowerModelType => :power_model,
 )
 
-# Adding a domain type means a method here, an entry in `DOMAIN_ATTRIBUTES`, and a field on
-# `ChipTree`.
+"""
+    DOMAIN_TYPES
+
+The *Domain* types, in the order every *Domain* is checked: `VoltageDomain`, `ClockDomain`,
+`PowerModelType`. A *Leaf* compiled into a chip has a value of each.
+"""
+const DOMAIN_TYPES = (VoltageDomain, ClockDomain, PowerModelType)
+
+# Adding a domain type means a method here and of `_property_table`, an entry in
+# `DOMAIN_ATTRIBUTES` and in `DOMAIN_TYPES`, and two fields on `ChipTree`.
 """
     _domain_table(tree::ChipTree, ::Type{T}) -> Dict{Symbol,DomainDefinition}
 
 Return `tree`'s table of definitions for *Domain* type `T`, keyed by *Domain* name.
 
 The table is the tree's own, so writing to it defines or replaces a *Domain*. Throws
-`ArgumentError` naming `VoltageDomain` and `ClockDomain` for any other `T`.
+`ArgumentError` naming the *Domain* types for any other `T`.
 """
 _domain_table(tree::ChipTree, ::Type{VoltageDomain}) = tree.voltage_domains
 _domain_table(tree::ChipTree, ::Type{ClockDomain}) = tree.clock_domains
+_domain_table(tree::ChipTree, ::Type{PowerModelType}) = tree.power_models
 
 function _domain_table(::ChipTree, ::Type{T}) where {T<:AbstractTypedSymbol}
     return throw(
         ArgumentError(
-            "`$(_as_written(T))` is not a domain type; membership is defined for `VoltageDomain` and" *
-            " `ClockDomain` only",
+            "`$(_as_written(T))` is not a domain type; membership is defined for " *
+            "`VoltageDomain`, `ClockDomain` and `PowerModelType` only",
         ),
     )
 end
@@ -41,16 +52,16 @@ end
 
 Define the members of the *Domain* `name` of type `T` as the *Nodes* `selection` matches.
 
-`T` is [`VoltageDomain`](@ref) or [`ClockDomain`](@ref), and `selection` is an
-[`AbstractSelection`](@ref) or a pattern string. The definition is stored on `tree`,
-replacing any definition of the same name and type. With `allow_empty=true` the *Selection*
-is allowed to match no *Node*; otherwise [`domain_members`](@ref) and
+`T` is [`VoltageDomain`](@ref), [`ClockDomain`](@ref) or [`PowerModelType`](@ref), and
+`selection` is an [`AbstractSelection`](@ref) or a pattern string. The definition is stored
+on `tree`, replacing any definition of the same name and type. With `allow_empty=true` the
+*Selection* is allowed to match no *Node*; otherwise [`domain_members`](@ref) and
 [`validate_tree`](@ref) throw for it.
 
 `name` is resolved against the tree's *Vocabulary* here rather than at first use: a strict
 *Vocabulary* throws `ArgumentError` for an undeclared *Domain* at this call, and a
-non-strict one declares it here and warns. Throws `ArgumentError` naming the two *Domain*
-types if `T` is neither of them. Nothing is stored when either check fails.
+non-strict one declares it here and warns. Throws `ArgumentError` naming the *Domain* types
+if `T` is none of them. Nothing is stored when either check fails.
 
 # Examples
 ```jldoctest
@@ -105,7 +116,7 @@ different *Domain* still appears here, because the *Selection* did match it.
 
 Throws `ArgumentError`:
 
-- naming the two *Domain* types if `T` is neither of them;
+- naming the *Domain* types if `T` is none of them;
 - naming the defined *Domains* if `name` is not one of them;
 - naming `name` if the *Selection* matches nothing and the definition did not set
   `allow_empty`.
@@ -113,7 +124,19 @@ Throws `ArgumentError`:
 function domain_members(
     tree::ChipTree, ::Type{T}, name::Symbol
 ) where {T<:AbstractTypedSymbol}
-    table = _domain_table(tree, T)
+    return _rule_members(tree, _domain_table(tree, T), T, name, :define_domain!)
+end
+
+"""
+    _rule_members(tree, table, T, name::Symbol, definer::Symbol) -> Vector{Node}
+
+Return the *Nodes* the membership rule `name` in `table`, of type `T`, selects, in tree
+pre-order. Throws `ArgumentError` naming the rules defined where `name` is none, and naming
+`name` where it selects nothing and did not set `allow_empty`, pointing to `definer`.
+"""
+function _rule_members(
+    tree::ChipTree, table::AbstractDict, ::Type{T}, name::Symbol, definer::Symbol
+) where {T}
     definition = get(table, name, nothing)
     if definition === nothing
         throw(
@@ -137,7 +160,7 @@ function domain_members(
                 "the $(nameof(T)) `:$(name)` selects no node with" *
                 " `$(_describe(definition.selection))`; if that is intended, write" *
                 " `$(Grammar.DOMAIN.allow_empty): true` in its definition, or pass" *
-                " `allow_empty=true` to `define_domain!`",
+                " `allow_empty=true` to `$(definer)`",
             ),
         )
     return members
@@ -148,14 +171,14 @@ end
 
 Return the *Domain* of type `T` that `node` belongs to, or `nothing`.
 
-`T` is [`VoltageDomain`](@ref) or [`ClockDomain`](@ref), and `node` is a [`Node`](@ref), a
-[`NodePath`](@ref) or a *Path* string.
+`T` is [`VoltageDomain`](@ref), [`ClockDomain`](@ref) or [`PowerModelType`](@ref), and
+`node` is a [`Node`](@ref), a [`NodePath`](@ref) or a *Path* string.
 
-The *Node*'s resolved `voltage_domain` or `clock_domain` *Attribute* decides, whether set on
-the *Node* or inherited from an ancestor. Only when no such *Attribute* is in force do the
-*Domain* definitions matching the *Node* decide: membership fills in what the *Attribute*
-did not say and never overrules it. A disagreement between the two is not reported here;
-[`validate_tree`](@ref) reports it.
+The *Node*'s resolved `voltage_domain`, `clock_domain` or `power_model` *Attribute*
+decides, whether set on the *Node* or inherited from an ancestor. Only when no such
+*Attribute* is in force do the *Domain* definitions matching the *Node* decide: membership
+fills in what the *Attribute* did not say and never overrules it. A disagreement between the
+two is not reported here; [`validate_tree`](@ref) reports it.
 
 # Errors
 
@@ -165,7 +188,7 @@ Throws `ArgumentError`:
   the question;
 - naming the *Attribute*, the value and `node` when the *Attribute* holds something that is
   not a `T`;
-- naming the two *Domain* types when `T` is neither of them.
+- naming the *Domain* types when `T` is none of them.
 
 # Examples
 ```jldoctest
@@ -306,6 +329,185 @@ full rules.
 """
 clock_domain(tree::ChipTree, node) = domain_of(tree, ClockDomain, node)
 
+# --- properties -------------------------------------------------------------------------
+
+"""
+    _property_table(tree::ChipTree, T) -> Dict{Symbol,<:NamedTuple}
+
+Return `tree`'s table of properties for *Domain* type `T`, keyed by name, each a
+`NamedTuple` of the properties a name of that type carries.
+"""
+_property_table(tree::ChipTree, ::Type{VoltageDomain}) = tree.voltage_properties
+_property_table(tree::ChipTree, ::Type{ClockDomain}) = tree.clock_properties
+_property_table(tree::ChipTree, ::Type{PowerModelType}) = tree.power_model_properties
+
+function _property_table(::ChipTree, ::Type{T}) where {T<:AbstractTypedSymbol}
+    return throw(
+        ArgumentError(
+            "`$(_as_written(T))` is not a domain type; properties are kept for " *
+            "`VoltageDomain`, `ClockDomain` and `PowerModelType` only",
+        ),
+    )
+end
+
+"""
+    domain_properties(T) -> Tuple{Vararg{Symbol}}
+
+Return the properties a name of *Domain* type `T` carries: `(:nominal,)` for
+[`VoltageDomain`](@ref), its nominal voltage in V, and for [`ClockDomain`](@ref), its
+nominal frequency in Hz; `(:file,)` for [`PowerModelType`](@ref), the file its parameters
+are read from, a path as written.
+
+Throws `ArgumentError` naming the *Domain* types for any other `T`.
+"""
+domain_properties(::Type{VoltageDomain}) = (:nominal,)
+domain_properties(::Type{ClockDomain}) = (:nominal,)
+domain_properties(::Type{PowerModelType}) = (:file,)
+function domain_properties(::Type{T}) where {T<:AbstractTypedSymbol}
+    return throw(
+        ArgumentError(
+            "`$(_as_written(T))` is not a domain type; properties are kept for " *
+            "`VoltageDomain`, `ClockDomain` and `PowerModelType` only",
+        ),
+    )
+end
+
+"""
+    set_domain_property!(tree, T, name::Symbol; properties...) -> NamedTuple
+
+Give the *Domain* `name` of type `T` its properties, replacing any it had, and return them.
+A name's properties are kept apart from its membership: a *Domain* given to its *Nodes* by
+*Attribute* alone, with no membership rule, carries them too.
+
+`properties` are those [`domain_properties`](@ref)`(T)` names, every one of them:
+`nominal`, a finite number above `0`, for a voltage or a clock *Domain*; `file`, a path that
+is not empty, for a power model. A *Domain* given none has no properties, and its nominal
+value is unknown.
+
+`name` is resolved against the tree's *Vocabulary*, as [`define_domain!`](@ref) resolves
+it: a strict *Vocabulary* throws `ArgumentError` for an undeclared name, and a non-strict
+one declares it and warns.
+
+# Errors
+
+Throws `ArgumentError`, storing nothing:
+
+- naming the *Domain* types if `T` is none of them;
+- naming the properties of `T` where one is missing or another is given;
+- naming the *Domain* and the value where a `nominal` is not finite and above `0`;
+- naming the *Domain* where a `file` is empty;
+- for an undeclared `name` under a strict *Vocabulary*.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Tree: domain_property, set_domain_property!
+
+julia> vocabulary = ChipVocabulary();
+
+julia> declare!(vocabulary, ClockDomain, :CLK_CORE);
+
+julia> tree = ChipTree(vocabulary);
+
+julia> set_domain_property!(tree, ClockDomain, :CLK_CORE; nominal=2e9)
+(nominal = 2.0e9,)
+
+julia> domain_property(tree, ClockDomain, :CLK_CORE, :nominal)
+2.0e9
+
+julia> set_domain_property!(tree, ClockDomain, :CLK_CORE; file="clk.yaml")
+ERROR: ArgumentError: a ClockDomain carries the properties `nominal`; got `file`
+[...]
+```
+"""
+function set_domain_property!(
+    tree::ChipTree, ::Type{T}, name::Symbol; properties...
+) where {T<:AbstractTypedSymbol}
+    table = _property_table(tree, T)
+    expected = domain_properties(T)
+    given = Tuple(keys(properties))
+    Set(given) == Set(expected) || throw(
+        ArgumentError(
+            "a $(nameof(T)) carries the properties " *
+            join(("`$(k)`" for k in expected), ", ") *
+            "; got " *
+            (isempty(given) ? "none" : join(("`$(k)`" for k in given), ", ")),
+        ),
+    )
+    # Built field by field in the declared order, converted and checked before the name is
+    # resolved, so that a value refused leaves a non-strict vocabulary as it was.
+    value = valtype(table)(map(key -> properties[key], expected))
+    for key in expected
+        _check_property(Val(key), T, name, value[key])
+    end
+    resolve!(tree.vocabulary, T, name)
+    table[name] = value
+    return value
+end
+
+"""
+    _check_property(::Val{key}, T, name::Symbol, value) -> Nothing
+
+Throw `ArgumentError` where `value` cannot be the property `key` of the *Domain* `name` of
+type `T`, naming both. Each property has a method of its own.
+"""
+function _check_property(::Val{:nominal}, ::Type{T}, name::Symbol, value) where {T}
+    isfinite(value) && value > 0 && return nothing
+    unit = T === VoltageDomain ? "V" : "Hz"
+    return throw(
+        ArgumentError(
+            "the nominal value of the $(nameof(T)) `:$(name)` is $(value); give a finite " *
+            "number above 0, in $(unit), or none where it is unknown",
+        ),
+    )
+end
+
+# A parameter file is checked where it is read, which is where a missing or unreadable file
+# can be told apart; an empty path is the one thing wrong with the path alone.
+function _check_property(::Val{:file}, ::Type{T}, name::Symbol, value) where {T}
+    isempty(value) || return nothing
+    return throw(
+        ArgumentError(
+            "the file of the $(nameof(T)) `:$(name)` is an empty path; give the path of " *
+            "its power model document",
+        ),
+    )
+end
+
+"""
+    domain_property(tree, T, name::Symbol, key::Symbol)
+
+Return the property `key` of the *Domain* `name` of type `T`, or `nothing` where `name`
+was given no properties.
+
+Throws `ArgumentError` naming the *Domain* types if `T` is none of them, and naming the
+properties of `T` if `key` is not one of them.
+"""
+function domain_property(
+    tree::ChipTree, ::Type{T}, name::Symbol, key::Symbol
+) where {T<:AbstractTypedSymbol}
+    table = _property_table(tree, T)
+    key in domain_properties(T) || throw(
+        ArgumentError(
+            "a $(nameof(T)) carries the properties " *
+            join(("`$(k)`" for k in domain_properties(T)), ", ") *
+            "; `$(key)` is not one",
+        ),
+    )
+    properties = get(table, name, nothing)
+    return properties === nothing ? nothing : properties[key]
+end
+
+"""
+    power_model(tree, node) -> Union{PowerModelType,Nothing}
+
+Return `node`'s power model, or `nothing`.
+
+Equivalent to `domain_of(tree, PowerModelType, node)`. Note that the resolved `power_model`
+*Attribute* wins over *Domain* membership. See [`domain_of`](@ref) for the errors and the
+full rules.
+"""
+power_model(tree::ChipTree, node) = domain_of(tree, PowerModelType, node)
+
 """
     validate_tree(tree::ChipTree) -> ChipTree
 
@@ -313,9 +515,9 @@ Check every *Domain* definition and every *Node* of `tree`, and return `tree`.
 
 Throws `ArgumentError` on the first problem: a definition whose *Selection* matches no
 *Node* and did not set `allow_empty`, or a *Node* claimed by two definitions of the same
-*Domain* type with no *Attribute* to settle it. Voltage *Domains* are checked before clock
-*Domains* and definitions in name order within each, so the same tree always fails on the
-same problem.
+*Domain* type with no *Attribute* to settle it. Voltage *Domains* are checked first, then
+clock *Domains*, then power models, then the *Activities*' rules, and definitions in name
+order within each, so the same tree always fails on the same problem.
 
 It also warns about every *Node* whose *Domain* *Attribute* disagrees with the *Domains* its
 membership selects, once per *Node* and *Domain* type on every call, unless the tree's
@@ -324,7 +526,7 @@ disagreement, so without the warning it would pass unseen: an *Attribute* on a c
 overrides every membership rule for the whole subtree below it.
 """
 function validate_tree(tree::ChipTree)
-    for T in (VoltageDomain, ClockDomain)
+    for T in DOMAIN_TYPES
         for name in sort!(collect(keys(_domain_table(tree, T))))
             domain_members(tree, T, name)
         end
@@ -332,6 +534,9 @@ function validate_tree(tree::ChipTree)
             domain_of(tree, T, node)
             tree.vocabulary.warn_conflicts && _warn_domain_conflict(tree, T, node)
         end
+    end
+    for name in sort!(collect(keys(tree.activities)))
+        activity_members(tree, name)
     end
     return tree
 end

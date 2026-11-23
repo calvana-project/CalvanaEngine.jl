@@ -120,6 +120,16 @@ struct ChipTree
     voltage_domains::Dict{Symbol,DomainDefinition}
     "The clock *Domains*' membership rules, keyed by *Domain* name."
     clock_domains::Dict{Symbol,DomainDefinition}
+    "The power models' membership rules, keyed by power-model name."
+    power_models::Dict{Symbol,DomainDefinition}
+    "The *Activities*' membership rules, keyed by *Activity* name."
+    activities::Dict{Symbol,DomainDefinition}
+    "The voltage *Domains*' properties, keyed by *Domain* name: each one's `nominal`, in V."
+    voltage_properties::Dict{Symbol,@NamedTuple{nominal::Float64}}
+    "The clock *Domains*' properties, keyed by *Domain* name: each one's `nominal`, in Hz."
+    clock_properties::Dict{Symbol,@NamedTuple{nominal::Float64}}
+    "The power models' properties, keyed by power-model name: each one's parameter `file`."
+    power_model_properties::Dict{Symbol,@NamedTuple{file::String}}
 end
 
 function ChipTree(vocabulary::ChipVocabulary; kinds::KindTable=DEFAULT_KIND_TABLE)
@@ -129,6 +139,11 @@ function ChipTree(vocabulary::ChipVocabulary; kinds::KindTable=DEFAULT_KIND_TABL
         Node(Grammar.ROOT, ROOT_KIND),
         Dict{Symbol,DomainDefinition}(),
         Dict{Symbol,DomainDefinition}(),
+        Dict{Symbol,DomainDefinition}(),
+        Dict{Symbol,DomainDefinition}(),
+        Dict{Symbol,@NamedTuple{nominal::Float64}}(),
+        Dict{Symbol,@NamedTuple{nominal::Float64}}(),
+        Dict{Symbol,@NamedTuple{file::String}}(),
     )
 end
 
@@ -141,7 +156,11 @@ function Base.show(io::IO, tree::ChipTree)
         length(tree.voltage_domains),
         " voltage domains, ",
         length(tree.clock_domains),
-        " clock domains)",
+        " clock domains, ",
+        length(tree.power_models),
+        " power models, ",
+        length(tree.activities),
+        " activities)",
     )
     return nothing
 end
@@ -674,7 +693,12 @@ function Base.:(==)(a::ChipTree, b::ChipTree)
     a.kinds == b.kinds || return false
     a.root == b.root || return false
     a.voltage_domains == b.voltage_domains || return false
-    return a.clock_domains == b.clock_domains
+    a.clock_domains == b.clock_domains || return false
+    a.power_models == b.power_models || return false
+    a.activities == b.activities || return false
+    a.voltage_properties == b.voltage_properties || return false
+    a.clock_properties == b.clock_properties || return false
+    return a.power_model_properties == b.power_model_properties
 end
 
 """
@@ -692,5 +716,10 @@ function Base.hash(tree::ChipTree, h::UInt)
     h = hash(tree.kinds, h)
     h = hash(tree.root, h)
     h = hash(tree.voltage_domains, h)
-    return hash(tree.clock_domains, h)
+    h = hash(tree.clock_domains, h)
+    h = hash(tree.power_models, h)
+    h = hash(tree.activities, h)
+    h = hash(tree.voltage_properties, h)
+    h = hash(tree.clock_properties, h)
+    return hash(tree.power_model_properties, h)
 end

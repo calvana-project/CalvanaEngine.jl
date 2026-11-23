@@ -2,25 +2,27 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    ShapedGaussian(m, shape, D)
+    ShapedGaussian(; mean, bound, tightness)
 
-A distribution of values within `m ± D`, gathered around `m` as tightly as `shape` says: a
-normal of spread `D σ`, `σ = (1 − s) + 0.01 s` with `s = clamp(shape, 0, 1)`, cut at `±D`.
-`rand(rng, d)` draws one value.
+A distribution of values within `mean ± bound`, gathered around `mean` as tightly as
+`tightness` says: a normal of spread `|bound| σ`, `σ = (1 − t) + 0.01 t` with
+`t = clamp(tightness, 0, 1)`, cut at `±|bound|`. `rand(rng, d)` draws one value.
 
-- **`shape` 0** spreads values over `m ± D` as a normal of spread `D` cut at `±D`: a value at
-  either edge is `exp(-1/2)`, about 0.61, times as likely as one at `m`. **`shape` 1** gathers
-  them as a normal of spread `D/100`, two thirds of them within `D/100` of `m`.
-- **No value leaves `m ± D`**, whatever `shape`: `minimum(d)` is `m − |D|`, `maximum(d)`
-  `m + |D|`. `D = 0` gives `m`.
+- **`tightness` 0** spreads values over `mean ± bound` as a normal of spread `bound` cut at
+  `±bound`: a value at either edge is `exp(-1/2)`, about 0.61, times as likely as one at
+  `mean`. **`tightness` 1** gathers them as a normal of spread `bound/100`, two thirds of them
+  within `bound/100` of `mean`.
+- **No value leaves `mean ± bound`**, whatever `tightness`: `minimum(d)` is `mean − |bound|`,
+  `maximum(d)` `mean + |bound|`. `bound = 0` gives `mean`.
 - **The generator passed to `rand` draws every random number**, so a seeded one repeats the
   values.
 
-At `shape` 0 a value takes about 1.5 normal draws on average, and fewer as `shape` grows.
+At `tightness` 0 a value takes about 1.5 normal draws on average, and fewer as `tightness`
+grows.
 
 # Errors
 
-Throws `ArgumentError` where `m`, `shape` or `D` is `NaN`.
+Throws `ArgumentError` where `mean`, `bound` or `tightness` is `NaN`.
 
 # Examples
 ```jldoctest
@@ -30,50 +32,52 @@ julia> using Random: Xoshiro
 
 julia> rng = Xoshiro(1);
 
-julia> x = [rand(rng, ShapedGaussian(10.0, 0.0, 2.0)) for _ in 1:1000];
+julia> x = [rand(rng, ShapedGaussian(; mean=10.0, bound=2.0, tightness=0.0)) for _ in 1:1000];
 
 julia> all(v -> 8 <= v <= 12, x)
 true
 
-julia> isapprox(rand(Xoshiro(7), ShapedGaussian(10.0, 1.0, 2.0)), 10.0; atol=0.1)
+julia> d = ShapedGaussian(; mean=10.0, bound=2.0, tightness=1.0);
+
+julia> isapprox(rand(Xoshiro(7), d), 10.0; atol=0.1)
 true
 
-julia> minimum(ShapedGaussian(1e6, 0.5, -4e5))    # m − |D|
+julia> minimum(ShapedGaussian(; mean=1e6, bound=-4e5, tightness=0.5))    # mean − |bound|
 600000.0
 ```
 """
 struct ShapedGaussian
-    "The centre, `m`."
-    m::Float64
-    "The spread of the normal drawn from, `|D| σ`."
+    "The centre of the values, `mean`."
+    mean::Float64
+    "The spread of the normal drawn from, `|bound| σ`."
     spread::Float64
-    "The largest distance a value lies from `m`, `|D|`."
+    "The largest distance a value lies from `mean`, `|bound|`."
     bound::Float64
 
     # Validates its arguments, and stores the spread they give: the fields are not what a
-    # caller passes, so the default constructor taking the fields would be a trap.
-    function ShapedGaussian(m::Real, shape::Real, D::Real)
-        isnan(m) && throw(ArgumentError("a ShapedGaussian's `m` is NaN; give a number"))
-        (isnan(shape) || isnan(D)) && throw(
+    # caller passes, so the default constructor taking the fields would be a trap. Keywords
+    # only: three numbers of one type passed by position can be swapped with no error.
+    function ShapedGaussian(; mean::Real, bound::Real, tightness::Real)
+        (isnan(mean) || isnan(bound) || isnan(tightness)) && throw(
             ArgumentError(
-                "a ShapedGaussian's `shape` and `D` are $(shape) and $(D); give numbers, " *
-                "`shape` from 0 to 1",
+                "a ShapedGaussian's `mean`, `bound` and `tightness` are $(mean), $(bound) " *
+                "and $(tightness); give numbers, `tightness` from 0 to 1",
             ),
         )
-        s, bound = clamp(Float64(shape), 0.0, 1.0), abs(Float64(D))
-        return new(Float64(m), bound * ((1 - s) + 0.01 * s), bound)
+        t, b = clamp(Float64(tightness), 0.0, 1.0), abs(Float64(bound))
+        return new(Float64(mean), b * ((1 - t) + 0.01 * t), b)
     end
 end
 
-Base.minimum(d::ShapedGaussian) = d.m - d.bound
-Base.maximum(d::ShapedGaussian) = d.m + d.bound
+Base.minimum(d::ShapedGaussian) = d.mean - d.bound
+Base.maximum(d::ShapedGaussian) = d.mean + d.bound
 Base.eltype(::Type{ShapedGaussian}) = Float64
 
 function Random.rand(rng::AbstractRNG, sampler::SamplerTrivial{ShapedGaussian})
     d = sampler[]
-    iszero(d.bound) && return d.m
+    iszero(d.bound) && return d.mean
     while true
         x = d.spread * randn(rng)
-        abs(x) <= d.bound && return d.m + x
+        abs(x) <= d.bound && return d.mean + x
     end
 end
