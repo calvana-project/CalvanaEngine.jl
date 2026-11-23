@@ -106,7 +106,7 @@ function build_power(chip::CompiledChip, models::AbstractVector)
     # whose model draws no static power has none: its row of the map is empty, which reads
     # as 0.
     static_tiles = sort!(
-        [
+        Int[
             t for t in 1:N if
             !iszero(model_code[t]) && !(models[model_code[t]].static isa NoStatic)
         ];
@@ -173,7 +173,9 @@ Return the *Drives* of `chip` whose power model, in `models`, has a dynamic part
 `NoDynamic`: the dynamic *Channels*, in order.
 """
 function _dynamic_drives(chip::CompiledChip, models::AbstractVector)
-    return [
+    # Typed: where the compiler proves the filter false for every model, an untyped
+    # comprehension would be a `Vector{Union{}}`.
+    return Int[
         d for (d, code) in enumerate(drives(chip).power_model) if
         !(models[code].dynamic isa NoDynamic)
     ]

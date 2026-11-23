@@ -365,6 +365,25 @@ end
         @test build_power(chip, align(catalog, PowerModelType, shipped)) isa ChipPower
     end
 
+    @testset "a library of one concrete model type with no leakage, or no switching, builds" begin
+        # One model for both names makes the models' vector concretely typed, where the
+        # compiler can prove a family absent from every model.
+        no_leakage = PowerModel(library[:cmos].dynamic, NoStatic())
+        cool = build_power(
+            chip,
+            align(catalog, PowerModelType, Dict(:cmos => no_leakage, :dram => no_leakage)),
+        )
+        @test isempty(cool.s) && !isempty(cool.p)
+        no_switching = PowerModel(NoDynamic(), library[:cmos].static)
+        idle = build_power(
+            chip,
+            align(
+                catalog, PowerModelType, Dict(:cmos => no_switching, :dram => no_switching)
+            ),
+        )
+        @test isempty(idle.p) && !isempty(idle.s)
+    end
+
     @testset "a ChipPower holds the chip it was built for" begin
         @test build_power(chip, align(catalog, PowerModelType, library)).chip === chip
     end
