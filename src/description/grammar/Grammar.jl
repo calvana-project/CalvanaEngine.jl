@@ -299,7 +299,8 @@ const SCENARIO_ITEM = (
 
 The settings an *Activity* is given under a *Scenario* item's `activities:`, which are its
 *Stream*'s, by role: the *Sequence* it reads, what it does at
-its end, how its *Entries* on several clock domains run, and its idle value's label.
+its end, how its *Entries* on several clock domains run, and its idle value, a label or the value's
+fields.
 """
 const STREAM = (
     sequence=:sequence, at_end=SCENARIO.at_end, multiclock=SCENARIO.multiclock, idle=:idle

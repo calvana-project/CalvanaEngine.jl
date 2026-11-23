@@ -80,7 +80,8 @@ and where:
 - a data file has a column its kind does not take, or lacks one it needs, holds no row
   where one is needed, or mixes *Labels* and values across a trace's files; or a row of a
   trace asks for neither `seconds` nor `cycles`, or for a negative or `NaN` amount;
-- a *Label* has no value, or *Labels* are written and no value table is named;
+- a *Label* has no value, or *Labels* are written and no value table is named; or an idle
+  value written as fields has one the type lacks, or lacks one it needs;
 - an *Activity* names a *Sequence* its workload lacks, or names none where the workload has
   several, or names one of a library or of a workload of one; or one side of a roofline's
   kernels apart feeds no *Activity*.

@@ -64,7 +64,9 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
         @test only(read("QUIET").activities).settings == (idle=:QUIET,)
         @test only(read("{pact: 0.1, ceq: 1.0e-10}").activities).settings ==
             (idle=(ceq=1.0e-10, pact=0.1),)
+        @test only(read("{}").activities).settings == (idle=NamedTuple(),)
         @test_throws "must be a number" read("{ceq: fast}")
+        @test_throws "not a number" read("{ceq: true}")
     end
 
     @testset "a scenario's wrong keys, missing files and values of the wrong kind are refused" begin

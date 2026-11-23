@@ -325,7 +325,7 @@ met by `align` and `workload` name a *Stream* by its *Activity*'s code, the name
 
 | When | Checked |
 |---|---|
-| reading the files | each file's keys and values; that every path names a file; each data file's columns and cells; the *Sequence* names against the workload's; every *Label* against its table, and every table field against the type its *Activities* read |
+| reading the files | each file's keys and values; that every path names a file; each data file's columns and cells; the *Sequence* names against the workload's; every *Label* against its table, and every table field and every idle value written as fields against the type its *Activities* read |
 | `align` | that every *Activity* is fed once at most |
 | `workload` | that every *Activity* driving dynamic power is fed and has an idle value; the run's settings, and each *Activity*'s `at_end` and `multiclock`, against its clock domains |
 | the run | that no *Stream* repeats faster than a step can resolve |

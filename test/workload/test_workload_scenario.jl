@@ -4,7 +4,7 @@
 # Uses the chip, `_workload_power`, `_Switch` and `_dry_run_on` of `workload_setup.jl`.
 include("workload_setup.jl")
 
-using CalvanaEngine.Power: CMOSActivity, NoDynamic, RooflineActivity
+using CalvanaEngine.Power: CMOSActivity, NoDynamic, RooflineActivity, RooflineDynamic
 using CalvanaEngine.Workload:
     Cycles,
     Roofline,
@@ -274,6 +274,15 @@ const _TABLE =
             """,
             "d.yaml" => "type: trace\ndata: d.csv\n",
             "d.csv" => "seconds,ceq,pact\n0.002,1.0e-9,0.1\n",
+            "mix.yaml" => """
+            values: v.yaml
+            workloads:
+              - workload: d.yaml
+                activities:
+                  COMPUTE: {idle: QUIET}
+                  MEMORY: {idle: {ceq: 1.0e-10, pact: 0.1}}
+            """,
+            "v.yaml" => _TABLE,
             "word.yaml" => """
             workloads:
               - workload: d.yaml
@@ -283,9 +292,32 @@ const _TABLE =
         )
         s = load_scenario(joinpath(folder, "s.yaml"), catalog, models)
         @test last(only(s.workloads)) == [:MEMORY => (sequence=1, idle=quiet)]
+        # The form is chosen for each Activity: a Label under a table, and fields beside it.
+        mixed = load_scenario(joinpath(folder, "mix.yaml"), catalog, models)
+        @test last(only(mixed.workloads)) ==
+            [:COMPUTE => (sequence=1, idle=quiet), :MEMORY => (sequence=1, idle=quiet)]
         @test_throws "neither the item nor the scenario names a `values:` table" load_scenario(
             joinpath(folder, "word.yaml"), catalog, models
         )
+    end
+
+    @testset "an idle value written as fields is built as the type its Activity's models read" begin
+        # The chip's three models made `RooflineDynamic`: the item's type is a RooflineActivity.
+        document = replace(_WORKLOAD_CHIP, "power_model: cmos" => "power_model: lite")
+        roofline = _workload_power(RooflineDynamic(); document)
+        folder = _study(
+            "s.yaml" => """
+            workloads:
+              - workload: d.yaml
+                activities:
+                  MEMORY: {idle: {ceq: 1.0e-10, knee: 5.0e9}}
+            """,
+            "d.yaml" => "type: trace\ndata: d.csv\n",
+            "d.csv" => "seconds,ceq\n0.002,1.0e-9\n",
+        )
+        s = load_scenario(joinpath(folder, "s.yaml"), roofline.catalog, roofline.models)
+        @test last(only(s.workloads)) ==
+            [:MEMORY => (sequence=1, idle=RooflineActivity(; ceq=1e-10, knee=5e9))]
     end
 
     @testset "an item feeding Activities that drive no dynamic power is left out" begin

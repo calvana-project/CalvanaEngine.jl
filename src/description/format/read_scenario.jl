@@ -24,8 +24,8 @@ Read the *Scenario* in the file at `path` into its plain form:
   `values` is `nothing` where the scenario, or the item, writes none.
 - **`workloads:` is a list of items**, a lone item read as a list of one. An item's *Activities*
   are sorted by name; each holds the *Sequence* its *Stream* reads, or `nothing`, and its
-  *Stream*'s other settings as written, the idle value as its *Label*, or as its fields, a
-  `NamedTuple` of numbers, where the scenario writes it as a mapping.
+  *Stream*'s other settings as written, the idle value as its *Label*, or, where the scenario
+  writes it as a mapping, as its fields, a `NamedTuple` of `Float64`s sorted by name.
 
 # Errors
 
