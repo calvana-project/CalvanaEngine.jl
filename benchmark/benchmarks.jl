@@ -22,7 +22,7 @@ using CalvanaEngine.Power:
     CMOSActivity,
     dynamic_channels,
     dynamic_power!,
-    power,
+    build_power,
     power_model_library,
     static_power!,
     static_voltage!
@@ -102,7 +102,7 @@ function power_chip(n)
         """)
     (; chip, catalog) = compile_chip(description, floorplan)
     models = align(catalog, PowerModelType, power_model_library())
-    chip_power = power(chip, models)
+    chip_power = build_power(chip, models)
     by_activity = [    # COMPUTE, IO, MEMORY, by code
         CMOSActivity(1e-9, 0.01, 0.1),
         CMOSActivity(2e-10, 0.0, 0.01),
@@ -132,7 +132,7 @@ function steady_workload(on)
     idle = CMOSActivity(0.0, 0.0, 0.0)
     trace = TraceData([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams]; idle)
     workloads = resolve_workload_streams(on.catalog, [trace => streams])
-    return workload(on.chip, on.models, workloads; record=false)
+    return build_workload(on.chip, on.models, workloads; record=false)
 end
 
 """
@@ -158,7 +158,7 @@ function phased_workload(on; labelled=false)
         TraceData([[d => table[k] for (d, k) in phases] for _ in streams]; idle)
     end
     workloads = resolve_workload_streams(on.catalog, [trace => streams])
-    return workload(
+    return build_workload(
         on.chip, on.models, workloads; at_end=:restart, until=:limit, record=false
     )
 end
@@ -192,7 +192,7 @@ function stochastic_workload(on)
     ]
     w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2], idle=CMOSActivity(0.0, 0.0, 0.0))
     workloads = resolve_workload_streams(on.catalog, [w => streams])
-    return workload(on.chip, on.models, workloads; record=false, seed=1)
+    return build_workload(on.chip, on.models, workloads; record=false, seed=1)
 end
 
 # Each case is a call with its layout built in, made once when this file is loaded, so that

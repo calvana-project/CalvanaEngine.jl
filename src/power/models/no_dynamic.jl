@@ -6,7 +6,7 @@
 
 The dynamic model of a power model that draws no dynamic power: every *Channel*'s is `0`,
 whatever its voltage, frequency and *Activity*. It reads [`NoActivity`](@ref) values, and
-[`power`](@ref) does not warn about *Tiles* using it that no *Activity* drives.
+[`build_power`](@ref) does not warn about *Tiles* using it that no *Activity* drives.
 
 # Examples
 ```jldoctest

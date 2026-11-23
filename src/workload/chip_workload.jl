@@ -158,7 +158,7 @@ end
 """
     ChipWorkload
 
-The workloads of a chip, set up by [`workload`](@ref) for one chip's power: each workload
+The workloads of a chip, set up by [`build_workload`](@ref) for one chip's power: each workload
 model built for its *Entries*, the state of each *Entry*'s current *Quantum*, the routes from
 *Entries* to the power models' dynamic *Channels*, the buffers, the account of progress and the
 history, held together so that they stay consistent with each other. Advance it with
@@ -209,7 +209,7 @@ activity_values(wl_manager::ChipWorkload) = wl_manager.values
 """
     report(wl_manager::ChipWorkload) -> Tuple
 
-Return each workload's live account, in the order [`workload`](@ref) was given them, as the
+Return each workload's live account, in the order [`build_workload`](@ref) was given them, as the
 latest [`next_input!`](@ref) left it and readable while the run goes on: a `NamedTuple` with,
 for each *Entry*, the work of its current event,
 
@@ -231,7 +231,7 @@ end
 """
     history(wl_manager::ChipWorkload) -> Tuple
 
-Return each workload's history, in the order [`workload`](@ref) was given them: a
+Return each workload's history, in the order [`build_workload`](@ref) was given them: a
 `NamedTuple` of `Vector`s, one row per (event, *Entry*), with the columns
 
 - **`event`**, the number of the call that wrote the row, from 1, and **`entry`**, the *Entry*'s
@@ -255,7 +255,7 @@ history(wl_manager::ChipWorkload) = map(b -> b.history, wl_manager.bound)
 """
     entries(wl_manager::ChipWorkload) -> Tuple
 
-Return what each workload's *Entries* are, in the order [`workload`](@ref) was given them: a
+Return what each workload's *Entries* are, in the order [`build_workload`](@ref) was given them: a
 `NamedTuple` of `Vector`s, one row per *Entry*, in the order [`history`](@ref) numbers them,
 with the columns **`stream`**, its *Stream*'s code, **`clock`**, its clock domain code, and
 **`nominal_frequency`**, in Hz, `NaN` where it is not known. A table, as the history is. Read

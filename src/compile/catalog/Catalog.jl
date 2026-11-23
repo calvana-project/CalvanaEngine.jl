@@ -14,8 +14,9 @@ The names of a compiled chip: which *Tiles* a *Path*, a *Layer*, a domain, a cla
 | `compiled_catalog.jl` | [`CompiledCatalog`](@ref), and the questions asked of it: [`tiles`](@ref), [`leafpath`](@ref), [`layername`](@ref), and each *Tile*'s domains and *Activities* |
 | `align.jl` | [`align`](@ref), which puts what a caller holds by name in the order of the codes |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Catalog.tiles`, or import it by
-name.
+Nothing here is exported by the module; `using CalvanaEngine` gives [`align_power_models`](@ref)
+and [`resolve_workload_streams`](@ref). Qualify another name as `CalvanaEngine.Catalog.tiles`, or
+import it by name.
 """
 module Catalog
 

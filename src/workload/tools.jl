@@ -5,7 +5,7 @@
     validate_workload_model(w, nstreams::Integer=1) -> w
 
 Check that `w`, a workload model or what one is built from, joins the workload model
-interface [`workload`](@ref) relies on, and return `w`: build it for `nstreams` sequences,
+interface [`build_workload`](@ref) relies on, and return `w`: build it for `nstreams` sequences,
 each read by two *Entries*, and call each of its methods once, on a setup made up for the purpose. It checks the interface, not the model: that each method exists,
 takes what the manager passes, and returns what the manager reads. Whether the values are
 right is for the model's tests.
@@ -105,20 +105,20 @@ end
 Run workloads with no power computed, for `steps` steps of `dt` s or until the run ends as
 `until` says, and return the run as a [`ChipWorkload`](@ref) holding its [`history`](@ref).
 
-- **On a chip**, every workload of `workloads` runs as [`workload`](@ref) sets it up with
+- **On a chip**, every workload of `workloads` runs as [`build_workload`](@ref) sets it up with
   `chip` and `power_models_by_code`, and `until` counts across all of them:
-  [`workload`](@ref) without the power. Each *Stream* runs on the clock domains of its
+  [`build_workload`](@ref) without the power. Each *Stream* runs on the clock domains of its
   *Activity*'s dynamic *Channels*, and each *Entry*'s nominal frequency is its clock
   domain's.
 - **With no chip**, the one workload `w` runs its *Streams* `streams`, each a code or a code
-  and its settings, `1 => (at_end = :restart,)`, as `workload` is given them once aligned;
+  and its settings, `1 => (at_end = :restart,)`, as `build_workload` is given them once aligned;
   `clocks` gives each the clock domain codes it runs on, at its place, so `[[1, 2], [1]]`
   puts the first on two clocks and the second on one. `nominal_frequency` holds each clock
   domain's nominal frequency, in Hz, by code, `NaN` or left out where it is not known.
 
 `F` holds each clock domain's frequency, in Hz, by code, held for the whole run; no voltage is
 asked for, since no power is computed and a model is told none. `multiclock`, `at_end`,
-`until` and `seed` are as `workload` takes them, the run also ending after `steps`.
+`until` and `seed` are as `build_workload` takes them, the run also ending after `steps`.
 
 For writing and checking a workload, for running a scenario's workloads without power, and
 for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
@@ -128,7 +128,7 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 - `ArgumentError` where `dt` is not finite and above 0.
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
-- On a chip, `ArgumentError` as `workload` throws, except that no *Activity* needs a
+- On a chip, `ArgumentError` as `build_workload` throws, except that no *Activity* needs a
   workload; and where `F` gives no frequency for a clock domain a *Stream* runs on, naming
   the *Stream* and the code.
 - With no chip, `ArgumentError` where a *Stream* is listed twice, or its code is not a
@@ -352,7 +352,7 @@ end
     as_trace(wl_manager::ChipWorkload) -> Tuple
 
 Return the *Quanta* the run `wl_manager` recorded was given, as traces, one
-[`TraceData`](@ref) per workload, in the order [`workload`](@ref) was given them, each with
+[`TraceData`](@ref) per workload, in the order [`build_workload`](@ref) was given them, each with
 one sequence per *Stream*: each value with its requirement, as its model gave them in each
 sequence's first repetition, barriers included (see [`Quantum`](@ref)). A trace's idle value
 is its *Streams*', where they share one, and none otherwise.
@@ -382,7 +382,7 @@ end
     frozen_trace(wl_manager::ChipWorkload, dt::Real) -> Tuple
 
 Return the steps the run `wl_manager` recorded wrote, as traces, one [`TraceData`](@ref) per
-workload, in the order [`workload`](@ref) was given them, each with one sequence per
+workload, in the order [`build_workload`](@ref) was given them, each with one sequence per
 *Stream*: one phase of [`Seconds`](@ref) per event, the values held for its `steps_held`
 steps of `dt`, in s. A trace's idle value is its *Streams*', where they share one, and none
 otherwise.

@@ -5,7 +5,7 @@ CurrentModule = CalvanaEngine
 # Power — internals
 
 The internal helpers of the power setup: how the *Channels* are numbered and gathered, and
-what `power` warns about or refuses.
+what `build_power` warns about or refuses.
 
 ```@autodocs
 Modules = [Main.CalvanaEngine.Power]

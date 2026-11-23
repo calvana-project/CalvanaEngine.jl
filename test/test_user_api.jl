@@ -12,7 +12,7 @@ using CalvanaEngine.Power:
     PowerModel,
     dynamic_power!,
     load_power_models,
-    power,
+    build_power,
     power_model_library
 using CalvanaEngine.Workload:
     TraceData, activity_values, history, load_scenario, next_input!, workload
@@ -123,13 +123,13 @@ end
         library = merge(power_model_library(), load_power_models(description, folder))
         models = align(catalog, PowerModelType, library)
         scenario = load_scenario(scenario_file, catalog, models)
-        wl_manager = workload(
+        wl_manager = build_workload(
             chip,
             models,
             resolve_workload_streams(catalog, scenario.workloads);
             scenario.settings...,
         )
-        chip_power = power(chip, models)
+        chip_power = build_power(chip, models)
 
         @test keys(setup) == (
             :description,

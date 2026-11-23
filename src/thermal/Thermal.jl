@@ -5,19 +5,19 @@
     Thermal
 
 Turns a [`CompiledChip`](@ref CalvanaEngine.Compile.CompiledChip) into its continuous thermal
-model, `ẋ = A x + B_power P + B_boundary T_b`: [`thermal`](@ref) builds it, through a
+model, `ẋ = A x + B_power P + B_boundary T_b`: [`build_thermal`](@ref) builds it, through a
 conductance model that a caller may replace, and [`time_constants`](@ref) reads how fast it
 moves. Nothing here discretizes the model or computes power.
 
 | File | Holds |
 |---|---|
 | `model/model_arguments.jl` | what a conductance model is passed for each place two *Tiles* meet, read from the chip and converted to SI |
-| `model/thermal_model.jl` | [`thermal`](@ref), and the conductance matrix it is cut from |
+| `model/thermal_model.jl` | [`build_thermal`](@ref), and the conductance matrix it is cut from |
 | `model/time_constants.jl` | [`time_constants`](@ref) |
 | `conductance/` | the submodule [`Conductance`](@ref CalvanaEngine.Thermal.Conductance): what a conductance model is, and the models the engine ships |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Thermal.thermal`, or import it by
-name.
+Nothing here is exported by the module; `using CalvanaEngine` gives [`build_thermal`](@ref). Qualify
+another name as `CalvanaEngine.Thermal.time_constants`, or import it by name.
 """
 module Thermal
 
@@ -49,7 +49,7 @@ include("model/thermal_model.jl")
 include("model/time_constants.jl")
 
 # --- the model -------------------------------------------------------------------------------
-public thermal, time_constants
+public build_thermal, time_constants
 
 # --- conductance models ----------------------------------------------------------------------
 public Conductance

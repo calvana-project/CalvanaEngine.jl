@@ -12,7 +12,7 @@ within one, serves each at its *Entry*'s frequency, cuts them at control instant
 barriers, and counts the progress.
 
 What a caller writes, without a chip, is a value a model is built from, such as a
-[`TraceData`](@ref) or a [`SampleLibrary`](@ref), which [`workload`](@ref) builds the model
+[`TraceData`](@ref) or a [`SampleLibrary`](@ref), which [`build_workload`](@ref) builds the model
 from by [`instantiate`](@ref CalvanaEngine.Power.instantiate); a model that needs nothing of
 its *Entries* is its own, as the example below.
 
@@ -33,7 +33,7 @@ A value a model is built from, for a model that is not its own, adds methods of:
 - [`instantiate`](@ref CalvanaEngine.Power.instantiate)`(w, setup)`, a function of `Power`,
   which returns the model built for the *Entries* `setup` describes;
 - [`activity_type`](@ref CalvanaEngine.Power.activity_type)`(w)`, the same type as the built
-  model's, which [`workload`](@ref) reads before it builds anything;
+  model's, which [`build_workload`](@ref) reads before it builds anything;
 - optionally [`idle_activity`](@ref)`(w)`, the default idle value, read there too.
 
 Add the methods to the functions of their modules, by `import` or by qualifying them: a

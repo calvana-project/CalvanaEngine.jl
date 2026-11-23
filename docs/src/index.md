@@ -11,8 +11,10 @@ index of its names; the search box finds any name.
 
 ## [Running the examples](@id running-the-examples)
 
-`CalvanaEngine` exports only the chip document's entry points and `load_setup`, so most names
-are reached through their module. The examples in these pages run after these lines, pasted
+`CalvanaEngine` exports the two types a chip document is read into, the functions that read the
+documents and a run's files (`load_*`), and the stages that set a run up (`compile_chip`,
+`align_power_models`, `resolve_workload_streams`, `build_*`) with `power_model_library`, so most
+other names are reached through their module. The examples in these pages run after these lines, pasted
 once into a session; an example's own `using` lines add what is particular to it.
 
 ```julia

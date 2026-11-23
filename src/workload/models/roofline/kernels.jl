@@ -12,7 +12,7 @@
 A roofline workload of one *Stream* of kernels, for one kind of chip: each kernel a piece of
 work of so many operations over so many bytes, bound by the clock or by memory, whichever is
 slower. It is not itself a workload model: [`instantiate`](@ref CalvanaEngine.Power.instantiate)
-builds a [`TraceReplay`](@ref) from it for one chip's *Entries*, which [`workload`](@ref) does
+builds a [`TraceReplay`](@ref) from it for one chip's *Entries*, which [`build_workload`](@ref) does
 for each one it is given. `TraceData(w)` gives the trace it replays.
 
 - **`per_cycle`** is the operations the chip does a cycle at its peak, and **`bandwidth`** its
@@ -40,7 +40,7 @@ kernel of `0` operations over `b > 0` bytes, is bound by memory at any frequency
 then asks for two kinds. A kernel of `0` operations over `0` bytes is served at once.
 
 Like any trace asking for more than [`Seconds`](@ref), a roofline workload needs a nominal
-frequency for each *Entry* (see [`workload`](@ref)).
+frequency for each *Entry* (see [`build_workload`](@ref)).
 
 # Errors
 
@@ -50,7 +50,7 @@ Throws `ArgumentError`, naming the number and the kernel, where:
 - a kernel's value is a label and no `table` is given, or is a value and a `table` is given;
 - `table` has no value for some of the kernels' labels, naming every one;
 - a kernel's `ops` or `bytes` is not finite and `0` or more. A kernel never lasts for ever:
-  a *Stream* that repeats or holds its kernels says so with `at_end` (see [`workload`](@ref)).
+  a *Stream* that repeats or holds its kernels says so with `at_end` (see [`build_workload`](@ref)).
 
 # Examples
 Four operations a cycle and 10 GB/s; a kernel of 4 × 10⁶ operations over 8 × 10⁶ bytes, whose

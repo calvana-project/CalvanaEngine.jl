@@ -5,7 +5,7 @@
     Workload
 
 What writes the *Activity* values a chip's power reads: workload models, and
-[`workload`](@ref), which sets up the workloads of a chip's power for a simulation to advance.
+[`build_workload`](@ref), which sets up the workloads of a chip's power for a simulation to advance.
 A workload holds, or draws, one or more *Sequences* of *Quanta*. Each *Activity* it feeds
 reads one, through one *Entry* per clock domain, and the manager turns their *Quanta* into each
 step's values at the frequencies and voltages the simulation runs at: the *Activity*'s
@@ -18,7 +18,7 @@ step's values at the frequencies and voltages the simulation runs at: the *Activ
 | `quantum.jl` | [`Quantum`](@ref), a *Quantum* that carries what it waits for before it starts, and [`AllOf`](@ref) and [`AnyOf`](@ref), the conditions it combines |
 | `chip_workload.jl` | [`ChipWorkload`](@ref), a chip's workloads set up, its call [`next_input!`](@ref), when the run ends, [`reset!`](@ref), and what it is read through: [`activity_values`](@ref), [`report`](@ref), [`history`](@ref), [`entries`](@ref) |
 | `stepping.jl` | how the manager turns every model's *Quanta* into steps: mixing, waiting and ending within a step |
-| `workload_setup.jl` | [`workload`](@ref), which builds the *Entries* from the chip and checks that every *Activity* driving a dynamic *Channel* is run by a workload that writes what its power models read |
+| `workload_setup.jl` | [`build_workload`](@ref), which builds the *Entries* from the chip and checks that every *Activity* driving a dynamic *Channel* is run by a workload that writes what its power models read |
 | `tools.jl` | [`validate_workload_model`](@ref), which checks a model's interface, [`dry_run`](@ref), which runs workloads with no power computed, and [`as_trace`](@ref) and [`frozen_trace`](@ref), which turn a run into traces, of its *Quanta* and of its steps |
 | `sampling.jl` | [`ShapedGaussian`](@ref), a distribution of values within a range, gathered around its centre as tightly as asked |
 | `value_table.jl` | how a workload's labels are given their values by a table: [`ValueTable`](@ref), a trace's labels coded once, and the checks of labels |
@@ -28,8 +28,9 @@ step's values at the frequencies and voltages the simulation runs at: the *Activ
 | `trace_file.jl` | [`save_trace`](@ref), a trace written as a *Workload file* and its CSV data files, for a scenario to replay |
 | `models/roofline/` | the roofline, an add-on built on the interface any model uses: [`Roofline`](@ref), a kind of requirement bound by the clock up to a [`knee`](@ref) and by memory above it, and [`RooflineKernels`](@ref), kernels written as a trace, as one piece or with the core and its memory apart; its power is [`RooflineDynamic`](@ref CalvanaEngine.Power.RooflineDynamic), in `Power` |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Workload.workload`, or import it by
-name.
+Nothing here is exported by the module; `using CalvanaEngine` gives [`build_workload`](@ref) and
+[`load_scenario`](@ref). Qualify another name as `CalvanaEngine.Workload.TraceData`, or import
+it by name.
 """
 module Workload
 
@@ -91,7 +92,7 @@ position in it. `setup` holds:
   numbered in the order it was given them;
 - **`stream`**, each *Entry*'s sequence number, in the order of the *Entries*: several
   *Entries* may read one sequence, of one *Stream* on several clocks or of several *Streams*
-  (`sequence` in [`workload`](@ref)), each at its own pace;
+  (`sequence` in [`build_workload`](@ref)), each at its own pace;
 - **`seed`**, a `UInt64` of `w`'s own, from which a workload that draws builds its generators.
 
 Nothing else of the chip reaches a model: which *Stream* an *Entry* feeds, its clock, nominal
@@ -109,8 +110,15 @@ public default_report, idle_activity
 public AbstractRequirement, Seconds, Cycles, amount, service_rate
 
 # --- the stage and its manager --------------------------------------------------------------
-public workload,
-    ChipWorkload, next_input!, reset!, activity_values, report, history, entries
+public build_workload,
+    build_workload_models,
+    ChipWorkload,
+    next_input!,
+    reset!,
+    activity_values,
+    report,
+    history,
+    entries
 
 # --- writing and checking a workload ---------------------------------------------------------
 public validate_workload_model, dry_run, as_trace, frozen_trace

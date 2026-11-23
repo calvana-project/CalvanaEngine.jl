@@ -18,7 +18,7 @@ end
 """
     ChipPower
 
-A chip's power, set up by [`power`](@ref) for one compiled chip: its dynamic and static
+A chip's power, set up by [`build_power`](@ref) for one compiled chip: its dynamic and static
 *Channels*, the maps from *Channels* to *Tiles*, its power models built for its *Channels*,
 and every buffer the step functions write into. Evaluate it with
 [`dynamic_power!`](@ref), [`static_voltage!`](@ref) and [`static_power!`](@ref), which allocate

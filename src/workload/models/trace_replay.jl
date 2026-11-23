@@ -8,10 +8,10 @@
 
 A trace, for any chip: one or more sequences of *Quanta*, each *Quantum* an *Activity* value
 or a label standing for one, how much it asks for and, where it has one, its barrier, each
-sequence read by the *Streams* that name it (`sequence` in [`workload`](@ref)). It is not
+sequence read by the *Streams* that name it (`sequence` in [`build_workload`](@ref)). It is not
 itself a workload model:
 [`instantiate`](@ref CalvanaEngine.Power.instantiate) builds a [`TraceReplay`](@ref) from it for
-one chip's *Entries*, which [`workload`](@ref) does for each trace it is given.
+one chip's *Entries*, which [`build_workload`](@ref) does for each trace it is given.
 
 - **`streams`** holds each sequence in one of three forms. As phases, each a duration
   in s and the values it holds, `[0.002 => a, 0.0005 => b, …]`, which last the same at any
@@ -45,7 +45,7 @@ themselves, or the labels coded as integers and the table they are read from.
 
 The progress of its *Quanta* of anything but [`Seconds`](@ref) is measured at each *Entry*'s
 nominal frequency, and is `NaN` for [`Cycles`](@ref) where none is given (see
-[`workload`](@ref)).
+[`build_workload`](@ref)).
 
 # Errors
 

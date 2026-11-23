@@ -6,7 +6,7 @@
     time_constants(A::AbstractMatrix, capacity::AbstractVector) -> Vector{Float64}
 
 Return the time constants of a thermal model, in seconds, one for each state, slowest
-first: the `NamedTuple` [`thermal`](@ref) returns, or its `A` and `capacity`.
+first: the `NamedTuple` [`build_thermal`](@ref) returns, or its `A` and `capacity`.
 
 The slowest is how long the chip takes to settle; the fastest bounds the time step a
 simulation may take. A group of states whose heat reaches no *Boundary Tile* has an
@@ -47,7 +47,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip) = compile_chip(description, floorplan);
 
-julia> round.(time_constants(thermal(chip)); sigdigits=4)
+julia> round.(time_constants(build_thermal(chip)); sigdigits=4)
 1-element Vector{Float64}:
  0.005328
 ```

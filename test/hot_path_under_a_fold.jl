@@ -27,7 +27,7 @@ using CalvanaEngine.Power:
     add_power_model!,
     dynamic_power!,
     models,
-    power,
+    build_power,
     power_model_library,
     static_power!,
     static_voltage!
@@ -44,7 +44,7 @@ using CalvanaEngine.Workload:
     TraceData,
     activity_values,
     next_input!,
-    workload
+    build_workload
 
 # Two voltage domains and two clock domains, and a block under each kind of power model:
 # CORE_0 and CORE_1 under the CMOS model, on the two clocks; ACCEL under the roofline model;
@@ -153,11 +153,11 @@ end
 
 A call of `next_input!` on the workload of `workloads`, pairs of a workload and the names of
 the *Streams* it runs, set up on the chip whose blocks run them with `settings` passed to
-`workload`, one step a call.
+`build_workload`, one step a call.
 """
 function workload_call(workloads; settings...)
     on = built(reduce(vcat, [last(pair) for pair in workloads]))
-    wl_manager = workload(
+    wl_manager = build_workload(
         on.chip,
         on.models,
         resolve_workload_streams(on.catalog, workloads);
@@ -206,7 +206,7 @@ function cases()
     library = SampleLibrary(samples(:cycles, :cycles); mix=[1 => 0.8, 2 => 0.2], idle=QUIET)
     kernel = (ops=4e6, bytes=8e6)
     on = built([:CORE, :ACCEL])
-    both = power(on.chip, on.models)
+    both = build_power(on.chip, on.models)
     T = fill(330.0, ntiles(on.chip))
     static = models(both)[1].static
     n = length(static.scale)    # the static model's *Channels*
@@ -236,7 +236,7 @@ function cases()
         # The chip's power steps, CMOS and roofline *Channels* together.
         "dynamic_power!, the chip" =>
             let values = activity_values(
-                    workload(
+                    build_workload(
                         on.chip,
                         on.models,
                         resolve_workload_streams(

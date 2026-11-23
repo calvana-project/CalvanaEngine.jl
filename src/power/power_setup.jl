@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    power(chip::CompiledChip, models::AbstractVector) -> ChipPower
+    build_power(chip::CompiledChip, models::AbstractVector) -> ChipPower
 
 Set up `chip`'s power, once, for the step functions [`dynamic_power!`](@ref) and
 [`static_power!`](@ref) to evaluate at every step, and return it as a [`ChipPower`](@ref).
@@ -70,7 +70,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> chip_power = power(chip, align_power_models(catalog, power_model_library()))
+julia> chip_power = build_power(chip, align_power_models(catalog, power_model_library()))
 ChipPower: 1 dynamic and 4 static Channels, 1 power model
 
 julia> dynamic_channels(chip_power)
@@ -83,7 +83,7 @@ julia> dynamic_power!(chip_power, [0.8], [2e9], values)    # the whole core, in 
  1.2800000000000002
 ```
 """
-function power(chip::CompiledChip, models::AbstractVector)
+function build_power(chip::CompiledChip, models::AbstractVector)
     # `models` has no default, such as the engine's library: a default would have to be
     # aligned for this chip, which turns names into codes, and a stage after compile takes
     # numbers only; the names are turned into numbers before the call, on the catalog's side,
@@ -153,10 +153,10 @@ end
     dynamic_channels(chip::CompiledChip, models::AbstractVector) ->
     @NamedTuple{activity::Vector{Int},voltage::Vector{Int},clock::Vector{Int},model::Vector{Int}}
 
-Return the dynamic *Channels* [`power`](@ref)`(chip, models)` sets up, as `dynamic_channels`
+Return the dynamic *Channels* [`build_power`](@ref)`(chip, models)` sets up, as `dynamic_channels`
 returns them from the [`ChipPower`](@ref) it makes, without making it: what a stage that
-feeds `power`'s *Channels*, such as the workload's, lays its values out by. `models` is as
-`power` takes it.
+feeds `build_power`'s *Channels*, such as the workload's, lays its values out by. `models` is as
+`build_power` takes it.
 
 Throws `ArgumentError` where `models` was aligned for another compiled chip.
 """

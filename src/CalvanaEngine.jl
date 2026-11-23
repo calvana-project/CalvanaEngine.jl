@@ -21,17 +21,24 @@ The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEng
 
 A chip is described in two YAML documents. The *Chip document* is read with
 [`load_config`](@ref), which returns a [`ChipDescription`](@ref) holding the *Vocabulary*,
-the [`ChipTree`](@ref) and the *Stack*; `load_config`, `ChipDescription` and `ChipTree` are
-exported. The *Floorplan*
-is read with [`load_floorplan`](@ref). This module also publishes the other types a document
-is read into and the functions that read and write both documents; every other name is
-reached through its submodule, by qualifying it or importing it by name.
+the [`ChipTree`](@ref) and the *Stack*; the *Floorplan* is read with
+[`load_floorplan`](@ref). This module exports two kinds of names, by the verb they start with:
 
-A run is set up from the chip document, the *Floorplan* and the *Scenario* with
-[`load_setup`](@ref), the fourth exported name.
+- **`load_*`** read a document or a run's files: `load_config`, `load_floorplan`,
+  `load_power_models`, `load_scenario`, and `load_setup`, which reads the three files of a run
+  and sets it up with the calls below;
+- **`build_*`** set up what a run steps, from a compiled chip: `build_power`, `build_workload`
+  and `build_thermal`;
+- the two calls between names and numbers, `compile_chip` and, for what the stages take by code,
+  `align_power_models` and `resolve_workload_streams`;
+- `ChipDescription`, `ChipTree` and `power_model_library`, the engine's own power models.
+
+This module also publishes the other types a document is read into and the functions that read
+and write both documents; every other name is reached through its submodule, by qualifying it or
+importing it by name.
 
 ```julia
-using CalvanaEngine        # ChipDescription, ChipTree, load_config, load_setup
+using CalvanaEngine        # the names above
 
 description = load_config("chip.yaml")
 CalvanaEngine.Tree.voltage_domain(description.tree, "SOCKET_0/CCD_0/CORE_0")
@@ -75,8 +82,9 @@ using .Description.Format:
 using .Vocabulary: PowerModelType
 using .Compile: compile_chip
 using .Catalog: align, align_power_models, resolve_workload_streams
-using .Power: PowerModel, load_power_models, power, power_model_library
-using .Workload: load_scenario, workload
+using .Power: PowerModel, load_power_models, build_power, power_model_library
+using .Thermal: build_thermal
+using .Workload: load_scenario, build_workload
 
 include("user_api.jl")
 
@@ -88,6 +96,9 @@ export load_config, load_floorplan, load_power_models, load_scenario, load_setup
 
 # --- the stages that turn documents into what a run is set up from ----------------------
 export align_power_models, compile_chip, resolve_workload_streams
+
+# --- the stages that build what a run steps ----------------------------------------------
+export build_power, build_thermal, build_workload
 
 # --- the models the engine ships ---------------------------------------------------------
 export power_model_library

@@ -43,7 +43,7 @@ what each document means; this one says what you hold in Julia: which value each
                     └── a conductance model: PathToBoundary() unless one is passed
 ```
 
-- **`thermal` reads only the `CompiledChip`**: each *Tile*'s *Region*, *Layer* and vertical
+- **`build_thermal` reads only the `CompiledChip`**: each *Tile*'s *Region*, *Layer* and vertical
   coupling, each *Layer*'s and *Interface*'s thickness and *Material*, and the edges of
   `lateral(chip)` and `vertical(chip)`. It never sees a name.
 - **A conductance model turns each edge into a conductance.** It is passed the edge and its two
@@ -70,8 +70,8 @@ The walk through at the end of this page builds one.
  once, for the thermal model:  dynamic_map(chip_power), static_map(chip_power)   Tiles × Channels
 ```
 
-- **`power` takes numbers only**, as `thermal` does: the chip and the models already in code
-  order. The names are turned into numbers before the call, through the catalog, and `power`
+- **`build_power` takes numbers only**, as `build_thermal` does: the chip and the models already in code
+  order. The names are turned into numbers before the call, through the catalog, and `build_power`
   refuses models aligned for another compile of the chip.
 - **The *Activities* are the chip's.** The chip document gives *Leaves* their *Activities*,
   and compile records which *Tiles* run each,
@@ -118,7 +118,7 @@ The walk through at the end of this page builds one.
   [`resolve_workload_streams`](@ref CalvanaEngine.Compile.Catalog.resolve_workload_streams)`(catalog, pairs)` turns
   the names into codes, refusing one the chip does not declare or one listed twice; inside
   the stage a *Stream* is its *Activity*'s code.
-  [`workload`](@ref CalvanaEngine.Workload.workload) takes the chip, the power models by code
+  [`build_workload`](@ref CalvanaEngine.Workload.build_workload) takes the chip, the power models by code
   and the aligned pairs, and refuses an *Activity* that drives dynamic *Channels* and no
   workload runs. Given the `catalog` it was compiled with, which it reads for names alone,
   it writes an error as `IO (Activity 2)`; without it, as `Activity 2`.
@@ -166,8 +166,8 @@ The walk through at the end of this page builds one.
   allocates nothing.
 - **A workload is written without a chip** and its model built for one by
   `instantiate(w, setup)`, given its *Entries* in numbers;
-  `instantiate(chip, power_models_by_code, workloads)` builds every one by hand, the models
-  `workload` steps. What is written is not itself a model: a
+  `build_workload_models(chip, power_models_by_code, workloads)` builds every one by hand, the models
+  `build_workload` steps. What is written is not itself a model: a
   [`TraceData`](@ref CalvanaEngine.Workload.TraceData) becomes a
   [`TraceReplay`](@ref CalvanaEngine.Workload.TraceReplay), a
   [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) a
@@ -212,9 +212,9 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Activity* | its code, an `Int`, a column of `activity_map(chip)`; its name, an `ActivityName` | `activities(catalog, tile)`, `tiles(catalog, ActivityName(:COMPUTE))`; its values, an `AbstractActivity` per dynamic *Channel* | the chip document |
 | *Drive* | an `Int`, a column of `drive_map(chip)` | `drives(chip)`, the codes of its *Activity*, domains and power model | `compile_chip` |
 | *Stream* | its *Activity*'s code, an `Int` | by its *Activity*'s name in `resolve_workload_streams(catalog, [w => [:COMPUTE]])`, coded after; an *Entry*'s `stream` in `entries(wl_manager)` | the workload, from the *Sequence* its settings name |
-| *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl_manager)`; its *Stream* and clock in `entries(wl_manager)` | `workload` |
+| *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl_manager)`; its *Stream* and clock in `entries(wl_manager)` | `build_workload` |
 | *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` or `value => Seconds(t)` | what `next_quantum!(w, e)` returns | the workload model |
-| *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
+| *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `build_power` |
 
 Each module's docstring opens with a table of its files and what each holds; start from
 [`CalvanaEngine`](@ref), whose table lists the modules.
@@ -322,7 +322,7 @@ AARegion(AARect(8.0, 1.0, 10.0, 4.0))
 
 julia> using CalvanaEngine.Thermal: thermal
 
-julia> (; A, B_power, B_boundary) = thermal(chip);
+julia> (; A, B_power, B_boundary) = build_thermal(chip);
 
 julia> size(A), size(B_power), size(B_boundary)
 ((5, 5), (5, 6), (5, 1))

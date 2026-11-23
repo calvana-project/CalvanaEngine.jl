@@ -18,7 +18,7 @@ using CalvanaEngine.Power:
     dynamic_channels,
     dynamic_power!,
     instantiate,
-    power
+    build_power
 using CalvanaEngine.Workload:
     AbstractWorkloadModel,
     SampleLibrary,
@@ -33,7 +33,8 @@ using CalvanaEngine.Workload:
     next_input!,
     report,
     reset!,
-    workload
+    build_workload,
+    build_workload_models
 using Test
 
 # CORE_0 and CORE_1 share a voltage domain and run on two clocks; CORE_2 is on a voltage
@@ -193,7 +194,7 @@ function _workload_power(lite=CMOSDynamic(); nominal=nothing, document=_WORKLOAD
         :cmos => PowerModel(CMOSDynamic(), leakage), :lite => PowerModel(lite, leakage)
     )
     models = align(catalog, PowerModelType, library)
-    return (; chip, catalog, models, chip_power=power(chip, models))
+    return (; chip, catalog, models, chip_power=build_power(chip, models))
 end
 
 """The *Streams* of `pairs`, by name, aligned for the chip of `fixture`."""
@@ -201,7 +202,7 @@ _streams(fixture, pairs) = resolve_workload_streams(fixture.catalog, pairs)
 
 """The workloads `pairs`, *Streams* by name, set up on the chip of `fixture`."""
 function _workload_on(fixture, pairs; kw...)
-    return workload(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
+    return build_workload(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
 end
 
 """The workloads `pairs`, *Streams* by name, run on the chip of `fixture` with no power."""
@@ -211,7 +212,9 @@ end
 
 """The workloads `pairs`, *Streams* by name, built by hand for `fixture`'s chip."""
 function _instantiate_on(fixture, pairs; kw...)
-    return instantiate(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
+    return build_workload_models(
+        fixture.chip, fixture.models, _streams(fixture, pairs); kw...
+    )
 end
 
 # Three values whose `ceq` reads as a share of the range: busy 1, half 0.4, quiet 0. A step's

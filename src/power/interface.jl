@@ -221,7 +221,7 @@ function model_parameters end
 A power model: a dynamic model and a static model, evaluated together for the *Tiles* a
 *Node* naming the model covers. Read the two from the fields `dynamic` and `static`. In a
 library, each half is a model or what [`instantiate`](@ref) builds one from, such as an
-[`ExponentialStaticLaw`](@ref); [`power`](@ref) builds both for the chip.
+[`ExponentialStaticLaw`](@ref); [`build_power`](@ref) builds both for the chip.
 
 # Examples
 ```jldoctest

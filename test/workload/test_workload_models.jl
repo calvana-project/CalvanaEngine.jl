@@ -32,7 +32,7 @@ using CalvanaEngine.Workload:
     rewind!,
     service_rate,
     validate_workload_model,
-    workload
+    build_workload
 using Random: Random, AbstractRNG, MersenneTwister, Xoshiro
 using Test
 

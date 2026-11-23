@@ -236,10 +236,10 @@ end
     @testset "workloads aligned for another chip are refused" begin
         other = _workload_power()
         streams = _streams(other, [_Steady(busy, [5, 5], 10) => [:COMPUTE, :MEMORY]])
-        @test_throws "the workloads were not aligned for this chip" workload(
+        @test_throws "the workloads were not aligned for this chip" build_workload(
             fixture.chip, fixture.models, streams; multiclock=:duplicate
         )
-        @test_throws "the models were not aligned for this chip" workload(
+        @test_throws "the models were not aligned for this chip" build_workload(
             fixture.chip,
             other.models,
             _streams(fixture, [_Steady(busy, [5, 5], 10) => [:COMPUTE, :MEMORY]]);

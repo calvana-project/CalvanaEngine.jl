@@ -4,7 +4,7 @@ CurrentModule = CalvanaEngine
 
 # Workload — internals of the setup
 
-The internal helpers that run once, when [`workload`](@ref CalvanaEngine.Workload.workload)
+The internal helpers that run once, when [`build_workload`](@ref CalvanaEngine.Workload.build_workload)
 builds a workload: how its inputs are checked and what it refuses, how the *Entries* are built
 and routed to the power models' *Channels*, how a workload's labels are given their values, the
 tools that run a workload by hand, and the helpers of the models the engine ships.

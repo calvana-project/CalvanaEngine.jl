@@ -9,7 +9,7 @@
 A library of samples, for any chip, from which a [`StochasticWorkload`](@ref) draws its
 sequences at random, one for each *Stream* by default. It is not itself a workload model:
 [`instantiate`](@ref CalvanaEngine.Power.instantiate) builds the workload from it for one chip's
-*Entries*, which [`workload`](@ref) does for each library it is given.
+*Entries*, which [`build_workload`](@ref) does for each library it is given.
 
 - **`samples`** holds each sample as `(value = a, cycles = d, weight = g)` or `(value = a,
   seconds = d, weight = g)`: its *Activity* value; how much it asks for, cycles, which run
@@ -30,12 +30,12 @@ sequences at random, one for each *Stream* by default. It is not itself a worklo
 - **`idle`**, a value of the samples' type, is what an *Entry* holds while it waits; left out,
   the library gives none. It is a value with a `table` too: `idle = table[:quiet]`.
 - **`seed`**, an integer, the seed its generators are built from; left out, the one
-  [`workload`](@ref) derives from its own `seed`. **`generator`**, the type of its generators,
+  [`build_workload`](@ref) derives from its own `seed`. **`generator`**, the type of its generators,
   `Xoshiro` unless given: any `AbstractRNG` built from an integer seed and copied by
   `copy!`.
 
 The progress of its samples of cycles is measured at each *Entry*'s nominal frequency, and is
-`NaN` where none is given (see [`workload`](@ref)).
+`NaN` where none is given (see [`build_workload`](@ref)).
 
 # Distributions
 
@@ -70,7 +70,7 @@ Throws `ArgumentError`:
   distribution has no `minimum`;
 - where a sample's `cycles` or `seconds` can be infinite, its `minimum`, or its `maximum`
   where it has one, not finite: a *Quantum* ends, and a *Stream* that repeats or holds its
-  samples says so with `at_end` (see [`workload`](@ref));
+  samples says so with `at_end` (see [`build_workload`](@ref));
 - where a distribution is a `Tuple` or an array, which `rand` would draw an element of;
 - where the samples' `cycles` and `seconds` are not all of one type, or their weights not all
   of one;

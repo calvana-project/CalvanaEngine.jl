@@ -13,7 +13,7 @@ using CalvanaEngine.Power:
     combine_activities,
     dynamic_power!,
     instantiate,
-    power,
+    build_power,
     power_model_library
 using CalvanaEngine.Workload:
     Roofline,
@@ -28,7 +28,7 @@ using CalvanaEngine.Workload:
     next_input!,
     next_quantum!,
     validate_workload_model,
-    workload
+    build_workload
 
 """
 Return a roofline chip, `(; chip, catalog, models, chip_power)`, as `_workload_power` does,
@@ -72,7 +72,7 @@ function _roofline_power(form, model; nominal=(2e9, 2e9))
         )
     (; chip, catalog) = compile_chip(parse_config(description), parse_floorplan(floorplan))
     models = align(catalog, PowerModelType, power_model_library())
-    return (; chip, catalog, models, chip_power=power(chip, models))
+    return (; chip, catalog, models, chip_power=build_power(chip, models))
 end
 
 @testset "the roofline" begin

@@ -27,9 +27,9 @@ Return the chip as each stage gives it, and the `ChipWorkload` that runs its wor
   [`load_scenario`](@ref CalvanaEngine.Workload.load_scenario) returns them. An *Activity*
   fed by both is refused.
 - **`settings`** holds the run's settings given: the scenario's, each replaced by a keyword
-  of the same name given here. They are [`workload`](@ref CalvanaEngine.Workload.workload)'s
+  of the same name given here. They are [`build_workload`](@ref CalvanaEngine.Workload.build_workload)'s
   keywords, `until`, `record`, `seed`, `at_end` and `multiclock`, and one given by neither
-  takes `workload`'s default.
+  takes `build_workload`'s default.
 
 Left out, `library` and `workloads` add nothing to the files.
 
@@ -40,18 +40,18 @@ between them, such as the tree before it is compiled:
 using CalvanaEngine: load_floorplan
 using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Catalog: align_power_models, resolve_workload_streams
-using CalvanaEngine.Power: load_power_models, power, power_model_library
-using CalvanaEngine.Workload: load_scenario, workload
+using CalvanaEngine.Power: load_power_models, build_power, power_model_library
+using CalvanaEngine.Workload: load_scenario, build_workload
 
 description = load_config(chip_file)
 floorplan = load_floorplan(floorplan_file)
 (; chip, catalog) = compile_chip(description, floorplan)
 library = merge(power_model_library(), load_power_models(description, dirname(chip_file)), library)
 models = align_power_models(catalog, library)
-chip_power = power(chip, models)
+chip_power = build_power(chip, models)
 scenario = load_scenario(scenario_file, catalog, models)
 settings = merge(scenario.settings, settings)
-wl_manager = workload(chip, models,
+wl_manager = build_workload(chip, models,
     resolve_workload_streams(catalog, [scenario.workloads; workloads]); settings..., catalog)
 ```
 
@@ -140,12 +140,12 @@ function load_setup(
         power_model_library(), load_power_models(description, dirname(chip_file)), library
     )
     models = align(catalog, PowerModelType, named)
-    chip_power = power(chip, models)
+    chip_power = build_power(chip, models)
     scenario = load_scenario(scenario_file, catalog, models)
     applied = merge(scenario.settings, values(settings))
     streams = resolve_workload_streams(catalog, Pair[scenario.workloads; workloads])
     # After the splat, so that a `catalog` among the settings cannot replace the one compiled.
-    wl_manager = workload(chip, models, streams; applied..., catalog)
+    wl_manager = build_workload(chip, models, streams; applied..., catalog)
     return (;
         description,
         floorplan,

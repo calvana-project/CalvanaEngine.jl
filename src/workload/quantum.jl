@@ -29,7 +29,7 @@ What a condition names:
   a [`TraceData`](@ref) refuses another when it is built, and a model of one's own that
   names another fails during the run. A model never names an *Activity*, an *Entry* or a
   clock domain: the manager waits for every *Entry* reading `s`, for whichever *Streams*
-  read it (see `sequence` in [`workload`](@ref)), on whatever clocks the chip gives them; a
+  read it (see `sequence` in [`build_workload`](@ref)), on whatever clocks the chip gives them; a
   sequence no *Entry* reads passes at once.
 - **`c` counts within a repetition.** A *Quantum* waits for the same repetition of the
   sequences it names as its own: a sequence that starts again waits again as the first time,

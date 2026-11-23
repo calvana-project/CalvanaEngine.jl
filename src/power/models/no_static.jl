@@ -5,7 +5,7 @@
     NoStatic()
 
 The static model of a power model that draws no static power: every *Channel*'s is `0`,
-whatever its voltage and temperature. [`power`](@ref) gives the *Tiles* using it no static
+whatever its voltage and temperature. [`build_power`](@ref) gives the *Tiles* using it no static
 *Channel*, and their static power reads `0` through the static map.
 
 # Examples

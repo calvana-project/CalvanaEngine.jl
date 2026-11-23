@@ -178,7 +178,7 @@ Base.IndexStyle(::Type{ResolvedStreams}) = IndexLinear()
 
 Turn the *Streams* of `workloads`, each workload paired with the *Streams* it runs by name,
 into their *Activities*' codes in the chip of `catalog`, for
-[`workload`](@ref CalvanaEngine.Workload.workload) and the tools that take a chip. A
+[`build_workload`](@ref CalvanaEngine.Workload.build_workload) and the tools that take a chip. A
 *Stream* is a name, `:COMPUTE`, or a name and its settings, `:COMPUTE => (at_end =
 :restart,)`; each keeps its form and its place, its name replaced by its code. The result
 holds, in the field `chip`, the chip of `catalog`.

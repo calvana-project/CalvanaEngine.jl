@@ -4,7 +4,7 @@
 """
     Power
 
-A chip's power: what a power model is, the models the engine ships, and [`power`](@ref),
+A chip's power: what a power model is, the models the engine ships, and [`build_power`](@ref),
 which sets up a compiled chip's power for a simulation to evaluate at every step. A power
 model is the assembly of a dynamic model, which turns voltages, frequencies and *Activity*
 values into power, and a static model, which turns voltages and temperatures into power; each
@@ -22,10 +22,11 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `library.jl` | [`power_model_library`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
 | `power_model_document.jl` | the keys a *Power model document* names each model's type by, [`DYNAMIC_MODELS`](@ref) and [`STATIC_MODELS`](@ref); a model built from a document and written back, [`parse_power_model`](@ref), [`load_power_model`](@ref) and [`emit_power_model`](@ref); and [`load_power_models`](@ref), every document a chip document binds |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
-| `power_setup.jl` | [`power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
+| `power_setup.jl` | [`build_power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Power.PowerModel`, or import it by
-name.
+Nothing here is exported by the module; `using CalvanaEngine` gives [`build_power`](@ref),
+[`power_model_library`](@ref) and [`load_power_models`](@ref). Qualify another name as
+`CalvanaEngine.Power.PowerModel`, or import it by name.
 """
 module Power
 
@@ -80,6 +81,6 @@ public DYNAMIC_MODELS, STATIC_MODELS
 public parse_power_model, load_power_model, emit_power_model, load_power_models
 
 # --- the stage and its steps ------------------------------------------------------------------
-public power, ChipPower, dynamic_map, static_map, dynamic_channels, models
+public build_power, ChipPower, dynamic_map, static_map, dynamic_channels, models
 
 end # module Power

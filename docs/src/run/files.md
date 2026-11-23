@@ -218,7 +218,7 @@ workload uses.
 Main.study_file("scenarios/burst.yaml")
 ```
 
-**The run's settings** come first, any of [`workload`](@ref CalvanaEngine.Workload.workload)'s
+**The run's settings** come first, any of [`build_workload`](@ref CalvanaEngine.Workload.build_workload)'s
 keywords:
 
 | Key | Says | Left out |
@@ -321,13 +321,13 @@ a value table, or as the value's fields.
 
 Everything is checked as the run is set up. While it runs, only a *Stream* repeating faster than
 a step can resolve is refused. Errors met reading the files name the file and the item; those
-met by `align` name the *Activity*, and those met by `workload` write it as `IO (Activity 2)`.
-`load_setup` gives `workload` the catalog that names it; called by hand, `workload` takes
+met by `align` name the *Activity*, and those met by `build_workload` write it as `IO (Activity 2)`.
+`load_setup` gives `build_workload` the catalog that names it; called by hand, `build_workload` takes
 `catalog=` for that, and without it writes `Activity 2`, the code, the names sorted.
 
 | When | Checked |
 |---|---|
 | reading the files | each file's keys and values; that every path names a file; each data file's columns and cells; the *Sequence* names against the workload's; every *Label* against its table, and every table field and every idle value written as fields against the type its *Activities* read |
 | `align` | that every *Activity* is fed once at most |
-| `workload` | that every *Activity* driving dynamic power is fed and has an idle value; the run's settings, and each *Activity*'s `at_end` and `multiclock`, against its clock domains |
+| `build_workload` | that every *Activity* driving dynamic power is fed and has an idle value; the run's settings, and each *Activity*'s `at_end` and `multiclock`, against its clock domains |
 | the run | that no *Stream* repeats faster than a step can resolve |

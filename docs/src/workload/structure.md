@@ -71,7 +71,7 @@ Three properties shape the rest of the design:
   idle stretches and restarts included, drawn from the one *Sequence* it reads.
   A workload runs one or more *Streams*. A caller pairs each workload with the *Activities* it
   runs, by name; `resolve_workload_streams(catalog, pairs)` turns them into the *Activities*' codes,
-  refusing a name listed twice, and [`workload`](@ref CalvanaEngine.Workload.workload) refuses
+  refusing a name listed twice, and [`build_workload`](@ref CalvanaEngine.Workload.build_workload) refuses
   an *Activity* that drives dynamic *Channels* and no workload runs.
 - An **[*Entry*](@ref glossary-workload)** is one *Stream* on one clock domain. The *Tiles* an
   *Activity* drives may sit in several clock domains, and work bound by the clock progresses at
@@ -88,7 +88,7 @@ Three properties shape the rest of the design:
 - A **dynamic [*Channel*](@ref glossary-power)** is one of the chip's
   [*Drives*](@ref glossary-compile), split by *Activity*, voltage domain, clock domain and power
   model, whose power model draws dynamic power
-  ([`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)). `power` and `workload`
+  ([`dynamic_channels`](@ref CalvanaEngine.Power.dynamic_channels)). `build_power` and `build_workload`
   both read the layout from the chip and the power models, so the two agree on it. An
   *Entry* ``(s, c)`` feeds every dynamic *Channel* of its *Activity* on clock ``c``, whatever its
   voltage domain and power model. The voltage does not split an *Entry*, because nothing in the
@@ -491,9 +491,9 @@ two are the same type, and refuses it otherwise, naming both.
 A caller writes a workload without a chip: a [`TraceData`](@ref CalvanaEngine.Workload.TraceData),
 phases in seconds per *Stream*, or a [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary),
 samples to draw from. Neither is itself a model.
-[`instantiate`](@ref CalvanaEngine.Power.instantiate)`(chip, power_models_by_code, workloads)`
+[`build_workload_models`](@ref CalvanaEngine.Workload.build_workload_models)`(chip, power_models_by_code, workloads)`
 builds each into the model for one chip's *Entries*, by `instantiate(w, setup)`, and
-[`workload`](@ref CalvanaEngine.Workload.workload) steps the models it builds. It passes `setup`, which
+[`build_workload`](@ref CalvanaEngine.Workload.build_workload) steps the models it builds. It passes `setup`, which
 holds the number of *Streams*, each *Entry*'s *Stream* and a seed, and nothing else: to a model
 an *Entry* is a cursor, a reader of one *Stream*'s sequence that keeps its own position in it.
 Its clock, nominal frequency, how it waits for its *Stream*'s other *Entries* and its idle value
@@ -525,7 +525,7 @@ answer both; [`SampleLibrary`](@ref CalvanaEngine.Workload.SampleLibrary) lists 
 requirement type is the union of the kinds its samples ask for: only a library that mixes kinds
 carries the union.
 
-**Random numbers.** One `seed` given to [`workload`](@ref CalvanaEngine.Workload.workload)
+**Random numbers.** One `seed` given to [`build_workload`](@ref CalvanaEngine.Workload.build_workload)
 derives a seed for each workload, and each workload a generator per sequence. Every *Entry*
 reading a sequence starts from a copy of the same generator, so a *Stream* on two clocks, or two
 *Streams* reading one sequence, draw the same sequence, each at its own pace. A rewind restores the copy, so a restart draws the
@@ -609,7 +609,7 @@ at replay, and needs nothing stored.
 | `src/workload/interface.jl` | the model interface: `next_quantum!`, `rewind!`, `requirement_type`, and the optional `barrier_type`, `idle_activity`, `default_report` |
 | `src/workload/quantum.jl` | `Quantum`, a *Quantum* that carries a barrier |
 | `src/workload/requirement.jl` | `AbstractRequirement`, `Seconds`, `Cycles`, `amount`, `service_rate` |
-| `src/workload/workload_setup.jl` | the stage `workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
+| `src/workload/workload_setup.jl` | the stage `build_workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
 | `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
 | `src/workload/stepping.jl` | the stepping: instants in a step, ends on a step boundary, mixing, service, the account, ends, waiting |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |

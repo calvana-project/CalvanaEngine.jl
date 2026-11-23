@@ -36,8 +36,9 @@ in three phases, one directory each. [`compile_chip`](@ref) runs them in order.
 | build | `build/reach.jl` | the check that heat from every *Tile* reaches one held at a fixed temperature |
 | build | `catalog/` | the submodule [`Catalog`](@ref CalvanaEngine.Compile.Catalog), holding the `CompiledCatalog` and the questions asked of it |
 
-Nothing here is exported: qualify a name as `CalvanaEngine.Compile.compile_chip`, or import it by
-name. The submodule is also reachable as `CalvanaEngine.Catalog`.
+Nothing here is exported by the module; `using CalvanaEngine` gives [`compile_chip`](@ref).
+Qualify another name as `CalvanaEngine.Compile.ntiles`, or import it by name. The submodule
+`Catalog` is also reachable as `CalvanaEngine.Catalog`.
 """
 module Compile
 

@@ -24,7 +24,7 @@ using CalvanaEngine.Power:
     dynamic_map,
     dynamic_power!,
     models,
-    power,
+    build_power,
     power_model_library,
     static_map,
     static_power!,
@@ -154,7 +154,7 @@ end
         :dram => PowerModel(NoDynamic(), _test_leakage(5e3)),
     )
     power_models_by_code = align(catalog, PowerModelType, library)
-    chip_power = power(chip, power_models_by_code)
+    chip_power = build_power(chip, power_models_by_code)
     N = ntiles(chip)
     V = [something(v) for v in align(catalog, VoltageDomain, Dict(:VA => 0.8, :VB => 0.9))]
     F = [something(f) for f in align(catalog, ClockDomain, Dict(:CLK => 2e9))]
@@ -236,7 +236,7 @@ end
             :cmos => PowerModel(CMOSDynamic(), _test_leakage(2e4)),
             :dram => PowerModel(NoDynamic(), NoStatic()),
         )
-        quiet = power(chip, align(catalog, PowerModelType, quiet_library))
+        quiet = build_power(chip, align(catalog, PowerModelType, quiet_library))
         board = tiles(catalog, "/S0/BOARD")
         @test isempty(intersect(quiet.tile, board))
         @test quiet.static_ranges[1] == chip_power.static_ranges[1]
@@ -305,7 +305,7 @@ end
         document = replace(document, on_core_2 => replace(on_core_2, "cmos" => "lite"))
         variant = _power_compile(document)
         both = merge(library, Dict(:lite => PowerModel(_CeqOnly(), _test_leakage(2e4))))
-        mixed = power(variant.chip, align(variant.catalog, PowerModelType, both))
+        mixed = build_power(variant.chip, align(variant.catalog, PowerModelType, both))
         @test dynamic_channels(mixed).model == [1, 1, 1, 3]
         cmos = [
             CMOSActivity(1e-9, 0.0, 0.0),
@@ -324,10 +324,10 @@ end
 
     @testset "models aligned for another compile of the chip are refused" begin
         other = _power_compile()
-        @test_throws "the models were not aligned for this chip" power(
+        @test_throws "the models were not aligned for this chip" build_power(
             other.chip, power_models_by_code
         )
-        @test_throws "the models were not aligned for this chip" power(
+        @test_throws "the models were not aligned for this chip" build_power(
             chip, [library[:cmos], library[:dram]]
         )
     end
@@ -346,11 +346,11 @@ end
         quiet_core = replace(_POWER_CHIP, "        activity: COMPUTE\n" => "")
         variant = _power_compile(quiet_core)
         core_2 = only(tiles(variant.catalog, "/S0/CORE_2"))
-        @test_logs (:warn, Regex("Tiles $(core_2) have a dynamic power model, but no")) power(
+        @test_logs (:warn, Regex("Tiles $(core_2) have a dynamic power model, but no")) build_power(
             variant.chip, align(variant.catalog, PowerModelType, library)
         )
         # The board's memory model draws no dynamic power, and is not warned about.
-        @test_logs power(chip, power_models_by_code)
+        @test_logs build_power(chip, power_models_by_code)
     end
 
     @testset "the shipped library, added to directly or through the API" begin
@@ -362,7 +362,7 @@ end
             shipped, :dram, library[:dram]
         )
         @test sort!(collect(keys(shipped))) == [:cmos, :default, :dram, :none, :roofline]
-        @test power(chip, align(catalog, PowerModelType, shipped)) isa ChipPower
+        @test build_power(chip, align(catalog, PowerModelType, shipped)) isa ChipPower
     end
 
     @testset "the shipped default runs a chip that names it" begin
@@ -374,7 +374,7 @@ end
         )
         variant = _power_compile(document)
         # The board now has the default's dynamic model, so STORE draws dynamic power on it.
-        defaulted = power(
+        defaulted = build_power(
             variant.chip, align(variant.catalog, PowerModelType, power_model_library())
         )
         @test 4 in dynamic_channels(defaulted).activity

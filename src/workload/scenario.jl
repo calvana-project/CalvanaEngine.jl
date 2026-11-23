@@ -41,7 +41,7 @@ Read the *Scenario* in the file at `path`, and the files it names, and return it
 built for the chip of `catalog`, each paired with its *Streams* by *Activity* name, and the
 run's settings it gives. `models` is the power models by code, as
 [`align_power_models`](@ref CalvanaEngine.Compile.Catalog.align_power_models)`(catalog, library)`
-returns them. The result goes to [`workload`](@ref) through `align`, as any workloads named
+returns them. The result goes to [`build_workload`](@ref) through `align`, as any workloads named
 by hand do, and a workload built in code may be added to its list first.
 
 - **Each workload's values are of the type its *Activities*' dynamic models read**, from
@@ -58,7 +58,7 @@ by hand do, and a workload built in code may be added to its list first.
   under a ceiling of cycles over seconds; a [`RooflineActivity`](@ref
   CalvanaEngine.Power.RooflineActivity) value takes the row's knee, its label's or its
   fields' alike, as a roofline's kernels set theirs.
-- **`settings`** holds the run's settings the scenario gives, to splat into `workload`.
+- **`settings`** holds the run's settings the scenario gives, to splat into `build_workload`.
 
 Warns, and goes on without it, of an item naming no *Activity*; of an *Activity* the chip
 does not declare; of an item whose *Activities* drive no dynamic power, whose type
@@ -148,7 +148,7 @@ julia> scenario.workloads[1].second    # each Activity by name, its Stream's one
 1-element Vector{Pair{Symbol, @NamedTuple{sequence::Int64, idle::CMOSActivity}}}:
  :COMPUTE => (sequence = 1, idle = CMOSActivity(0.0, 0.0, 0.0))
 
-julia> wl_manager = workload(chip, models, resolve_workload_streams(catalog, scenario.workloads));
+julia> wl_manager = build_workload(chip, models, resolve_workload_streams(catalog, scenario.workloads));
 
 julia> next_input!(wl_manager, [2e9], [0.8], 100, 1e-3), activity_values(wl_manager)
 (2, (CMOSActivity[CMOSActivity(1.0e-9, 0.0, 0.0)],))
