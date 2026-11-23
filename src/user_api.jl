@@ -18,7 +18,7 @@ Return the chip as each stage gives it, and the `ChipWorkload` that runs its wor
 - **`models`** holds the [`PowerModel`](@ref CalvanaEngine.Power.PowerModel) of each power
   model the chip names, by code, from three layers, each replacing a model of the same name
   in the one before: the engine's own,
-  [`power_models`](@ref CalvanaEngine.Power.power_models)`()`; those read from the files the
+  [`power_model_library`](@ref CalvanaEngine.Power.power_model_library)`()`; those read from the files the
   chip document binds to its power models, relative to the chip document's folder; and
   `library`, a `Dict` of power models built in code, by name. Every bound file is read, so
   a missing one is refused even where `library` gives that model.
@@ -41,13 +41,13 @@ using CalvanaEngine: load_floorplan
 using CalvanaEngine.Vocabulary: PowerModelType
 using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Catalog: align, resolve_workload_streams
-using CalvanaEngine.Power: load_power_models, power, power_models
+using CalvanaEngine.Power: load_power_models, power, power_model_library
 using CalvanaEngine.Workload: load_scenario, workload
 
 description = load_config(chip_file)
 floorplan = load_floorplan(floorplan_file)
 (; chip, catalog) = compile_chip(description, floorplan)
-library = merge(power_models(), load_power_models(description, dirname(chip_file)), library)
+library = merge(power_model_library(), load_power_models(description, dirname(chip_file)), library)
 models = align(catalog, PowerModelType, library)
 chip_power = power(chip, models)
 scenario = load_scenario(scenario_file, catalog, models)
@@ -138,7 +138,7 @@ function load_setup(
     floorplan = load_floorplan(floorplan_file)
     (; chip, catalog) = compile_chip(description, floorplan)
     named = merge(
-        power_models(), load_power_models(description, dirname(chip_file)), library
+        power_model_library(), load_power_models(description, dirname(chip_file)), library
     )
     models = align(catalog, PowerModelType, named)
     chip_power = power(chip, models)

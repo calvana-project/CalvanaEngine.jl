@@ -19,7 +19,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `models/no_dynamic.jl` | [`NoDynamic`](@ref), the dynamic model of no power |
 | `models/no_static.jl` | [`NoStatic`](@ref), the static model of no power |
 | `models/exponential_static.jl` | [`ExponentialStaticLaw`](@ref), leakage exponential in voltage and temperature, and [`ExponentialStatic`](@ref), the static model built from it for one chip |
-| `library.jl` | [`power_models`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
+| `library.jl` | [`power_model_library`](@ref), the models the engine ships, and [`add_power_model!`](@ref) |
 | `power_model_document.jl` | the keys a *Power model document* names each model's type by, [`DYNAMIC_MODELS`](@ref) and [`STATIC_MODELS`](@ref); a model built from a document and written back, [`parse_power_model`](@ref), [`load_power_model`](@ref) and [`emit_power_model`](@ref); and [`load_power_models`](@ref), every document a chip document binds |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
 | `power_setup.jl` | [`power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
@@ -73,7 +73,7 @@ public model_parameter_names, model_parameters
 public CMOSDynamic, CMOSActivity, NoDynamic
 public RooflineDynamic, RooflineActivity
 public ExponentialStaticLaw, ExponentialStatic, NoStatic
-public power_models, add_power_model!
+public power_model_library, add_power_model!
 
 # --- the power model document -----------------------------------------------------------------
 public DYNAMIC_MODELS, STATIC_MODELS

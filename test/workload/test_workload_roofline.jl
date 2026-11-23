@@ -14,7 +14,7 @@ using CalvanaEngine.Power:
     dynamic_power!,
     instantiate,
     power,
-    power_models
+    power_model_library
 using CalvanaEngine.Workload:
     Roofline,
     RooflineKernels,
@@ -71,7 +71,7 @@ function _roofline_power(form, model; nominal=(2e9, 2e9))
             (i, leaf) in enumerate(leaves)
         )
     (; chip, catalog) = compile_chip(parse_config(description), parse_floorplan(floorplan))
-    models = align(catalog, PowerModelType, power_models())
+    models = align(catalog, PowerModelType, power_model_library())
     return (; chip, catalog, models, chip_power=power(chip, models))
 end
 
@@ -316,7 +316,7 @@ end
     end
 
     @testset "the shipped :roofline is RooflineDynamic" begin
-        @test power_models()[:roofline].dynamic isa RooflineDynamic
+        @test power_model_library()[:roofline].dynamic isa RooflineDynamic
         @test only(_roofline_power(:unit, "roofline").chip_power.models).dynamic isa
             RooflineDynamic
     end

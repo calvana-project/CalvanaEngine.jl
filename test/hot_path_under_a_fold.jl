@@ -28,7 +28,7 @@ using CalvanaEngine.Power:
     dynamic_power!,
     models,
     power,
-    power_models,
+    power_model_library,
     static_power!,
     static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
@@ -87,7 +87,7 @@ const WAITING = RooflineActivity(; ceq=0.0, pact=0.1)
 
 # The shipped power models, and `NoDynamic` with leakage as `none`, for SPARE.
 const LIBRARY = add_power_model!(
-    power_models(),
+    power_model_library(),
     :none,
     PowerModel(
         NoDynamic(),

@@ -172,9 +172,9 @@ written.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: emit_power_model, power_models
+julia> using CalvanaEngine.Power: emit_power_model, power_model_library
 
-julia> print(emit_power_model(power_models()[:default]))
+julia> print(emit_power_model(power_model_library()[:default]))
 dynamic:
   type: cmos_dynamic
 static:
@@ -228,7 +228,7 @@ An absolute `file:` is read as written.
 
 Only the power models with a `file:` are returned. One given no file, such as a model the
 engine ships or one built in code, is added by the caller: `merge` the result into
-[`power_models`](@ref)`()`, or add to it with [`add_power_model!`](@ref).
+[`power_model_library`](@ref)`()`, or add to it with [`add_power_model!`](@ref).
 
 # Errors
 
@@ -240,7 +240,7 @@ chip document writes and the path looked for; and passes on what
 ```jldoctest
 julia> using CalvanaEngine: parse_config
 
-julia> using CalvanaEngine.Power: load_power_models, power_models
+julia> using CalvanaEngine.Power: load_power_models, power_model_library
 
 julia> folder = mktempdir();
 
@@ -259,7 +259,7 @@ julia> sort!(collect(keys(load_power_models(description, folder))))
 1-element Vector{Symbol}:
  :sram
 
-julia> library = merge(power_models(), load_power_models(description, folder));
+julia> library = merge(power_model_library(), load_power_models(description, folder));
 
 julia> sort!(collect(keys(library)))
 4-element Vector{Symbol}:

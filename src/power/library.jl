@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    power_models() -> Dict{Symbol,PowerModel}
+    power_model_library() -> Dict{Symbol,PowerModel}
 
 Return the power models the engine ships, by the name a chip document gives them in
 `power_model:`, as a new dictionary: add to it, directly or with
@@ -22,16 +22,16 @@ which [`power`](@ref) takes.
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Power: power_models
+julia> using CalvanaEngine.Power: power_model_library
 
-julia> sort!(collect(keys(power_models())))
+julia> sort!(collect(keys(power_model_library())))
 3-element Vector{Symbol}:
  :default
  :none
  :roofline
 ```
 """
-function power_models()
+function power_model_library()
     leakage = ExponentialStaticLaw(;
         icc=1e4, vexp=1.0, vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0
     )
@@ -53,12 +53,12 @@ which `model` then replaces.
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Power:
-           CMOSDynamic, ExponentialStaticLaw, PowerModel, add_power_model!, power_models
+           CMOSDynamic, ExponentialStaticLaw, PowerModel, add_power_model!, power_model_library
 
 julia> sram = PowerModel(CMOSDynamic(), ExponentialStaticLaw(; icc=4e3, vexp=1.0,
                          vbase=2.0, vnom=0.8, vstep=0.1, tbase=2.0, tnom=318.0, tstep=25.0));
 
-julia> library = add_power_model!(power_models(), :sram, sram);
+julia> library = add_power_model!(power_model_library(), :sram, sram);
 
 julia> sort!(collect(keys(library)))
 4-element Vector{Symbol}:

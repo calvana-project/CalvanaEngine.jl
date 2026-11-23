@@ -99,7 +99,7 @@ The walk through at the end of this page builds one.
   says which *Activity*, domains and model each dynamic *Channel* stands for.
 - **A power model is a pair**, [`PowerModel`](@ref CalvanaEngine.Power.PowerModel): a dynamic
   model and a static one, each written once and built for one chip by `instantiate`. The engine
-  ships one, [`power_models`](@ref CalvanaEngine.Power.power_models)`()`, with illustrative
+  ships one, [`power_model_library`](@ref CalvanaEngine.Power.power_model_library)`()`, with illustrative
   constants; a caller adds their own.
 
 ## From the *Activities* to their values

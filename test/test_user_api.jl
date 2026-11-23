@@ -13,7 +13,7 @@ using CalvanaEngine.Power:
     dynamic_power!,
     load_power_models,
     power,
-    power_models
+    power_model_library
 using CalvanaEngine.Workload:
     TraceData, activity_values, history, load_scenario, next_input!, workload
 using Test
@@ -120,7 +120,7 @@ end
 
         description = load_config(chip_file)
         (; chip, catalog) = compile_chip(description, load_floorplan(floorplan_file))
-        library = merge(power_models(), load_power_models(description, folder))
+        library = merge(power_model_library(), load_power_models(description, folder))
         models = align(catalog, PowerModelType, library)
         scenario = load_scenario(scenario_file, catalog, models)
         wl_manager = workload(
@@ -175,7 +175,7 @@ end
         # The core's model is the one from code, and `default`, which no file and no
         # `library` gives, is still the engine's.
         @test setup.models[1] === code
-        @test setup.models[2] === power_models()[:default]
+        @test setup.models[2] === power_model_library()[:default]
         # A model in `library` replaces a shipped one too.
         setup = load_setup(_files(folder)...; library=Dict(:default => code))
         @test setup.models[2] === code
@@ -190,7 +190,7 @@ end
     @testset "a `library` not of power models by name is refused at the call" begin
         folder = _setup_study()
         @test_throws TypeError load_setup(
-            _files(folder)...; library=Dict("core" => power_models()[:default])
+            _files(folder)...; library=Dict("core" => power_model_library()[:default])
         )
         @test_throws TypeError load_setup(_files(folder)...; library=Dict(:core => 1.0))
     end

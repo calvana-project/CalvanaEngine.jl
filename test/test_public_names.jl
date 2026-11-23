@@ -29,8 +29,13 @@ end
         @test exported == [
             :ChipDescription,
             :ChipTree,
+            :compile_chip,
             :load_config,
+            :load_floorplan,
+            :load_power_models,
+            :load_scenario,
             :load_setup,
+            :power_model_library,
             :resolve_workload_streams,
         ]
     end

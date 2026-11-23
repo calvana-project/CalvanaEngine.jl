@@ -108,7 +108,7 @@ less than Float64 can resolve in a step, naming it.
 # Examples
 A core whose one *Activity* replays a trace, set up and stepped:
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSActivity, dynamic_power!, power, power_models
+julia> using CalvanaEngine.Power: CMOSActivity, dynamic_power!, power, power_model_library
 
 julia> using CalvanaEngine.Workload: TraceData, activity_values, next_input!, workload
 
@@ -139,7 +139,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_models());
+julia> models = align(catalog, PowerModelType, power_model_library());
 
 julia> chip_power = power(chip, models);
 

@@ -11,7 +11,7 @@ Everything is passed as numbers: names are turned into them beforehand, through 
 
 `models` holds the [`PowerModel`](@ref) of each power-model code, as
 [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
-returns them for `chip`, from a library such as [`power_models`](@ref)`()`. The *Activities*
+returns them for `chip`, from a library such as [`power_model_library`](@ref)`()`. The *Activities*
 are the chip's: those its *Leaves* run, as the chip document gives them.
 
 The *Channels*:
@@ -38,7 +38,7 @@ whose model has a dynamic part other than [`NoDynamic`](@ref): they draw no dyna
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Power:
-           CMOSActivity, dynamic_channels, dynamic_power!, power, power_models
+           CMOSActivity, dynamic_channels, dynamic_power!, power, power_model_library
 
 julia> using CalvanaEngine.Vocabulary: PowerModelType
 
@@ -72,7 +72,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> chip_power = power(chip, align(catalog, PowerModelType, power_models()))
+julia> chip_power = power(chip, align(catalog, PowerModelType, power_model_library()))
 ChipPower: 1 dynamic and 4 static Channels, 1 power model
 
 julia> dynamic_channels(chip_power)

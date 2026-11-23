@@ -141,7 +141,7 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 A trace run on a chip for 10 steps of 1 ms, then turned into traces: of its *Quanta*, and
 frozen:
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSActivity, power_models
+julia> using CalvanaEngine.Power: CMOSActivity, power_model_library
 
 julia> using CalvanaEngine.Workload: TraceData, amount, as_trace, dry_run, frozen_trace, history
 
@@ -175,7 +175,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_models());
+julia> models = align(catalog, PowerModelType, power_model_library());
 
 julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
 

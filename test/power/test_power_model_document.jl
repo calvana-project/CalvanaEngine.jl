@@ -20,7 +20,7 @@ using CalvanaEngine.Power:
     model_parameter_names,
     model_parameters,
     parse_power_model,
-    power_models
+    power_model_library
 using Test
 
 """A dynamic model the engine does not ship, so no document can name it."""
@@ -63,13 +63,13 @@ end
                 "vstep: 0.1, tbase: 2, tnom: 318, tstep: 25",
             ),
         )
-        @test model == PowerModel(RooflineDynamic(), power_models()[:default].static)
+        @test model == PowerModel(RooflineDynamic(), power_model_library()[:default].static)
         @test parse_power_model(_document("type: no_dynamic", "type: no_static")) ==
             PowerModel(NoDynamic(), NoStatic())
     end
 
     @testset "every model the engine ships is written and read back to itself" begin
-        for (name, model) in power_models()
+        for (name, model) in power_model_library()
             @test parse_power_model(emit_power_model(model)) == model
         end
     end
@@ -165,7 +165,7 @@ end
             "the dynamic model _UnshippedDynamic has no key to write after `type:`, so " *
             "the document could not be read back"
         @test_throws refused emit_power_model(PowerModel(_UnshippedDynamic(), NoStatic()))
-        built = instantiate(power_models()[:default].static, (; area=[1e-6]))
+        built = instantiate(power_model_library()[:default].static, (; area=[1e-6]))
         @test_throws "the static model ExponentialStatic has no key" emit_power_model(
             PowerModel(CMOSDynamic(), built)
         )
@@ -186,7 +186,7 @@ end
             library = load_power_models(description, folder)
             @test library == Dict(:sram => PowerModel(CMOSDynamic(), NoStatic()))
             # A name given no file is the caller's to add, here the shipped `default`.
-            @test sort!(collect(keys(merge(power_models(), library)))) ==
+            @test sort!(collect(keys(merge(power_model_library(), library)))) ==
                 [:default, :none, :roofline, :sram]
         end
     end

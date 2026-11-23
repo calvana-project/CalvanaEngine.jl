@@ -23,7 +23,7 @@ using CalvanaEngine.Power:
     dynamic_channels,
     dynamic_power!,
     power,
-    power_models,
+    power_model_library,
     static_power!,
     static_voltage!
 using CalvanaEngine.Vocabulary: PowerModelType
@@ -101,7 +101,7 @@ function power_chip(n)
         $(sites)
         """)
     (; chip, catalog) = compile_chip(description, floorplan)
-    models = align(catalog, PowerModelType, power_models())
+    models = align(catalog, PowerModelType, power_model_library())
     chip_power = power(chip, models)
     by_activity = [    # COMPUTE, IO, MEMORY, by code
         CMOSActivity(1e-9, 0.01, 0.1),

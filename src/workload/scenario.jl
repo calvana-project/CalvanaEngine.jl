@@ -93,7 +93,7 @@ in code.
 A core whose one *Activity* replays a trace of labels, from a scenario, its workload file,
 its data and a value table written in a folder:
 ```jldoctest
-julia> using CalvanaEngine.Power: CMOSActivity, power_models
+julia> using CalvanaEngine.Power: CMOSActivity, power_model_library
 
 julia> using CalvanaEngine.Workload: activity_values, load_scenario, next_input!, workload
 
@@ -124,7 +124,7 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip, catalog) = compile_chip(description, floorplan);
 
-julia> models = align(catalog, PowerModelType, power_models());
+julia> models = align(catalog, PowerModelType, power_model_library());
 
 julia> study = mktempdir();
 

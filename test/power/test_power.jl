@@ -25,7 +25,7 @@ using CalvanaEngine.Power:
     dynamic_power!,
     models,
     power,
-    power_models,
+    power_model_library,
     static_map,
     static_power!,
     static_voltage!
@@ -354,7 +354,7 @@ end
     end
 
     @testset "the shipped library, added to directly or through the API" begin
-        shipped = power_models()
+        shipped = power_model_library()
         @test sort!(collect(keys(shipped))) == [:default, :none, :roofline]
         shipped[:cmos] = library[:cmos]
         @test (@test_logs add_power_model!(shipped, :dram, library[:dram])) === shipped
@@ -375,7 +375,7 @@ end
         variant = _power_compile(document)
         # The board now has the default's dynamic model, so STORE draws dynamic power on it.
         defaulted = power(
-            variant.chip, align(variant.catalog, PowerModelType, power_models())
+            variant.chip, align(variant.catalog, PowerModelType, power_model_library())
         )
         @test 4 in dynamic_channels(defaulted).activity
         @test length(defaulted.models) == 1

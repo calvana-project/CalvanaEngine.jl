@@ -75,13 +75,22 @@ using .Description.Format:
 using .Vocabulary: PowerModelType
 using .Compile: compile_chip
 using .Catalog: align, resolve_workload_streams
-using .Power: PowerModel, load_power_models, power, power_models
+using .Power: PowerModel, load_power_models, power, power_model_library
 using .Workload: load_scenario, workload
 
 include("user_api.jl")
 
-export ChipDescription,
-    ChipTree, compile_chip, load_config, load_setup, resolve_workload_streams
+# --- the types a chip document is read into ---------------------------------------------
+export ChipDescription, ChipTree
+
+# --- reading the documents and the run's files ------------------------------------------
+export load_config, load_floorplan, load_power_models, load_scenario, load_setup
+
+# --- the stages that turn documents into what a run is set up from ----------------------
+export compile_chip, resolve_workload_streams
+
+# --- the models the engine ships ---------------------------------------------------------
+export power_model_library
 
 # --- submodules -------------------------------------------------------------------------
 public Catalog,
@@ -103,6 +112,6 @@ public Catalog,
 public ChipFloorplan, ChipStack, ChipVocabulary
 
 # --- reading and writing the documents --------------------------------------------------
-public emit_config, emit_floorplan, load_floorplan, parse_config, parse_floorplan
+public emit_config, emit_floorplan, parse_config, parse_floorplan
 
 end

@@ -16,7 +16,7 @@ The engine ships the roofline as an add-on, built on the interfaces any model us
 requirement, [`Roofline`](@ref CalvanaEngine.Workload.Roofline); a model,
 [`RooflineKernels`](@ref CalvanaEngine.Workload.RooflineKernels), which writes kernels as a trace;
 and a dynamic power model, [`RooflineDynamic`](@ref CalvanaEngine.Power.RooflineDynamic),
-shipped as `:roofline` in [`power_models`](@ref CalvanaEngine.Power.power_models). The kinds
+shipped as `:roofline` in [`power_model_library`](@ref CalvanaEngine.Power.power_model_library). The kinds
 the workload is built on stay [`Seconds`](@ref CalvanaEngine.Workload.Seconds) and
 [`Cycles`](@ref CalvanaEngine.Workload.Cycles) ([How the workload is built](structure.md)).
 
