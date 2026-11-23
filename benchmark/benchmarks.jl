@@ -15,7 +15,7 @@
 using BenchmarkTools
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Catalog: align
+using CalvanaEngine.Catalog: align, resolve_workload_streams
 using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Geometry: AARect, AARegion, find_adjacency, find_overlap
 using CalvanaEngine.Power:
@@ -26,7 +26,7 @@ using CalvanaEngine.Power:
     power_models,
     static_power!,
     static_voltage!
-using CalvanaEngine.Vocabulary: ActivityName, PowerModelType
+using CalvanaEngine.Vocabulary: PowerModelType
 using CalvanaEngine.Workload:
     SampleLibrary, ShapedGaussian, TraceData, next_input!, workload
 
@@ -131,7 +131,7 @@ function steady_workload(on)
     streams = [:COMPUTE, :IO, :MEMORY]
     idle = CMOSActivity(0.0, 0.0, 0.0)
     trace = TraceData([[Inf => CMOSActivity(1e-9, 0.01, 0.1)] for _ in streams]; idle)
-    workloads = align(on.catalog, ActivityName, [trace => streams])
+    workloads = resolve_workload_streams(on.catalog, [trace => streams])
     return workload(on.chip, on.models, workloads; record=false)
 end
 
@@ -157,7 +157,7 @@ function phased_workload(on; labelled=false)
     else
         TraceData([[d => table[k] for (d, k) in phases] for _ in streams]; idle)
     end
-    workloads = align(on.catalog, ActivityName, [trace => streams])
+    workloads = resolve_workload_streams(on.catalog, [trace => streams])
     return workload(
         on.chip, on.models, workloads; at_end=:restart, until=:limit, record=false
     )
@@ -191,7 +191,7 @@ function stochastic_workload(on)
         ),
     ]
     w = SampleLibrary(samples; mix=[1 => 0.8, 2 => 0.2], idle=CMOSActivity(0.0, 0.0, 0.0))
-    workloads = align(on.catalog, ActivityName, [w => streams])
+    workloads = resolve_workload_streams(on.catalog, [w => streams])
     return workload(on.chip, on.models, workloads; record=false, seed=1)
 end
 

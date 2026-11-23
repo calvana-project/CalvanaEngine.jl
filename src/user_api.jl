@@ -38,9 +38,9 @@ between them, such as the tree before it is compiled:
 
 ```julia
 using CalvanaEngine: load_floorplan
-using CalvanaEngine.Vocabulary: ActivityName, PowerModelType
+using CalvanaEngine.Vocabulary: PowerModelType
 using CalvanaEngine.Compile: compile
-using CalvanaEngine.Catalog: align
+using CalvanaEngine.Catalog: align, resolve_workload_streams
 using CalvanaEngine.Power: load_power_models, power, power_models
 using CalvanaEngine.Workload: load_scenario, workload
 
@@ -53,7 +53,7 @@ chip_power = power(chip, models)
 scenario = load_scenario(scenario_file, catalog, models)
 settings = merge(scenario.settings, settings)
 wl_manager = workload(chip, models,
-    align(catalog, ActivityName, [scenario.workloads; workloads]); settings..., catalog)
+    resolve_workload_streams(catalog, [scenario.workloads; workloads]); settings..., catalog)
 ```
 
 Passes on what each of those calls throws and warns about.
@@ -144,7 +144,7 @@ function load_setup(
     chip_power = power(chip, models)
     scenario = load_scenario(scenario_file, catalog, models)
     applied = merge(scenario.settings, values(settings))
-    streams = align(catalog, ActivityName, Pair[scenario.workloads; workloads])
+    streams = resolve_workload_streams(catalog, Pair[scenario.workloads; workloads])
     # After the splat, so that a `catalog` among the settings cannot replace the one compiled.
     wl_manager = workload(chip, models, streams; applied..., catalog)
     return (;

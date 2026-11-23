@@ -26,7 +26,13 @@ end
             name for name in names(CalvanaEngine) if
             name !== :CalvanaEngine && Base.isexported(CalvanaEngine, name)
         ])
-        @test exported == [:ChipDescription, :ChipTree, :load_config, :load_setup]
+        @test exported == [
+            :ChipDescription,
+            :ChipTree,
+            :load_config,
+            :load_setup,
+            :resolve_workload_streams,
+        ]
     end
 
     @testset "a public name means one thing across the package" begin

@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 using CalvanaEngine: load_floorplan
-using CalvanaEngine.Vocabulary: ActivityName
 using CalvanaEngine.Compile: compile
-using CalvanaEngine.Catalog: align
+using CalvanaEngine.Catalog: align, resolve_workload_streams
 using CalvanaEngine.Power:
     CMOSActivity,
     CMOSDynamic,
@@ -127,7 +126,7 @@ end
         wl_manager = workload(
             chip,
             models,
-            align(catalog, ActivityName, scenario.workloads);
+            resolve_workload_streams(catalog, scenario.workloads);
             scenario.settings...,
         )
         chip_power = power(chip, models)

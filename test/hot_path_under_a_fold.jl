@@ -12,7 +12,7 @@
 # same way, so the model-level calls come before the chip-level ones that call them.
 
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Catalog: align
+using CalvanaEngine.Catalog: align, resolve_workload_streams
 using CalvanaEngine.Compile: compile, ntiles
 using CalvanaEngine.Power:
     CMOSActivity,
@@ -31,7 +31,7 @@ using CalvanaEngine.Power:
     power_models,
     static_power!,
     static_voltage!
-using CalvanaEngine.Vocabulary: ActivityName, PowerModelType
+using CalvanaEngine.Vocabulary: PowerModelType
 using CalvanaEngine.Workload:
     AllOf,
     AnyOf,
@@ -160,7 +160,7 @@ function workload_call(workloads; settings...)
     wl_manager = workload(
         on.chip,
         on.models,
-        align(on.catalog, ActivityName, workloads);
+        resolve_workload_streams(on.catalog, workloads);
         seed=1,
         record=false,
         at_end=:restart,
@@ -239,9 +239,8 @@ function cases()
                     workload(
                         on.chip,
                         on.models,
-                        align(
+                        resolve_workload_streams(
                             on.catalog,
-                            ActivityName,
                             [
                                 trace => [:CORE],
                                 RooflineKernels(

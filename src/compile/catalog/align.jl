@@ -101,14 +101,14 @@ function align(
 end
 
 """
-    AlignedStreams <: AbstractVector{Pair}
+    ResolvedStreams <: AbstractVector{Pair}
 
 Workloads paired with the *Streams* each runs, every *Stream* given by its *Activity*'s code
-in one compiled chip, as [`align`](@ref)`(catalog, ActivityName, workloads)` returns them.
+in one compiled chip, as [`resolve_workload_streams`](@ref)`(catalog, workloads)` returns them.
 It reads as the pairs, `[trace => [1 => (at_end = :restart,)], library => [2, 3]]`, and
 holds in the field `chip` the chip whose codes they follow.
 """
-struct AlignedStreams <: AbstractVector{Pair}
+struct ResolvedStreams <: AbstractVector{Pair}
     # Held only to verify, by identity, as `Aligned`'s chip is; never read for anything else.
     "The chip whose codes the *Streams* follow."
     chip::CompiledChip
@@ -116,16 +116,16 @@ struct AlignedStreams <: AbstractVector{Pair}
     pairs::Vector{Pair}
 end
 
-Base.size(aligned::AlignedStreams) = size(aligned.pairs)
-Base.getindex(aligned::AlignedStreams, i::Int) = aligned.pairs[i]
-Base.IndexStyle(::Type{AlignedStreams}) = IndexLinear()
+Base.size(streams::ResolvedStreams) = size(streams.pairs)
+Base.getindex(streams::ResolvedStreams, i::Int) = streams.pairs[i]
+Base.IndexStyle(::Type{ResolvedStreams}) = IndexLinear()
 
 """
-    align(catalog::CompiledCatalog, ActivityName, workloads::AbstractVector{<:Pair})
-        -> AlignedStreams
+    resolve_workload_streams(catalog::CompiledCatalog, workloads::AbstractVector{<:Pair})
+        -> ResolvedStreams
 
-Give the *Streams* of `workloads`, each workload paired with the *Streams* it runs by name,
-by their *Activities*' codes in the chip of `catalog`, for
+Turn the *Streams* of `workloads`, each workload paired with the *Streams* it runs by name,
+into their *Activities*' codes in the chip of `catalog`, for
 [`workload`](@ref CalvanaEngine.Workload.workload) and the tools that take a chip. A
 *Stream* is a name, `:COMPUTE`, or a name and its settings, `:COMPUTE => (at_end =
 :restart,)`; each keeps its form and its place, its name replaced by its code. The result
@@ -139,8 +139,6 @@ and every *Stream* listed more than once, since each is run by one workload, onc
 
 # Examples
 ```jldoctest
-julia> using CalvanaEngine.Vocabulary: ActivityName
-
 julia> description = parse_config(\"\"\"
        vocabulary:
          voltage_domains: [VDD]
@@ -169,26 +167,26 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; catalog) = compile(description, floorplan);
 
-julia> aligned = align(catalog, ActivityName, [:trace => [:COMPUTE => (at_end = :restart,)],
-                                               :library => [:MEMORY, :IO]]);
+julia> resolved = resolve_workload_streams(catalog, [:trace => [:COMPUTE => (at_end = :restart,)],
+                                                    :library => [:MEMORY, :IO]]);
 
-julia> collect(aligned)    # COMPUTE 1, IO 2, MEMORY 3
+julia> collect(resolved)    # COMPUTE 1, IO 2, MEMORY 3
 2-element Vector{Pair}:
    :trace => Any[1 => (at_end = :restart,)]
  :library => Any[3, 2]
 
-julia> align(catalog, ActivityName, [:trace => [:COMPUTE, :CACHE], :library => [:COMPUTE]])
+julia> resolve_workload_streams(catalog, [:trace => [:COMPUTE, :CACHE], :library => [:COMPUTE]])
 ERROR: ArgumentError: the Streams `:CACHE` name no Activity of the chip, which declares `COMPUTE`, `IO`, `MEMORY`; the Streams `:COMPUTE` are listed more than once, and each is run once, by one workload
 [...]
 ```
 """
-function align(
-    catalog::CompiledCatalog, ::Type{ActivityName}, workloads::AbstractVector{<:Pair}
+function resolve_workload_streams(
+    catalog::CompiledCatalog, workloads::AbstractVector{<:Pair}
 )
     names = catalog.indices.activities.names
     code = Dict(name.name => c for (c, name) in enumerate(names))
     seen, unknown, twice = Set{Symbol}(), Symbol[], Symbol[]
-    aligned = Pair[]
+    resolved = Pair[]
     for (w, streams) in workloads
         given = []
         for stream in streams
@@ -198,7 +196,7 @@ function align(
             c === nothing && (push!(unknown, name); continue)
             push!(given, settings === nothing ? c : c => settings)
         end
-        push!(aligned, w => given)
+        push!(resolved, w => given)
     end
     listing(streams) = join(("`:$(name)`" for name in unique(streams)), ", ")
     problems = String[]
@@ -213,7 +211,7 @@ function align(
         "by one workload",
     )
     isempty(problems) || throw(ArgumentError(join(problems, "; ")))
-    return AlignedStreams(catalog.chip, aligned)
+    return ResolvedStreams(catalog.chip, resolved)
 end
 
 """

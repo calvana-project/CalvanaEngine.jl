@@ -22,8 +22,8 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
   [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, PowerModelType, library)`
   returns them.
 - **`workloads`** pairs each workload with the *Streams* it runs, each with its settings
-  where it has any, as `align(catalog, ActivityName, workloads)` returns them from the
-  *Activities*' names: `align(catalog, ActivityName, [trace => [:COMPUTE => (at_end =
+  where it has any, as `resolve_workload_streams(catalog, workloads)` returns them from the
+  *Activities*' names: `resolve_workload_streams(catalog, [trace => [:COMPUTE => (at_end =
   :restart,)], library => [:IO]])`. A *Stream* is then its *Activity*'s code, the column of
   the chip's [`activity_map`](@ref CalvanaEngine.Compile.activity_map). A *Stream*'s
   settings are:
@@ -110,8 +110,6 @@ A core whose one *Activity* replays a trace, set up and stepped:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, dynamic_power!, power, power_models
 
-julia> using CalvanaEngine.Vocabulary: ActivityName
-
 julia> using CalvanaEngine.Workload: TraceData, activity_values, next_input!, workload
 
 julia> description = parse_config(\"\"\"
@@ -149,7 +147,7 @@ julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
 
 julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
-julia> workloads = align(catalog, ActivityName, [trace => [:COMPUTE]]);
+julia> workloads = resolve_workload_streams(catalog, [trace => [:COMPUTE]]);
 
 julia> wl_manager = workload(chip, models, workloads)
 ChipWorkload: 1 workload, 1 Stream, 1 Entry
@@ -298,7 +296,7 @@ function _refuse_other_chip(chip::CompiledChip, workloads::AbstractVector)
     return throw(
         ArgumentError(
             "the workloads were not aligned for this chip; align them with the catalog " *
-            "compiled with it: `align(catalog, ActivityName, workloads)`",
+            "compiled with it: `resolve_workload_streams(catalog, workloads)`",
         ),
     )
 end

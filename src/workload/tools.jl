@@ -143,8 +143,6 @@ frozen:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, power_models
 
-julia> using CalvanaEngine.Vocabulary: ActivityName
-
 julia> using CalvanaEngine.Workload: TraceData, amount, as_trace, dry_run, frozen_trace, history
 
 julia> description = parse_config(\"\"\"
@@ -183,7 +181,7 @@ julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
 
 julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
-julia> workloads = align(catalog, ActivityName, [trace => [:COMPUTE]]);
+julia> workloads = resolve_workload_streams(catalog, [trace => [:COMPUTE]]);
 
 julia> run = dry_run(chip, models, workloads; F=[2e9], dt=1e-3, steps=10);
 

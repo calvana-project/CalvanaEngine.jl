@@ -95,8 +95,6 @@ its data and a value table written in a folder:
 ```jldoctest
 julia> using CalvanaEngine.Power: CMOSActivity, power_models
 
-julia> using CalvanaEngine.Vocabulary: ActivityName
-
 julia> using CalvanaEngine.Workload: activity_values, load_scenario, next_input!, workload
 
 julia> description = parse_config(\"\"\"
@@ -150,7 +148,7 @@ julia> scenario.workloads[1].second    # each Activity by name, its Stream's one
 1-element Vector{Pair{Symbol, @NamedTuple{sequence::Int64, idle::CMOSActivity}}}:
  :COMPUTE => (sequence = 1, idle = CMOSActivity(0.0, 0.0, 0.0))
 
-julia> wl_manager = workload(chip, models, align(catalog, ActivityName, scenario.workloads));
+julia> wl_manager = workload(chip, models, resolve_workload_streams(catalog, scenario.workloads));
 
 julia> next_input!(wl_manager, [2e9], [0.8], 100, 1e-3), activity_values(wl_manager)
 (2, (CMOSActivity[CMOSActivity(1.0e-9, 0.0, 0.0)],))

@@ -6,8 +6,8 @@
 
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile
-using CalvanaEngine.Catalog: align, tiles
-using CalvanaEngine.Vocabulary: ActivityName, ClockDomain, PowerModelType, VoltageDomain
+using CalvanaEngine.Catalog: align, resolve_workload_streams, tiles
+using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using CalvanaEngine.Power:
     AbstractActivity,
     AbstractDynamicModel,
@@ -197,7 +197,7 @@ function _workload_power(lite=CMOSDynamic(); nominal=nothing, document=_WORKLOAD
 end
 
 """The *Streams* of `pairs`, by name, aligned for the chip of `fixture`."""
-_streams(fixture, pairs) = align(fixture.catalog, ActivityName, pairs)
+_streams(fixture, pairs) = resolve_workload_streams(fixture.catalog, pairs)
 
 """The workloads `pairs`, *Streams* by name, set up on the chip of `fixture`."""
 function _workload_on(fixture, pairs; kw...)

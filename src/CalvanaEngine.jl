@@ -72,15 +72,15 @@ using .Description.Format:
     emit_config, emit_floorplan, load_config, load_floorplan, parse_config, parse_floorplan
 
 # What `load_setup` calls and names, the stages in order.
-using .Vocabulary: ActivityName, PowerModelType
+using .Vocabulary: PowerModelType
 using .Compile: compile
-using .Catalog: align
+using .Catalog: align, resolve_workload_streams
 using .Power: PowerModel, load_power_models, power, power_models
 using .Workload: load_scenario, workload
 
 include("user_api.jl")
 
-export ChipDescription, ChipTree, load_config, load_setup
+export ChipDescription, ChipTree, load_config, load_setup, resolve_workload_streams
 
 # --- submodules -------------------------------------------------------------------------
 public Catalog,

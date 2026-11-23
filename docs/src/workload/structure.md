@@ -70,7 +70,7 @@ Three properties shape the rest of the design:
 - A **[*Stream*](@ref glossary-workload)** is the values one *Activity* is given over a run,
   idle stretches and restarts included, drawn from the one *Sequence* it reads.
   A workload runs one or more *Streams*. A caller pairs each workload with the *Activities* it
-  runs, by name; `align(catalog, ActivityName, pairs)` turns them into the *Activities*' codes,
+  runs, by name; `resolve_workload_streams(catalog, pairs)` turns them into the *Activities*' codes,
   refusing a name listed twice, and [`workload`](@ref CalvanaEngine.Workload.workload) refuses
   an *Activity* that drives dynamic *Channels* and no workload runs.
 - An **[*Entry*](@ref glossary-workload)** is one *Stream* on one clock domain. The *Tiles* an

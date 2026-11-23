@@ -36,6 +36,6 @@ include("align.jl")
 public CompiledCatalog
 
 # --- questions by name ------------------------------------------------------------------
-public tiles, leafpath, layername, align, describe
+public tiles, leafpath, layername, align, resolve_workload_streams, describe
 
 end # module Catalog

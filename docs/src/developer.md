@@ -105,7 +105,7 @@ The walk through at the end of this page builds one.
 ## From the *Activities* to their values
 
 ```text
- CompiledCatalog ─ align(catalog, ActivityName, [w => [:COMPUTE, …], …]) ─► the Streams, by code
+ CompiledCatalog ─ resolve_workload_streams(catalog, [w => [:COMPUTE, …], …]) ─► the Streams, by code
  CompiledChip, models ─ dynamic_channels(chip, models) ─┐  the layout power holds
  the aligned workloads ─────────────────────────────────┴─► workload ─► ChipWorkload
                                                     the Entries, the routes, the buffers, the reports
@@ -115,7 +115,7 @@ The walk through at the end of this page builds one.
 
 - **A *Workload* runs *Streams*,** one per *Activity*. Each workload is paired with the
   *Activities* whose values it writes, by name, and
-  [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, ActivityName, pairs)` turns
+  [`resolve_workload_streams`](@ref CalvanaEngine.Compile.Catalog.resolve_workload_streams)`(catalog, pairs)` turns
   the names into codes, refusing one the chip does not declare or one listed twice; inside
   the stage a *Stream* is its *Activity*'s code.
   [`workload`](@ref CalvanaEngine.Workload.workload) takes the chip, the power models by code
@@ -211,7 +211,7 @@ region is depends on the field it sits in, so look for the field, not for a type
 | *Tile* | an `Int` in `1:ntiles(chip)` | `tiles(catalog, path)`, and `region(chip, tile)` for its *Region* | `compile` |
 | *Activity* | its code, an `Int`, a column of `activity_map(chip)`; its name, an `ActivityName` | `activities(catalog, tile)`, `tiles(catalog, ActivityName(:COMPUTE))`; its values, an `AbstractActivity` per dynamic *Channel* | the chip document |
 | *Drive* | an `Int`, a column of `drive_map(chip)` | `drives(chip)`, the codes of its *Activity*, domains and power model | `compile` |
-| *Stream* | its *Activity*'s code, an `Int` | by its *Activity*'s name in `align(catalog, ActivityName, [w => [:COMPUTE]])`, coded after; an *Entry*'s `stream` in `entries(wl_manager)` | the workload, from the *Sequence* its settings name |
+| *Stream* | its *Activity*'s code, an `Int` | by its *Activity*'s name in `resolve_workload_streams(catalog, [w => [:COMPUTE]])`, coded after; an *Entry*'s `stream` in `entries(wl_manager)` | the workload, from the *Sequence* its settings name |
 | *Entry* | an `Int`, a position in a workload's values | a row's `entry` in `history(wl_manager)`; its *Stream* and clock in `entries(wl_manager)` | `workload` |
 | *Quantum* | an *Activity* value paired with its requirement, `value => Cycles(n)` or `value => Seconds(t)` | what `next_quantum!(w, e)` returns | the workload model |
 | *Channel* | an `Int`, a position in `p` or in `s` | a column of `dynamic_map(chip_power)` or `static_map(chip_power)`, whose rows are its *Tiles* | `power` |
