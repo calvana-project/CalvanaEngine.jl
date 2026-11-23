@@ -97,7 +97,7 @@ julia> (; chip, catalog) = compile_chip(description, floorplan);
 julia> chip_power = build_power(chip, align_power_models(catalog, power_model_library()));
 
 julia> discretize(build_thermal(chip), chip_power, 1e-4)
-DiscreteThermal: 4 states, dt = 0.0001 s, ZeroOrderHold(true, 1.0e-7, 1.0e-9)
+DiscreteThermal: 4 states, dt = 0.0001 s, ZeroOrderHold(mask=true, rtol=1.0e-7, atol=1.0e-9)
 
 julia> thermal = build_thermal(chip);
 

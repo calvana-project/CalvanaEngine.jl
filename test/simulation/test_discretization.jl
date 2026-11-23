@@ -263,6 +263,8 @@ end
     @testset "show" begin
         @test sprint(show, discretize(thermal, chip_power, 1e-4; method=CrankNicolson())) ==
             "DiscreteThermal: 20 states, dt = 0.0001 s, CrankNicolson()"
+        @test repr(ZeroOrderHold(; mask=true)) ==
+            "ZeroOrderHold(mask=true, rtol=1.0e-7, atol=1.0e-9)"
     end
 end
 

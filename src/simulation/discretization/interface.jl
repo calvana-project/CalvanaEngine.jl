@@ -19,6 +19,15 @@ state at a constant power, a masked [`ZeroOrderHold`](@ref) only to within what 
 """
 abstract type AbstractDiscretization end
 
+# A method prints as its constructor call, unqualified and with its keywords named, whatever
+# the caller has imported: `ForwardEuler()`, `ZeroOrderHold(mask=true, rtol=1.0e-7, atol=1.0e-9)`.
+function Base.show(io::IO, method::AbstractDiscretization)
+    T = typeof(method)
+    fields = join(("$(f)=$(repr(getfield(method, f)))" for f in fieldnames(T)), ", ")
+    print(io, nameof(T), "(", fields, ")")
+    return nothing
+end
+
 """
     _NoSolve
 
