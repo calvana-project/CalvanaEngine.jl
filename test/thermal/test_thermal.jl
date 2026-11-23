@@ -5,11 +5,11 @@ using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile_chip, nstates, ntiles
 using CalvanaEngine.Geometry: Super, X_AXIS
-using CalvanaEngine.Thermal: build_thermal, time_constants
+using CalvanaEngine.Thermal: ChipThermal, build_thermal, steady_state, time_constants
 using CalvanaEngine.Thermal.Conductance:
     AbstractConductanceModel, OneDimensional, PathToBoundary
-using LinearAlgebra: Diagonal, issymmetric
-using SparseArrays: nonzeros
+using LinearAlgebra: Diagonal, SingularException, issymmetric
+using SparseArrays: nonzeros, sparse, spzeros
 using Random: Xoshiro
 using Test
 
@@ -255,6 +255,46 @@ vertical_conductance(::_Insulating, edge, a, b, interface) = 1.0
         x = -(Matrix(A) \ (B_power * P))
         @test round(x[1]; digits=3) == 1.015
         @test iszero(B_power[:, N])
+    end
+
+    @testset "the model is a ChipThermal of its chip" begin
+        @test model isa ChipThermal
+        @test model.chip === chip
+        @test sprint(show, model) == "ChipThermal: 10 states, 1 Boundary Tile"
+    end
+
+    @testset "steady_state: the states settled at a constant power, the boundaries as given" begin
+        P = zeros(N)
+        P[1] = 1
+        T = steady_state(model, P, [298.15])
+        @test length(T) == N
+        @test T[N] == 298.15
+        # Settled, every watt on a state leaves through the Boundary Tiles: the conductance of
+        # state i to boundary b is capacity[i] * B_boundary[i, b].
+        outflow = sum(
+            capacity[i] * B_boundary[i, b] * (T[i] - T[n + b]) for i in 1:n, b in 1:(N - n)
+        )
+        @test outflow ≈ sum(P[1:n])
+        @test T[1] > T[2] > 298.15
+        @test steady_state(model, zeros(N), [300.0]) ≈ fill(300.0, N)
+    end
+
+    @testset "steady_state refuses a power or a boundary of the wrong length" begin
+        @test_throws DimensionMismatch steady_state(model, zeros(N - 1), [298.15])
+        @test_throws DimensionMismatch steady_state(model, zeros(N), [298.15, 298.15])
+    end
+
+    @testset "steady_state has none to give where no Tile is held at a fixed temperature" begin
+        # Two states joined to each other and to nothing else: their heat has nowhere to go.
+        # The fixture's chip only fills the field, which `steady_state` never reads.
+        closed = ChipThermal(
+            sparse([-1.0 1.0; 1.0 -1.0]),
+            sparse([1.0 0.0; 0.0 1.0]),
+            spzeros(2, 0),
+            [1.0, 1.0],
+            chip,
+        )
+        @test_throws SingularException steady_state(closed, [1.0, 0.0], Float64[])
     end
 
     @testset "every rate is a decay" begin
