@@ -227,6 +227,12 @@ const _F, _V = [2e9], [0.9]
         @test length(collect(rows)) == D * record.events
     end
 
+    @testset "a record of negative room is refused" begin
+        (; sim) = _simulator()
+        @test_throws "`capacity` must not be negative" SimulationRecord(sim, -1)
+        @test SimulationRecord(sim, 0).steps == 0
+    end
+
     @testset "a simulator of pieces built for different chips is refused" begin
         (; discrete, chip_power, wl) = _simulator()
         other = _simulator()

@@ -71,8 +71,13 @@ end
 
 Return an empty record with room for a call of `sim` of `capacity` *Steps*: as many columns
 of temperatures and of each power, the dynamic one allocated for an *Event* every *Step*.
+
+# Errors
+
+Throws `DomainError` where `capacity` is negative.
 """
 function SimulationRecord(sim::ChipSimulator, capacity::Integer)
+    capacity >= 0 || throw(DomainError(capacity, "`capacity` must not be negative"))
     (; discrete, chip_power) = sim
     n, N = length(sim.u), size(dynamic_map(chip_power), 1)
     S, D = size(static_map(chip_power), 2), size(dynamic_map(chip_power), 2)
