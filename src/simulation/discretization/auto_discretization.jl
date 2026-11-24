@@ -21,7 +21,7 @@ Euler.
 
 # Errors
 
-Throws `DomainError` where `dense_states` is negative, or `euler_share` is outside `[0, 1]`.
+Throws `DomainError` where `dense_states` is negative, or `euler_share` is outside `[0, 1)`.
 """
 Base.@kwdef struct AutoDiscretization <: AbstractDiscretization
     "The largest number of states discretized densely."
@@ -29,14 +29,16 @@ Base.@kwdef struct AutoDiscretization <: AbstractDiscretization
     "The share of the bound `2 / ρ̂` up to which forward Euler is taken."
     euler_share::Float64 = 0.01
 
-    # Validates: a size is not negative, and forward Euler is never taken past its bound.
+    # Validates: a size is not negative, and forward Euler is never taken up to its bound,
+    # where the fastest mode may stop being damped, nor past it, where it grows.
     function AutoDiscretization(dense_states, euler_share)
         dense_states >= 0 ||
             throw(DomainError(dense_states, "`dense_states` must not be negative"))
-        0 <= euler_share <= 1 || throw(
+        0 <= euler_share < 1 || throw(
             DomainError(
                 euler_share,
-                "`euler_share` must be in [0, 1]: forward Euler is unstable past the bound",
+                "`euler_share` must be in [0, 1): forward Euler may be undamped at the " *
+                "bound and is unstable past it",
             ),
         )
         return new(dense_states, euler_share)

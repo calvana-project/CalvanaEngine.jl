@@ -191,8 +191,8 @@ a `ZeroOrderHold` given by hand. A value of 0 never picks `ZeroOrderHold`.
 
 **`euler_share`** is how far below the bound forward Euler is still taken. Its error is
 proportional to `dt`, so far below the bound it is small, while its step costs a few times
-less than an implicit one. A value of 0 never picks forward Euler; above 1 is refused, since
-forward Euler is unstable past the bound.
+less than an implicit one. A value of 0 never picks forward Euler; 1 and above are refused,
+since at the bound forward Euler's fastest mode may stop being damped, and past it grows.
 
 The figures below were measured on chips of a die over a copper sink, one laptop's processor,
 one thread; they are orders of magnitude, not promises:

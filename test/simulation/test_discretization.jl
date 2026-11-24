@@ -15,9 +15,9 @@ using CalvanaEngine.Simulation:
     ZeroOrderHold,
     discretize
 using CalvanaEngine.Simulation:
-    _advance!, _gershgorin, _held_input!, _masked_power, _masked_states
-using LinearAlgebra: Diagonal, eigvals, norm
-using SparseArrays: SparseMatrixCSC, sparse
+    DENSE_FILL, _advance!, _gershgorin, _held_input!, _masked_power, _masked_states, _stored
+using LinearAlgebra: Diagonal, Transpose, eigvals, norm
+using SparseArrays: SparseMatrixCSC, nnz, sparse
 using Random: Xoshiro
 using Test
 
@@ -120,15 +120,12 @@ const HEAT_KEPT = 2.0e-15
         @test norm(_step(discrete, uniform, zero(p), zero(s), T_b) - uniform, Inf) < 9.1e-12
     end
 
-    @testset "masked ZeroOrderHold stores its step sparse, every conducting pair kept" begin
+    @testset "the mask drops every pair it may, keeping every conducting one" begin
         # A tolerance of half the diagonal drops every entry the rule allows to drop, so what
         # stays besides the diagonal is the conducting pairs, kept below it.
         discrete = discretize(
             thermal, chip_power, 1e-4; method=ZeroOrderHold(; mask=true, rtol=0.5)
         )
-        R = parent(discrete.R)
-        @test R isa SparseMatrixCSC
-        @test length(R.nzval) < n^2
         A = thermal.A
         @test all(!iszero(discrete.R[i, j]) for i in 1:n, j in 1:n if !iszero(A[i, j]))
         @test all(
@@ -151,15 +148,14 @@ const HEAT_KEPT = 2.0e-15
         end
     end
 
-    @testset "masked ZeroOrderHold stores the power sparse, each watt leaving the same heat" begin
+    @testset "the mask drops power entries, each watt leaving the same heat" begin
         exact = discretize(thermal, chip_power, 1e-4; method=ZeroOrderHold())
         masked = discretize(
             thermal, chip_power, 1e-4; method=ZeroOrderHold(; mask=true, rtol=0.5)
         )
         # One static Channel a Tile, so each column of G_static is one Tile's masked column;
         # the fixture's one dynamic Channel spans every die Tile, so G_dynamic stays full.
-        @test parent(masked.G_static) isa SparseMatrixCSC
-        @test length(parent(masked.G_static).nzval) < length(masked.G_static)
+        @test count(iszero, Matrix(masked.G_static)) > count(iszero, Matrix(exact.G_static))
         C = thermal.capacity
         heat(G) = transpose(C) * Matrix(G)
         for field in (:G_static, :G_dynamic)
@@ -260,8 +256,8 @@ const HEAT_KEPT = 2.0e-15
         @test_throws "`dense_states` must not be negative" AutoDiscretization(;
             dense_states=-1
         )
-        for share in (-0.1, 1.5, NaN)
-            @test_throws "`euler_share` must be in [0, 1]" AutoDiscretization(;
+        for share in (-0.1, 1.0, 1.5, NaN)
+            @test_throws "`euler_share` must be in [0, 1)" AutoDiscretization(;
                 euler_share=share
             )
         end
@@ -270,7 +266,7 @@ const HEAT_KEPT = 2.0e-15
         never_euler = AutoDiscretization(; dense_states=0, euler_share=0)
         @test discretize(thermal, chip_power, 1e-9; method=never_euler).method ==
             CrankNicolson()
-        @test AutoDiscretization(; euler_share=1).euler_share == 1
+        @test AutoDiscretization(; euler_share=prevfloat(1.0)).euler_share < 1
     end
 
     @testset "a thermal model and a power of different chips are refused" begin
@@ -338,4 +334,17 @@ end
     @test Matrix(masked) ≈ expected rtol = 1e-14
     @test transpose(capacity) * Matrix(masked)[:, 1:4] ≈ transpose(capacity) * G[:, 1:4] rtol =
         1e-14
+end
+
+@testset "a step matrix is stored dense past a share of nonzero entries, else by rows" begin
+    n = 100
+    below = sparse(1:n, 1:n, ones(n), n, n)             # a fill of 0.01
+    above = sparse(ones(n, n))
+    @test _stored(below) isa Transpose{Float64,<:SparseMatrixCSC}
+    @test _stored(above) isa Matrix{Float64}
+    for M in (below, above)
+        @test _stored(M) == M
+    end
+    edge = sparse([i for i in 1:n for _ in 1:15], [j for _ in 1:n for j in 1:15], 1.0, n, n)
+    @test nnz(edge) == DENSE_FILL * n^2 && _stored(edge) isa Transpose
 end
