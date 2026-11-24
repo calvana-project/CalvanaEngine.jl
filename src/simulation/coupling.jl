@@ -113,7 +113,7 @@ end
              chip_power::ChipPower, T, u, w, y) -> Vector{Float64}
 
 Write into `x_next` the states one step after those in `T`, every *Tile*'s temperature by
-number, under the held input `u` (see [`_held_input!`](@ref)) and the static power
+number, under the held input `u` (see [`_event_input!`](@ref)) and the static power
 `coupling` takes; return that power, per static *Channel*, in the buffer of `chip_power`
 that the next evaluation overwrites. `w` and `y` are work vectors of the states' length,
 overwritten; `x_next`, `w`, `y` and `T` are distinct. Allocates nothing.

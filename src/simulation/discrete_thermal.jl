@@ -204,23 +204,10 @@ function _fingerprint(thermal::ChipThermal, D, S, dt::Float64, method)
 end
 
 """
-    _held_input!(u, discrete::DiscreteThermal, p, T_boundary) -> u
-
-Write into `u` the part of a step's input that holds while the dynamic power does: the
-dynamic *Channels*' power `p` and the *Boundary Tiles*' temperatures, through their matrices.
-Allocates nothing.
-"""
-function _held_input!(u, discrete::DiscreteThermal, p, T_boundary)
-    mul!(u, discrete.G_dynamic, p)
-    mul!(u, discrete.G_boundary, T_boundary, true, true)
-    return u
-end
-
-"""
     _advance!(x_next, discrete::DiscreteThermal, x, u, s, w) -> x_next
 
 Write into `x_next` the states one step after `x`, under the held input `u` (see
-[`_held_input!`](@ref)) and the static *Channels*' power `s`. `w` is a work vector of the
+[`_event_input!`](@ref)) and the static *Channels*' power `s`. `w` is a work vector of the
 states' length, overwritten; `x_next`, `x` and `w` are distinct. Allocates nothing.
 """
 function _advance!(x_next, discrete::DiscreteThermal, x, u, s, w)

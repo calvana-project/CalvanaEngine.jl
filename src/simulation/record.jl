@@ -76,8 +76,8 @@ of temperatures and of each power, the dynamic one allocated for an *Event* ever
 """
 function SimulationRecord(sim::ChipSimulator, capacity::Integer)
     (; discrete, chip_power) = sim
-    n, N = length(sim.u), size(chip_power.dynamic_map, 1)
-    S, D = size(chip_power.static_map, 2), size(chip_power.dynamic_map, 2)
+    n, N = length(sim.u), size(dynamic_map(chip_power), 1)
+    S, D = size(static_map(chip_power), 2), size(dynamic_map(chip_power), 2)
     return SimulationRecord(
         Vector{Float64}(undef, N),
         Matrix{Float64}(undef, n, capacity),
@@ -302,5 +302,7 @@ end
 
 Base.size(m::_AllTiles) = (length(m.start), size(m.states, 2))
 Base.@propagate_inbounds function Base.getindex(m::_AllTiles, i::Int, j::Int)
+    # A Boundary Tile's row reads `start` alone, which would answer for any `j`.
+    @boundscheck checkbounds(m, i, j)
     return i <= size(m.states, 1) ? m.states[i, j] : m.start[i]
 end

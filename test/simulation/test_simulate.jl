@@ -26,7 +26,7 @@ using CalvanaEngine.Simulation:
     temperatures,
     tile_temperatures,
     times
-using CalvanaEngine.Simulation: _couple!, _held_input!
+using CalvanaEngine.Simulation: _couple!
 using Tables: Tables
 using Test
 
@@ -79,21 +79,26 @@ const _F, _V = [2e9], [0.9]
             n = nstates(chip)
             static_voltage!(chip_power, _V)
             u, w, y, x_next = zeros(n), zeros(n), zeros(n), zeros(n)
-            columns, k = Vector{Float64}[], 0
+            columns, statics, dynamics, held, k = Vector{Float64}[], [], [], Int[], 0
             while k < 20
                 m = next_input!(wl, _F, _V, 20 - k, discrete.dt)
                 p = dynamic_power!(chip_power, _V, _F, activity_values(wl))
+                push!(dynamics, copy(p))
+                push!(held, m)
                 _held_input!(u, discrete, p, T_hand[(n + 1):end])
                 for _ in 1:m
-                    _couple!(x_next, coupling, discrete, chip_power, T_hand, u, w, y)
+                    s = _couple!(x_next, coupling, discrete, chip_power, T_hand, u, w, y)
                     T_hand[1:n] .= x_next
                     push!(columns, copy(x_next))
+                    push!(statics, copy(s))
                     k += 1
                 end
             end
-            # The two add the boundaries' part to the dynamic one in another order.
-            @test temperatures(record) ≈ reduce(hcat, columns) rtol = 1e-14
-            @test T ≈ T_hand rtol = 1e-14
+            @test temperatures(record) == reduce(hcat, columns)
+            @test T == T_hand
+            @test static_power(record) == reduce(hcat, statics)
+            @test dynamic_power(record) == reduce(hcat, dynamics)
+            @test event_steps(record) == held
         end
     end
 
@@ -162,9 +167,13 @@ const _F, _V = [2e9], [0.9]
         @test size(all_tiles) == (N, 13)
         @test all_tiles[1:n, :] == temperatures(record)
         @test all(all_tiles[(n + 1):end, j] == record.start[(n + 1):end] for j in 1:13)
+        @test_throws BoundsError all_tiles[n + 1, 14]
+        @test_throws BoundsError all_tiles[n + 1, 0]
         # filled again, the record holds the second call alone
         simulate!(record, T, sim, _F, _V, 4)
         @test size(temperatures(record), 2) == 4 && record.first_step == 13
+        @test sum(event_steps(record)) == 4
+        @test size(dynamic_power(record), 2) == record.events == length(event_steps(record))
     end
 
     @testset "the second form allocates nothing where the workload records no history" begin
@@ -178,6 +187,7 @@ const _F, _V = [2e9], [0.9]
     @testset "a record's matrices read as rows, a table with Tables.jl" begin
         (; chip, sim) = _simulator()
         T = _start(chip)
+        simulate!(T, sim, _F, _V, 3)                 # so that the rows' Steps start past 0
         record = simulate!(T, sim, _F, _V, 6)
         n = nstates(chip)
         rows = temperature_rows(record)
@@ -186,28 +196,44 @@ const _F, _V = [2e9], [0.9]
         table = Tables.columntable(rows)
         @test length(table.step) == length(rows) == n * 6
         @test table.temperature == vec(temperatures(record))
-        @test table.tile == repeat(1:n, 6) && table.step == repeat(1:6; inner=n)
-        @test table.time ≈ table.step .* 1e-4
+        @test table.tile == repeat(1:n, 6) && table.step == repeat(4:9; inner=n)
+        @test table.time == repeat(times(record); inner=n)
         statics = Tables.columntable(static_power_rows(record))
         @test statics.power == vec(static_power(record))
+        S = size(static_power(record), 1)
+        @test statics.step == repeat(4:9; inner=S)
+        @test statics.time == repeat(times(record); inner=S)
         dynamics = Tables.columntable(dynamic_power_rows(record))
+        D = size(dynamic_power(record), 1)
         @test dynamics.power == vec(dynamic_power(record))
-        # each Event's row joins the workload's history on its number and its start
+        @test dynamics.steps == repeat(event_steps(record); inner=D)
+        starts = 3 .+ cumsum([0; event_steps(record)])[1:(record.events)]
+        @test dynamics.start == repeat(starts; inner=D)
+        # each Event's number and start are the workload's history's, for the rows it wrote
         h = only(history(sim.workload))
         for r in eachindex(dynamics.event)
             i = findfirst(==(dynamics.event[r]), h.event)
             @test h.start[i] == dynamics.start[r]
         end
+        # rows read the record as it is: filled again, they give the new call
+        rows = dynamic_power_rows(record)
+        simulate!(record, T, sim, _F, _V, 2)
+        @test first(rows).start == record.first_step == 9
+        @test length(collect(rows)) == D * record.events
     end
 
     @testset "a simulator of pieces built for different chips is refused" begin
-        (; discrete, chip_power) = _simulator()
+        (; discrete, chip_power, wl) = _simulator()
         other = _simulator()
         @test_throws "built for different chips" build_simulator(
             discrete, chip_power, other.wl
         )
         @test_throws "built for different chips" build_simulator(
             other.discrete, chip_power, other.wl
+        )
+        # the power and the workload of one chip, the discretization of another
+        @test_throws "built for different chips" build_simulator(
+            other.discrete, chip_power, wl
         )
     end
 

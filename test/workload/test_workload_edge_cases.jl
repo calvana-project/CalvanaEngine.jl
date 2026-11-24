@@ -120,6 +120,24 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
         @test only(history(r)).repetition == [1, 2, 3]
     end
 
+    @testset "a row's repetition, where Entries wait for each other or restart together" begin
+        # The cases above, on the path where Entries wait for each other: one Stream on two
+        # linked clocks restarting, and two Streams restarting together.
+        linked = (; clocks=[[1, 2]], F=[1e9, 1e9], multiclock=:link, at_end=:restart)
+        together = (; streams=[1, 2], clocks=[[1], [1]], at_end=:restart_together)
+        for (kw, sequences) in ((linked, 1), (together, 2))
+            for (pieces, expected) in (
+                ([0.15e-3 => busy, 0.15e-3 => half], [1, 4, 7]),
+                ([0.5e-3 => busy, 0.5e-3 => half], [1, 2, 3]),
+            )
+                r = _run_alone(fill(pieces, sequences); steps=3, until=:limit, kw...)
+                h = only(history(r))
+                @test all(h.repetition[h.entry .== e] == expected for e in unique(h.entry))
+                @test length(unique(h.entry)) == 2
+            end
+        end
+    end
+
     @testset "a repetition too short for the step to resolve raises, not spins, naming it" begin
         # 1e-300 s added to an instant inside a step of 1 ms leaves it where it was: started
         # again, the repetition ended at the same instant for ever.

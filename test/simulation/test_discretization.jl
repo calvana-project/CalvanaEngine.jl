@@ -19,7 +19,6 @@ using CalvanaEngine.Simulation:
     DENSE_FILL,
     _advance!,
     _gershgorin,
-    _held_input!,
     _masked_power,
     _masked_states,
     _stored
@@ -49,13 +48,16 @@ function _step(discrete, x, p, s, T_b)
     return _advance!(x_next, discrete, x, u, s, w)
 end
 
-"""The bytes the two step functions allocate, after a warm-up."""
+"""The bytes the step functions a call runs allocate, after a warm-up."""
 function _allocated(discrete, x, p, s, T_b)
-    u, w, x_next = similar(x), similar(x), similar(x)
-    _held_input!(u, discrete, p, T_b)
-    _advance!(x_next, discrete, x, u, s, w)
-    return (@allocated _held_input!(u, discrete, p, T_b)) +
-           (@allocated _advance!(x_next, discrete, x, u, s, w))
+    u, u_b, w, x_next = similar(x), similar(x), similar(x), similar(x)
+    steps() = (
+        _boundary_input!(u_b, discrete, T_b);
+        _event_input!(u, discrete, p, u_b);
+        _advance!(x_next, discrete, x, u, s, w)
+    )
+    steps()
+    return @allocated steps()
 end
 
 # Every bound below is the figure measured times one margin of 10, on 2026-11-23: ZOH against

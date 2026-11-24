@@ -8,6 +8,7 @@ using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Catalog: align_power_models
 using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Thermal: build_thermal
+using CalvanaEngine.Simulation: _boundary_input!, _event_input!
 
 # A die of `k × k` cores, each cut in four, on a copper sink through a paste, the sink cut in
 # four, the air above it at a fixed temperature: stiff, the die fast and the sink slow.
@@ -62,4 +63,12 @@ function _stacked(k)
     models = align_power_models(catalog, power_model_library())
     chip_power = build_power(chip, models)
     return (; chip, catalog, models, thermal=build_thermal(chip), chip_power)
+end
+
+"""
+The input held through an *Event* of `discrete`, the dynamic power `p` and the *Boundary
+Tiles* at `T_b`, written into `u` as a simulation call computes it.
+"""
+function _held_input!(u, discrete, p, T_b)
+    return _event_input!(u, discrete, p, _boundary_input!(similar(u), discrete, T_b))
 end

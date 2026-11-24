@@ -39,33 +39,33 @@ function Base.show(io::IO, sim::ChipSimulator)
 end
 
 """
-    build_simulator(discrete::DiscreteThermal, chip_power::ChipPower, wl::ChipWorkload;
+    build_simulator(discrete::DiscreteThermal, chip_power::ChipPower, workload::ChipWorkload;
                     coupling::AbstractCoupling=ExplicitCoupling()) -> ChipSimulator
 
-Return the [`ChipSimulator`](@ref) that runs `wl` on `chip_power` and `discrete`, its static
+Return the [`ChipSimulator`](@ref) that runs `workload` on `chip_power` and `discrete`, its static
 power taken within each step as `coupling` says. `discrete` is shared, read only;
-`chip_power` and `wl` become the simulator's, which every call writes and advances.
+`chip_power` and `workload` become the simulator's, which every call writes and advances.
 
 # Errors
 
-Throws `ArgumentError` where `discrete`, `chip_power` and `wl` were not all built for the
-same chip.
+Throws `ArgumentError` where `discrete`, `chip_power` and `workload` were not all built for
+the same chip.
 """
 function build_simulator(
     discrete::DiscreteThermal,
     chip_power::ChipPower,
-    wl::ChipWorkload;
+    workload::ChipWorkload;
     coupling::AbstractCoupling=ExplicitCoupling(),
 )
-    discrete.chip === chip_power.chip === wl.chip || throw(
+    discrete.chip === chip_power.chip === workload.chip || throw(
         ArgumentError(
-            "`discrete`, `chip_power` and `wl` were built for different chips; build all " *
-            "three from the same `CompiledChip`",
+            "`discrete`, `chip_power` and `workload` were built for different chips; build " *
+            "all three from the same `CompiledChip`",
         ),
     )
     n = size(discrete.R, 1)
     return ChipSimulator(
-        discrete, chip_power, wl, coupling, zeros(n), zeros(n), zeros(n), zeros(n)
+        discrete, chip_power, workload, coupling, zeros(n), zeros(n), zeros(n), zeros(n)
     )
 end
 

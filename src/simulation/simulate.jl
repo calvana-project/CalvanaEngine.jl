@@ -22,11 +22,16 @@ place.
 **Each call goes on from where the last left the workload**, its first *Step* the workload's
 next; the record says where, to be read beside the workload's history.
 
-The second form allocates nothing, but for the rows of the workload's history where it
-records one. **Nothing is checked**: `T` must hold one temperature per *Tile*, `steps` must
-not be negative, and `record` must have been built for `sim` with room for `steps`, by
-[`SimulationRecord`](@ref)`(sim, capacity)`; otherwise the result is undefined, and `T` and
-the workload may be left part way through the call. `F` and `V` are read as given.
+The first form allocates a record with room for all `steps`, even where the call ends sooner;
+the second allocates nothing, but for the rows of the workload's history where it records
+one.
+
+!!! warning "Nothing is checked"
+    `T` must hold one temperature per *Tile*; `F` and `V` one value per domain, by code, each
+    finite and not negative; `steps` must not be negative; and `record` must have been built
+    for `sim` with room for `steps`, by [`SimulationRecord`](@ref)`(sim, capacity)`.
+    Otherwise a call may throw part way, a `BoundsError` for one, leaving `T` and the
+    workload advanced to where it stopped, or run on with wrong values.
 
 # Examples
 ```jldoctest simulate

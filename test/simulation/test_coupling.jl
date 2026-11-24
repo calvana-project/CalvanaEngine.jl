@@ -6,7 +6,7 @@ using CalvanaEngine.Compile: nstates, ntiles
 using CalvanaEngine.Power: dynamic_map, static_power!, static_voltage!
 using CalvanaEngine.Simulation:
     CrankNicolson, ExplicitCoupling, ForwardEuler, ThetaCoupling, ZeroOrderHold, discretize
-using CalvanaEngine.Simulation: _Blend, _advance!, _couple!, _held_input!, _largest_change
+using CalvanaEngine.Simulation: _Blend, _advance!, _couple!, _largest_change
 using LinearAlgebra: norm
 using Random: Xoshiro
 using Test
