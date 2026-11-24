@@ -6,7 +6,7 @@ using CalvanaEngine.Compile: nstates, ntiles
 using CalvanaEngine.Power: dynamic_map, static_power!, static_voltage!
 using CalvanaEngine.Simulation:
     CrankNicolson, ExplicitCoupling, ForwardEuler, ThetaCoupling, ZeroOrderHold, discretize
-using CalvanaEngine.Simulation: _Blend, _advance!, _couple!, _held_input!
+using CalvanaEngine.Simulation: _Blend, _advance!, _couple!, _held_input!, _largest_change
 using LinearAlgebra: norm
 using Random: Xoshiro
 using Test
@@ -46,7 +46,7 @@ include("simulation_setup.jl")
                 couple(ExplicitCoupling()).x_next
         end
 
-        @testset "one pass of the midpoint takes the power halfway to the predicted end, $method" begin
+        @testset "one midpoint pass takes the power halfway to the predicted end, $method" begin
             predicted = couple(ExplicitCoupling()).x_next
             s = copy(static_power!(chip_power, at((x + predicted) / 2)))
             got = couple(ThetaCoupling(0.5))
@@ -66,6 +66,11 @@ include("simulation_setup.jl")
                 couple(ThetaCoupling(0.5; passes=1)).x_next
             @test couple(ThetaCoupling(0.5; passes=5)).x_next !=
                 couple(ThetaCoupling(0.5; passes=1)).x_next
+            # a tol between the second and the third pass's change stops after the third
+            x_after(passes) = couple(ThetaCoupling(0.5; passes)).x_next
+            change(k) = _largest_change(x_after(k), x_after(k - 1))
+            tol = sqrt(change(2) * change(3))
+            @test couple(ThetaCoupling(0.5; passes=10, tol)).x_next == x_after(3)
         end
     end
 
@@ -84,10 +89,11 @@ include("simulation_setup.jl")
             return x_next
         end
         # against the converged midpoint over the same step cut in 64
-        error(coupling, dt) =
+        one_step_error(coupling, dt) =
             norm(stepped(coupling, dt) - stepped(converged, dt; parts=64), Inf)
         for (coupling, ratio) in ((ExplicitCoupling(), 4), (ThetaCoupling(0.5), 8))
-            @test error(coupling, 1e-5) / error(coupling, 5e-6) ≈ ratio rtol = 0.025
+            halved = one_step_error(coupling, 1e-5) / one_step_error(coupling, 5e-6)
+            @test halved ≈ ratio rtol = 0.025
         end
     end
 
@@ -116,20 +122,24 @@ include("simulation_setup.jl")
     end
 
     @testset "a coupled step allocates nothing" begin
-        discrete = discretize(thermal, chip_power, 1e-3; method=CrankNicolson())
-        u = _held_input!(zeros(n), discrete, p, T[(n + 1):end])
         x_next, w, y = work()
-        for coupling in (ExplicitCoupling(), ThetaCoupling(0.5; passes=3, tol=1e-9))
-            _couple!(x_next, coupling, discrete, chip_power, T, u, w, y)
-            @test (@allocated _couple!(
-                x_next, coupling, discrete, chip_power, T, u, w, y
-            )) == 0
+        for method in (CrankNicolson(), ForwardEuler(), ZeroOrderHold(; mask=true))
+            discrete = discretize(thermal, chip_power, 1e-3; method)
+            u = _held_input!(zeros(n), discrete, p, T[(n + 1):end])
+            for coupling in (ExplicitCoupling(), ThetaCoupling(0.5; passes=3, tol=1e-9))
+                _couple!(x_next, coupling, discrete, chip_power, T, u, w, y)
+                @test (@allocated _couple!(
+                    x_next, coupling, discrete, chip_power, T, u, w, y
+                )) == 0
+            end
         end
     end
 
     @testset "show" begin
         @test repr(ExplicitCoupling()) == "ExplicitCoupling()"
-        @test repr(ThetaCoupling(0.5; passes=2)) ==
-            "ThetaCoupling(θ=0.5, passes=2, tol=0.0)"
+        @test repr(ThetaCoupling(0.5; passes=2)) == "ThetaCoupling(0.5; passes=2, tol=0.0)"
+        # what it prints builds the same coupling
+        @test eval(Meta.parse(repr(ThetaCoupling(0.25; passes=3, tol=1e-6)))) ==
+            ThetaCoupling(0.25; passes=3, tol=1e-6)
     end
 end

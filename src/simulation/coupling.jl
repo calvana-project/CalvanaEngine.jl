@@ -10,19 +10,16 @@ changes: [`ExplicitCoupling`](@ref), the power at the step's start, or
 """
 abstract type AbstractCoupling end
 
-# A coupling prints as its constructor call, as a discretization does.
-function Base.show(io::IO, coupling::AbstractCoupling)
-    T = typeof(coupling)
-    fields = join(("$(f)=$(repr(getfield(coupling, f)))" for f in fieldnames(T)), ", ")
-    print(io, nameof(T), "(", fields, ")")
-    return nothing
-end
+# A coupling prints as a constructor call that runs, unqualified, whatever the caller has
+# imported: `ExplicitCoupling()`, `ThetaCoupling(0.5; passes=1, tol=0.0)`.
+Base.show(io::IO, coupling::AbstractCoupling) = print(io, nameof(typeof(coupling)), "()")
 
 """
     ExplicitCoupling()
 
 The *Coupling* that takes the static power at the temperatures at the step's start, held
-through the step: one evaluation of the static power a step, its error proportional to `dt`.
+through the step: one evaluation of the static power a step, its error over a given time
+proportional to `dt`.
 """
 struct ExplicitCoupling <: AbstractCoupling end
 
@@ -36,9 +33,12 @@ to `passes` passes, each evaluating the power at `T*` from the last `x₊` and s
 it stops early where a pass changes no state by `tol` K or more. Each pass costs one more
 evaluation of the static power and one more step.
 
-`θ = 1/2`, the midpoint, errs in proportion to `dt²` once the passes converge; `θ = 0` is
-[`ExplicitCoupling`](@ref) at a greater cost. The *Boundary Tiles* keep their temperatures
-through the step.
+- `θ = 1/2`, the midpoint, errs over a given time in proportion to `dt²` from one pass on,
+  under a *Discretization* of second order or exact; `θ = 0` is [`ExplicitCoupling`](@ref)
+  at a greater cost.
+- `tol = 0`, the default, never stops early: every pass is taken. `passes = 0` is the
+  explicit step. Nothing signals passes that end before the change falls below `tol`.
+- The *Boundary Tiles* keep their temperatures through the step.
 """
 struct ThetaCoupling <: AbstractCoupling
     "Where in the step the static power is taken: 0 at its start, 1 at its end."
@@ -50,6 +50,12 @@ struct ThetaCoupling <: AbstractCoupling
 end
 
 ThetaCoupling(θ::Real; passes::Integer=1, tol::Real=0.0) = ThetaCoupling(θ, passes, tol)
+
+function Base.show(io::IO, coupling::ThetaCoupling)
+    (; θ, passes, tol) = coupling
+    print(io, "ThetaCoupling(", repr(θ), "; passes=", passes, ", tol=", repr(tol), ")")
+    return nothing
+end
 
 """
     _Blend(T, x_next, θ) <: AbstractVector{Float64}
@@ -69,6 +75,7 @@ struct _Blend{TT<:AbstractVector{Float64},TX<:AbstractVector{Float64}} <:
 end
 
 Base.size(blend::_Blend) = size(blend.T)
+Base.IndexStyle(::Type{<:_Blend}) = IndexLinear()
 
 Base.@propagate_inbounds function Base.getindex(blend::_Blend, i::Int)
     (; T, x_next, θ) = blend
@@ -81,9 +88,9 @@ end
 
 Write into `x_next` the states one step after those in `T`, every *Tile*'s temperature by
 number, under the held input `u` (see [`_held_input!`](@ref)) and the static power
-`coupling` takes; return that power, per static *Channel*, in the buffer of `chip_power` that the next
-evaluation overwrites. `w` and `y` are work vectors of the states' length, overwritten;
-`x_next`, `w`, `y` and `T` are distinct. Allocates nothing.
+`coupling` takes; return that power, per static *Channel*, in the buffer of `chip_power`
+that the next evaluation overwrites. `w` and `y` are work vectors of the states' length,
+overwritten; `x_next`, `w`, `y` and `T` are distinct. Allocates nothing.
 """
 function _couple! end
 
