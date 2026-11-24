@@ -14,65 +14,14 @@ using CalvanaEngine.Simulation:
     ForwardEuler,
     ZeroOrderHold,
     discretize
-using CalvanaEngine.Simulation: _advance!, _gershgorin, _held_input!
+using CalvanaEngine.Simulation:
+    _advance!, _gershgorin, _held_input!, _masked_power, _masked_states
 using LinearAlgebra: Diagonal, eigvals, norm
-using SparseArrays: SparseMatrixCSC
+using SparseArrays: SparseMatrixCSC, sparse
 using Random: Xoshiro
 using Test
 
-# A die of `k × k` cores, each cut in four, on a copper sink through a paste, the sink cut in
-# four, the air above it at a fixed temperature: stiff, the die fast and the sink slow.
-function _stacked(k)
-    blocks = join(
-        ("      - {block: C_$(i)_$(j), activity: COMPUTE}" for i in 1:k for j in 1:k), "\n"
-    )
-    sites = join(
-        (
-            "      - {path: /S0/C_$(i)_$(j), footprint: [$(2i - 2), $(2j - 2), $(2i), " *
-            "$(2j)], subdivision: grid_2x2}" for i in 1:k for j in 1:k
-        ),
-        "\n",
-    )
-    description = parse_config("""
-        vocabulary:
-          voltage_domains: [VDD]
-          clock_domains: [CLK]
-          power_models: [default]
-          activities: [COMPUTE]
-        materials:
-          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
-          copper: {conductivity: 400, density: 8960, specific_heat: 385}
-          paste: {conductivity: 5, density: 2600, specific_heat: 800}
-          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
-        stack:
-          - {layer: AMBIENT, material: air, thickness: 1, on: SINK}
-          - layer: SINK
-            material: copper
-            thickness: 5
-            on: DIE
-            interface: [{face: bottom, material: paste, thickness: 0.05}]
-          - {layer: DIE, material: silicon, thickness: 0.15, datum: true}
-        voltage_domains: {VDD: "**"}
-        clock_domains: {CLK: "**"}
-        power_models: {default: "**"}
-        tree:
-          - socket: S0
-            contains:
-        $(blocks)
-        """)
-    floorplan = parse_floorplan("""
-        floorplan:
-          - {layer: AMBIENT, extent: [0, 0, $(2k), $(2k)]}
-          - {layer: SINK, extent: [0, 0, $(2k), $(2k)], subdivision: grid_2x2}
-          - layer: DIE
-            extent: [0, 0, $(2k), $(2k)]
-            contains:
-        $(sites)
-        """)
-    (; chip, catalog) = compile_chip(description, floorplan)
-    chip_power = build_power(chip, align_power_models(catalog, power_model_library()))
-    return (; chip, catalog, thermal=build_thermal(chip), chip_power)
-end
+include("simulation_setup.jl")
 
 """The exact step of `thermal` at `dt`, from the exponential of the augmented matrix."""
 function _exact(thermal, dt)
@@ -182,6 +131,9 @@ const HEAT_KEPT = 2.0e-15
         @test length(R.nzval) < n^2
         A = thermal.A
         @test all(!iszero(discrete.R[i, j]) for i in 1:n, j in 1:n if !iszero(A[i, j]))
+        @test all(
+            iszero(discrete.R[i, j]) for i in 1:n, j in 1:n if i != j && iszero(A[i, j])
+        )
     end
 
     @testset "masked ZeroOrderHold drops the two entries of a pair together, keeping the heat" begin
@@ -297,12 +249,14 @@ const HEAT_KEPT = 2.0e-15
     end
 
     @testset "a step and a method's numbers outside their domain are refused" begin
-        for dt in (0.0, -1e-4, NaN, Inf)
+        # the last two are finite and above zero until converted to Float64
+        for dt in (0.0, -1e-4, NaN, Inf, BigFloat("1e400"), BigFloat("1e-400"))
             @test_throws DomainError discretize(thermal, chip_power, dt)
         end
         @test_throws "finite step above zero" discretize(thermal, chip_power, 0)
         @test_throws "`rtol` must be finite" ZeroOrderHold(; rtol=-1e-7)
         @test_throws "`atol` must be finite" ZeroOrderHold(; atol=NaN)
+        @test_throws "`rtol` must be finite" ZeroOrderHold(; rtol=Inf)
         @test_throws "`dense_states` must not be negative" AutoDiscretization(;
             dense_states=-1
         )
@@ -338,4 +292,48 @@ end
     @test_logs (:warn, r"dense matrices") match_mode = :any discretize(
         thermal, chip_power, 1e-4; method=ZeroOrderHold()
     )
+end
+
+# Four states in a chain, 1–2–3–4, so that 1–3, 1–4 and 2–4 touch through no conductance.
+const _CHAIN = sparse(
+    [1, 2, 2, 3, 3, 4, 1, 2, 3, 4], [2, 1, 3, 2, 4, 3, 1, 2, 3, 4], fill(-1.0, 10), 4, 4
+)
+
+@testset "the mask on the states judges a pair by its geometric mean" begin
+    Ad = [
+        1.0 0.01 4e-7 3e-7
+        0.01 1.0 0.01 0.0
+        1e-8 0.01 1.0 1e-12
+        5e-8 0.0 1e-12 1.0
+    ]
+    # 1–3: the geometric mean 6.3e-8 is below 1e-7, though 4e-7 alone is not: both go, each
+    # to its own row's diagonal. 1–4: 1.2e-7, though 5e-8 alone is below: both stay. 3–4
+    # touch, so stay however small.
+    expected = copy(Ad)
+    expected[1, 3] = expected[3, 1] = 0.0
+    expected[1, 1] += 4e-7
+    expected[3, 3] += 1e-8
+    masked = _masked_states(Ad, _CHAIN, ZeroOrderHold(; mask=true, rtol=1e-7, atol=0.0))
+    @test Matrix(masked) == expected
+end
+
+@testset "the mask on the power judges an entry by its heat, and returns it to the column's Tile" begin
+    capacity = [1.0, 1.0, 1000.0, 1.0]
+    G = [
+        1.0 0.1 0.0 1e-3 1e-9
+        1e-6 1.0 0.1 1e-3 1e-9
+        1e-4 0.1 1.0 0.1 1e-9
+        1e-3 0.0 0.1 1.0 0.5
+    ]
+    # Column 1: state 3's entry is small in kelvin but carries 0.1 J a watt, kept; state 4's
+    # 1e-3 J goes to Tile 1; state 2's touches Tile 1, kept. Column 4: the largest heat is
+    # state 3's, 100 J, so states 1 and 2 go, their 2e-3 J to Tile 4. The last column, a
+    # Boundary Tile's temperature, is kept whole.
+    expected = copy(G)
+    expected[4, 1] = 0.0
+    expected[1, 1] += 1e-3
+    expected[1, 4] = expected[2, 4] = 0.0
+    expected[4, 4] += 2e-3
+    masked = _masked_power(G, _CHAIN, capacity, ZeroOrderHold(; mask=true, rtol=0.05))
+    @test Matrix(masked) ≈ expected rtol = 1e-15
 end

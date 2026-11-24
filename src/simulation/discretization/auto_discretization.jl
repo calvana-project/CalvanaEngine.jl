@@ -6,7 +6,7 @@
 
 The engine's default *Discretization*: it picks one of the others from the chip's number of
 states `n` and the step `dt`, against `b = 2 / ρ̂`, with `ρ̂` a bound on the model's fastest
-rate that is never below it (so `b` never above the true limit). `2 / ρ` is where a
+rate `ρ` that is never below it (so `b` never above `2 / ρ`). `2 / ρ` is where a
 [`ForwardEuler`](@ref) step on the fastest mode, a factor `1 − ρ dt`, starts to grow, and a
 [`CrankNicolson`](@ref) one turns negative.
 

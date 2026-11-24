@@ -19,14 +19,15 @@ conductance. An entry between two *Tiles* that touch, and a diagonal entry, are 
   geometric mean is below `max(rtol · d, atol)`, `d` the largest diagonal entry; each is
   added to its own row's diagonal. A uniform temperature with no power then stays uniform,
   and a step moves heat between *Tiles* without creating or destroying any.
-- **On the power**, in the column of each state *Tile*'s power, an entry is dropped where the
-  heat it carries, the entry times its state's capacity, is below `rtol` times the column's
-  largest; that heat is added to the *Tile*'s own entry, so the power puts the same heat into
-  the chip.
+- **On the power**, in the column of each state *Tile*'s power, an entry is dropped where
+  the heat it carries, the entry times its state's capacity, is below `rtol` times the
+  column's largest; that heat is added to the *Tile*'s own entry, so the power puts the same
+  heat into the chip.
 
 Note that a masked step keeps the steady state at a constant power only to within what it
-drops, the more at shorter steps: on a die over a copper sink, at a rise of 163 K, by about
-0.06 K at `dt = 1e-5`, 0.002 to 0.014 K at `1e-4`, and 0.002 K or less at `1e-3`.
+drops, the more at shorter steps: on a die over a copper sink 5 mm thick, at a rise of
+163 K, by about 0.06 K at `dt = 1e-5`, 0.002 to 0.014 K at `1e-4`, and 0.002 K or less at
+`1e-3`.
 
 [`discretize`](@ref) warns past $(DENSE_STATES) states, the size
 [`AutoDiscretization`](@ref) leaves it at.

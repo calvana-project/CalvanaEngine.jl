@@ -55,9 +55,10 @@ Warns:
 - where `method` is a [`ZeroOrderHold`](@ref) on more than $(DENSE_STATES) states, naming the
   memory its matrices take;
 - where a [`ForwardEuler`](@ref) step may be unstable, or a [`CrankNicolson`](@ref) step's
-  fastest modes may oscillate: where `dt` passes `2 / ρ̂`, `ρ̂` a bound on the model's fastest
-  rate, never below it. A mode of rate `λ` is multiplied each step by `1 − λ dt` and by
-  `(1 − λ dt / 2) / (1 + λ dt / 2)`, which pass −1 and 0 at `dt = 2 / λ`.
+  fastest modes may oscillate: where `dt` passes `2 / ρ̂`, `ρ̂` a bound on the model's
+  fastest rate, never below it. Each step multiplies a mode of rate `λ` by `1 − λ dt`
+  (forward Euler), which falls below −1 past `dt = 2 / λ`, and by
+  `(1 − λ dt / 2) / (1 + λ dt / 2)` (Crank–Nicolson), which turns negative there.
 
 # Errors
 
@@ -127,9 +128,10 @@ function discretize(
             "same `CompiledChip`",
         ),
     )
+    # Checked after the conversion, which may turn a finite value into Inf or 0.0.
+    dt = Float64(dt)
     isfinite(dt) && dt > 0 ||
         throw(DomainError(dt, "`dt` must be a finite step above zero, in s"))
-    dt = Float64(dt)
     chosen = _chosen(method, thermal, dt)
     _warn(chosen, thermal, dt)
     (; R, G, L) = _step_matrices(chosen, thermal, dt)

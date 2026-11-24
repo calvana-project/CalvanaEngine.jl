@@ -116,12 +116,14 @@ decay after it. A masked `ZeroOrderHold` keeps it only to within what it drops (
 
 ## The exact step: `ZeroOrderHold`
 
-`exp(A dt)` and `Φ` come from one symmetric eigendecomposition, `S = Q Λ Qᵀ`:
+`exp(A dt)` and `Φ` come from one symmetric eigendecomposition, `S = Q M Qᵀ`, whose
+eigenvalues, on the diagonal of `M`, are those of `A`, `−λ₁, …, −λₙ`:
 
 ```math
-\exp(A\,dt) = \Theta^{-1/2} Q\, e^{\Lambda dt} Q^\top \Theta^{1/2}, \qquad
-\Phi = \Theta^{-1/2} Q\, \varphi(\Lambda) Q^\top \Theta^{1/2}, \quad
-\varphi(\lambda) = \frac{e^{\lambda dt} - 1}{\lambda} .
+\exp(A\,dt) = \Theta^{-1/2} Q\, e^{M dt} Q^\top \Theta^{1/2}, \qquad
+\Phi = \Theta^{-1/2} Q\, \varphi(M) Q^\top \Theta^{1/2}, \quad
+\varphi(\mu) = \frac{e^{\mu\, dt} - 1}{\mu} = \frac{1 - e^{-\lambda dt}}{\lambda}
+\ \text{for}\ \mu = -\lambda .
 ```
 
 One decomposition serves every `dt`. Both matrices are dense: `n²` numbers each, 32 MB at
@@ -141,14 +143,16 @@ and every diagonal entry, is kept however small.
 **On the states, a pair goes together.** Heat that flows from `j` to `i` in a step leaves `j`:
 `C_i exp(A dt)_ij = C_j exp(A dt)_ji`. The two entries differ in size by `C_j / C_i`, which
 between a die *Tile* and a sink *Tile* may be a hundred. Tested alone, the small one could be
-dropped and the large one kept; every step would then credit `i` with heat that `j` never
-loses, a small constant source, and the slow modes would build it into a shifted steady state,
-the larger the slower the sink. So the pair is tested on one number, the geometric mean of the
+dropped and the large one kept; every step would then create or destroy heat in proportion
+to the difference between the two temperatures, a small source that holds as long as the die
+is hotter than the sink, and the slow modes would build it into a shifted steady state, the
+larger the slower the sink. So the pair is tested on one number, the geometric mean of the
 two entries, against `max(rtol · d, atol)`, `d` the largest diagonal entry, and dropped or
 kept as one. Each dropped entry is added to its own row's diagonal:
 
 - every row keeps its sum, so a uniform temperature with no power stays uniform;
-- every column keeps its heat, `Σᵢ Cᵢ Rᵢⱼ`, so a step creates and destroys no heat.
+- every column keeps its heat, `Σᵢ Cᵢ Rᵢⱼ`, so a step leaves in the chip the heat the exact
+  step leaves, no more and no less.
 
 **On the power, each watt keeps its heat.** Column `t` of `G` is the rise one watt on *Tile*
 `t` gives each state over a step, and `C_i G_it` the heat it leaves in state `i`. An entry is
@@ -157,9 +161,10 @@ dropped where that heat is below `rtol` times the column's largest, and the heat
 is small in kelvin but carries much heat through its large capacity.
 
 **What remains.** Each dropped pair is a removed path between two far *Tiles*, so the steady
-state moves a little. On a die over a copper sink, at a rise of 163 K, it moved by about
-0.06 K at `dt = 1e-5`, 0.002 to 0.014 K at `1e-4`, and 0.002 K or less at `1e-3`, whatever the
-sink's time constant. Shorter steps drop more, since an entry is small against the diagonal,
+state moves a little. On a die over a copper sink 5 mm thick, at a rise of 163 K, it moved by
+about 0.06 K at `dt = 1e-5`, 0.002 to 0.014 K at `1e-4`, and 0.002 K or less at `1e-3`; on
+sinks of 20 and 80 mm, time constants of 3.5 and 55 s and rises of 423 and 1,464 K, by the
+same at `1e-5` and `1e-4`. Shorter steps drop more, since an entry is small against the diagonal,
 about 1, while a step moves heat in proportion to `dt`.
 
 **What it saves.** At about a thousand states with leakage on every *Tile*, a masked step took
@@ -197,7 +202,8 @@ one thread; they are orders of magnitude, not promises:
 | `BackwardEuler` | milliseconds | about 75 thousand | 0.004 / 0.04 / 0.3 K |
 | `CrankNicolson` | milliseconds | 95 to 108 thousand | 0.000002 / 0.0002 / 0.02 K |
 
-The errors are the largest over every state and step of a run of 0.6 s, against the exact
-step, on a chip of 68 states whose cores each drew a random power of up to 2 W, changed every
-10 ms, with a largest rise of 6.1 K. At `dt = 1e-3`, just above the fastest time constant,
+The cycles were measured with leakage on every *Tile*. The errors are the largest over every
+state and step of a run of 0.6 s without leakage, against the exact step, on a chip of 68
+states whose cores each drew a random power of up to 2 W, changed every 10 ms, with a largest
+rise of 6.1 K. At `dt = 1e-3`, just above the fastest time constant,
 forward Euler is close to its bound.
