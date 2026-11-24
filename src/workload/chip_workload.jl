@@ -103,6 +103,11 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     const ended::Vector{Int}
     "Each *Entry*'s repetition of its *Stream*'s sequence, from 1."
     const repetition::Vector{Int}
+    """
+    The repetition each *Entry*'s values start in, in the call under way: the one in force at
+    the step's start, or the next where an end falls exactly there.
+    """
+    const row_repetition::Vector{Int}
     "Each *Entry*'s frequency, in Hz, gathered at each call."
     const frequency::Vector{Float64}
     "Each *Entry*'s current *Quantum*'s value, or the last one's."
@@ -178,6 +183,11 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     const record::Bool
     "When the run ends: `:first`, `:last`, `:limit`, or a number of repetitions."
     const until::Union{Symbol,Int}
+    """
+    The `CompiledChip` it was built for, compared by identity, or `nothing` for one `dry_run`
+    built without a chip; it carries no data.
+    """
+    const chip::Union{Nothing,CompiledChip}
     "The steps run since the start."
     now::Int
     "The calls since the start."
@@ -328,7 +338,7 @@ function _record!(b::_Bound, wl_manager::ChipWorkload)
         push!(h.event, wl_manager.events)
         push!(h.entry, e)
         push!(h.state, b.state[e])
-        push!(h.repetition, b.repetition[e])
+        push!(h.repetition, b.row_repetition[e])
         push!(h.start, wl_manager.now)
         open = b.held[e] >= _FOREVER
         push!(h.steps_held, open ? 0 : b.held[e])
@@ -580,6 +590,7 @@ function reset!(wl_manager::ChipWorkload)
         fill!(b.held, 0)
         fill!(b.ended, 0)
         fill!(b.repetition, 1)
+        fill!(b.row_repetition, 1)
         fill!(b.live, false)
         fill!(b.over, false)
         fill!(b.had, false)

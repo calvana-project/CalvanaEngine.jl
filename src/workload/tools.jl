@@ -339,7 +339,7 @@ no power model, for `steps` steps or until the run ends.
 """
 function _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until)
     until = until isa Symbol ? until : Int(until)
-    wl_manager = ChipWorkload(bound, (), true, until, 0, 0, false)
+    wl_manager = ChipWorkload(bound, (), true, until, nothing, 0, 0, false)
     run = 0
     while run < steps
         # No Channel is fed, so the voltages, read only to deliver to Channels, are none.

@@ -241,7 +241,7 @@ function build_workload(
         (j, model) in enumerate(by_position)
     )
     wl_manager = ChipWorkload(
-        bound, values, record, until isa Symbol ? until : Int(until), 0, 0, false
+        bound, values, record, until isa Symbol ? until : Int(until), chip, 0, 0, false
     )
     _each_bound(b -> _deliver_idle!(wl_manager.values, b.routes, b), wl_manager.bound)
     return wl_manager
@@ -836,6 +836,7 @@ function _bind(built, streams, setup, routes, record::Bool, at_end, goal::Int)
         zeros(Bool, n),
         zeros(Bool, n),
         zeros(Int, n),
+        ones(Int, n),
         ones(Int, n),
         zeros(n),
         idles(),
