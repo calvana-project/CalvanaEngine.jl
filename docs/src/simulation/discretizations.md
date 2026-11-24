@@ -156,8 +156,11 @@ kept as one. Each dropped entry is added to its own row's diagonal:
 
 **On the power, each watt keeps its heat.** Column `t` of `G` is the rise one watt on *Tile*
 `t` gives each state over a step, and `C_i G_it` the heat it leaves in state `i`. An entry is
-dropped where that heat is below `rtol` times the column's largest, and the heat is added to
-*Tile* `t`'s own entry. Testing the heat, not the temperature, matters: a sink *Tile*'s entry
+dropped where that heat is below `rtol` times the column's largest, and the heat it carried
+is added to *Tile* `t`'s own entry, so that the watt keeps its heat. Spreading it over the
+entries kept, in proportion to their heat, was measured worse: most of it went to the entry
+carrying the most heat, often a sink *Tile* a layer away from the die *Tiles* it was bound
+for. Testing the heat, not the temperature, matters: a sink *Tile*'s entry
 is small in kelvin but carries much heat through its large capacity.
 
 **What remains.** Each dropped pair is a removed path between two far *Tiles*, so the steady

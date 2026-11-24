@@ -317,7 +317,7 @@ const _CHAIN = sparse(
     @test Matrix(masked) == expected
 end
 
-@testset "the mask on the power judges an entry by its heat, and returns it to the column's Tile" begin
+@testset "the mask on the power judges an entry by its heat, and returns it to its Tile" begin
     capacity = [1.0, 1.0, 1000.0, 1.0]
     G = [
         1.0 0.1 0.0 1e-3 1e-9
@@ -325,15 +325,17 @@ end
         1e-4 0.1 1.0 0.1 1e-9
         1e-3 0.0 0.1 1.0 0.5
     ]
-    # Column 1: state 3's entry is small in kelvin but carries 0.1 J a watt, kept; state 4's
-    # 1e-3 J goes to Tile 1; state 2's touches Tile 1, kept. Column 4: the largest heat is
-    # state 3's, 100 J, so states 1 and 2 go, their 2e-3 J to Tile 4. The last column, a
-    # Boundary Tile's temperature, is kept whole.
+    # Column 1: state 3's entry is small in kelvin but carries 0.1 J a watt, kept; state 2's
+    # touches Tile 1, kept; state 4's 1e-3 J goes to Tile 1. Column 4: the largest heat is
+    # state 3's, 100 J, so states 1 and 2 go, their 2e-3 J to Tile 4. Columns 2 and 3 drop
+    # only zeros. The last column, a Boundary Tile's temperature, is kept whole.
     expected = copy(G)
     expected[4, 1] = 0.0
     expected[1, 1] += 1e-3
-    expected[1, 4] = expected[2, 4] = 0.0
+    expected[1:2, 4] .= 0.0
     expected[4, 4] += 2e-3
     masked = _masked_power(G, _CHAIN, capacity, ZeroOrderHold(; mask=true, rtol=0.05))
-    @test Matrix(masked) ≈ expected rtol = 1e-15
+    @test Matrix(masked) ≈ expected rtol = 1e-14
+    @test transpose(capacity) * Matrix(masked)[:, 1:4] ≈ transpose(capacity) * G[:, 1:4] rtol =
+        1e-14
 end

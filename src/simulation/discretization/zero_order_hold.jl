@@ -21,8 +21,8 @@ conductance. An entry between two *Tiles* that touch, and a diagonal entry, are 
   and a step moves heat between *Tiles* without creating or destroying any.
 - **On the power**, in the column of each state *Tile*'s power, an entry is dropped where
   the heat it carries, the entry times its state's capacity, is below `rtol` times the
-  column's largest; that heat is added to the *Tile*'s own entry, so the power puts the same
-  heat into the chip.
+  column's largest; that heat is added to the *Tile*'s own entry, so the power puts the
+  same heat into the chip.
 
 Note that a masked step keeps the steady state at a constant power only to within what it
 drops, the more at shorter steps: on a die over a copper sink 5 mm thick, at a rise of
@@ -134,17 +134,21 @@ function _masked_power(
     for t in axes(A, 1)
         column = view(M, :, t)
         # An entry is judged by the heat it carries, not by its temperature: a sink Tile's
-        # entry is small in kelvin but, through its large capacity, may carry much heat,
-        # which moved onto Tile t would misplace it.
+        # entry is small in kelvin but, through its large capacity, may carry much heat.
+        # One rtol serves both masks; atol is not used here, since it is in the states'
+        # units, K per K, and a power entry is in J per W, judged against its own column.
         tol = method.rtol * maximum(capacity[i] * abs(column[i]) for i in eachindex(column))
-        heat = 0.0
+        dropped = 0.0
         for i in eachindex(column)
-            keep = i == t || !iszero(A[i, t]) || capacity[i] * abs(column[i]) >= tol
-            keep && continue
-            heat += capacity[i] * column[i]
+            heat = capacity[i] * column[i]
+            (i == t || !iszero(A[i, t]) || abs(heat) >= tol) && continue
+            dropped += heat
             column[i] = 0.0
         end
-        column[t] += heat / capacity[t]
+        # The dropped heat goes to Tile t's own entry, near the far Tiles of its layer it was
+        # bound for. Spread over the entries kept in proportion to their heat, it would go
+        # mostly to the entry carrying the most, often a sink Tile a layer away.
+        column[t] += dropped / capacity[t]
     end
     return sparse(M)
 end
