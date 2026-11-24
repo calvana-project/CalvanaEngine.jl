@@ -14,9 +14,9 @@ abstract type AbstractSimulationRecord end
 
 What one [`simulate!`](@ref) computed, as raw data: the temperatures every *Step*, the
 static power every *Step*, the dynamic power every *Event*, and the call's inputs. Read it
-with [`temperatures`](@ref), [`static_power`](@ref), [`dynamic_power`](@ref),
-[`event_steps`](@ref), [`times`](@ref) and the readers they name, which give the part the
-call filled; and its fields:
+with [`temperatures`](@ref), [`static_power_per_step`](@ref),
+[`dynamic_power_per_event`](@ref), [`steps_per_event`](@ref), [`times`](@ref) and the
+readers they name, which give the part the call filled; and its fields:
 
 - `start`, every *Tile*'s temperature before the first *Step*, in K, the *Boundary Tiles*'
   held through the call;
@@ -189,29 +189,33 @@ Return the states' temperatures, in K, states × *Steps* run: column `j` at the 
 temperatures(record::SimulationRecord) = view(record.temperatures, :, 1:(record.steps))
 
 """
-    static_power(record::SimulationRecord) -> AbstractMatrix{Float64}
+    static_power_per_step(record::SimulationRecord) -> AbstractMatrix{Float64}
 
 Return the static *Channels*' power, in W, *Channels* × *Steps* run: column `j` the power
 *Step* `j` was taken at. A view of `record`.
 """
-static_power(record::SimulationRecord) = view(record.static_power, :, 1:(record.steps))
+function static_power_per_step(record::SimulationRecord)
+    return view(record.static_power, :, 1:(record.steps))
+end
 
 """
-    dynamic_power(record::SimulationRecord) -> AbstractMatrix{Float64}
+    dynamic_power_per_event(record::SimulationRecord) -> AbstractMatrix{Float64}
 
 Return the dynamic *Channels*' power, in W, *Channels* × *Events*: column `i` held through
-*Event* `i`, for the *Steps* [`event_steps`](@ref) gives. A view of `record`;
+*Event* `i`, for the *Steps* [`steps_per_event`](@ref) gives. A view of `record`;
 [`dynamic_power_per_step`](@ref) gives it per *Step*.
 """
-dynamic_power(record::SimulationRecord) = view(record.dynamic_power, :, 1:(record.events))
+function dynamic_power_per_event(record::SimulationRecord)
+    return view(record.dynamic_power, :, 1:(record.events))
+end
 
 """
-    event_steps(record::SimulationRecord) -> AbstractVector{Int}
+    steps_per_event(record::SimulationRecord) -> AbstractVector{Int}
 
 Return the *Steps* each *Event* held, in order; they add up to the *Steps* run. A view of
 `record`.
 """
-event_steps(record::SimulationRecord) = view(record.event_steps, 1:(record.events))
+steps_per_event(record::SimulationRecord) = view(record.event_steps, 1:(record.events))
 
 """
     times(record::SimulationRecord) -> AbstractRange{Float64}
@@ -231,15 +235,15 @@ rows.
 event_numbers(record::SimulationRecord) = record.first_event .+ (1:(record.events))
 
 """
-    step_events(record::SimulationRecord) -> Vector{Int}
+    event_per_step(record::SimulationRecord) -> Vector{Int}
 
-Return the *Event* of each *Step* run: the column of [`dynamic_power`](@ref) it was taken
-at. Allocates one `Int` a *Step*.
+Return the *Event* of each *Step* run: the column of [`dynamic_power_per_event`](@ref) it
+was taken at. Allocates one `Int` a *Step*.
 """
-function step_events(record::SimulationRecord)
+function event_per_step(record::SimulationRecord)
     events = Vector{Int}(undef, record.steps)
     j = 0
-    for (i, m) in enumerate(event_steps(record))
+    for (i, m) in enumerate(steps_per_event(record))
         events[(j + 1):(j + m)] .= i
         j += m
     end
@@ -250,12 +254,12 @@ end
     dynamic_power_per_step(record::SimulationRecord) -> AbstractMatrix{Float64}
 
 Return the dynamic *Channels*' power, in W, *Channels* × *Steps* run, as
-[`static_power`](@ref) gives the static: column `j` the power *Step* `j` was taken at. Read
-through [`step_events`](@ref), each *Event*'s column repeated over its *Steps*, not copied:
-`collect` gives the matrix.
+[`static_power_per_step`](@ref) gives the static: column `j` the power *Step* `j` was taken
+at. Read through [`event_per_step`](@ref), each *Event*'s column repeated over its *Steps*,
+not copied: `collect` gives the matrix.
 """
 function dynamic_power_per_step(record::SimulationRecord)
-    return _PerStep(dynamic_power(record), step_events(record))
+    return _PerStep(dynamic_power_per_event(record), event_per_step(record))
 end
 
 """

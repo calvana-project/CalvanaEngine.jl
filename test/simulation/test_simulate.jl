@@ -13,15 +13,15 @@ using CalvanaEngine.Simulation:
     ZeroOrderHold,
     build_simulator,
     discretize,
-    dynamic_power,
+    dynamic_power_per_event,
     dynamic_power_per_step,
     dynamic_power_rows,
     event_numbers,
-    event_steps,
+    steps_per_event,
     simulate!,
-    static_power,
+    static_power_per_step,
     static_power_rows,
-    step_events,
+    event_per_step,
     temperature_rows,
     temperatures,
     tile_temperatures,
@@ -96,9 +96,9 @@ const _F, _V = [2e9], [0.9]
             end
             @test temperatures(record) == reduce(hcat, columns)
             @test T == T_hand
-            @test static_power(record) == reduce(hcat, statics)
-            @test dynamic_power(record) == reduce(hcat, dynamics)
-            @test event_steps(record) == held
+            @test static_power_per_step(record) == reduce(hcat, statics)
+            @test dynamic_power_per_event(record) == reduce(hcat, dynamics)
+            @test steps_per_event(record) == held
         end
     end
 
@@ -113,7 +113,7 @@ const _F, _V = [2e9], [0.9]
         @test (record.first_step, record.first_event) == (0, 0)
         @test record.method == discrete.method && record.coupling == ExplicitCoupling()
         @test record.fingerprint == discrete.fingerprint
-        @test sum(event_steps(record)) == 12
+        @test sum(steps_per_event(record)) == 12
         @test temperatures(record)[:, end] == T[1:nstates(chip)]
         # the Boundary Tiles are held
         @test T[(nstates(chip) + 1):end] == T0[(nstates(chip) + 1):end]
@@ -154,14 +154,17 @@ const _F, _V = [2e9], [0.9]
         simulate!(record, T, sim, _F, _V, 13)
         n, N = nstates(chip), ntiles(chip)
         @test size(temperatures(record)) == (n, 13)
-        @test size(static_power(record)) == (size(chip_power.static_map, 2), 13)
-        @test size(dynamic_power(record), 2) == record.events == length(event_steps(record))
+        @test size(static_power_per_step(record)) == (size(chip_power.static_map, 2), 13)
+        @test size(dynamic_power_per_event(record), 2) ==
+            record.events ==
+            length(steps_per_event(record))
         @test length(times(record)) == 13 && times(record)[end] ≈ 13e-4
         # the dynamic power per step repeats each Event's column over its steps
-        events = step_events(record)
+        events = event_per_step(record)
         @test events ==
-            reduce(vcat, [fill(i, m) for (i, m) in enumerate(event_steps(record))])
-        @test collect(dynamic_power_per_step(record)) == dynamic_power(record)[:, events]
+            reduce(vcat, [fill(i, m) for (i, m) in enumerate(steps_per_event(record))])
+        @test collect(dynamic_power_per_step(record)) ==
+            dynamic_power_per_event(record)[:, events]
         # every Tile: the states, then the Boundary Tiles held from the start
         all_tiles = tile_temperatures(record)
         @test size(all_tiles) == (N, 13)
@@ -172,8 +175,10 @@ const _F, _V = [2e9], [0.9]
         # filled again, the record holds the second call alone
         simulate!(record, T, sim, _F, _V, 4)
         @test size(temperatures(record), 2) == 4 && record.first_step == 13
-        @test sum(event_steps(record)) == 4
-        @test size(dynamic_power(record), 2) == record.events == length(event_steps(record))
+        @test sum(steps_per_event(record)) == 4
+        @test size(dynamic_power_per_event(record), 2) ==
+            record.events ==
+            length(steps_per_event(record))
     end
 
     @testset "the second form allocates nothing where the workload records no history" begin
@@ -199,15 +204,15 @@ const _F, _V = [2e9], [0.9]
         @test table.tile == repeat(1:n, 6) && table.step == repeat(4:9; inner=n)
         @test table.time == repeat(times(record); inner=n)
         statics = Tables.columntable(static_power_rows(record))
-        @test statics.power == vec(static_power(record))
-        S = size(static_power(record), 1)
+        @test statics.power == vec(static_power_per_step(record))
+        S = size(static_power_per_step(record), 1)
         @test statics.step == repeat(4:9; inner=S)
         @test statics.time == repeat(times(record); inner=S)
         dynamics = Tables.columntable(dynamic_power_rows(record))
-        D = size(dynamic_power(record), 1)
-        @test dynamics.power == vec(dynamic_power(record))
-        @test dynamics.steps == repeat(event_steps(record); inner=D)
-        starts = 3 .+ cumsum([0; event_steps(record)])[1:(record.events)]
+        D = size(dynamic_power_per_event(record), 1)
+        @test dynamics.power == vec(dynamic_power_per_event(record))
+        @test dynamics.steps == repeat(steps_per_event(record); inner=D)
+        starts = 3 .+ cumsum([0; steps_per_event(record)])[1:(record.events)]
         @test dynamics.start == repeat(starts; inner=D)
         # each Event's number and start are the workload's history's, for the rows it wrote
         h = only(history(sim.workload))

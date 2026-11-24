@@ -9,8 +9,8 @@ never copied: `(; step, time, tile, temperature)`, the workload's *Step* the row
 instant in s (see [`times`](@ref)), the *Tile*'s number and its temperature in K; a *Step*'s
 states in order, then the next *Step*'s. A table, with Tables.jl loaded (CSV.jl and
 DataFrames.jl load it): `CSV.write(file, temperature_rows(record))` writes one row a line.
-Note that a row repeats its keys: as rows the temperatures take four times their room in
-the record.
+Note that a row repeats its keys: as rows the temperatures take four times their room in the
+record.
 """
 function temperature_rows(record::SimulationRecord)
     return _Rows{:temperature}(record, size(record.temperatures, 1))
@@ -31,11 +31,11 @@ end
     dynamic_power_rows(record::SimulationRecord)
 
 Return the dynamic *Channels*' power as rows, one a *Channel* an *Event*, as
-[`temperature_rows`](@ref) gives the temperatures: `(; event, start, steps, channel, power)`,
-the *Event*'s number, the workload's *Step* it starts at and the *Steps* it holds, the
-*Channel*'s number among the dynamic *Channels* and its power in W. An *Event*'s number and
-its start are the workload's history's `event` and `start` for the rows that *Event* wrote; a
-history row may hold for more *Steps* than one *Event*.
+[`temperature_rows`](@ref) gives the temperatures: `(; event, start, steps, channel,
+power)`, the *Event*'s number, the workload's *Step* it starts at and the *Steps* it holds,
+the *Channel*'s number among the dynamic *Channels* and its power in W. An *Event*'s number
+and its start are the workload's history's `event` and `start` for the rows that *Event*
+wrote; a history row may hold for more *Steps* than one *Event*.
 """
 function dynamic_power_rows(record::SimulationRecord)
     return _Rows{:dynamic}(record, size(record.dynamic_power, 1))

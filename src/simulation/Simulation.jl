@@ -93,8 +93,8 @@ public ChipSimulator, build_simulator, simulate!
 public AbstractSimulationRecord, SimulationRecord
 
 # --- reading a record ---------------------------------------------------------------------
-public temperatures, static_power, dynamic_power, event_steps, times, event_numbers
-public step_events, dynamic_power_per_step, tile_temperatures
+public temperatures, static_power_per_step, dynamic_power_per_event, steps_per_event
+public times, event_numbers, event_per_step, dynamic_power_per_step, tile_temperatures
 public temperature_rows, static_power_rows, dynamic_power_rows
 
 end # module Simulation
