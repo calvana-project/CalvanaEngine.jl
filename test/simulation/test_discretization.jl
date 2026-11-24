@@ -8,7 +8,7 @@ using CalvanaEngine.Compile: compile_chip, nstates, ntiles
 using CalvanaEngine.Power: NoStatic, PowerModel, dynamic_map, static_map
 using CalvanaEngine.Thermal: ChipThermal, build_thermal, steady_state
 using CalvanaEngine.Simulation:
-    BackwardEuler, CalvanaDefault, CrankNicolson, ForwardEuler, ZeroOrderHold, discretize
+    BackwardEuler, AutoDiscretization, CrankNicolson, ForwardEuler, ZeroOrderHold, discretize
 using CalvanaEngine.Simulation: _advance!, _gershgorin, _held_input!
 using LinearAlgebra: Diagonal, eigvals, norm
 using SparseArrays: SparseMatrixCSC
@@ -194,9 +194,9 @@ end
         @test _gershgorin(thermal) >= maximum(-real(eigvals(Matrix(thermal.A))))
     end
 
-    @testset "CalvanaDefault picks by the states, and by dt either side of 2 over the bound" begin
+    @testset "AutoDiscretization picks by the states, and by dt either side of 2 over the bound" begin
         @test discretize(thermal, chip_power, 1e-4).method == ZeroOrderHold(; mask=true)
-        sparse_only = CalvanaDefault(; dense_states=0)
+        sparse_only = AutoDiscretization(; dense_states=0)
         chosen(dt) = discretize(thermal, chip_power, dt; method=sparse_only).method
         bound = 2 / maximum(sum(abs, thermal.A; dims=2))
         @test chosen(0.99 * 0.01 * bound) == ForwardEuler()

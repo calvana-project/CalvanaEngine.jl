@@ -6,7 +6,7 @@
 
 A *Discretization*, the way a continuous thermal model is turned into steps of a fixed length
 `dt`, which [`discretize`](@ref) is given (its example compares them): [`ZeroOrderHold`](@ref), [`ForwardEuler`](@ref),
-[`BackwardEuler`](@ref), [`CrankNicolson`](@ref), or [`CalvanaDefault`](@ref), which picks
+[`BackwardEuler`](@ref), [`CrankNicolson`](@ref), or [`AutoDiscretization`](@ref), which picks
 one of them from the chip and `dt`.
 
 Every one of them steps the states `x` as

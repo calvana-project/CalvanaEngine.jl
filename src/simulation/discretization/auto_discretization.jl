@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    CalvanaDefault(; dense_states=$(DENSE_STATES), euler_share=0.01)
+    AutoDiscretization(; dense_states=$(DENSE_STATES), euler_share=0.01)
 
 The engine's default *Discretization*: it picks one of the others from the chip's number of
 states `n` and the step `dt`, against `b = 2 / ρ̂`, with `ρ̂` a bound on the model's fastest
@@ -17,7 +17,7 @@ rate that is never below it (so `b` never above the true limit):
 [`discretize`](@ref) records the method it picked.
 
 """
-Base.@kwdef struct CalvanaDefault <: AbstractDiscretization
+Base.@kwdef struct AutoDiscretization <: AbstractDiscretization
     "The largest number of states discretized densely."
     dense_states::Int = DENSE_STATES
     "The share of the bound `2 / ρ̂` up to which forward Euler is taken."
@@ -29,11 +29,11 @@ end
         -> AbstractDiscretization
 
 Return the method `method` stands for at `thermal` and `dt`: itself, or what
-[`CalvanaDefault`](@ref) picks.
+[`AutoDiscretization`](@ref) picks.
 """
 _chosen(method::AbstractDiscretization, thermal::ChipThermal, dt::Float64) = method
 
-function _chosen(method::CalvanaDefault, thermal::ChipThermal, dt::Float64)
+function _chosen(method::AutoDiscretization, thermal::ChipThermal, dt::Float64)
     size(thermal.A, 1) <= method.dense_states && return ZeroOrderHold(; mask=true)
     bound = 2 / _gershgorin(thermal)
     dt <= method.euler_share * bound && return ForwardEuler()

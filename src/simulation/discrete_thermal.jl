@@ -9,7 +9,7 @@ taken per *Channel*:
 what [`discretize`](@ref) returns, and what every simulation of the chip at that `dt` reads.
 It holds no temperature and no buffer, so several simulations may share one. A caller reads
 its fields `method`, the [`AbstractDiscretization`](@ref) it was built with (the one
-[`CalvanaDefault`](@ref) picked, where it was given that), `dt`, in s, and `fingerprint`, a
+[`AutoDiscretization`](@ref) picked, where it was given that), `dt`, in s, and `fingerprint`, a
 SHA-256 in hexadecimal of what was discretized: the continuous model, the power maps, `dt` and
 the method.
 """
@@ -43,7 +43,7 @@ end
 
 """
     discretize(thermal::ChipThermal, chip_power::ChipPower, dt::Real;
-               method::AbstractDiscretization=CalvanaDefault()) -> DiscreteThermal
+               method::AbstractDiscretization=AutoDiscretization()) -> DiscreteThermal
 
 Return `thermal` stepped at `dt`, in s, by `method`, with its power inputs taken per
 *Channel* of `chip_power`, so that a step reads the power the step functions of `chip_power`
@@ -66,7 +66,7 @@ Throws `ArgumentError` where `thermal` and `chip_power` were built for different
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Simulation:
-           AbstractDiscretization, discretize, CalvanaDefault, CrankNicolson, ZeroOrderHold
+           AbstractDiscretization, discretize, AutoDiscretization, CrankNicolson, ZeroOrderHold
 
 julia> using CalvanaEngine.Catalog: align_power_models
 
@@ -104,7 +104,7 @@ julia> thermal = build_thermal(chip);
 julia> discretize(thermal, chip_power, 1e-4; method=CrankNicolson())
 DiscreteThermal: 4 states, dt = 0.0001 s, CrankNicolson()
 
-julia> sparse_only = CalvanaDefault(; dense_states=0);   # what the default picks on a large chip
+julia> sparse_only = AutoDiscretization(; dense_states=0);   # what the default picks on a large chip
 
 julia> [discretize(thermal, chip_power, dt; method=sparse_only).method for dt in (1e-7, 1e-4, 1.0)]
 3-element Vector{AbstractDiscretization}:
@@ -117,7 +117,7 @@ function discretize(
     thermal::ChipThermal,
     chip_power::ChipPower,
     dt::Real;
-    method::AbstractDiscretization=CalvanaDefault(),
+    method::AbstractDiscretization=AutoDiscretization(),
 )
     thermal.chip === chip_power.chip || throw(
         ArgumentError(

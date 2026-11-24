@@ -16,7 +16,7 @@ uniform. The stepping matrix is then stored sparse, for a cheaper step; the inpu
 stay dense. Note that a masked step keeps the steady state at a constant power only to within
 what it drops: on a stiff chip of 20 states at `dt = 1e-4`, about 1e-8 K.
 
-[`discretize`](@ref) warns past $(DENSE_STATES) states, the size [`CalvanaDefault`](@ref)
+[`discretize`](@ref) warns past $(DENSE_STATES) states, the size [`AutoDiscretization`](@ref)
 leaves it at.
 
 """
