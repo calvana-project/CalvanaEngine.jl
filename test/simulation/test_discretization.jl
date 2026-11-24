@@ -8,7 +8,12 @@ using CalvanaEngine.Compile: compile_chip, nstates, ntiles
 using CalvanaEngine.Power: NoStatic, PowerModel, dynamic_map, static_map
 using CalvanaEngine.Thermal: ChipThermal, build_thermal, steady_state
 using CalvanaEngine.Simulation:
-    BackwardEuler, AutoDiscretization, CrankNicolson, ForwardEuler, ZeroOrderHold, discretize
+    BackwardEuler,
+    AutoDiscretization,
+    CrankNicolson,
+    ForwardEuler,
+    ZeroOrderHold,
+    discretize
 using CalvanaEngine.Simulation: _advance!, _gershgorin, _held_input!
 using LinearAlgebra: Diagonal, eigvals, norm
 using SparseArrays: SparseMatrixCSC
@@ -97,9 +102,13 @@ function _allocated(discrete, x, p, s, T_b)
            (@allocated _advance!(x_next, discrete, x, u, s, w))
 end
 
-# Every bound below is the figure measured on 2026-11-23 times one margin of 10: ZOH against
-# the exponential 9.7e-13; each sparse method against its formula 2.3e-13 at most; masked ZOH on
-# a uniform temperature 9.1e-13; a step from the steady state 8.5e-13 at most, masked 1.0e-8.
+# Every bound below is the figure measured times one margin of 10, on 2026-11-23: ZOH against
+# the exponential 9.7e-13; each sparse method against its formula 2.3e-13 at most; masked ZOH
+# on a uniform temperature 9.1e-13; a step from the steady state 8.5e-13 at most; and on
+# 2026-11-24: masked, a step from the steady state 3.7e-6; the heat a masked step loses or
+# gains, against the largest capacity, 2.0e-16.
+const HEAT_KEPT = 2.0e-15
+
 @testset "discretization" begin
     (; chip, catalog, thermal, chip_power) = _stacked(2)
     n, N = nstates(chip), ntiles(chip)
@@ -152,7 +161,7 @@ end
         for method in methods
             discrete = discretize(thermal, chip_power, 1e-4; method)
             moved = norm(_step(discrete, T[1:n], p, s, T_b) - T[1:n], Inf)
-            @test moved < (method == ZeroOrderHold(; mask=true) ? 1.0e-7 : 8.5e-12)
+            @test moved < (method == ZeroOrderHold(; mask=true) ? 3.7e-5 : 8.5e-12)
         end
     end
 
@@ -175,6 +184,38 @@ end
         @test all(!iszero(discrete.R[i, j]) for i in 1:n, j in 1:n if !iszero(A[i, j]))
     end
 
+    @testset "masked ZeroOrderHold drops the two entries of a pair together, keeping the heat" begin
+        exact = discretize(thermal, chip_power, 1e-4; method=ZeroOrderHold())
+        for rtol in (1e-7, 0.5)
+            masked = discretize(
+                thermal, chip_power, 1e-4; method=ZeroOrderHold(; mask=true, rtol)
+            )
+            R = Matrix(masked.R)
+            @test all(iszero(R[i, j]) == iszero(R[j, i]) for i in 1:n, j in 1:n)
+            # Σᵢ Cᵢ R[i, j], the heat one kelvin on state j leaves in the chip after a step
+            C = thermal.capacity
+            @test norm(transpose(C) * R - transpose(C) * Matrix(exact.R), Inf) <
+                HEAT_KEPT * maximum(C)
+        end
+    end
+
+    @testset "masked ZeroOrderHold stores the power sparse, each watt leaving the same heat" begin
+        exact = discretize(thermal, chip_power, 1e-4; method=ZeroOrderHold())
+        masked = discretize(
+            thermal, chip_power, 1e-4; method=ZeroOrderHold(; mask=true, rtol=0.5)
+        )
+        # One static Channel a Tile, so each column of G_static is one Tile's masked column;
+        # the fixture's one dynamic Channel spans every die Tile, so G_dynamic stays full.
+        @test parent(masked.G_static) isa SparseMatrixCSC
+        @test length(parent(masked.G_static).nzval) < length(masked.G_static)
+        C = thermal.capacity
+        heat(G) = transpose(C) * Matrix(G)
+        for field in (:G_static, :G_dynamic)
+            @test norm(heat(getfield(masked, field)) - heat(getfield(exact, field)), Inf) <
+                HEAT_KEPT * maximum(C)
+        end
+    end
+
     # A method of order k errs by dt^(k+1) in one step, so halving dt divides the error by 4
     # for the Euler steps and by 8 for Crank–Nicolson; measured 3.99 to 4.00 and 8.00.
     @testset "each method's one-step error falls with dt as its order says" begin
@@ -194,7 +235,7 @@ end
         @test _gershgorin(thermal) >= maximum(-real(eigvals(Matrix(thermal.A))))
     end
 
-    @testset "AutoDiscretization picks by the states, and by dt either side of 2 over the bound" begin
+    @testset "AutoDiscretization picks by the states, and by dt either side of the bound" begin
         @test discretize(thermal, chip_power, 1e-4).method == ZeroOrderHold(; mask=true)
         sparse_only = AutoDiscretization(; dense_states=0)
         chosen(dt) = discretize(thermal, chip_power, dt; method=sparse_only).method
@@ -253,6 +294,29 @@ end
         _step(discrete, x, p, s, T_b)
         @test before ==
             (discrete.R, discrete.G_dynamic, discrete.G_static, discrete.G_boundary)
+    end
+
+    @testset "a step and a method's numbers outside their domain are refused" begin
+        for dt in (0.0, -1e-4, NaN, Inf)
+            @test_throws DomainError discretize(thermal, chip_power, dt)
+        end
+        @test_throws "finite step above zero" discretize(thermal, chip_power, 0)
+        @test_throws "`rtol` must be finite" ZeroOrderHold(; rtol=-1e-7)
+        @test_throws "`atol` must be finite" ZeroOrderHold(; atol=NaN)
+        @test_throws "`dense_states` must not be negative" AutoDiscretization(;
+            dense_states=-1
+        )
+        for share in (-0.1, 1.5, NaN)
+            @test_throws "`euler_share` must be in [0, 1]" AutoDiscretization(;
+                euler_share=share
+            )
+        end
+        # the edges of each domain are accepted
+        @test ZeroOrderHold(; rtol=0, atol=0).rtol == 0
+        never_euler = AutoDiscretization(; dense_states=0, euler_share=0)
+        @test discretize(thermal, chip_power, 1e-9; method=never_euler).method ==
+            CrankNicolson()
+        @test AutoDiscretization(; euler_share=1).euler_share == 1
     end
 
     @testset "a thermal model and a power of different chips are refused" begin

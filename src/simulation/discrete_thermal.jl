@@ -5,13 +5,12 @@
     DiscreteThermal
 
 A chip's thermal model stepped at a fixed `dt` by a *Discretization*, with its power inputs
-taken per *Channel*:
-what [`discretize`](@ref) returns, and what every simulation of the chip at that `dt` reads.
-It holds no temperature and no buffer, so several simulations may share one. A caller reads
-its fields `method`, the [`AbstractDiscretization`](@ref) it was built with (the one
-[`AutoDiscretization`](@ref) picked, where it was given that), `dt`, in s, and `fingerprint`, a
-SHA-256 in hexadecimal of what was discretized: the continuous model, the power maps, `dt` and
-the method.
+taken per *Channel*: what [`discretize`](@ref) returns, and what every simulation of the
+chip at that `dt` reads. It holds no temperature and no buffer, so several simulations may
+share one. A caller reads its fields `method`, the [`AbstractDiscretization`](@ref) it was
+built with (the one [`AutoDiscretization`](@ref) picked, where it was given that), `dt`, in
+s, and `fingerprint`, a SHA-256 in hexadecimal of what was discretized: the continuous
+model, the power maps, `dt` and the method.
 """
 struct DiscreteThermal{D<:AbstractDiscretization,TR,TD,TS,TB,TL}
     "The discretization it was built with."
@@ -57,16 +56,19 @@ Warns:
   memory its matrices take;
 - where a [`ForwardEuler`](@ref) step may be unstable, or a [`CrankNicolson`](@ref) step's
   fastest modes may oscillate: where `dt` passes `2 / ρ̂`, `ρ̂` a bound on the model's fastest
-  rate.
+  rate, never below it. A mode of rate `λ` is multiplied each step by `1 − λ dt` and by
+  `(1 − λ dt / 2) / (1 + λ dt / 2)`, which pass −1 and 0 at `dt = 2 / λ`.
 
 # Errors
 
-Throws `ArgumentError` where `thermal` and `chip_power` were built for different chips.
+- `ArgumentError` where `thermal` and `chip_power` were built for different chips;
+- `DomainError` where `dt` is not finite or not above zero.
 
 # Examples
 ```jldoctest
 julia> using CalvanaEngine.Simulation:
-           AbstractDiscretization, discretize, AutoDiscretization, CrankNicolson, ZeroOrderHold
+           AbstractDiscretization, AutoDiscretization, CrankNicolson, ZeroOrderHold,
+           discretize
 
 julia> using CalvanaEngine.Catalog: align_power_models
 
@@ -104,7 +106,7 @@ julia> thermal = build_thermal(chip);
 julia> discretize(thermal, chip_power, 1e-4; method=CrankNicolson())
 DiscreteThermal: 4 states, dt = 0.0001 s, CrankNicolson()
 
-julia> sparse_only = AutoDiscretization(; dense_states=0);   # what the default picks on a large chip
+julia> sparse_only = AutoDiscretization(; dense_states=0);   # the default on a large chip
 
 julia> [discretize(thermal, chip_power, dt; method=sparse_only).method for dt in (1e-7, 1e-4, 1.0)]
 3-element Vector{AbstractDiscretization}:
@@ -125,6 +127,8 @@ function discretize(
             "same `CompiledChip`",
         ),
     )
+    isfinite(dt) && dt > 0 ||
+        throw(DomainError(dt, "`dt` must be a finite step above zero, in s"))
     dt = Float64(dt)
     chosen = _chosen(method, thermal, dt)
     _warn(chosen, thermal, dt)

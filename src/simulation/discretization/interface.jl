@@ -5,9 +5,10 @@
     AbstractDiscretization
 
 A *Discretization*, the way a continuous thermal model is turned into steps of a fixed length
-`dt`, which [`discretize`](@ref) is given (its example compares them): [`ZeroOrderHold`](@ref), [`ForwardEuler`](@ref),
-[`BackwardEuler`](@ref), [`CrankNicolson`](@ref), or [`AutoDiscretization`](@ref), which picks
-one of them from the chip and `dt`.
+`dt`, which [`discretize`](@ref) is given (its example compares them):
+[`ZeroOrderHold`](@ref), [`ForwardEuler`](@ref), [`BackwardEuler`](@ref),
+[`CrankNicolson`](@ref), or [`AutoDiscretization`](@ref), which picks one of them from the
+chip and `dt`.
 
 Every one of them steps the states `x` as
 
@@ -16,6 +17,8 @@ Every one of them steps the states `x` as
 with `u` the power on every *Tile* and the temperature of every *Boundary Tile*, held through
 the step; the methods differ in `L`, `R` and `G`. Every one keeps the continuous model's steady
 state at a constant power, a masked [`ZeroOrderHold`](@ref) only to within what it drops.
+How each method treats the model's modes, and why the default picks as it does, is on the
+page [Discretizations](@ref).
 """
 abstract type AbstractDiscretization end
 

@@ -5,7 +5,8 @@
     ForwardEuler()
 
 The explicit first-order step `x₊ = (I + dt A) x + dt B u`: sparse, the cheapest step, its
-error proportional to `dt`. **Unstable past `2 / ρ`**, `ρ` the fastest rate of the model:
+error proportional to `dt`. **Unstable past `2 / ρ`**, `ρ` the fastest rate of the model: a
+step multiplies a mode of rate `λ` by `1 − λ dt`, which grows in size past `dt = 2 / λ`.
 [`discretize`](@ref) warns where `dt` passes `2` over a bound on that rate, which may come a
 little before the true limit.
 
@@ -21,9 +22,10 @@ end
     BackwardEuler()
 
 The implicit first-order step `(Θ + dt Γ) x₊ = Θ x + dt Θ B u`, with `Θ` the capacities and
-`Γ` the conductances: stable and free of oscillation at any `dt`, its error proportional to
-`dt`. A step costs two sparse triangular solves, some four to twelve times a
-[`ForwardEuler`](@ref) step.
+`Γ` the conductances: stable and free of oscillation at any `dt`, since a step multiplies a
+mode of rate `λ` by `1 / (1 + λ dt)`, between 0 and 1; its error proportional to `dt`. A
+step costs two sparse triangular solves, some four to twelve times a [`ForwardEuler`](@ref)
+step.
 
 """
 struct BackwardEuler <: AbstractDiscretization end
@@ -38,8 +40,10 @@ end
 
 The implicit second-order step `(Θ + dt Γ / 2) x₊ = (Θ − dt Γ / 2) x + dt Θ B u`: far more
 accurate than [`BackwardEuler`](@ref) while `dt` is below the model's fastest time constant,
-at about the same cost. **Its fastest modes oscillate past `2 / ρ`**, `ρ` the fastest rate,
-decaying while they do; [`discretize`](@ref) warns there.
+at about the same cost. **Its fastest modes oscillate past `2 / ρ`**, `ρ` the fastest rate:
+a step multiplies a mode of rate `λ` by `(1 − λ dt / 2) / (1 + λ dt / 2)`, below 1 in size
+at any `dt` but negative past `dt = 2 / λ`, where the mode changes sign every step as it
+decays. [`discretize`](@ref) warns there.
 
 """
 struct CrankNicolson <: AbstractDiscretization end

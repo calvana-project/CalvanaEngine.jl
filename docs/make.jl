@@ -48,6 +48,7 @@ makedocs(;
         "The run" => ["The files of a run" => "run/files.md"],
         "How the parts fit" => "developer.md",
         "How the workload is built" => "workload/structure.md",
+        "Discretizations" => "simulation/discretizations.md",
         "The roofline" => "workload/roofline.md",
         "API" => [
             "CalvanaEngine" => "api/engine.md",

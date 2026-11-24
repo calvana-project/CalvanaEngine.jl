@@ -13,7 +13,7 @@ step, by one of the *Discretizations* this module ships.
 | `discretization/interface.jl` | [`AbstractDiscretization`](@ref), the form every step takes, and the two ways a step solves |
 | `discretization/zero_order_hold.jl` | [`ZeroOrderHold`](@ref), exact, optionally masked |
 | `discretization/euler.jl` | [`ForwardEuler`](@ref), [`BackwardEuler`](@ref) and [`CrankNicolson`](@ref) |
-| `discretization/auto_discretization.jl` | [`AutoDiscretization`](@ref), which picks one of them |
+| `discretization/auto_discretization.jl` | [`AutoDiscretization`](@ref), which picks one |
 | `discrete_thermal.jl` | [`DiscreteThermal`](@ref), [`discretize`](@ref), and the step functions a simulation calls |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Simulation.discretize`, or import it
@@ -31,9 +31,9 @@ using ..Power: ChipPower, dynamic_map, static_map
 """
     DENSE_STATES
 
-The largest number of states [`AutoDiscretization`](@ref) discretizes densely, and past which
-[`discretize`](@ref) warns of a [`ZeroOrderHold`](@ref): a dense build there takes seconds and
-its matrices some 32 MB each.
+The largest number of states [`AutoDiscretization`](@ref) discretizes densely, and past
+which [`discretize`](@ref) warns of a [`ZeroOrderHold`](@ref): a dense build there takes
+seconds and its matrices some 32 MB each.
 """
 const DENSE_STATES = 2_000
 
