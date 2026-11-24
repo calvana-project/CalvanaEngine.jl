@@ -178,7 +178,9 @@ about 1, while a step moves heat in proportion to `dt`.
 A product with a sparse matrix pays for each entry and for an index; a dense one pays for
 every entry, zeros included, but in order and in wide registers. Measured, the two cost the
 same cycles where some 14 to 20 % of the entries are nonzero, so every step matrix with more
-than 15 % nonzero entries is stored dense, and any other sparse, read by rows. A masked step on
+than 15 % nonzero entries is stored dense, and any other sparse, read by rows. A matrix of
+16 columns or fewer is stored dense whatever its fill: a sparse product pays some 4 cycles a
+row however little the row holds, more than a dense row that narrow costs. A masked step on
 a thousand states at `dt = 1e-4` keeps some 2 % of its entries and is stored sparse; at
 `dt = 1e-3` it keeps a quarter and is stored dense; a tiny chip's is dense at any `dt`.
 

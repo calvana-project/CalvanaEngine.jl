@@ -15,7 +15,14 @@ using CalvanaEngine.Simulation:
     ZeroOrderHold,
     discretize
 using CalvanaEngine.Simulation:
-    DENSE_FILL, _advance!, _gershgorin, _held_input!, _masked_power, _masked_states, _stored
+    DENSE_COLUMNS,
+    DENSE_FILL,
+    _advance!,
+    _gershgorin,
+    _held_input!,
+    _masked_power,
+    _masked_states,
+    _stored
 using LinearAlgebra: Diagonal, Transpose, eigvals, norm
 using SparseArrays: SparseMatrixCSC, nnz, sparse
 using Random: Xoshiro
@@ -354,18 +361,21 @@ end
         [i for i in 1:n for _ in 1:30], [j for _ in 1:n for j in 1:30], 1.0, n, n
     )
     @test _stored(third) isa Matrix
-    narrow = sparse(1:n, fill(1, n), 1.0, n, 4)                # a fill of 0.25
     wide = sparse(1:n, [mod1(i, 20) for i in 1:n], 1.0, n, 20)  # a fill of 0.05
-    @test _stored(narrow) isa Matrix && _stored(wide) isa Transpose
+    @test _stored(wide) isa Transpose
+    # up to DENSE_COLUMNS columns, dense whatever the fill
+    one_a_row(m) = sparse(1:n, [mod1(i, m) for i in 1:n], 1.0, n, m)
+    @test _stored(one_a_row(DENSE_COLUMNS)) isa Matrix
+    @test _stored(one_a_row(DENSE_COLUMNS + 1)) isa Transpose
 end
 
 @testset "discretize stores each step matrix by its fill" begin
-    # 68 states: forward Euler's step and its static and boundary matrices are mostly zeros;
-    # the one dynamic Channel spans every die Tile, so its matrix is nearly full.
+    # 68 states: forward Euler's step and its static matrix are mostly zeros; the boundary
+    # matrix has one column, and the one dynamic Channel's matrix is one column too.
     (; thermal, chip_power) = _stacked(4)
     discrete = discretize(thermal, chip_power, 1e-5; method=ForwardEuler())
     @test discrete.R isa Transpose
     @test discrete.G_static isa Transpose
-    @test discrete.G_boundary isa Transpose
+    @test discrete.G_boundary isa Matrix
     @test discrete.G_dynamic isa Matrix
 end

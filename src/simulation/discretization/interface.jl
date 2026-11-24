@@ -117,12 +117,14 @@ function _step_matrices end
 """
     _stored(M::AbstractMatrix) -> AbstractMatrix
 
-Return `M` as a step multiplies it, a copy where its form changes: a sparse matrix holding
-more than a share [`DENSE_FILL`](@ref) of nonzero entries as a dense `Matrix`, and any other
-as a `Transpose` of a `SparseMatrixCSC`, read by rows, which reads its input gathered and
-writes its result in order; a dense or diagonal one as it is, not copied.
+Return `M` as a step multiplies it, a copy where its form changes: a sparse matrix of at
+most [`DENSE_COLUMNS`](@ref) columns, or holding more than a share [`DENSE_FILL`](@ref) of
+nonzero entries, as a dense `Matrix`, and any other as a `Transpose` of a `SparseMatrixCSC`,
+read by rows, which reads its input gathered and writes its result in order; a dense or
+diagonal one as it is, not copied.
 """
 function _stored(M::SparseMatrixCSC)
+    size(M, 2) <= DENSE_COLUMNS && return Matrix(M)
     nnz(M) > DENSE_FILL * length(M) && return Matrix(M)
     return transpose(sparse(transpose(M)))
 end
