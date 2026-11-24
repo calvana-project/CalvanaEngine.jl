@@ -89,7 +89,7 @@ ChipSimulator: 4 states, dt = 0.0001 s, ZeroOrderHold(mask=true, rtol=1.0e-7, at
 julia> T = fill(318.15, ntiles(chip));
 
 julia> record = simulate!(T, sim, [2e9], [0.8], 50)   # the trace lasts 3.5 ms: 35 Steps
-SimulationRecord: 35 of 50 Steps, 2 Events, dt = 0.0001 s
+SimulationRecord: 35 Steps, 2 Events, dt = 0.0001 s
 
 julia> size(temperatures(record)), times(record)[end]
 ((4, 35), 0.0035)

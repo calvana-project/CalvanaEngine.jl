@@ -20,8 +20,8 @@ readers they name, which give the part the call filled; and its fields:
 
 - `start`, every *Tile*'s temperature before the first *Step*, in K, the *Boundary Tiles*'
   held through the call;
-- `steps`, the *Steps* run, and `asked`, the *Steps* asked, more where the workload's run
-  ended first; `events`, the *Events*;
+- `steps`, the *Steps* run, fewer than the call asked where the workload's run ended first;
+  `events`, the *Events*;
 - `F` and `V`, by code, as the call was given them, and `dt`, in s;
 - `first_step` and `first_event`, the workload's *Steps* and *Events* before the call, so
   that *Step* `j` of the record is the workload's `first_step + j` and *Event* `i` its
@@ -50,8 +50,6 @@ mutable struct SimulationRecord{D<:AbstractDiscretization,C<:AbstractCoupling} <
     const V::Vector{Float64}
     "The *Steps* run."
     steps::Int
-    "The *Steps* asked."
-    asked::Int
     "The *Events*."
     events::Int
     "The workload's *Steps* before the call."
@@ -90,7 +88,6 @@ function SimulationRecord(sim::ChipSimulator, capacity::Integer)
         0,
         0,
         0,
-        0,
         discrete.dt,
         discrete.method,
         sim.coupling,
@@ -99,7 +96,9 @@ function SimulationRecord(sim::ChipSimulator, capacity::Integer)
 end
 
 function Base.show(io::IO, record::SimulationRecord)
-    print(io, "SimulationRecord: ", record.steps, " of ", record.asked, " Steps, ")
+    print(
+        io, "SimulationRecord: ", record.steps, " Step", record.steps == 1 ? "" : "s", ", "
+    )
     print(
         io,
         record.events,
@@ -129,7 +128,7 @@ function _begin_record!(record::SimulationRecord, T, sim::ChipSimulator, F, V, s
     copyto!(record.start, T)
     copyto!(resize!(record.F, length(F)), F)
     copyto!(resize!(record.V, length(V)), V)
-    record.steps, record.asked, record.events = 0, steps, 0
+    record.steps, record.events = 0, 0
     record.first_step, record.first_event = sim.workload.now, sim.workload.events
     record.dt, record.method = sim.discrete.dt, sim.discrete.method
     record.coupling, record.fingerprint = sim.coupling, sim.discrete.fingerprint

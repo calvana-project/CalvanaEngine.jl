@@ -108,7 +108,7 @@ const _F, _V = [2e9], [0.9]
         T0 = copy(T)
         record = simulate!(T, sim, _F, _V, 12)
         @test record.start == T0
-        @test (record.steps, record.asked) == (12, 12)
+        @test record.steps == 12
         @test (record.F, record.V, record.dt) == (_F, _V, discrete.dt)
         @test (record.first_step, record.first_event) == (0, 0)
         @test record.method == discrete.method && record.coupling == ExplicitCoupling()
@@ -142,7 +142,7 @@ const _F, _V = [2e9], [0.9]
         T = _start(chip)
         record = @test_logs simulate!(T, sim, _F, _V, 100)
         # the trace lasts 5 steps of 1e-4 s: the run ends with them
-        @test (record.steps, record.asked) == (5, 100)
+        @test record.steps == 5
         @test size(temperatures(record), 2) == 5
         @test simulate!(T, sim, _F, _V, 10).steps == 0
     end
@@ -247,7 +247,7 @@ const _F, _V = [2e9], [0.9]
         @test startswith(sprint(show, sim), "ChipSimulator: 20 states, dt = 0.0001 s")
         record = simulate!(_start(chip), sim, _F, _V, 3)
         @test sprint(show, record) ==
-            "SimulationRecord: 3 of 3 Steps, $(record.events) Event" *
+            "SimulationRecord: 3 Steps, $(record.events) Event" *
               (record.events == 1 ? "" : "s") *
               ", dt = 0.0001 s"
     end
