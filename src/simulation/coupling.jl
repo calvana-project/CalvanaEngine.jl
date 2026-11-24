@@ -49,6 +49,9 @@ struct ThetaCoupling <: AbstractCoupling
     tol::Float64
 end
 
+# One corrector pass by default: it already gives the midpoint its second order, within some
+# 5 % of the converged midpoint, and each further pass costs a whole step more. tol = 0 takes
+# every pass asked for, so more passes are a choice the caller makes, never a default.
 ThetaCoupling(θ::Real; passes::Integer=1, tol::Real=0.0) = ThetaCoupling(θ, passes, tol)
 
 function Base.show(io::IO, coupling::ThetaCoupling)
