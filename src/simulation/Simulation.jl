@@ -41,13 +41,14 @@ const DENSE_STATES = 2_000
 
 # Where the two forms cost the same, measured on random patterns: a fill of 0.14 at 1,028
 # states, 0.17 at 256 and 0.20 at 2,000, and 0.15 for 1,028 × 64. With 8 columns or fewer
-# the dense form is faster at any fill, since a sparse product pays some 4 cycles a row
-# whatever the row holds; at this share it is at most 1.7 times slower there, once an Event.
+# the dense form was faster at every fill measured, since a sparse product pays some 4 cycles
+# a row whatever the row holds; the rule reads the fill alone, so such a matrix below it is
+# stored sparse, at most 1.7 times slower, on a product read once a call or once an event.
 """
     DENSE_FILL
 
-The share of nonzero entries above which a step matrix is stored dense: a product with it
-then takes fewer cycles than with the same matrix stored sparse.
+The share of nonzero entries above which a step matrix is stored dense, near where a product
+with the dense form and one with the sparse form take the same cycles.
 """
 const DENSE_FILL = 0.15
 

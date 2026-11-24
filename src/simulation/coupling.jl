@@ -42,8 +42,11 @@ evaluation of the static power and one more step.
 
 # Errors
 
-Throws `DomainError` where `θ` is outside `[0, 1]`, `passes` is negative, or `tol` is
-negative; a `NaN` `θ` or `tol` is refused too.
+Throws `DomainError` where:
+
+- `θ` is outside `[0, 1]`, or `NaN`;
+- `passes` is negative;
+- `tol` is negative, or `NaN`.
 """
 struct ThetaCoupling <: AbstractCoupling
     "Where in the step the static power is taken: 0 at its start, 1 at its end."
@@ -69,9 +72,9 @@ struct ThetaCoupling <: AbstractCoupling
     end
 end
 
-# One corrector pass by default: it already gives the midpoint its second order, within some
-# 5 % of the converged midpoint, and each further pass costs a whole step more. tol = 0 takes
-# every pass asked for, so more passes are a choice the caller makes, never a default.
+# One corrector pass by default: it already gives the midpoint its second order, measured
+# within some 5 % of the converged midpoint, and each further pass costs a whole step more.
+# tol = 0 takes every pass asked for, so more passes are a choice the caller makes.
 ThetaCoupling(θ::Real; passes::Integer=1, tol::Real=0.0) = ThetaCoupling(θ, passes, tol)
 
 function Base.show(io::IO, coupling::ThetaCoupling)

@@ -134,8 +134,8 @@ with leakage on every *Tile*, a second one with the matrix on the static power.
 ## The mask
 
 The entries of `exp(A dt)` and of `Φ` fall off fast with the distance between two *Tiles*, so
-most of them are tiny. `ZeroOrderHold(; mask=true)` drops the smallest and stores both
-matrices sparse, under three rules.
+most of them are tiny. `ZeroOrderHold(; mask=true)` drops the smallest, under three rules,
+and stores each matrix sparse where few enough entries remain (below).
 
 **What touches is kept.** An entry between two *Tiles* joined by a conductance (`A_ij ≠ 0`),
 and every diagonal entry, is kept however small.
@@ -172,6 +172,15 @@ about 1, while a step moves heat in proportion to `dt`.
 
 **What it saves.** At about a thousand states with leakage on every *Tile*, a masked step took
 45 to 83 thousand cycles on one laptop's processor, against 1.0 to 1.3 million unmasked.
+
+## How a step matrix is stored
+
+A product with a sparse matrix pays for each entry and for an index; a dense one pays for
+every entry, zeros included, but in order and in wide registers. Measured, the two cost the
+same cycles where some 14 to 20 % of the entries are nonzero, so every step matrix with more
+than 15 % nonzero entries is stored dense, and any other sparse, read by rows. A masked step on
+a thousand states at `dt = 1e-4` keeps some 2 % of its entries and is stored sparse; at
+`dt = 1e-3` it keeps a quarter and is stored dense; a tiny chip's is dense at any `dt`.
 
 ## The default: `AutoDiscretization`
 

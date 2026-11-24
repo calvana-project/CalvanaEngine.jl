@@ -11,9 +11,10 @@ dense matrices, `n²` memory for `n` states, and a build of one dense eigendecom
 `n³` time: about half a second at a thousand states, and some twenty seconds at four
 thousand.
 
-With **`mask`**, the step's matrices on the states and on the power are stored sparse, for a
-cheaper step, without their smallest entries between *Tiles* that touch through no
-conductance. An entry between two *Tiles* that touch, and a diagonal entry, are always kept.
+With **`mask`**, the step's matrices on the states and on the power lose their smallest
+entries between *Tiles* that touch through no conductance, for a cheaper step: each is then
+stored sparse, unless it stays fuller than [`DENSE_FILL`](@ref). An entry between two *Tiles*
+that touch, and a diagonal entry, are always kept.
 
 - **On the states**, the entries `(i, j)` and `(j, i)` are dropped together, where their
   geometric mean is below `max(rtol · d, atol)`, `d` the largest diagonal entry; each is
@@ -136,7 +137,8 @@ function _masked_power(
         # An entry is judged by the heat it carries, not by its temperature: a sink Tile's
         # entry is small in kelvin but, through its large capacity, may carry much heat.
         # One rtol serves both masks; atol is not used here, since it is in the states'
-        # units, K per K, and a power entry is in J per W, judged against its own column.
+        # units, K per K, while a power entry, in K per W, is judged by its heat, in J per W,
+        # against its own column's largest.
         tol = method.rtol * maximum(capacity[i] * abs(column[i]) for i in eachindex(column))
         dropped = 0.0
         for i in eachindex(column)
@@ -145,9 +147,10 @@ function _masked_power(
             dropped += heat
             column[i] = 0.0
         end
-        # The dropped heat goes to Tile t's own entry, near the far Tiles of its layer it was
-        # bound for. Spread over the entries kept in proportion to their heat, it would go
-        # mostly to the entry carrying the most, often a sink Tile a layer away.
+        # The dropped heat goes to Tile t's own entry: the far Tiles it was bound for lie in
+        # t's layer, and from t it reaches them a step later. Spread over the entries kept
+        # in proportion to their heat, measured, it went mostly to the entry carrying the
+        # most, often a sink Tile a layer away, and erred 1 to 10^8 times more.
         column[t] += dropped / capacity[t]
     end
     return sparse(M)

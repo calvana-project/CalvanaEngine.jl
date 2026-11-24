@@ -48,7 +48,8 @@ Return `thermal` stepped at `dt`, in s, by `method`, with its power inputs taken
 *Channel* of `chip_power`, so that a step reads the power the step functions of `chip_power`
 return. Heavy, done once per `dt`: by [`ZeroOrderHold`](@ref), a dense eigendecomposition; by
 the others, at most a sparse Cholesky factorization. The concrete type of the result depends
-on `method`, so a caller holding one in a field types the field by a parameter.
+on `method` and on how full each matrix is (see [`DENSE_FILL`](@ref)), so a caller holding
+one in a field types the field by a parameter.
 
 Warns:
 

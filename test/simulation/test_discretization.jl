@@ -331,9 +331,11 @@ end
     expected[1:2, 4] .= 0.0
     expected[4, 4] += 2e-3
     masked = _masked_power(G, _CHAIN, capacity, ZeroOrderHold(; mask=true, rtol=0.05))
-    @test Matrix(masked) ≈ expected rtol = 1e-14
-    @test transpose(capacity) * Matrix(masked)[:, 1:4] ≈ transpose(capacity) * G[:, 1:4] rtol =
-        1e-14
+    @test Matrix(masked) == expected
+    # each watt's heat kept, measured to 1.4e-14 J, times 10
+    @test norm(
+        transpose(capacity) * Matrix(masked)[:, 1:4] - transpose(capacity) * G[:, 1:4], Inf
+    ) < 1.4e-13
 end
 
 @testset "a step matrix is stored dense past a share of nonzero entries, else by rows" begin
@@ -347,4 +349,23 @@ end
     end
     edge = sparse([i for i in 1:n for _ in 1:15], [j for _ in 1:n for j in 1:15], 1.0, n, n)
     @test nnz(edge) == DENSE_FILL * n^2 && _stored(edge) isa Transpose
+    # a fill between the share and full, and fills of matrices that are not square
+    third = sparse(
+        [i for i in 1:n for _ in 1:30], [j for _ in 1:n for j in 1:30], 1.0, n, n
+    )
+    @test _stored(third) isa Matrix
+    narrow = sparse(1:n, fill(1, n), 1.0, n, 4)                # a fill of 0.25
+    wide = sparse(1:n, [mod1(i, 20) for i in 1:n], 1.0, n, 20)  # a fill of 0.05
+    @test _stored(narrow) isa Matrix && _stored(wide) isa Transpose
+end
+
+@testset "discretize stores each step matrix by its fill" begin
+    # 68 states: forward Euler's step and its static and boundary matrices are mostly zeros;
+    # the one dynamic Channel spans every die Tile, so its matrix is nearly full.
+    (; thermal, chip_power) = _stacked(4)
+    discrete = discretize(thermal, chip_power, 1e-5; method=ForwardEuler())
+    @test discrete.R isa Transpose
+    @test discrete.G_static isa Transpose
+    @test discrete.G_boundary isa Transpose
+    @test discrete.G_dynamic isa Matrix
 end
