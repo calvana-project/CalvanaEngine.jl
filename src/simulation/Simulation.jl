@@ -6,8 +6,10 @@
 
 Turns a chip's thermal model into steps: [`discretize`](@ref) makes a
 [`ChipThermal`](@ref CalvanaEngine.Thermal.ChipThermal) a [`DiscreteThermal`](@ref) at a fixed
-step, by one of the *Discretizations* this module ships, and a *Coupling* says how a step takes
-the static power, which depends on the temperatures the step changes.
+step, by one of the *Discretizations* this module ships, and a *Coupling* says how a step
+takes the static power, which depends on the temperatures the step changes.
+[`simulate!`](@ref) runs a *Simulation* on a [`ChipSimulator`](@ref), and a
+[`SimulationRecord`](@ref) keeps what it computed.
 
 | File | Holds |
 |---|---|
@@ -17,9 +19,13 @@ the static power, which depends on the temperatures the step changes.
 | `discretization/auto_discretization.jl` | [`AutoDiscretization`](@ref), which picks one |
 | `discrete_thermal.jl` | [`DiscreteThermal`](@ref), [`discretize`](@ref), and the step functions a simulation calls |
 | `coupling.jl` | [`AbstractCoupling`](@ref), [`ExplicitCoupling`](@ref) and [`ThetaCoupling`](@ref), how a step takes the static power |
+| `simulator.jl` | [`ChipSimulator`](@ref) and [`build_simulator`](@ref) |
+| `record.jl` | [`AbstractSimulationRecord`](@ref), [`SimulationRecord`](@ref), the seam a call records through, and the readers |
+| `rows.jl` | a record's matrices read as rows, a table with Tables.jl |
+| `simulate.jl` | [`simulate!`](@ref), one *Simulation* |
 
-Nothing here is exported. Qualify a name as `CalvanaEngine.Simulation.discretize`, or import it
-by name.
+Nothing here is exported. Qualify a name as `CalvanaEngine.Simulation.discretize`, or import
+it by name.
 """
 module Simulation
 
@@ -28,7 +34,9 @@ using SparseArrays: SparseMatrixCSC, nnz, nonzeros, nzrange, rowvals, sparse
 using SHA: SHA
 using ..Compile: CompiledChip
 using ..Thermal: ChipThermal
-using ..Power: ChipPower, dynamic_map, static_map, static_power!
+using ..Power:
+    ChipPower, dynamic_map, dynamic_power!, static_map, static_power!, static_voltage!
+using ..Workload: ChipWorkload, activity_values, next_input!
 
 """
     DENSE_STATES
@@ -65,8 +73,12 @@ include("discretization/euler.jl")
 include("discretization/auto_discretization.jl")
 include("discrete_thermal.jl")
 include("coupling.jl")
+include("simulator.jl")
+include("record.jl")
+include("rows.jl")
+include("simulate.jl")
 
-# --- the discretizations ----------------------------------------------------------------------
+# --- the discretizations ------------------------------------------------------------------
 public AbstractDiscretization, ZeroOrderHold, ForwardEuler, BackwardEuler, CrankNicolson
 public AutoDiscretization
 
@@ -75,5 +87,14 @@ public DiscreteThermal, discretize
 
 # --- the static power within a step -------------------------------------------------------
 public AbstractCoupling, ExplicitCoupling, ThetaCoupling
+
+# --- a simulation -------------------------------------------------------------------------
+public ChipSimulator, build_simulator, simulate!
+public AbstractSimulationRecord, SimulationRecord
+
+# --- reading a record ---------------------------------------------------------------------
+public temperatures, static_power, dynamic_power, event_steps, times, event_numbers
+public step_events, dynamic_power_per_step, tile_temperatures
+public temperature_rows, static_power_rows, dynamic_power_rows
 
 end # module Simulation

@@ -12,6 +12,12 @@ SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
+[weakdeps]
+Tables = "bd369af6-aec1-5ad0-b16a-f7cc5008161c"
+
+[extensions]
+CalvanaEngineTablesExt = "Tables"
+
 [compat]
 DelimitedFiles = "1"
 LinearAlgebra = "1"
@@ -24,13 +30,15 @@ JET = "0.10, 0.11, 0.12, 0.13"
 ParallelTestRunner = "2.10"
 Random = "1"
 SHA = "0.7"
+Tables = "1"
 Test = "1"
 
 [extras]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
+Tables = "bd369af6-aec1-5ad0-b16a-f7cc5008161c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Aqua", "JET", "ParallelTestRunner", "Test"]
+test = ["Aqua", "JET", "ParallelTestRunner", "Tables", "Test"]

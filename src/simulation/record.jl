@@ -1,0 +1,306 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    AbstractSimulationRecord
+
+The family of the records a *Simulation* fills: [`SimulationRecord`](@ref), which keeps
+every *Step* in memory, is the one the engine ships.
+"""
+abstract type AbstractSimulationRecord end
+
+"""
+    SimulationRecord
+
+What one [`simulate!`](@ref) computed, as raw data: the temperatures every *Step*, the
+static power every *Step*, the dynamic power every *Event*, and the call's inputs. Read it
+with [`temperatures`](@ref), [`static_power`](@ref), [`dynamic_power`](@ref),
+[`event_steps`](@ref), [`times`](@ref) and the readers they name, which give the part the
+call filled; and its fields:
+
+- `start`, every *Tile*'s temperature before the first *Step*, in K, the *Boundary Tiles*'
+  held through the call;
+- `steps`, the *Steps* run, and `asked`, the *Steps* asked, more where the workload's run
+  ended first; `events`, the *Events*;
+- `F` and `V`, by code, as the call was given them, and `dt`, in s;
+- `first_step` and `first_event`, the workload's *Steps* and *Events* before the call, so
+  that *Step* `j` of the record is the workload's `first_step + j` and *Event* `i` its
+  `first_event + i`, as its history numbers them;
+- `method`, `coupling` and `fingerprint`, the simulator's *Discretization*, *Coupling* and
+  the fingerprint of what was discretized.
+
+[`SimulationRecord`](@ref)`(sim, capacity)` builds one with room for a call of `capacity`
+*Steps*, which the second form of [`simulate!`](@ref) fills, again at every call.
+"""
+mutable struct SimulationRecord{D<:AbstractDiscretization,C<:AbstractCoupling} <:
+               AbstractSimulationRecord
+    "Every *Tile*'s temperature before the first *Step*, in K."
+    const start::Vector{Float64}
+    "The states' temperatures, in K: column `j` at the end of *Step* `j`."
+    const temperatures::Matrix{Float64}
+    "The static *Channels*' power, in W: column `j` during *Step* `j`."
+    const static_power::Matrix{Float64}
+    "The dynamic *Channels*' power, in W: column `i` during *Event* `i`."
+    const dynamic_power::Matrix{Float64}
+    "The *Steps* each *Event* held."
+    const event_steps::Vector{Int}
+    "Each clock domain's frequency, in Hz, by code."
+    const F::Vector{Float64}
+    "Each voltage domain's voltage, in V, by code."
+    const V::Vector{Float64}
+    "The *Steps* run."
+    steps::Int
+    "The *Steps* asked."
+    asked::Int
+    "The *Events*."
+    events::Int
+    "The workload's *Steps* before the call."
+    first_step::Int
+    "The workload's *Events* before the call."
+    first_event::Int
+    "The length of a *Step*, in s."
+    dt::Float64
+    "The *Discretization* the simulator steps by."
+    method::D
+    "The *Coupling* the simulator steps with."
+    coupling::C
+    "The fingerprint of what the simulator's model discretized."
+    fingerprint::String
+end
+
+"""
+    SimulationRecord(sim::ChipSimulator, capacity::Integer) -> SimulationRecord
+
+Return an empty record with room for a call of `sim` of `capacity` *Steps*: as many columns
+of temperatures and of each power, the dynamic one allocated for an *Event* every *Step*.
+"""
+function SimulationRecord(sim::ChipSimulator, capacity::Integer)
+    (; discrete, chip_power) = sim
+    n, N = length(sim.u), size(chip_power.dynamic_map, 1)
+    S, D = size(chip_power.static_map, 2), size(chip_power.dynamic_map, 2)
+    return SimulationRecord(
+        Vector{Float64}(undef, N),
+        Matrix{Float64}(undef, n, capacity),
+        Matrix{Float64}(undef, S, capacity),
+        Matrix{Float64}(undef, D, capacity),
+        Vector{Int}(undef, capacity),
+        Float64[],
+        Float64[],
+        0,
+        0,
+        0,
+        0,
+        0,
+        discrete.dt,
+        discrete.method,
+        sim.coupling,
+        discrete.fingerprint,
+    )
+end
+
+function Base.show(io::IO, record::SimulationRecord)
+    print(io, "SimulationRecord: ", record.steps, " of ", record.asked, " Steps, ")
+    print(
+        io,
+        record.events,
+        " Event",
+        record.events == 1 ? "" : "s",
+        ", dt = ",
+        record.dt,
+        " s",
+    )
+    return nothing
+end
+
+# --- the seam the loop calls --------------------------------------------------------------
+#
+# The loop never writes a record itself: it calls these five, which a record type
+# implements, so that a record of another kind (every tenth Step, Float32, on disk) needs
+# only its own methods.
+
+"""
+    _begin_record!(record::AbstractSimulationRecord, T, sim::ChipSimulator, F, V, steps)
+        -> Nothing
+
+Start `record` for a call of `sim` from the temperatures `T`, at `F` and `V`, of `steps`
+*Steps*.
+"""
+function _begin_record!(record::SimulationRecord, T, sim::ChipSimulator, F, V, steps)
+    copyto!(record.start, T)
+    copyto!(resize!(record.F, length(F)), F)
+    copyto!(resize!(record.V, length(V)), V)
+    record.steps, record.asked, record.events = 0, steps, 0
+    record.first_step, record.first_event = sim.workload.now, sim.workload.events
+    record.dt, record.method = sim.discrete.dt, sim.discrete.method
+    record.coupling, record.fingerprint = sim.coupling, sim.discrete.fingerprint
+    return nothing
+end
+
+"""
+    _record_event!(record::AbstractSimulationRecord, k, m, p) -> Nothing
+
+Record an *Event* that starts after *Step* `k` and holds `m` *Steps*, its dynamic
+*Channels*' power `p`.
+"""
+function _record_event!(record::SimulationRecord, k, m, p)
+    i = record.events += 1
+    copyto!(view(record.dynamic_power, :, i), p)
+    record.event_steps[i] = m
+    return nothing
+end
+
+"""
+    _step_slot(record::AbstractSimulationRecord, k) -> AbstractVector{Float64}
+
+Return where the states at the end of *Step* `k` are written: a vector of the states'
+length, which the call then copies into its temperatures.
+"""
+_step_slot(record::SimulationRecord, k) = view(record.temperatures, :, k)
+
+"""
+    _record_step!(record::AbstractSimulationRecord, k, s) -> Nothing
+
+Record *Step* `k`, its states already in its slot (see [`_step_slot`](@ref)), and the static
+*Channels*' power `s` it was taken at.
+"""
+function _record_step!(record::SimulationRecord, k, s)
+    copyto!(view(record.static_power, :, k), s)
+    return nothing
+end
+
+"""
+    _end_record!(record::AbstractSimulationRecord, k) -> Nothing
+
+End `record` after `k` *Steps*.
+"""
+function _end_record!(record::SimulationRecord, k)
+    record.steps = k
+    return nothing
+end
+
+# --- the readers --------------------------------------------------------------------------
+
+"""
+    temperatures(record::SimulationRecord) -> AbstractMatrix{Float64}
+
+Return the states' temperatures, in K, states × *Steps* run: column `j` at the end of *Step*
+`j`. A view of `record`; [`tile_temperatures`](@ref) adds the *Boundary Tiles*.
+"""
+temperatures(record::SimulationRecord) = view(record.temperatures, :, 1:(record.steps))
+
+"""
+    static_power(record::SimulationRecord) -> AbstractMatrix{Float64}
+
+Return the static *Channels*' power, in W, *Channels* × *Steps* run: column `j` the power
+*Step* `j` was taken at. A view of `record`.
+"""
+static_power(record::SimulationRecord) = view(record.static_power, :, 1:(record.steps))
+
+"""
+    dynamic_power(record::SimulationRecord) -> AbstractMatrix{Float64}
+
+Return the dynamic *Channels*' power, in W, *Channels* × *Events*: column `i` held through
+*Event* `i`, for the *Steps* [`event_steps`](@ref) gives. A view of `record`;
+[`dynamic_power_per_step`](@ref) gives it per *Step*.
+"""
+dynamic_power(record::SimulationRecord) = view(record.dynamic_power, :, 1:(record.events))
+
+"""
+    event_steps(record::SimulationRecord) -> AbstractVector{Int}
+
+Return the *Steps* each *Event* held, in order; they add up to the *Steps* run. A view of
+`record`.
+"""
+event_steps(record::SimulationRecord) = view(record.event_steps, 1:(record.events))
+
+"""
+    times(record::SimulationRecord) -> AbstractRange{Float64}
+
+Return the instant, in s, each *Step* run ends at, counted from the workload's start: *Step*
+`j` ends at `(first_step + j) · dt`. The records of successive calls on one simulator follow
+on, since its `dt` never changes; the count starts again where the workload is reset.
+"""
+times(record::SimulationRecord) = (record.first_step .+ (1:(record.steps))) .* record.dt
+
+"""
+    event_numbers(record::SimulationRecord) -> AbstractRange{Int}
+
+Return each *Event*'s number in the workload's history, whose `event` column numbers the
+rows.
+"""
+event_numbers(record::SimulationRecord) = record.first_event .+ (1:(record.events))
+
+"""
+    step_events(record::SimulationRecord) -> Vector{Int}
+
+Return the *Event* of each *Step* run: the column of [`dynamic_power`](@ref) it was taken
+at. Allocates one `Int` a *Step*.
+"""
+function step_events(record::SimulationRecord)
+    events = Vector{Int}(undef, record.steps)
+    j = 0
+    for (i, m) in enumerate(event_steps(record))
+        events[(j + 1):(j + m)] .= i
+        j += m
+    end
+    return events
+end
+
+"""
+    dynamic_power_per_step(record::SimulationRecord) -> AbstractMatrix{Float64}
+
+Return the dynamic *Channels*' power, in W, *Channels* × *Steps* run, as
+[`static_power`](@ref) gives the static: column `j` the power *Step* `j` was taken at. Read
+through [`step_events`](@ref), each *Event*'s column repeated over its *Steps*, not copied:
+`collect` gives the matrix.
+"""
+function dynamic_power_per_step(record::SimulationRecord)
+    return _PerStep(dynamic_power(record), step_events(record))
+end
+
+"""
+    tile_temperatures(record::SimulationRecord) -> AbstractMatrix{Float64}
+
+Return every *Tile*'s temperature, in K, *Tiles* × *Steps* run, by number: the states' from
+[`temperatures`](@ref), the *Boundary Tiles*' from `record.start`, held through the call.
+Read through both, not copied: `view(tile_temperatures(record), :, j)` is every *Tile* at
+the end of *Step* `j`.
+"""
+function tile_temperatures(record::SimulationRecord)
+    return _AllTiles(temperatures(record), record.start)
+end
+
+"""
+    _PerStep{M} <: AbstractMatrix{Float64}
+
+The columns of `per_event`, each repeated over the *Steps* its *Event* holds: column `j` is
+`per_event[:, event[j]]`.
+"""
+struct _PerStep{M<:AbstractMatrix{Float64}} <: AbstractMatrix{Float64}
+    "One column an *Event*."
+    per_event::M
+    "The *Event* of each *Step*."
+    event::Vector{Int}
+end
+
+Base.size(m::_PerStep) = (size(m.per_event, 1), length(m.event))
+Base.@propagate_inbounds Base.getindex(m::_PerStep, i::Int, j::Int) =
+    m.per_event[i, m.event[j]]
+
+"""
+    _AllTiles{M} <: AbstractMatrix{Float64}
+
+Every *Tile* × *Steps*: rows `1:n` from `states`, the rows after from `start`, the same at
+every *Step*.
+"""
+struct _AllTiles{M<:AbstractMatrix{Float64}} <: AbstractMatrix{Float64}
+    "The states × *Steps*."
+    states::M
+    "Every *Tile*, of which the rows past the states are read."
+    start::Vector{Float64}
+end
+
+Base.size(m::_AllTiles) = (length(m.start), size(m.states, 2))
+Base.@propagate_inbounds function Base.getindex(m::_AllTiles, i::Int, j::Int)
+    return i <= size(m.states, 1) ? m.states[i, j] : m.start[i]
+end

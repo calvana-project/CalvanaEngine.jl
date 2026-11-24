@@ -278,6 +278,9 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
+| *Simulation* | one call of `simulate!`: a chip and its workload advanced some *Steps* at the frequencies and voltages the call is given, held through it | a run, which a *Scenario* sets up and which may take several *Simulations*; a controlled simulation, a controller calling *Simulations* in turn |
+| *Step* | one step of the thermal model, of the fixed length `dt` its *Discretization* was built for; the static power is taken once a *Step*, as the *Coupling* says | an *Event*, which holds for one or more *Steps*; `dt`, a *Step*'s length |
+| *Event* | an instant at which at least one *Entry*'s values change, one call of `next_input!`: the dynamic power is computed once an *Event*, and holds for the *Steps* until the next | a *Step*; a *Quantum*'s end, which may fall inside a *Step* without an *Event* of its own |
 | *Coupling* | the way a step takes the static power, which depends on the temperatures the step changes: at the step's start (`ExplicitCoupling`), or between its start and its end (`ThetaCoupling`) | the conductance between two *Tiles*; the *Discretization*, which steps the temperatures at a given power |
 | *Discretization* | the way the continuous thermal model is turned into steps of a fixed length `dt`, by one of the methods `discretize` takes: exact, or forward Euler, backward Euler or Crank–Nicolson | the step `dt` itself; a *Subdivision*, which cuts a *Footprint* into *Tiles* |
 
