@@ -6,7 +6,8 @@
 
 Turns a chip's thermal model into steps: [`discretize`](@ref) makes a
 [`ChipThermal`](@ref CalvanaEngine.Thermal.ChipThermal) a [`DiscreteThermal`](@ref) at a fixed
-step, by one of the *Discretizations* this module ships.
+step, by one of the *Discretizations* this module ships, and a *Coupling* says how a step takes
+the static power, which depends on the temperatures the step changes.
 
 | File | Holds |
 |---|---|
@@ -15,6 +16,7 @@ step, by one of the *Discretizations* this module ships.
 | `discretization/euler.jl` | [`ForwardEuler`](@ref), [`BackwardEuler`](@ref) and [`CrankNicolson`](@ref) |
 | `discretization/auto_discretization.jl` | [`AutoDiscretization`](@ref), which picks one |
 | `discrete_thermal.jl` | [`DiscreteThermal`](@ref), [`discretize`](@ref), and the step functions a simulation calls |
+| `coupling.jl` | [`AbstractCoupling`](@ref), [`ExplicitCoupling`](@ref) and [`ThetaCoupling`](@ref), how a step takes the static power |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Simulation.discretize`, or import it
 by name.
@@ -26,7 +28,7 @@ using SparseArrays: SparseMatrixCSC, nonzeros, nzrange, rowvals, sparse
 using SHA: SHA
 using ..Compile: CompiledChip
 using ..Thermal: ChipThermal
-using ..Power: ChipPower, dynamic_map, static_map
+using ..Power: ChipPower, dynamic_map, static_map, static_power!
 
 """
     DENSE_STATES
@@ -42,6 +44,7 @@ include("discretization/zero_order_hold.jl")
 include("discretization/euler.jl")
 include("discretization/auto_discretization.jl")
 include("discrete_thermal.jl")
+include("coupling.jl")
 
 # --- the discretizations ----------------------------------------------------------------------
 public AbstractDiscretization, ZeroOrderHold, ForwardEuler, BackwardEuler, CrankNicolson
@@ -49,5 +52,8 @@ public AutoDiscretization
 
 # --- a thermal model stepped --------------------------------------------------------------
 public DiscreteThermal, discretize
+
+# --- the static power within a step -------------------------------------------------------
+public AbstractCoupling, ExplicitCoupling, ThetaCoupling
 
 end # module Simulation

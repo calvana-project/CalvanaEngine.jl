@@ -1,0 +1,132 @@
+# Copyright (c) 2026 gv.bambini@gmail.com
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    AbstractCoupling
+
+A *Coupling*, the way a step takes the static power, which depends on the temperatures it
+changes: [`ExplicitCoupling`](@ref), the power at the step's start, or
+[`ThetaCoupling`](@ref), the power at a temperature between the step's start and its end.
+"""
+abstract type AbstractCoupling end
+
+# A coupling prints as its constructor call, as a discretization does.
+function Base.show(io::IO, coupling::AbstractCoupling)
+    T = typeof(coupling)
+    fields = join(("$(f)=$(repr(getfield(coupling, f)))" for f in fieldnames(T)), ", ")
+    print(io, nameof(T), "(", fields, ")")
+    return nothing
+end
+
+"""
+    ExplicitCoupling()
+
+The *Coupling* that takes the static power at the temperatures at the step's start, held
+through the step: one evaluation of the static power a step, its error proportional to `dt`.
+"""
+struct ExplicitCoupling <: AbstractCoupling end
+
+"""
+    ThetaCoupling(θ; passes=1, tol=0.0)
+
+The *Coupling* that takes the static power at `T* = (1 − θ) x + θ x₊`, between the states at
+the step's start, `x`, and at its end, `x₊`, which depends on that power in turn. A step
+first takes the power at `x`, as [`ExplicitCoupling`](@ref) does, then corrects `x₊` by up
+to `passes` passes, each evaluating the power at `T*` from the last `x₊` and stepping again;
+it stops early where a pass changes no state by `tol` K or more. Each pass costs one more
+evaluation of the static power and one more step.
+
+`θ = 1/2`, the midpoint, errs in proportion to `dt²` once the passes converge; `θ = 0` is
+[`ExplicitCoupling`](@ref) at a greater cost. The *Boundary Tiles* keep their temperatures
+through the step.
+"""
+struct ThetaCoupling <: AbstractCoupling
+    "Where in the step the static power is taken: 0 at its start, 1 at its end."
+    θ::Float64
+    "The most correcting passes a step takes."
+    passes::Int
+    "The change, in K, below which a pass ends the corrections."
+    tol::Float64
+end
+
+ThetaCoupling(θ::Real; passes::Integer=1, tol::Real=0.0) = ThetaCoupling(θ, passes, tol)
+
+"""
+    _Blend(T, x_next, θ) <: AbstractVector{Float64}
+
+Every *Tile*'s temperature at `θ` through a step: `(1 − θ) T[i] + θ x_next[i]` for a state
+`i`, `T[i]` for a *Boundary Tile*, computed where it is read, so that no vector over every
+*Tile* is written.
+"""
+struct _Blend{TT<:AbstractVector{Float64},TX<:AbstractVector{Float64}} <:
+       AbstractVector{Float64}
+    "Every *Tile*'s temperature at the step's start."
+    T::TT
+    "The states at the step's end."
+    x_next::TX
+    "Where in the step the temperature is taken."
+    θ::Float64
+end
+
+Base.size(blend::_Blend) = size(blend.T)
+
+Base.@propagate_inbounds function Base.getindex(blend::_Blend, i::Int)
+    (; T, x_next, θ) = blend
+    return i <= length(x_next) ? (1 - θ) * T[i] + θ * x_next[i] : T[i]
+end
+
+"""
+    _couple!(x_next, coupling::AbstractCoupling, discrete::DiscreteThermal,
+             chip_power::ChipPower, T, u, w, y) -> Vector{Float64}
+
+Write into `x_next` the states one step after those in `T`, every *Tile*'s temperature by
+number, under the held input `u` (see [`_held_input!`](@ref)) and the static power
+`coupling` takes; return that power, per static *Channel*, in the buffer of `chip_power` that the next
+evaluation overwrites. `w` and `y` are work vectors of the states' length, overwritten;
+`x_next`, `w`, `y` and `T` are distinct. Allocates nothing.
+"""
+function _couple! end
+
+function _couple!(
+    x_next, ::ExplicitCoupling, discrete::DiscreteThermal, chip_power::ChipPower, T, u, w, y
+)
+    s = static_power!(chip_power, T)
+    _advance!(x_next, discrete, view(T, eachindex(x_next)), u, s, w)
+    return s
+end
+
+function _couple!(
+    x_next,
+    coupling::ThetaCoupling,
+    discrete::DiscreteThermal,
+    chip_power::ChipPower,
+    T,
+    u,
+    w,
+    y,
+)
+    (; θ, passes, tol) = coupling
+    x = view(T, eachindex(x_next))
+    s = static_power!(chip_power, T)
+    _advance!(x_next, discrete, x, u, s, w)
+    for _ in 1:passes
+        copyto!(y, x_next)
+        s = static_power!(chip_power, _Blend(T, y, θ))
+        _advance!(x_next, discrete, x, u, s, w)
+        _largest_change(x_next, y) < tol && break
+    end
+    return s
+end
+
+"""
+    _largest_change(a, b) -> Float64
+
+Return the largest `|a[i] − b[i]|`, allocating nothing.
+"""
+function _largest_change(a, b)
+    largest = 0.0
+    for i in eachindex(a, b)
+        largest = max(largest, abs(a[i] - b[i]))
+    end
+    return largest
+end

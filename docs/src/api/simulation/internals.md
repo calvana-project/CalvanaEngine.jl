@@ -10,5 +10,5 @@ step functions a simulation calls.
 ```@autodocs
 Modules = [Main.CalvanaEngine.Simulation]
 Public = false
-Pages = ["simulation/Simulation.jl", "simulation/discretization/interface.jl", "simulation/discretization/zero_order_hold.jl", "simulation/discretization/euler.jl", "simulation/discretization/auto_discretization.jl", "simulation/discrete_thermal.jl"]
+Pages = ["simulation/Simulation.jl", "simulation/discretization/interface.jl", "simulation/discretization/zero_order_hold.jl", "simulation/discretization/euler.jl", "simulation/discretization/auto_discretization.jl", "simulation/discrete_thermal.jl", "simulation/coupling.jl"]
 ```

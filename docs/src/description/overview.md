@@ -278,6 +278,7 @@ Words these pages use for what compile makes of a *Description*.
 
 | Term | Means | Not |
 |---|---|---|
+| *Coupling* | the way a step takes the static power, which depends on the temperatures the step changes: at the step's start (`ExplicitCoupling`), or between its start and its end (`ThetaCoupling`) | the conductance between two *Tiles*; the *Discretization*, which steps the temperatures at a given power |
 | *Discretization* | the way the continuous thermal model is turned into steps of a fixed length `dt`, by one of the methods `discretize` takes: exact, or forward Euler, backward Euler or Crank–Nicolson | the step `dt` itself; a *Subdivision*, which cuts a *Footprint* into *Tiles* |
 
 ```@meta
