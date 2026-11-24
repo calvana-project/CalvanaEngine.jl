@@ -39,6 +39,11 @@ evaluation of the static power and one more step.
 - `tol = 0`, the default, never stops early: every pass is taken. `passes = 0` is the
   explicit step. Nothing signals passes that end before the change falls below `tol`.
 - The *Boundary Tiles* keep their temperatures through the step.
+
+# Errors
+
+Throws `DomainError` where `θ` is outside `[0, 1]`, `passes` is negative, or `tol` is
+negative; a `NaN` `θ` or `tol` is refused too.
 """
 struct ThetaCoupling <: AbstractCoupling
     "Where in the step the static power is taken: 0 at its start, 1 at its end."
@@ -47,6 +52,21 @@ struct ThetaCoupling <: AbstractCoupling
     passes::Int
     "The change, in K, below which a pass ends the corrections."
     tol::Float64
+
+    # Validates: the power is taken within the step, and the passes and the tolerance are
+    # not negative; a NaN fails every comparison, so it is refused too.
+    function ThetaCoupling(θ, passes, tol)
+        0 <= θ <= 1 || throw(
+            DomainError(
+                θ,
+                "`θ` must be in [0, 1]: where in the step the static power is taken, " *
+                "from its start to its end",
+            ),
+        )
+        passes >= 0 || throw(DomainError(passes, "`passes` must not be negative"))
+        tol >= 0 || throw(DomainError(tol, "`tol` must not be negative, nor NaN"))
+        return new(θ, passes, tol)
+    end
 end
 
 # One corrector pass by default: it already gives the midpoint its second order, within some

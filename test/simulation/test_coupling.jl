@@ -135,6 +135,19 @@ include("simulation_setup.jl")
         end
     end
 
+    @testset "a θ outside the step, and a negative passes or tol, are refused" begin
+        for θ in (-0.1, 1.1, NaN)
+            @test_throws "`θ` must be in [0, 1]" ThetaCoupling(θ)
+        end
+        @test_throws "`passes` must not be negative" ThetaCoupling(0.5; passes=-1)
+        for tol in (-1e-9, NaN)
+            @test_throws "`tol` must not be negative" ThetaCoupling(0.5; tol)
+        end
+        # the edges of each domain are accepted
+        @test ThetaCoupling(0; passes=0).passes == 0
+        @test ThetaCoupling(1; tol=Inf).tol == Inf
+    end
+
     @testset "show" begin
         @test repr(ExplicitCoupling()) == "ExplicitCoupling()"
         @test repr(ThetaCoupling(0.5; passes=2)) == "ThetaCoupling(0.5; passes=2, tol=0.0)"
