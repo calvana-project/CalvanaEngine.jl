@@ -39,6 +39,8 @@ counts once in each call.
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
+julia> using CalvanaEngine: build_run
+
 julia> using CalvanaEngine.Simulation: temperatures, times
 
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8)
@@ -134,6 +136,8 @@ then goes on from where the other left it. Load the setup again for a second run
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
+julia> using CalvanaEngine: build_run
+
 julia> build_run(sim, catalog; initial_temperature=318.15)   # VDD has no nominal voltage
 ERROR: ArgumentError: no `V` for the voltage domain `:VDD`, which Tiles of this chip have and the chip document gives no nominal value; give it to `build_run`
 [...]
@@ -202,6 +206,8 @@ the last call's. A call ends early where the workload ends, as its `until` says.
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
+julia> using CalvanaEngine: build_run
+
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 
 julia> simulate!(run, 0.0012; F=(CLK=1e9,))   # 2.4 Steps of 0.5 ms: 3
@@ -252,7 +258,7 @@ What [`build_run`](@ref) throws for these keywords; the run is then left as it w
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
-julia> using CalvanaEngine: records
+julia> using CalvanaEngine: build_run, records
 
 julia> using CalvanaEngine.Workload: reset!
 
@@ -304,7 +310,7 @@ which [`reset!`](@ref) replaces rather than empties.
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
-julia> using CalvanaEngine: records
+julia> using CalvanaEngine: build_run, records
 
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 
@@ -350,7 +356,7 @@ function _check_temperature(t::Real)
 end
 
 """
-    _domain_values(current, catalog, T, given, argument::String) -> AbstractVector{Float64}
+    _domain_values(current, catalog::CompiledCatalog, T, given, argument::String) -> AbstractVector{Float64}
 
 Return the values of the domains of kind `T` once `given` is applied over `current`, by
 code: one number for every domain; the domains a `NamedTuple` or a `Dict` names, by name,
@@ -359,10 +365,14 @@ returned them for the chip and the kind. Checks every name and
 value given, and that each domain some *Tile* has holds a value, `argument` naming them in a
 message; changes nothing.
 """
-function _domain_values(current, catalog, ::Type{T}, ::Nothing, argument) where {T}
+function _domain_values(
+    current, catalog::CompiledCatalog, ::Type{T}, ::Nothing, argument
+) where {T}
     return _domain_values(current, catalog, T, (;), argument)
 end
-function _domain_values(current, catalog, ::Type{T}, given::Aligned{T}, argument) where {T}
+function _domain_values(
+    current, catalog::CompiledCatalog, ::Type{T}, given::Aligned{T}, argument
+) where {T}
     given.chip === catalog.chip || throw(
         ArgumentError(
             "`$(argument)` was aligned for another chip; align it with this run's catalog",
@@ -375,7 +385,7 @@ function _domain_values(current, catalog, ::Type{T}, given::Aligned{T}, argument
     return Float64[something(value, NaN) for value in given]
 end
 function _domain_values(
-    current, catalog, ::Type{T}, given::Aligned{S}, argument
+    current, catalog::CompiledCatalog, ::Type{T}, given::Aligned{S}, argument
 ) where {T,S}
     return throw(
         ArgumentError(
@@ -384,7 +394,9 @@ function _domain_values(
         ),
     )
 end
-function _domain_values(current, catalog, ::Type, given::AbstractVector, argument)
+function _domain_values(
+    current, catalog::CompiledCatalog, ::Type, given::AbstractVector, argument
+)
     # A vector by code passes silently in the wrong order where the caller wrote the
     # domains as the chip declares them, not sorted, as codes number them.
     return throw(
@@ -395,12 +407,18 @@ function _domain_values(current, catalog, ::Type, given::AbstractVector, argumen
         ),
     )
 end
-function _domain_values(current, catalog, ::Type{T}, given::Real, argument) where {T}
+function _domain_values(
+    current, catalog::CompiledCatalog, ::Type{T}, given::Real, argument
+) where {T}
     _check_domain_value(given, argument, nothing)
     return fill(Float64(given), length(current))
 end
 function _domain_values(
-    current, catalog, ::Type{T}, given::Union{NamedTuple,AbstractDict{Symbol}}, argument
+    current,
+    catalog::CompiledCatalog,
+    ::Type{T},
+    given::Union{NamedTuple,AbstractDict{Symbol}},
+    argument,
 ) where {T}
     names = declared_symbols(catalog, T)
     for (name, value) in pairs(given)
@@ -429,7 +447,9 @@ end
 
 Throw `ArgumentError` where a domain of kind `T` some *Tile* has holds no value in `values`.
 """
-function _check_used(values::AbstractDict, catalog, ::Type{T}, argument) where {T}
+function _check_used(
+    values::AbstractDict, catalog::CompiledCatalog, ::Type{T}, argument
+) where {T}
     names = declared_symbols(catalog, T)
     absent = [
         names[code] for code in used_codes(catalog.chip, T) if !haskey(values, names[code])
