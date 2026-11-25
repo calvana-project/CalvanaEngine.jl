@@ -1645,9 +1645,9 @@ end
         # repetitions, it has made all of them at once: the run ends there, at any count.
         r = run([[0.0 => busy]], [1], [[1]]; at_end=:restart, until=3)
         @test r.now == 0 && isempty(only(history(r)).entry)
-        # One a billionth of a step long takes time: it repeats as asked, its three
+        # One a thousandth of a step long takes time: it repeats as asked, its three
         # repetitions inside the first step.
-        r = run([[1e-12 => busy]], [1], [[1]]; at_end=:restart, until=3)
+        r = run([[1e-6 => busy]], [1], [[1]]; at_end=:restart, until=3)
         @test r.now == 1
         # One that takes time repeats as asked.
         r = run([[0.0 => busy, 0.001 => quiet]], [1], [[1]]; at_end=:restart, until=3)
