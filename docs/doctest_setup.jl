@@ -125,54 +125,51 @@ end
 
 DocMeta.setdocmeta!(CalvanaEngine, :DocTestSetup, DOCTEST_USING; recursive=true)
 
-# The record's readers each show the `record` built here, before every example of
-# `Simulation`. These are the lines of `SimulationRecord`'s example, in
-# `src/simulation/record.jl`, which shows a reader how `record` is made: change the two
-# together, since nothing compares them.
-DocMeta.setdocmeta!(
-    CalvanaEngine.Simulation,
-    :DocTestSetup,
-    quote
-        $DOCTEST_USING
-        using CalvanaEngine.Power: CMOSActivity
-        using CalvanaEngine.Workload: TraceData
-        using CalvanaEngine.Compile: ntiles
-        using CalvanaEngine.Simulation:
-            SimulationRecord, build_simulator, discretize, simulate!
-        description = parse_config("""
-        vocabulary:
-          voltage_domains: [VDD]
-          clock_domains: [CLK]
-          power_models: [default]
-          activities: [COMPUTE]
-        materials:
-          silicon: {conductivity: 150, density: 2330, specific_heat: 700}
-          air: {conductivity: 1000, density: .inf, specific_heat: .inf}
-        stack:
-          - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
-          - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
-        clock_domains: {CLK: {nominal: 2.0e9, matching: "**"}}
-        tree:
-          - {block: CORE, voltage_domain: VDD, power_model: default, activity: COMPUTE}
-        """)
-        floorplan = parse_floorplan("""
-        floorplan:
-          - {layer: AMBIENT, extent: [0, 0, 10, 10]}
-          - layer: DIE
-            extent: [0, 0, 10, 10]
-            contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
-        """)
-        (; chip, catalog) = compile_chip(description, floorplan)
-        models = align_power_models(catalog, power_model_library())
-        busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
-        trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet)
-        streams = resolve_workload_streams(catalog, [trace => [:COMPUTE]])
-        chip_power = build_power(chip, models)
-        discrete = discretize(build_thermal(chip), chip_power, 5e-4)
-        sim = build_simulator(discrete, chip_power, build_workload(chip, models, streams))
-        T = fill(318.15, ntiles(chip))
-        record = SimulationRecord(sim, 10)
-        simulate!(record, T, sim, [2e9], [0.8], 10)
-    end;
-    warn=false,
-)
+# The record's readers and the run's examples each read the `sim`, `catalog` and `record`
+# built here, before every example of `Simulation` and of the top module. These are the
+# lines of `SimulationRecord`'s example, in `src/simulation/record.jl`, which shows a reader
+# how they are made: change the two together, since nothing compares them.
+const RECORD_SETUP = quote
+    $DOCTEST_USING
+    using CalvanaEngine.Power: CMOSActivity
+    using CalvanaEngine.Workload: TraceData
+    using CalvanaEngine.Compile: ntiles
+    using CalvanaEngine.Simulation: SimulationRecord, build_simulator, discretize, simulate!
+    description = parse_config("""
+    vocabulary:
+      voltage_domains: [VDD]
+      clock_domains: [CLK]
+      power_models: [default]
+      activities: [COMPUTE]
+    materials:
+      silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+      air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+    stack:
+      - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+      - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+    clock_domains: {CLK: {nominal: 2.0e9, matching: "**"}}
+    tree:
+      - {block: CORE, voltage_domain: VDD, power_model: default, activity: COMPUTE}
+    """)
+    floorplan = parse_floorplan("""
+    floorplan:
+      - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+      - layer: DIE
+        extent: [0, 0, 10, 10]
+        contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
+    """)
+    (; chip, catalog) = compile_chip(description, floorplan)
+    models = align_power_models(catalog, power_model_library())
+    busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1)
+    trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet)
+    streams = resolve_workload_streams(catalog, [trace => [:COMPUTE]])
+    chip_power = build_power(chip, models)
+    discrete = discretize(build_thermal(chip), chip_power, 5e-4)
+    sim = build_simulator(discrete, chip_power, build_workload(chip, models, streams))
+    T = fill(318.15, ntiles(chip))
+    record = SimulationRecord(sim, 10)
+    simulate!(record, T, sim, [2e9], [0.8], 10)
+end
+
+DocMeta.setdocmeta!(CalvanaEngine.Simulation, :DocTestSetup, RECORD_SETUP; warn=false)
+DocMeta.setdocmeta!(CalvanaEngine, :DocTestSetup, RECORD_SETUP; warn=false)

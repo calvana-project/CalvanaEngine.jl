@@ -7,13 +7,13 @@ using CalvanaEngine.Catalog: align, align_power_models
 using CalvanaEngine.Compile: compile_chip, ntiles
 using CalvanaEngine.Power: CMOSActivity
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
-using CalvanaEngine.Workload: TraceData, history
+using CalvanaEngine.Workload: TraceData, history, reset!
+using CalvanaEngine: ChipRun, build_run, records
+using CalvanaEngine: _check_used
 using CalvanaEngine.Simulation:
-    ChipRun,
     CrankNicolson,
     SimulationRecord,
     ThetaCoupling,
-    build_run,
     build_simulator,
     discretize,
     dynamic_power_per_event,
@@ -21,8 +21,6 @@ using CalvanaEngine.Simulation:
     dynamic_power_rows,
     event_numbers,
     event_per_step,
-    records,
-    reset!,
     simulate!,
     static_power_per_step,
     static_power_rows,
@@ -32,7 +30,6 @@ using CalvanaEngine.Simulation:
     tile_temperatures,
     time_to_steps,
     times
-using CalvanaEngine.Simulation: _check_used
 using Tables: Tables
 using Test
 
@@ -111,6 +108,16 @@ end
         # within 4 ulps of a whole number is that number; 5 ulps above it is one Step more
         @test time_to_steps(5000.0 + 4 * eps(5000.0), 1.0) == 5000
         @test time_to_steps(5000.0 + 5 * eps(5000.0), 1.0) == 5001
+        # a Rational is taken in floating point
+        @test time_to_steps(1 // 2, 1 // 10000) == 5000
+        # what no count of Steps answers is refused
+        @test_throws DomainError time_to_steps(-1.0, 1.0)
+        @test_throws DomainError time_to_steps(Inf, 1.0)
+        @test_throws DomainError time_to_steps(NaN, 1.0)
+        @test_throws DomainError time_to_steps(1.0, 0.0)
+        @test_throws DomainError time_to_steps(1.0, -1e-4)
+        @test_throws DomainError time_to_steps(1.0, NaN)
+        @test_throws DomainError time_to_steps(1e30, 1e-4)
         # half a Step past a whole number rounds up, however many Steps
         @test time_to_steps((10^9 + 0.5) * 1e-6, 1e-6) == 10^9 + 1
     end
@@ -147,6 +154,31 @@ end
         )
         @test by_dict.F[1:2] == [2e9, 1e9]
         @test by_dict.V == [0.0, 0.7]
+    end
+
+    @testset "F and V as align returns them for the chip and the kind, not by code" begin
+        setup = _run_setup()
+        start(; kwargs...) = build_run(setup, 1e-4; initial_temperature=318.15, kwargs...)
+        F = align(setup.catalog, ClockDomain, (LITTLE=1e9, BIG=1.5e9))
+        run = start(; F)
+        @test run.F[1:2] == [1.5e9, 1e9]
+        @test isnan(run.F[3])
+        @test simulate!(
+            run, 0.0002; F=align(setup.catalog, ClockDomain, (LITTLE=5e8, BIG=1e9))
+        ).F[1:2] == [1e9, 5e8]
+        # a plain vector by code is the base layer's form
+        @test_throws "a plain vector by code" start(; F=[1.5e9, 1e9, 1e9])
+        @test_throws "a plain vector by code" simulate!(run, 0.0002; V=[0.9, 0.7])
+        # of the wrong kind, or of another chip
+        V = align(setup.catalog, VoltageDomain, (VBIG=0.9, VLITTLE=0.7))
+        @test_throws "aligned for the VoltageDomain names" start(; F=V)
+        other = _run_setup()
+        @test_throws "aligned for another chip" start(;
+            F=align(other.catalog, ClockDomain, (LITTLE=1e9, BIG=1e9))
+        )
+        @test_throws DomainError start(;
+            F=align(setup.catalog, ClockDomain, (LITTLE=-1.0, BIG=1e9))
+        )
     end
 
     @testset "build_run's exact form, from a simulator and its catalog" begin
@@ -213,6 +245,7 @@ end
         @test length(records(run)) == 4
         @test_throws DomainError simulate!(run, -0.001)
         @test_throws DomainError simulate!(run, Inf)
+        @test_throws DomainError simulate!(run, 1e30)
         @test_throws DomainError simulate!(run; steps=-1)
         @test_throws MethodError simulate!(run, 0.001; steps=10)
         @test_throws UndefKeywordError simulate!(run)

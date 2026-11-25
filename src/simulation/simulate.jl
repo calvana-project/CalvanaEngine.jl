@@ -16,7 +16,7 @@ place.
 - **`F`** holds each clock domain's frequency, in Hz, and **`V`** each voltage domain's
   voltage, in V, by code, as [`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!)
   takes them.
-- **`steps`** is the most *Steps* the call runs. It runs fewer where the workload's run ends
+- **`steps`** is the most *Steps* the call runs. It runs fewer where the workload ends
   first, as the workload's `until` says, and records the *Steps* it ran.
 
 **Each call goes on from where the last left the workload**, its first *Step* the workload's
@@ -27,9 +27,10 @@ the second allocates nothing, but for the rows of the workload's history where i
 one.
 
 !!! warning "Nothing is checked"
-    `T` must hold one temperature per *Tile*; `F` and `V`, vectors, one value per domain, by
-    code, each finite and not negative; `steps` must not be negative; and `record` must have been built
-    for `sim` with room for `steps`, by [`SimulationRecord`](@ref)`(sim, capacity)`.
+    `T` must hold one temperature per *Tile*; `F` and `V`, vectors, one value per domain,
+    by code, each finite and not negative; `steps` must not be negative; and `record` must
+    have been built for `sim` with room for `steps`, by
+    [`SimulationRecord`](@ref)`(sim, capacity)`.
     Otherwise a call may throw part way, a `BoundsError` for one, leaving `T` and the
     workload advanced to where it stopped, or run on with wrong values.
 
@@ -136,7 +137,7 @@ function simulate!(
     k = 0
     while k < steps
         m = next_input!(workload, F, V, steps - k, discrete.dt)
-        # The workload's run has ended, as its `until` says: the call stops here.
+        # The workload has ended, as its `until` says: the call stops here.
         m == 0 && break
         p = dynamic_power!(chip_power, V, F, activity_values(workload))
         _record_event!(record, k, m, p)
@@ -162,4 +163,53 @@ function simulate!(
     steps::Integer,
 )
     return simulate!(SimulationRecord(sim, steps), T, sim, F, V, steps)
+end
+
+# The error of `t / dt` for a duration written as a decimal: measured at most 1 ulp over
+# 36,000 durations of 1 to 10⁹ Steps at six lengths of a Step; 4 ulps take every whole one,
+# and leave a duration half a Step past a whole number rounded up at every size. A tie
+# relative to the count would be a whole Step wide at 10⁹ Steps.
+"""
+    _STEP_TIE_ULPS
+
+How many ulps of `t / dt` from a whole number [`time_to_steps`](@ref) takes as that number.
+"""
+const _STEP_TIE_ULPS = 4
+
+"""
+    time_to_steps(t::Real, dt::Real) -> Int
+
+Return the *Steps* of `dt` that a duration `t` takes, both in s, rounded up: a duration
+that is not a whole number of *Steps* runs to the end of the *Step* it ends in. A duration a
+whole number of *Steps* long, as written in decimals, gives that number, though `t / dt` may
+land an ulp above it (`4.001 / 0.001` is `4001.0000000000005`). The engine converts every
+duration it is given to *Steps* this way, in floating point.
+
+# Errors
+
+Throws `DomainError` where `t` is not finite or below 0, where `dt` is not finite or not
+above 0, or where the *Steps* are more than an `Int` counts.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Simulation: time_to_steps
+
+julia> time_to_steps(4.001, 0.001)
+4001
+
+julia> time_to_steps(0.00025, 1e-4)   # 2.5 Steps: the third runs to its end
+3
+```
+"""
+function time_to_steps(t::Real, dt::Real)
+    isfinite(t) && t >= 0 ||
+        throw(DomainError(t, "a duration must be finite and not negative, in s"))
+    isfinite(dt) && dt > 0 ||
+        throw(DomainError(dt, "`dt` must be finite and above 0, in s"))
+    q = float(t) / float(dt)
+    r = round(q)
+    steps = abs(q - r) <= _STEP_TIE_ULPS * eps(q) ? r : ceil(q)
+    steps < typemax(Int) ||
+        throw(DomainError(t, "a duration of more Steps of $(dt) s than an `Int` counts"))
+    return Int(steps)
 end

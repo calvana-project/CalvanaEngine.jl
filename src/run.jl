@@ -6,43 +6,6 @@
 # at setup and once a call. It is built on the base layer (`build_simulator`, `simulate!`,
 # the records), which checks nothing per call; a controller drives the base layer directly.
 
-# The error of `t / dt` for a duration written as a decimal: measured at most 1 ulp over
-# 36,000 durations of 1 to 10⁹ Steps at six lengths of a Step; 4 ulps take every whole one,
-# and leave a duration half a Step past a whole number rounded up at every size. A tie
-# relative to the count would be a whole Step wide at 10⁹ Steps.
-"""
-    _STEP_TIE_ULPS
-
-How many ulps of `t / dt` from a whole number [`time_to_steps`](@ref) takes as that number.
-"""
-const _STEP_TIE_ULPS = 4
-
-"""
-    time_to_steps(t::Real, dt::Real) -> Int
-
-Return the *Steps* of `dt` that a duration `t` takes, both in s, rounded up: a duration
-that is not a whole number of *Steps* runs to the end of the *Step* it ends in. A duration a
-whole number of *Steps* long, as written in decimals, gives that number, though `t / dt` may
-land an ulp above it (`4.001 / 0.001` is `4001.0000000000005`). The engine converts every
-duration it is given to *Steps* this way.
-
-# Examples
-```jldoctest
-julia> using CalvanaEngine.Simulation: time_to_steps
-
-julia> time_to_steps(4.001, 0.001)
-4001
-
-julia> time_to_steps(0.00025, 1e-4)   # 2.5 Steps: the third runs to its end
-3
-```
-"""
-function time_to_steps(t::Real, dt::Real)
-    q = t / dt
-    r = round(q)
-    return Int(abs(q - r) <= _STEP_TIE_ULPS * eps(q) ? r : ceil(q))
-end
-
 """
     ChipRun
 
@@ -73,8 +36,10 @@ counts once in each call.
 
 # Examples
 
+With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
+
 ```jldoctest
-julia> using CalvanaEngine.Simulation: build_run, temperatures, times
+julia> using CalvanaEngine.Simulation: temperatures, times
 
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8)
 ChipRun: 0 Simulations, 0 Steps, dt = 0.0005 s
@@ -141,9 +106,10 @@ model built and discretized by `method`, the static power taken as `coupling` sa
   Tiles*' held through the run: one number for every *Tile*, or a vector over every *Tile*,
   by number.
 - **`F`**, in Hz, and **`V`**, in V, are the clock and voltage domains' values at the start:
-  one number for every domain of the kind, or a `NamedTuple` or a `Dict` by name, the
-  domains it leaves out at the nominal values the chip document gives them. Left out, every
-  domain is at its nominal value.
+  one number for every domain of the kind; a `NamedTuple` or a `Dict` by name, the domains
+  it leaves out at the nominal values the chip document gives them; or every domain's, by
+  code, as [`align`](@ref CalvanaEngine.Catalog.align) returns them for the chip. Left out,
+  every domain is at its nominal value.
 
 The run takes the setup's `chip_power` and `wl_manager`, or `sim`'s, as its own: each call
 writes the one and advances the other. The workload is
@@ -154,8 +120,9 @@ then goes on from where the other left it. Load the setup again for a second run
 # Errors
 
 - `ArgumentError` where `catalog` is of another chip than `sim`; where `F` or `V` names a
-  domain the chip does not declare; or where a domain some *Tile* has is left with no value,
-  given none and with no nominal value in the chip document;
+  domain the chip does not declare; where it is a vector `align` did not return for this
+  chip's domains of its kind, such as a plain vector; or where a domain some *Tile* has is
+  left with no value, given none and with no nominal value in the chip document;
 - `DimensionMismatch` where `initial_temperature` is a vector of another length than the
   *Tiles*;
 - `DomainError` where a temperature is not finite or not above 0, or a value of `F` or `V`
@@ -164,9 +131,9 @@ then goes on from where the other left it. Load the setup again for a second run
 
 # Examples
 
-```jldoctest
-julia> using CalvanaEngine.Simulation: build_run
+With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
+```jldoctest
 julia> build_run(sim, catalog; initial_temperature=318.15)   # VDD has no nominal voltage
 ERROR: ArgumentError: no `V` for the voltage domain `:VDD`, which Tiles of this chip have and the chip document gives no nominal value; give it to `build_run`
 [...]
@@ -226,14 +193,15 @@ the last call's. A call ends early where the workload ends, as its `until` says.
 
 # Errors
 
-- `DomainError` where `duration` is not finite or below 0, or `steps` below 0;
+- `DomainError` where `steps` is below 0, and what [`time_to_steps`](@ref) throws for
+  `duration`;
 - what [`build_run`](@ref) throws for `F` and `V`; the run is then left as it was.
 
 # Examples
 
-```jldoctest
-julia> using CalvanaEngine.Simulation: build_run
+With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
+```jldoctest
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 
 julia> simulate!(run, 0.0012; F=(CLK=1e9,))   # 2.4 Steps of 0.5 ms: 3
@@ -248,8 +216,6 @@ julia> run.F   # still in force
 ```
 """
 function simulate!(run::ChipRun, duration::Real; F=nothing, V=nothing)
-    isfinite(duration) && duration >= 0 ||
-        throw(DomainError(duration, "the duration must be finite and not negative, in s"))
     return simulate!(run; steps=time_to_steps(duration, run.simulator.discrete.dt), F, V)
 end
 
@@ -283,8 +249,12 @@ What [`build_run`](@ref) throws for these keywords; the run is then left as it w
 
 # Examples
 
+With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
+
 ```jldoctest
-julia> using CalvanaEngine.Simulation: build_run, records, reset!
+julia> using CalvanaEngine: records
+
+julia> using CalvanaEngine.Workload: reset!
 
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 
@@ -331,8 +301,10 @@ which [`reset!`](@ref) replaces rather than empties.
 
 # Examples
 
+With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
+
 ```jldoctest
-julia> using CalvanaEngine.Simulation: build_run, records
+julia> using CalvanaEngine: records
 
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 
@@ -381,13 +353,47 @@ end
     _domain_values(current, catalog, T, given, argument::String) -> AbstractVector{Float64}
 
 Return the values of the domains of kind `T` once `given` is applied over `current`, by
-code: one number for every domain; or the domains a `NamedTuple` or a `Dict` names, by
-name, the rest as in `current`, which `nothing` leaves as they are. Checks every name and
+code: one number for every domain; the domains a `NamedTuple` or a `Dict` names, by name,
+the rest as in `current`, which `nothing` leaves as they are; or every domain's, as `align`
+returned them for the chip and the kind. Checks every name and
 value given, and that each domain some *Tile* has holds a value, `argument` naming them in a
 message; changes nothing.
 """
 function _domain_values(current, catalog, ::Type{T}, ::Nothing, argument) where {T}
     return _domain_values(current, catalog, T, (;), argument)
+end
+function _domain_values(current, catalog, ::Type{T}, given::Aligned{T}, argument) where {T}
+    given.chip === catalog.chip || throw(
+        ArgumentError(
+            "`$(argument)` was aligned for another chip; align it with this run's catalog",
+        ),
+    )
+    names = declared_symbols(catalog, T)
+    for (code, value) in enumerate(given)
+        isnothing(value) || _check_domain_value(value, argument, names[code])
+    end
+    return Float64[something(value, NaN) for value in given]
+end
+function _domain_values(
+    current, catalog, ::Type{T}, given::Aligned{S}, argument
+) where {T,S}
+    return throw(
+        ArgumentError(
+            "`$(argument)` was aligned for the $(nameof(S)) names; it takes the " *
+            "$(_kind_name(T))s, `align(catalog, $(nameof(T)), values)`",
+        ),
+    )
+end
+function _domain_values(current, catalog, ::Type, given::AbstractVector, argument)
+    # A vector by code passes silently in the wrong order where the caller wrote the
+    # domains as the chip declares them, not sorted, as codes number them.
+    return throw(
+        ArgumentError(
+            "`$(argument)` takes one number, values by name in a `NamedTuple` or a " *
+            "`Dict`, or a vector `align` returned; a plain vector by code is the base " *
+            "`simulate!`'s form",
+        ),
+    )
 end
 function _domain_values(current, catalog, ::Type{T}, given::Real, argument) where {T}
     _check_domain_value(given, argument, nothing)
@@ -510,13 +516,23 @@ function dynamic_power_per_event(run::ChipRun)
 end
 tile_temperatures(run::ChipRun) = _joined(tile_temperatures, run, length(run.T))
 function dynamic_power_per_step(run::ChipRun)
-    return _PerStep(dynamic_power_per_event(run), event_per_step(run))
+    return _joined(
+        dynamic_power_per_step, run, size(dynamic_map(run.simulator.chip_power), 2)
+    )
 end
 
 function steps_per_event(run::ChipRun)
     return reduce(vcat, map(steps_per_event, run.records); init=Int[])
 end
-event_per_step(run::ChipRun) = _event_per_step(steps_per_event(run))
+function event_per_step(run::ChipRun)
+    events = Int[]
+    before = 0
+    for record in run.records
+        append!(events, before .+ event_per_step(record))
+        before += record.events
+    end
+    return events
+end
 
 function times(run::ChipRun)
     steps = sum(r -> r.steps, run.records; init=0)
@@ -534,7 +550,7 @@ dynamic_power_rows(run::ChipRun) = _RunRows(map(dynamic_power_rows, run.records)
 The rows of every call of a run, one record's after another's: iterated, and a table where
 Tables.jl is loaded.
 """
-struct _RunRows{P<:_Rows}
+struct _RunRows{P}
     "Each call's rows."
     parts::Vector{P}
 end

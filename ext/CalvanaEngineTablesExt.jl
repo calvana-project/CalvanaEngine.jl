@@ -6,7 +6,8 @@
 # and DataFrames.jl reads them with no copy made first.
 module CalvanaEngineTablesExt
 
-using CalvanaEngine.Simulation: _Rows, _RunRows
+using CalvanaEngine: _RunRows
+using CalvanaEngine.Simulation: _Rows
 using Tables: Tables
 
 Tables.istable(::Type{<:Union{_Rows,_RunRows}}) = true

@@ -20,7 +20,7 @@ readers they name, which give the part the call filled; and its fields:
 
 - `start`, every *Tile*'s temperature before the first *Step*, in K, the *Boundary Tiles*'
   held through the call;
-- `steps`, the *Steps* run, fewer than the call asked where the workload's run ended first;
+- `steps`, the *Steps* run, fewer than the call asked where the workload ended first;
   `events`, the *Events*;
 - `F` and `V`, by code, as the call was given them, and `dt`, in s;
 - `first_step` and `first_event`, the workload's *Steps* and *Events* before the call, so
@@ -418,18 +418,10 @@ julia> event_per_step(record)'
  1  1  1  1  2  2  2
 ```
 """
-event_per_step(record::SimulationRecord) = _event_per_step(steps_per_event(record))
-
-"""
-    _event_per_step(steps_per_event::AbstractVector{Int}) -> Vector{Int}
-
-Return the *Event* of each *Step*, the *Events* holding the *Steps* `steps_per_event` gives
-in turn.
-"""
-function _event_per_step(steps_per_event::AbstractVector{Int})
-    events = Vector{Int}(undef, sum(steps_per_event; init=0))
+function event_per_step(record::SimulationRecord)
+    events = Vector{Int}(undef, record.steps)
     j = 0
-    for (i, m) in enumerate(steps_per_event)
+    for (i, m) in enumerate(steps_per_event(record))
         events[(j + 1):(j + m)] .= i
         j += m
     end
