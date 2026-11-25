@@ -132,7 +132,7 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 # Errors
 
 - `ArgumentError` where `dt` is not finite and above 0.
-- `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
+- `DomainError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code where `F` is a vector. At `0` Hz a *Quantum* of cycles is not served.
 - On a chip, `ArgumentError` as `build_workload` throws, except that no *Activity* needs a
   workload; where `F` is a vector `align` did not return for this chip's clock domains, such
@@ -325,13 +325,13 @@ end
 Return each clock domain's frequency in `chip`, by code, from the `F` given to
 [`dry_run`](@ref) on a chip: one number for every domain, or the vector `align` returned for
 this chip's clock domains, `NaN` where it holds `nothing`. Throw `ArgumentError` for any
-other `F`, and for a frequency not finite and `0` or more.
+other `F`, and `DomainError` for a frequency not finite and `0` or more.
 """
 function _chip_frequencies(chip::CompiledChip, F::Real)
     isfinite(F) && F >= 0 || throw(
-        ArgumentError(
-            "every clock domain's frequency, `F`, is finite and 0 or more; $(F) Hz was " *
-            "given",
+        DomainError(
+            F,
+            "every clock domain's frequency, `F`, must be finite and 0 or more, in Hz",
         ),
     )
     return fill(Float64(F), length(nominal(chip, ClockDomain)))
@@ -369,15 +369,15 @@ end
 """
     _check_frequencies(F) -> Nothing
 
-Throw `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its
+Throw `DomainError` where a frequency in `F` is not finite and `0` or more, naming its
 clock domain code; an entry `nothing`, a domain no *Tile* has, is not checked.
 """
 function _check_frequencies(F)
     for (c, f) in enumerate(F)
         isnothing(f) && continue
         isfinite(f) && f >= 0 || throw(
-            ArgumentError(
-                "clock domain $(c)'s frequency is finite and 0 or more; $(f) Hz was given",
+            DomainError(
+                f, "clock domain $(c)'s frequency must be finite and 0 or more, in Hz"
             ),
         )
     end

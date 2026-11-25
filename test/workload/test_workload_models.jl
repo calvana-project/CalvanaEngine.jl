@@ -656,7 +656,7 @@ end
             sorted, align(sorted.catalog, VoltageDomain, (VA=0.8, VB=0.9))
         )
         for f in (-1e9, Inf, NaN)
-            @test_throws "every clock domain's frequency, `F`, is finite and 0 or more" run(
+            @test_throws "every clock domain's frequency, `F`, must be finite and 0 or more" run(
                 sorted, f
             )
         end
@@ -672,7 +672,7 @@ end
         given = align(spare.catalog, ClockDomain, by_name)
         @test isnothing(given[3])
         @test run(spare, given) == h
-        @test_throws "clock domain 2's frequency is finite and 0 or more" run(
+        @test_throws "clock domain 2's frequency must be finite and 0 or more" run(
             sorted, align(sorted.catalog, ClockDomain, (CA=2e9, CB=NaN))
         )
         # An aligned vector built by hand, short of the chip's clock domains, is still
@@ -692,11 +692,9 @@ end
         run(f) =
             dry_run(cycles, [1], [[1]]; F=[f], dt=1e-4, steps=20, nominal_frequency=[2e9])
         for f in (NaN, Inf, -1e9)
-            @test_throws ArgumentError run(f)
+            @test_throws DomainError run(f)
         end
-        @test_throws "clock domain 1's frequency is finite and 0 or more; -1.0e9 Hz" run(
-            -1e9
-        )
+        @test_throws "clock domain 1's frequency must be finite and 0 or more" run(-1e9)
         # At 0 Hz a Quantum of cycles is held and not served; at 1 GHz the first is served in
         # the 20 steps.
         @test only(history(run(0.0))).progress == [0.0]
