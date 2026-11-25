@@ -34,7 +34,7 @@ include("compiled_catalog.jl")
 include("align.jl")
 
 # --- types ------------------------------------------------------------------------------
-public CompiledCatalog
+public CompiledCatalog, Aligned
 
 # --- questions by name ------------------------------------------------------------------
 public tiles,

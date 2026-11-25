@@ -15,6 +15,7 @@ Core computational engine of the Calvana family.
 | [`Thermal`](@ref CalvanaEngine.Thermal) | `thermal/` | a compiled chip's continuous thermal model, and the conductance models it is built through |
 | [`Power`](@ref CalvanaEngine.Power) | `power/` | what a power model is, a dynamic and a static model together, and the models the engine ships |
 | [`Workload`](@ref CalvanaEngine.Workload) | `workload/` | what writes the *Activity* values a chip's power reads: workload models, and the *Lanes* and *Entries* they run |
+| [`Simulation`](@ref CalvanaEngine.Simulation) | `simulation/` | a chip's thermal model stepped in time with its power and workload: one *Simulation* a call, and its record |
 
 The submodules of `Description`, and `Catalog`, are aliased here, so `CalvanaEngine.Tree` and
 `CalvanaEngine.Description.Tree` name the same module.
@@ -29,15 +30,16 @@ with, and a few of their own:
   `load_power_models`, `load_scenario`, and `load_setup`, which reads the three files of a run
   and sets it up with the calls below;
 - **`build_*`** set up what a run steps, from a compiled chip: `build_power`, `build_workload`
-  and `build_thermal`;
+  and `build_thermal`; and `build_run`, which sets up a [`ChipRun`](@ref) from what
+  `load_setup` returns: *Simulations* in turn, checked, by name and by duration;
 - **`compile_chip`**, which turns the two documents into numbers, and, for what the stages take
   by code, **`align_power_models`** and **`resolve_workload_streams`**;
 - **`ChipDescription`**, **`ChipTree`** and **`power_model_library`**, the engine's own power
   models.
 
-This module also publishes the other types a document is read into and the functions that read
-and write both documents; every other name is reached through its submodule, by qualifying it or
-importing it by name.
+This module also publishes the other types a document is read into, the functions that read
+and write both documents, and `ChipRun` and `records`; every other name is reached through
+its submodule, by qualifying it or importing it by name.
 
 ```julia
 using CalvanaEngine        # the names above
@@ -58,6 +60,7 @@ include("compile/Compile.jl")
 include("thermal/Thermal.jl")
 include("power/Power.jl")
 include("workload/Workload.jl")
+include("simulation/Simulation.jl")
 
 using .Description: Description, ChipDescription
 
@@ -88,7 +91,39 @@ using .Power: PowerModel, load_power_models, build_power, power_model_library
 using .Thermal: build_thermal
 using .Workload: load_scenario, build_workload
 
+# What a run calls and extends: the base simulation, and the names `F` and `V` are given by.
+using .Vocabulary: ClockDomain, VoltageDomain, declared_symbols
+using .Compile: CompiledChip, nominal, ntiles, used_codes
+using .Catalog: Aligned, CompiledCatalog
+using .Power: dynamic_map, static_map
+using .Simulation:
+    AbstractCoupling,
+    AbstractDiscretization,
+    AutoDiscretization,
+    ChipSimulator,
+    ExplicitCoupling,
+    SimulationRecord,
+    build_simulator,
+    discretize,
+    time_to_steps
+import .Simulation:
+    dynamic_power_per_event,
+    dynamic_power_per_step,
+    dynamic_power_rows,
+    event_numbers,
+    event_per_step,
+    simulate!,
+    static_power_per_step,
+    static_power_rows,
+    steps_per_event,
+    temperature_rows,
+    temperatures,
+    tile_temperatures,
+    times
+import .Workload: reset!
+
 include("user_api.jl")
+include("run.jl")
 
 # --- the types a chip document is read into ---------------------------------------------
 export ChipDescription, ChipTree
@@ -101,6 +136,9 @@ export align_power_models, compile_chip, resolve_workload_streams
 
 # --- the stages that build what a run steps ----------------------------------------------
 export build_power, build_thermal, build_workload
+
+# --- a run, checked -----------------------------------------------------------------------
+export build_run
 
 # --- the models the engine ships ---------------------------------------------------------
 export power_model_library
@@ -115,6 +153,7 @@ public Catalog,
     Grammar,
     Paths,
     Power,
+    Simulation,
     Stack,
     Thermal,
     Tree,
@@ -126,5 +165,8 @@ public ChipFloorplan, ChipStack, ChipVocabulary
 
 # --- reading and writing the documents --------------------------------------------------
 public emit_config, emit_floorplan, parse_config, parse_floorplan
+
+# --- a run --------------------------------------------------------------------------------
+public ChipRun, records
 
 end

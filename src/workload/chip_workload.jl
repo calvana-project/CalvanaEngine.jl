@@ -103,6 +103,11 @@ mutable struct _Bound{W<:AbstractWorkloadModel,T,R,B,M,P<:Tuple,H<:NamedTuple}
     const ended::Vector{Int}
     "Each *Entry*'s repetition of its *Stream*'s sequence, from 1."
     const repetition::Vector{Int}
+    """
+    The repetition each *Entry*'s values start in, in the call under way: the one in force at
+    the step's start, or the next where an end falls exactly there.
+    """
+    const row_repetition::Vector{Int}
     "Each *Entry*'s frequency, in Hz, gathered at each call."
     const frequency::Vector{Float64}
     "Each *Entry*'s current *Quantum*'s value, or the last one's."
@@ -176,13 +181,18 @@ mutable struct ChipWorkload{B<:Tuple,V<:Tuple}
     const values::V
     "Whether a history is recorded."
     const record::Bool
-    "When the run ends: `:first`, `:last`, `:limit`, or a number of repetitions."
+    "When the workloads end: `:first`, `:last`, `:limit`, or a number of repetitions."
     const until::Union{Symbol,Int}
+    """
+    The `CompiledChip` it was built for, compared by identity, or `nothing` for one `dry_run`
+    built without a chip; it carries no data.
+    """
+    const chip::Union{Nothing,CompiledChip}
     "The steps run since the start."
     now::Int
     "The calls since the start."
     events::Int
-    "Whether the run ends at the next call: its deciding end fell inside the step just given."
+    "Whether the workloads end at the next call: their deciding end fell in the step given."
     closing::Bool
 end
 
@@ -246,7 +256,7 @@ Return each workload's history, in the order [`build_workload`](@ref) was given 
 
 **Each *Entry*'s rows cover every step run, one after the other, with no gap:** a row starts
 where the one before it ends, from step 0 to the current step. A row holding until the *Entry*
-is written again grows with the run, and ends where the run ends. Empty where `wl_manager`
+is written again grows as the workloads run, and ends where they end. Empty where `wl_manager`
 was built with `record=false`. A `NamedTuple` of `Vector`s is a table to any package reading
 Tables.jl tables, such as `DataFrame(history(wl_manager)[1])`. Read it; do not modify it.
 """
@@ -319,7 +329,7 @@ end
 
 Add a row to `b`'s history for each of its *Entries* written in the call under way, closing the
 row it held open; a row whose values hold until the *Entry* is written again is left open, to
-grow with the run.
+grow as the workloads run.
 """
 function _record!(b::_Bound, wl_manager::ChipWorkload)
     h = b.history
@@ -328,7 +338,7 @@ function _record!(b::_Bound, wl_manager::ChipWorkload)
         push!(h.event, wl_manager.events)
         push!(h.entry, e)
         push!(h.state, b.state[e])
-        push!(h.repetition, b.repetition[e])
+        push!(h.repetition, b.row_repetition[e])
         push!(h.start, wl_manager.now)
         open = b.held[e] >= _FOREVER
         push!(h.steps_held, open ? 0 : b.held[e])
@@ -402,11 +412,11 @@ ended and start again at once. **An *Entry* waiting** for what its next *Quantum
 [`Quantum`](@ref)), or for its `link`ed *Entries*, holds its idle value, and starts at the
 moment the last is met.
 
-Returns `0` when the run ends, as `until` says: at the first *Stream*'s end, once every *Stream*
+Returns `0` once the workloads have ended, as `until` says: at the first *Stream*'s end, once every *Stream*
 has reached its end, once each has a number of times, or never. A *Stream* that is not started
 again has reached every number of ends once it ends. **A repetition that takes no time**, all
 its *Quanta* of length zero, is not started again, under `:restart` or `:restart_together`: as the
-limit of ever shorter repetitions, it has made all of them at that instant. The run ends with the step
+limit of ever shorter repetitions, it has made all of them at that instant. They end with the step
 the deciding end falls in, or before it where the end falls at its start; the history then
 ends there too, no row holding past it.
 
@@ -452,7 +462,7 @@ end
 """
     _close_history!(wl_manager::ChipWorkload) -> Nothing
 
-End every workload's history at the run's end: drop the rows that start at it, and cut those
+End every workload's history where the workloads end: drop the rows that start at it, and cut those
 that run past it to it.
 """
 function _close_history!(wl_manager::ChipWorkload)
@@ -473,7 +483,7 @@ end
 """
     _finished(wl_manager::ChipWorkload) -> Bool
 
-Return whether the run has reached the end `wl_manager`'s `until` says.
+Return whether the workloads have reached the end `wl_manager`'s `until` says.
 """
 function _finished(wl_manager::ChipWorkload)
     until = wl_manager.until
@@ -580,6 +590,7 @@ function reset!(wl_manager::ChipWorkload)
         fill!(b.held, 0)
         fill!(b.ended, 0)
         fill!(b.repetition, 1)
+        fill!(b.row_repetition, 1)
         fill!(b.live, false)
         fill!(b.over, false)
         fill!(b.had, false)

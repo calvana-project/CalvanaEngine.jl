@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    time_constants(model) -> Vector{Float64}
+    time_constants(thermal::ChipThermal) -> Vector{Float64}
     time_constants(A::AbstractMatrix, capacity::AbstractVector) -> Vector{Float64}
 
 Return the time constants of a thermal model, in seconds, one for each state, slowest
-first: the `NamedTuple` [`build_thermal`](@ref) returns, or its `A` and `capacity`.
+first: the [`ChipThermal`](@ref) that [`build_thermal`](@ref) returns, or its `A` and
+`capacity`.
 
 The slowest is how long the chip takes to settle; the fastest bounds the time step a
 simulation may take. A group of states whose heat reaches no *Boundary Tile* has an
@@ -67,4 +68,4 @@ function time_constants(A::AbstractMatrix, capacity::AbstractVector)
     return sort!(inv.(rates); rev=true)
 end
 
-time_constants(model::NamedTuple) = time_constants(model.A, model.capacity)
+time_constants(thermal::ChipThermal) = time_constants(thermal.A, thermal.capacity)

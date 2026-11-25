@@ -223,7 +223,7 @@ keywords:
 
 | Key | Says | Left out |
 |---|---|---|
-| `until` | when the run ends: `first` at the first *Stream*'s end, `last` once every one has reached its end, a number `n` once every one has reached it `n` times, `limit` never | `last` |
+| `until` | when the workloads end: `first` at the first *Stream*'s end, `last` once every one has reached its end, a number `n` once every one has reached it `n` times, `limit` never | `last` |
 | `record` | whether the run keeps its history | `true` |
 | `seed` | the number the seeds of the workloads that draw derive from | drawn at random |
 | `at_end` | what every *Activity* does when its *Sequence* ends, unless it says otherwise | `idle` |
@@ -275,9 +275,10 @@ compiled chip and its catalog, the power models by code, the chip's power, the `
 that runs the workloads, and the settings given. The run's own inputs, each domain's frequency
 and voltage over time, the step and its length, are given in code. `F` and `V` hold a value for
 each clock domain and each voltage domain by code, which numbers the names sorted, whatever
-order the chip document declares them in. Here the run is stepped at
-the nominal values until it ends, as `until: last` says, once every *Activity* has reached its
-end; the dynamic energy is summed on the way:
+order the chip document declares them in; [`build_run`](@ref CalvanaEngine.build_run)
+takes them by name, and checks them. Here the run is stepped at the nominal values until it
+ends, as `until: last` says, once every *Activity* has reached its end; the dynamic energy is
+summed on the way:
 
 ```jldoctest run-files
 julia> using CalvanaEngine.Power: dynamic_power!

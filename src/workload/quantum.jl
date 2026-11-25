@@ -27,7 +27,7 @@ What a condition names:
 
 - **`s` numbers the workload's own sequences**, as a trace numbers them, and is one of them:
   a [`TraceData`](@ref) refuses another when it is built, and a model of one's own that
-  names another fails during the run. A model never names an *Activity*, an *Entry* or a
+  names another fails while it runs. A model never names an *Activity*, an *Entry* or a
   clock domain: the manager waits for every *Entry* reading `s`, for whichever *Streams*
   read it (see `sequence` in [`build_workload`](@ref)), on whatever clocks the chip gives them; a
   sequence no *Entry* reads passes at once.

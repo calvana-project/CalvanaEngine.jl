@@ -2,27 +2,57 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    build_thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary())
-        -> @NamedTuple{A, B_power, B_boundary, capacity}
+    ChipThermal
 
-Return the continuous thermal model of `chip`,
+The continuous thermal model of one compiled chip,
 
     ẋ = A x + B_power P + B_boundary T_b,
 
-with `conductance` turning each place two *Tiles* meet into a conductance.
+which [`build_thermal`](@ref) returns. A caller reads its fields `A`, `B_power`, `B_boundary`
+and `capacity`:
 
-- **`x`** is the temperature of each *Tile* whose temperature evolves, `1:nstates(chip)`.
+- **`x`** is the temperature of each *Tile* whose temperature evolves, `1:nstates(chip)`, in K.
 - **`P`** is the power on each *Tile*, `1:ntiles(chip)`, in W. Power on a *Boundary Tile*
   raises no temperature: its column of `B_power` is zero.
 - **`T_b`** is the temperature of each *Boundary Tile*, `nstates(chip)+1:ntiles(chip)`, in
-  order. The model is linear, so `x` is in whatever scale `T_b` is written in, kelvin or
-  degrees Celsius.
+  order, in K.
 - **`capacity`** is each state's heat capacity, in J/K: its *Material*'s density times its
   specific heat times its *Area* times its *Layer*'s thickness.
 
 `A`, `B_power` and `B_boundary` are sparse, `A` in K/s per K, `B_power` in K/s per W and
 `B_boundary` in K/s per K. Every *Boundary Tile* touching a state warms it when it is hotter:
-`B_boundary`'s entries are not negative. The model is not discretized.
+`B_boundary`'s entries are not negative. The model is not discretized. Read the matrices; do
+not modify them.
+
+See [`steady_state`](@ref) for its temperatures at a constant power, and
+[`time_constants`](@ref) for how fast it moves.
+"""
+struct ChipThermal
+    "The state matrix, states × states, in K/s per K."
+    A::SparseMatrixCSC{Float64,Int}
+    "The power input matrix, states × *Tiles*, in K/s per W."
+    B_power::SparseMatrixCSC{Float64,Int}
+    "The boundary input matrix, states × *Boundary Tiles*, in K/s per K."
+    B_boundary::SparseMatrixCSC{Float64,Int}
+    "Each state's heat capacity, in J/K."
+    capacity::Vector{Float64}
+    "The `CompiledChip` the model was built for, compared by identity; it carries no data."
+    chip::CompiledChip
+end
+
+function Base.show(io::IO, thermal::ChipThermal)
+    n, N = size(thermal.B_power)
+    print(io, "ChipThermal: ", n, " state", n == 1 ? "" : "s", ", ")
+    print(io, N - n, " Boundary Tile", N - n == 1 ? "" : "s")
+    return nothing
+end
+
+"""
+    build_thermal(chip::CompiledChip; conductance::AbstractConductanceModel=PathToBoundary())
+        -> ChipThermal
+
+Return the continuous thermal model of `chip`, a [`ChipThermal`](@ref), with `conductance`
+turning each place two *Tiles* meet into a conductance.
 
 The documents' lengths are read as millimetres, and every *Material* property as SI.
 
@@ -64,19 +94,22 @@ julia> floorplan = parse_floorplan(\"\"\"
 
 julia> (; chip) = compile_chip(description, floorplan);
 
-julia> (; A, B_power, B_boundary) = build_thermal(chip);
+julia> thermal = build_thermal(chip)
+ChipThermal: 4 states, 1 Boundary Tile
+
+julia> (; A, B_power, B_boundary) = thermal;
 
 julia> size(A), size(B_power), size(B_boundary)
 ((4, 4), (4, 5), (4, 1))
 
-julia> x = -(Matrix(A) \\ (B_boundary * [25.0]));   # no power: the steady state
+julia> x = -(Matrix(A) \\ (B_boundary * [298.15]));   # no power: the steady state
 
 julia> round.(x; digits=6)
 4-element Vector{Float64}:
- 25.0
- 25.0
- 25.0
- 25.0
+ 298.15
+ 298.15
+ 298.15
+ 298.15
 ```
 """
 function build_thermal(
@@ -93,7 +126,7 @@ function build_thermal(
     A = -(inverse * Γ[1:n, 1:n])
     B_power = sparse(1:n, 1:n, inv.(capacity), n, N)
     B_boundary = -(inverse * Γ[1:n, (n + 1):N])
-    return (; A, B_power, B_boundary, capacity)
+    return ChipThermal(A, B_power, B_boundary, capacity, chip)
 end
 
 """

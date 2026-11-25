@@ -31,6 +31,11 @@ function _step!(b::_Bound, wl_manager::ChipWorkload, steps_left::Int, dt::Float6
     for e in eachindex(b.held)
         written = iszero(b.held[e])
         b.writing[e] = b.fresh[e] = written
+        # A row records the repetition its values start in: the one in force here, unless an
+        # end falls exactly at the step's start, which `_end!` then moves it past. Taken for
+        # every Entry, written or not, so that no branch is paid: an Entry not written records
+        # no row this call.
+        b.row_repetition[e] = b.repetition[e]
         b.ended_at[e] = b.last_end[e] = -1.0
         # The uncoupled path sets the rest itself, at the end of each Entry's step.
         (written && b.coupled) || continue
@@ -453,6 +458,7 @@ function _end!(b::_Bound, e::Int, dt::Float64)
     if policy === :restart && b.had[e]
         rewind!(b.workload, e)
         b.repetition[e] += 1
+        iszero(b.filled[e]) && (b.row_repetition[e] = b.repetition[e])
         b.waits.done[e] = 0
         b.had[e] = false
     else
@@ -521,6 +527,7 @@ function _restart_together!(b::_Bound, at::Float64)
         b.writing[e] && _add!(b, e, _idle(b, e), at)
         rewind!(b.workload, e)
         b.repetition[e] += 1
+        iszero(at) && (b.row_repetition[e] = b.repetition[e])
         b.waits.done[e] = 0
         b.over[e] = b.had[e] = false
     end

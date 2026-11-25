@@ -24,9 +24,10 @@ Base.IndexStyle(::Type{<:Aligned}) = IndexLinear()
 
 """
     align(catalog::CompiledCatalog, T, values::AbstractDict{Symbol}) -> AbstractVector
+    align(catalog::CompiledCatalog, T, values::NamedTuple) -> AbstractVector
 
-Put `values`, keyed by name, in the order of the codes of names of type `T` in the chip of
-`catalog`, so that entry `k` is the value of the name with code `k`. `T` is the kind of
+Put `values`, keyed by name in a `Dict` or a `NamedTuple`, in the order of the codes of
+names of type `T` in the chip of `catalog`, so that entry `k` is the value of the name with code `k`. `T` is the kind of
 name: `PowerModelType`, `VoltageDomain`, `ClockDomain` or `Class`, since one name may be
 declared as two kinds.
 
@@ -100,9 +101,16 @@ function align(
     return Aligned{T,V}(catalog.chip, aligned)
 end
 
+function align(
+    catalog::CompiledCatalog, ::Type{T}, values::NamedTuple
+) where {T<:AbstractTypedSymbol}
+    return align(catalog, T, Dict(pairs(values)))
+end
+
 """
     align_power_models(catalog::CompiledCatalog, library::AbstractDict{Symbol})
         -> Aligned
+    align_power_models(catalog::CompiledCatalog, library::NamedTuple) -> Aligned
 
 Put the power models of `library`, by the name a chip document gives them in `power_model:`,
 in the order of the codes of the power models in the chip of `catalog`, for
@@ -148,7 +156,9 @@ julia> length(models), models[1] isa PowerModel
 (1, true)
 ```
 """
-function align_power_models(catalog::CompiledCatalog, library::AbstractDict{Symbol})
+function align_power_models(
+    catalog::CompiledCatalog, library::Union{AbstractDict{Symbol},NamedTuple}
+)
     return align(catalog, PowerModelType, library)
 end
 

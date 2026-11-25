@@ -104,8 +104,9 @@ end
             multiclock=nothing, at_end=:idle, until=:last, nominal_frequency=nothing,
             seed=nothing) -> ChipWorkload
 
-Run workloads with no power computed, for `steps` steps of `dt` s or until the run ends as
-`until` says, and return the run as a [`ChipWorkload`](@ref) holding its [`history`](@ref).
+Run workloads with no power computed, for `steps` steps of `dt` s or until they end as
+`until` says, and return the [`ChipWorkload`](@ref) they ran in, holding its
+[`history`](@ref).
 
 - **On a chip**, every workload of `workloads` runs as [`build_workload`](@ref) sets it up with
   `chip` and `power_models_by_code`, and `until` counts across all of them:
@@ -118,8 +119,11 @@ Run workloads with no power computed, for `steps` steps of `dt` s or until the r
   puts the first on two clocks and the second on one. `nominal_frequency` holds each clock
   domain's nominal frequency, in Hz, by code, `NaN` or left out where it is not known.
 
-`F` holds each clock domain's frequency, in Hz, by code, held for the whole run; no voltage is
-asked for, since no power is computed and a model is told none. `multiclock`, `at_end`,
+`F` gives each clock domain's frequency, in Hz, held for the whole run; no voltage is asked
+for, since no power is computed and a model is told none. On a chip, it is one number for
+every clock domain, or the frequencies by name as
+[`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, ClockDomain, (CLK = 2e9,))`
+puts them in the chip's order; with no chip, a vector by code. `multiclock`, `at_end`,
 `until` and `seed` are as `build_workload` takes them, the run also ending after `steps`.
 
 For writing and checking a workload, for running a scenario's workloads without power, and
@@ -128,11 +132,12 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 # Errors
 
 - `ArgumentError` where `dt` is not finite and above 0.
-- `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
-  domain code. At `0` Hz a *Quantum* of cycles is not served.
+- `DomainError` where a frequency in `F` is not finite and `0` or more, naming its clock
+  domain code where `F` is a vector. At `0` Hz a *Quantum* of cycles is not served.
 - On a chip, `ArgumentError` as `build_workload` throws, except that no *Activity* needs a
-  workload; and where `F` gives no frequency for a clock domain a *Stream* runs on, naming
-  the *Stream* and the code.
+  workload; where `F` is a vector `align` did not return for this chip's clock domains, such
+  as a plain vector; and where `F` gives no frequency for a clock domain a *Stream* runs on,
+  naming the *Stream* and the code.
 - With no chip, `ArgumentError` where a *Stream* is listed twice, or its code is not a
   positive integer, or it is given a clock domain code outside `1:length(F)`, naming it;
   `DimensionMismatch` where `clocks` and `streams` differ in length.
@@ -185,7 +190,7 @@ julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
 julia> workloads = resolve_workload_streams(catalog, [trace => [:COMPUTE]]);
 
-julia> run = dry_run(chip, models, workloads; F=[2e9], dt=1e-3, steps=10);
+julia> run = dry_run(chip, models, workloads; F=2e9, dt=1e-3, steps=10);
 
 julia> only(history(run)).steps_held    # 2 ms; 1 ms; the last 0.5 ms, then idle
 3-element Vector{Int64}:
@@ -218,7 +223,7 @@ function dry_run(
     seed::Union{Nothing,Integer}=nothing,
 )
     _check_step(dt)
-    _check_frequencies(F)
+    frequencies = _chip_frequencies(chip, F)
     _check_until(until)
     (; streams, settings, setups) = _prepare(
         chip, power_models_by_code, workloads, multiclock, at_end, seed, nothing
@@ -231,7 +236,7 @@ function dry_run(
     _check_clocks(
         codes,
         clocks,
-        length(F),
+        length(frequencies),
         "give a frequency for each of the chip's clock domains, by code",
     )
     built = _built(workloads, setups)
@@ -247,7 +252,7 @@ function dry_run(
             goal,
         ) for (i, model) in enumerate(built)
     )
-    return _dry_run(bound, F, Float64(dt), Int(steps), until)
+    return _dry_run(bound, frequencies, Float64(dt), Int(steps), until)
 end
 
 function dry_run(
@@ -315,16 +320,64 @@ function _check_clocks(codes::Vector{Int}, clocks, n::Int, advice::String)
 end
 
 """
+    _chip_frequencies(chip::CompiledChip, F) -> Vector{Float64}
+
+Return each clock domain's frequency in `chip`, by code, from the `F` given to
+[`dry_run`](@ref) on a chip: one number for every domain, or the vector `align` returned for
+this chip's clock domains, `NaN` where it holds `nothing`. Throw `ArgumentError` for any
+other `F`, and `DomainError` for a frequency not finite and `0` or more.
+"""
+function _chip_frequencies(chip::CompiledChip, F::Real)
+    isfinite(F) && F >= 0 || throw(
+        DomainError(
+            F,
+            "every clock domain's frequency, `F`, must be finite and 0 or more, in Hz",
+        ),
+    )
+    return fill(Float64(F), length(nominal(chip, ClockDomain)))
+end
+function _chip_frequencies(chip::CompiledChip, F::Aligned{ClockDomain})
+    F.chip === chip || throw(
+        ArgumentError(
+            "`F` was aligned for another chip; align it with the catalog compiled with " *
+            "this one: `align(catalog, ClockDomain, frequencies)`",
+        ),
+    )
+    _check_frequencies(F)
+    return Float64[something(f, NaN) for f in F]
+end
+function _chip_frequencies(::CompiledChip, ::Aligned{T}) where {T}
+    return throw(
+        ArgumentError(
+            "`F` was aligned for the $(nameof(T)) names; it takes the clock domains, " *
+            "`align(catalog, ClockDomain, frequencies)`",
+        ),
+    )
+end
+function _chip_frequencies(::CompiledChip, F)
+    # A vector by code passes in the wrong order where its caller wrote the clock domains as
+    # the chip declares them, not sorted, as codes number them.
+    return throw(
+        ArgumentError(
+            "`F` on a chip takes one number, or the frequencies by name as " *
+            "`align(catalog, ClockDomain, frequencies)` puts them in the chip's order; a " *
+            "vector by code is taken only by the form with no chip",
+        ),
+    )
+end
+
+"""
     _check_frequencies(F) -> Nothing
 
-Throw `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its
-clock domain code.
+Throw `DomainError` where a frequency in `F` is not finite and `0` or more, naming its
+clock domain code; an entry `nothing`, a domain no *Tile* has, is not checked.
 """
 function _check_frequencies(F)
     for (c, f) in enumerate(F)
+        isnothing(f) && continue
         isfinite(f) && f >= 0 || throw(
-            ArgumentError(
-                "clock domain $(c)'s frequency is finite and 0 or more; $(f) Hz was given",
+            DomainError(
+                f, "clock domain $(c)'s frequency must be finite and 0 or more, in Hz"
             ),
         )
     end
@@ -335,11 +388,11 @@ end
     _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until) -> ChipWorkload
 
 Run the workloads `bound`, each built for its *Streams*, in a manager of their own feeding
-no power model, for `steps` steps or until the run ends.
+no power model, for `steps` steps or until they end.
 """
 function _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until)
     until = until isa Symbol ? until : Int(until)
-    wl_manager = ChipWorkload(bound, (), true, until, 0, 0, false)
+    wl_manager = ChipWorkload(bound, (), true, until, nothing, 0, 0, false)
     run = 0
     while run < steps
         # No Channel is fed, so the voltages, read only to deliver to Channels, are none.
@@ -353,14 +406,14 @@ end
 """
     as_trace(wl_manager::ChipWorkload) -> Tuple
 
-Return the *Quanta* the run `wl_manager` recorded was given, as traces, one
+Return the *Quanta* the workloads `wl_manager` recorded were given, as traces, one
 [`TraceData`](@ref) per workload, in the order [`build_workload`](@ref) was given them, each with
 one sequence per *Stream*: each value with its requirement, as its model gave them in each
 sequence's first repetition, barriers included (see [`Quantum`](@ref)). A trace's idle value
 is its *Streams*', where they share one, and none otherwise.
 
-Replayed with the run's settings, frequencies and `dt`, the trace writes
-the values the run wrote, at the same steps. Replayed at other frequencies, its
+Replayed with the settings, frequencies and `dt` they ran at, the trace writes the values
+they wrote, at the same steps. Replayed at other frequencies, its
 [`Cycles`](@ref) take the time they take there, so the trace stretches and shrinks with the
 clock. A *Stream* on several clock domains has one sequence, which each of its *Entries* was
 given at its own pace. For the steps the run wrote, fixed in time, see [`frozen_trace`](@ref).
@@ -383,14 +436,15 @@ end
 """
     frozen_trace(wl_manager::ChipWorkload, dt::Real) -> Tuple
 
-Return the steps the run `wl_manager` recorded wrote, as traces, one [`TraceData`](@ref) per
+Return the steps the workloads `wl_manager` recorded wrote, as traces, one [`TraceData`](@ref) per
 workload, in the order [`build_workload`](@ref) was given them, each with one sequence per
 *Stream*: one phase of [`Seconds`](@ref) per event, the values held for its `steps_held`
 steps of `dt`, in s. A trace's idle value is its *Streams*', where they share one, and none
 otherwise.
 
-Replayed with the same `dt`, a frozen trace writes the values the run wrote, at the same steps,
-at any frequency: it is open-loop, with the run's frequencies built into its timing and its
+Replayed with the same `dt`, a frozen trace writes the values the workloads wrote, at the
+same steps, at any frequency: it is open-loop, with the frequencies they ran at built into
+its timing and its
 waits and ends into its values, as into the values of steps that mixed an *Activity* type
 combined for its frequency (see [`combine_activities`](@ref CalvanaEngine.Power.combine_activities)).
 For the *Quanta* the run was given, which a replay times at its own frequencies, see
@@ -449,7 +503,7 @@ end
 
 Return the *Quanta* `b`'s *Entries* were given as a trace, one sequence per *Stream*, with what
 each *Quantum* waited for where `b`'s model has barriers of its own, each barrier naming the
-trace's sequences: the *Streams* that read the sequence it named in the run.
+trace's sequences: the *Streams* that read the sequence it named as the workload ran.
 """
 function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
     g = b.given

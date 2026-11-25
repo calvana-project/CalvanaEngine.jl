@@ -109,6 +109,35 @@ using CalvanaEngine.Workload: AllOf, AnyOf, Cycles, Quantum, Seconds, history, n
         @test _step_values(r) ≈ exact atol = _EXACT
     end
 
+    @testset "a history row records the repetition its values start in" begin
+        # A repetition of 0.3 of a step: repetition k starts at 0.3 (k - 1), so step 0 starts
+        # in the 1st, step 1 in the 4th (0.9 to 1.2) and step 2 in the 7th (1.8 to 2.1). The
+        # repetition a step ends in is the 4th, the 7th and the 10th.
+        r = _run_alone([[0.15e-3 => busy, 0.15e-3 => half]]; steps=3, restart...)
+        @test only(history(r)).repetition == [1, 4, 7]
+        # A repetition of exactly a step ends on each step's start: the row starts in the next.
+        r = _run_alone([[0.5e-3 => busy, 0.5e-3 => half]]; steps=3, restart...)
+        @test only(history(r)).repetition == [1, 2, 3]
+    end
+
+    @testset "a row's repetition, where Entries wait for each other or restart together" begin
+        # The cases above, on the path where Entries wait for each other: one Stream on two
+        # linked clocks restarting, and two Streams restarting together.
+        linked = (; clocks=[[1, 2]], F=[1e9, 1e9], multiclock=:link, at_end=:restart)
+        together = (; streams=[1, 2], clocks=[[1], [1]], at_end=:restart_together)
+        for (kw, sequences) in ((linked, 1), (together, 2))
+            for (pieces, expected) in (
+                ([0.15e-3 => busy, 0.15e-3 => half], [1, 4, 7]),
+                ([0.5e-3 => busy, 0.5e-3 => half], [1, 2, 3]),
+            )
+                r = _run_alone(fill(pieces, sequences); steps=3, until=:limit, kw...)
+                h = only(history(r))
+                @test all(h.repetition[h.entry .== e] == expected for e in unique(h.entry))
+                @test length(unique(h.entry)) == 2
+            end
+        end
+    end
+
     @testset "a repetition too short for the step to resolve raises, not spins, naming it" begin
         # 1e-300 s added to an instant inside a step of 1 ms leaves it where it was: started
         # again, the repetition ended at the same instant for ever.

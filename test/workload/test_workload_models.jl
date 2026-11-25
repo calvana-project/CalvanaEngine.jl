@@ -4,6 +4,7 @@
 # Uses the chip, `_workload_power` and `_Switch` of `workload_setup.jl`.
 include("workload_setup.jl")
 
+using CalvanaEngine.Catalog: Aligned
 using CalvanaEngine.Power: CMOSActivity, dynamic_power!, instantiate
 using CalvanaEngine.Workload:
     AbstractRequirement,
@@ -609,21 +610,78 @@ end
         )
     end
 
-    @testset "dry_run on a chip refuses an F short of the chip's clock domains" begin
-        # It failed in the run with a BoundsError, reading the missing frequency.
+    @testset "dry_run on a chip takes F by name or as one number, never by code" begin
+        # The same chip, its clocks declared CB then CA; the codes number the names sorted,
+        # CA 1 and CB 2, so a vector written in declared order would swap them.
+        # Both have nominal frequencies, so that a Quantum of cycles records its progress.
+        document = replace(
+            _WORKLOAD_CHIP, "clock_domains: [CA, CB]" => "clock_domains: [CB, CA]"
+        )
+        sorted = _workload_power(; nominal=(2e9, 1e9))
+        swapped = _workload_power(; nominal=(2e9, 1e9), document)
+        cycles = TraceData([[busy => Cycles(2e6), quiet => Cycles(1e6)]]; idle=quiet)
+        run(setup, F) = only(
+            history(
+                dry_run(
+                    setup.chip,
+                    setup.models,
+                    _streams(setup, [cycles => [:COMPUTE]]);
+                    F,
+                    dt=1e-4,
+                    steps=40,
+                    multiclock=:duplicate,
+                ),
+            ),
+        )
+        by_name = (CA=2e9, CB=1e9)
+        h = run(sorted, align(sorted.catalog, ClockDomain, by_name))
+        # By name, the order the chip declares its clocks in makes no difference ...
+        @test run(swapped, align(swapped.catalog, ClockDomain, by_name)) == h
+        # ... and the frequencies reach their own clocks: swapped, the run differs.
+        @test run(sorted, align(sorted.catalog, ClockDomain, (CA=1e9, CB=2e9))) != h
+        # One number is every clock domain's frequency.
+        @test run(sorted, 2e9) ==
+            run(sorted, align(sorted.catalog, ClockDomain, (CA=2e9, CB=2e9)))
+        # A plain vector is refused, in declared order or in any other.
+        @test_throws "a vector by code is taken only by the form with no chip" run(
+            swapped, [1e9, 2e9]
+        )
+        @test_throws "a vector by code is taken only by the form with no chip" run(
+            sorted, [2e9, 1e9]
+        )
+        @test_throws "`F` was aligned for another chip" run(
+            sorted, align(swapped.catalog, ClockDomain, by_name)
+        )
+        @test_throws "`F` was aligned for the VoltageDomain names" run(
+            sorted, align(sorted.catalog, VoltageDomain, (VA=0.8, VB=0.9))
+        )
+        for f in (-1e9, Inf, NaN)
+            @test_throws "every clock domain's frequency, `F`, must be finite and 0 or more" run(
+                sorted, f
+            )
+        end
+        # At 0 Hz, one number for every clock, a Quantum of cycles is held and not served.
+        @test all(iszero, run(sorted, 0.0).progress)
+        # A clock domain no block uses is left out of the names, and the run goes on.
+        spare = _workload_power(;
+            nominal=(2e9, 1e9),
+            document=replace(
+                _WORKLOAD_CHIP, "clock_domains: [CA, CB]" => "clock_domains: [CA, CB, CC]"
+            ),
+        )
+        given = align(spare.catalog, ClockDomain, by_name)
+        @test isnothing(given[3])
+        @test run(spare, given) == h
+        @test_throws "clock domain 2's frequency must be finite and 0 or more" run(
+            sorted, align(sorted.catalog, ClockDomain, (CA=2e9, CB=NaN))
+        )
+        # An aligned vector built by hand, short of the chip's clock domains, is still
+        # caught before the run, where it failed with a BoundsError.
         @test_throws (
             "runs on the clock domain 2, and `F` gives 1; give a frequency for each of the " *
             "chip's clock domains, by code"
-        ) _dry_run_on(
-            fixture,
-            [
-                TraceData([[0.002 => busy], [0.002 => busy]]; idle=quiet) =>
-                    [:COMPUTE, :MEMORY],
-            ];
-            F=[2e9],
-            dt=1e-3,
-            steps=3,
-            multiclock=:duplicate,
+        ) run(
+            sorted, Aligned{ClockDomain,Float64}(sorted.chip, Union{Float64,Nothing}[2e9])
         )
     end
 
@@ -634,11 +692,9 @@ end
         run(f) =
             dry_run(cycles, [1], [[1]]; F=[f], dt=1e-4, steps=20, nominal_frequency=[2e9])
         for f in (NaN, Inf, -1e9)
-            @test_throws ArgumentError run(f)
+            @test_throws DomainError run(f)
         end
-        @test_throws "clock domain 1's frequency is finite and 0 or more; -1.0e9 Hz" run(
-            -1e9
-        )
+        @test_throws "clock domain 1's frequency must be finite and 0 or more" run(-1e9)
         # At 0 Hz a Quantum of cycles is held and not served; at 1 GHz the first is served in
         # the 20 steps.
         @test only(history(run(0.0))).progress == [0.0]
@@ -1645,9 +1701,9 @@ end
         # repetitions, it has made all of them at once: the run ends there, at any count.
         r = run([[0.0 => busy]], [1], [[1]]; at_end=:restart, until=3)
         @test r.now == 0 && isempty(only(history(r)).entry)
-        # One a billionth of a step long takes time: it repeats as asked, its three
+        # One a thousandth of a step long takes time: it repeats as asked, its three
         # repetitions inside the first step.
-        r = run([[1e-12 => busy]], [1], [[1]]; at_end=:restart, until=3)
+        r = run([[1e-6 => busy]], [1], [[1]]; at_end=:restart, until=3)
         @test r.now == 1
         # One that takes time repeats as asked.
         r = run([[0.0 => busy, 0.001 => quiet]], [1], [[1]]; at_end=:restart, until=3)

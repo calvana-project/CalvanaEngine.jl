@@ -38,7 +38,7 @@ what each document means; this one says what you hold in Julia: which value each
 ## From the *Tiles* to the thermal model
 
 ```text
- CompiledChip ── build_thermal ─► (; A, B_power, B_boundary, capacity)     ẋ = A x + B_power P + B_boundary T_b
+ CompiledChip ── build_thermal ─► ChipThermal     ẋ = A x + B_power P + B_boundary T_b
                     ▲
                     └── a conductance model: PathToBoundary() unless one is passed
 ```
@@ -51,8 +51,10 @@ what each document means; this one says what you hold in Julia: which value each
   a subtype of `AbstractConductanceModel` with a method of `lateral_conductance` and one of
   `vertical_conductance`.
 - **The model is continuous.** `x` holds the states, `1:nstates(chip)`; `P` the power on every
-  *Tile*; `T_b` the temperature of every *Boundary Tile*. Discretizing it for a time step
-  belongs to the simulation; the power comes from [`Power`](@ref CalvanaEngine.Power), below.
+  *Tile*; `T_b` the temperature of every *Boundary Tile*; temperatures in K. Discretizing it for
+  a time step belongs to the simulation; the power comes from [`Power`](@ref CalvanaEngine.Power),
+  below. [`steady_state`](@ref CalvanaEngine.Thermal.steady_state) gives its temperatures at a
+  constant power.
 
 The walk through at the end of this page builds one.
 
@@ -88,8 +90,8 @@ The walk through at the end of this page builds one.
   few, whatever the size of the chip. **A static *Channel*** is one powered *Tile*, since
   static power reads its temperature.
 - **The steps allocate nothing.** `T` holds every *Tile*'s temperature by *Tile* number, the
-  states and the *Boundary Tiles* together; `V` and `F` hold each domain's value by code, as
-  `align(catalog, VoltageDomain, …)` orders them; `values` holds, for each model, its dynamic
+  states and the *Boundary Tiles* together; `V` and `F` hold each domain's value by code, the names
+  sorted, as `align(catalog, VoltageDomain, …)` orders them; `values` holds, for each model, its dynamic
   *Channels*' *Activity* values, in the type the model reads.
 - **A dynamic model names what it reads**, with
   [`activity_type`](@ref CalvanaEngine.Power.activity_type): `CMOSDynamic` reads

@@ -31,7 +31,7 @@ interval the simulation runs this loop:
 k = 0
 while k < N
     n = next_input!(wl_manager, F, V, N - k, dt)   # the steps the values now written hold
-    n == 0 && break                                # the run has ended
+    n == 0 && break                                # the workloads have ended
     dynamic_power!(chip_power, V, F, activity_values(wl_manager))
     for _ in 1:n
         static_power!(chip_power, T)               # and one step of the thermal model
@@ -313,7 +313,7 @@ residual at the new frequency, ``\rho/\mu_\kappa(F')``. The contract with the si
 - **`F` and `V` stay the same between two calls**, except at the start of a new interval, which
   the previous calls' `steps_left` reached exactly.
 - **The simulation runs exactly the ``n`` steps returned** before calling again.
-- **`steps_left` is at least 1.** `next_input!` returns ``0`` only at the run's end.
+- **`steps_left` is at least 1.** `next_input!` returns ``0`` only once the workloads have ended.
 
 **Cut invariance.** Where the run is cut does not change it: the same values, progress and end
 come out whether the simulation stops at every step or only where the frequency changes. The
@@ -379,8 +379,8 @@ CalvanaEngine.Workload.next_quantum!) signals with `nothing`, what follows is de
 | `:restart` | the sequence again from its start ([`rewind!`](@ref CalvanaEngine.Workload.rewind!)), inside the same step |
 | `:restart_together` | the idle value, until every such *Stream* of the workload has ended; then all start again at that moment |
 
-`until` decides when the whole run ends: at the first *Stream*'s end, once every *Stream* has
-ended (the default), once each has ended ``n`` times, or never. The run ends with the step the
+`until` decides when the workloads end: at the first *Stream*'s end, once every *Stream* has
+ended (the default), once each has ended ``n`` times, or never. They end with the step the
 deciding end falls in, and the history is cut there. A *Stream* that is not started again,
 under `:idle` or `:hold`, has reached every number of ends once it ends, so that ``n`` waits
 only for the *Streams* that repeat.
@@ -555,8 +555,8 @@ other does not.
 - **The *Quanta* the run was given**, [`as_trace`](@ref CalvanaEngine.Workload.as_trace). While recording, the manager logs each
   *Quantum* as the model gave it, in each sequence's first repetition, since a rewind gives the
   same sequence again, with its barrier where it has one. The trace holds one sequence per
-  *Stream*, its requirements and barriers as given, so a trace with `Cycles` is closed-loop. Replayed with the run's settings and
-  frequencies, it writes the same steps (cut invariance). Replayed at other frequencies, its
+  *Stream*, its requirements and barriers as given, so a trace with `Cycles` is closed-loop. Replayed with the settings and
+  frequencies the workloads ran at, it writes the same steps (cut invariance). Replayed at other frequencies, its
   cycles are retimed, as the model's own would be, wherever the model's *Quanta* do not depend on
   the frequency.
 - **The steps the run wrote**, [`frozen_trace`](@ref CalvanaEngine.Workload.frozen_trace),
@@ -610,7 +610,7 @@ at replay, and needs nothing stored.
 | `src/workload/quantum.jl` | `Quantum`, a *Quantum* that carries a barrier |
 | `src/workload/requirement.jl` | `AbstractRequirement`, `Seconds`, `Cycles`, `amount`, `service_rate` |
 | `src/workload/workload_setup.jl` | the stage `build_workload`: *Entries* from the chip's *Channels*, the routes, every refusal, `instantiate` and `_bind` |
-| `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the run's end, delivery, the history |
+| `src/workload/chip_workload.jl` | `ChipWorkload` and `_Bound`, the state kept per *Entry*; `next_input!`, holds, the workloads' end, delivery, the history |
 | `src/workload/stepping.jl` | the stepping: instants in a step, ends on a step boundary, mixing, service, the account, ends, waiting |
 | `src/workload/tools.jl` | `validate_workload_model`, `dry_run`, `as_trace` |
 | `src/workload/sampling.jl` | `ShapedGaussian` |

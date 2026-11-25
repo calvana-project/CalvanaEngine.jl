@@ -49,6 +49,7 @@ makedocs(;
         "How the parts fit" => "developer.md",
         "How the workload is built" => "workload/structure.md",
         "The roofline" => "workload/roofline.md",
+        "Discretizations" => "simulation/discretizations.md",
         "API" => [
             "CalvanaEngine" => "api/engine.md",
             "Description" => "api/description.md",
@@ -121,6 +122,10 @@ makedocs(;
                 "The shipped models" => "api/workload/models.md",
                 "Internals: setup" => "api/workload/setup.md",
                 "Internals: the step" => "api/workload/stepping.md",
+            ],
+            "Simulation" => [
+                "Overview" => "api/simulation/module.md",
+                "Internals" => "api/simulation/internals.md",
             ],
             "Roofline" => "api/roofline.md",
             "Utilities" => "api/utilities.md",
