@@ -75,6 +75,70 @@ of temperatures and of each power, the dynamic one allocated for an *Event* ever
 # Errors
 
 Throws `DomainError` where `capacity` is negative.
+
+# Examples
+
+The examples of the record's readers read the `record` this one fills.
+
+```jldoctest
+julia> using CalvanaEngine.Power: CMOSActivity
+
+julia> using CalvanaEngine.Workload: TraceData
+
+julia> using CalvanaEngine.Compile: ntiles
+
+julia> using CalvanaEngine.Simulation:
+           SimulationRecord, build_simulator, discretize, simulate!
+
+julia> description = parse_config(\"\"\"
+       vocabulary:
+         voltage_domains: [VDD]
+         clock_domains: [CLK]
+         power_models: [default]
+         activities: [COMPUTE]
+       materials:
+         silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+         air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+       stack:
+         - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+         - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+       clock_domains: {CLK: {nominal: 2.0e9, matching: "**"}}
+       tree:
+         - {block: CORE, voltage_domain: VDD, power_model: default, activity: COMPUTE}
+       \"\"\");
+
+julia> floorplan = parse_floorplan(\"\"\"
+       floorplan:
+         - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+         - layer: DIE
+           extent: [0, 0, 10, 10]
+           contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
+       \"\"\");
+
+julia> (; chip, catalog) = compile_chip(description, floorplan);
+
+julia> models = align_power_models(catalog, power_model_library());
+
+julia> busy, quiet = CMOSActivity(1e-9, 0.0, 0.0), CMOSActivity(1e-10, 0.0, 0.1);
+
+julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
+
+julia> streams = resolve_workload_streams(catalog, [trace => [:COMPUTE]]);
+
+julia> chip_power = build_power(chip, models);
+
+julia> discrete = discretize(build_thermal(chip), chip_power, 5e-4);
+
+julia> sim = build_simulator(discrete, chip_power, build_workload(chip, models, streams));
+
+julia> T = fill(318.15, ntiles(chip));
+
+julia> record = SimulationRecord(sim, 10)
+SimulationRecord: 0 Steps, 0 Events, dt = 0.0005 s
+
+julia> simulate!(record, T, sim, [2e9], [0.8], 10)   # the trace lasts 3.5 ms: 7 Steps
+SimulationRecord: 7 Steps, 2 Events, dt = 0.0005 s
+```
 """
 function SimulationRecord(sim::ChipSimulator, capacity::Integer)
     capacity >= 0 || throw(DomainError(capacity, "`capacity` must not be negative"))
@@ -189,6 +253,20 @@ end
 
 Return the states' temperatures, in K, states × *Steps* run: column `j` at the end of *Step*
 `j`. A view of `record`; [`tile_temperatures`](@ref) adds the *Boundary Tiles*.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: temperatures
+
+julia> size(temperatures(record))   # 4 states, not the air; 7 Steps
+(4, 7)
+
+julia> temperatures(record)[:, end] == T[1:4]   # the last column: where the call left `T`
+true
+```
 """
 temperatures(record::SimulationRecord) = view(record.temperatures, :, 1:(record.steps))
 
@@ -197,6 +275,21 @@ temperatures(record::SimulationRecord) = view(record.temperatures, :, 1:(record.
 
 Return the static *Channels*' power, in W, *Channels* × *Steps* run: column `j` the power
 *Step* `j` was taken at. A view of `record`.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: static_power_per_step
+
+julia> round.(static_power_per_step(record)[:, [1, 7]]; digits=4)   # rising with the heat
+4×2 Matrix{Float64}:
+ 0.8033  0.8041
+ 0.8033  0.8041
+ 0.8033  0.8041
+ 0.8033  0.8041
+```
 """
 function static_power_per_step(record::SimulationRecord)
     return view(record.static_power, :, 1:(record.steps))
@@ -208,6 +301,23 @@ end
 Return the dynamic *Channels*' power, in W, *Channels* × *Events*: column `i` held through
 *Event* `i`, for the *Steps* [`steps_per_event`](@ref) gives. A view of `record`;
 [`dynamic_power_per_step`](@ref) gives it per *Step*.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: dynamic_power_per_event, steps_per_event
+
+julia> dynamic_power_per_event(record)   # one column an Event, not a Step
+1×2 view(::Matrix{Float64}, :, 1:2) with eltype Float64:
+ 1.28  0.228
+
+julia> collect(steps_per_event(record))
+2-element Vector{Int64}:
+ 4
+ 3
+```
 """
 function dynamic_power_per_event(record::SimulationRecord)
     return view(record.dynamic_power, :, 1:(record.events))
@@ -218,6 +328,22 @@ end
 
 Return the *Steps* each *Event* held, in order; they add up to the *Steps* run. A view of
 `record`.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: steps_per_event
+
+julia> steps_per_event(record)   # the busy 2 ms, then the quiet 1.5 ms
+2-element view(::Vector{Int64}, 1:2) with eltype Int64:
+ 4
+ 3
+
+julia> sum(steps_per_event(record)) == record.steps
+true
+```
 """
 steps_per_event(record::SimulationRecord) = view(record.event_steps, 1:(record.events))
 
@@ -227,6 +353,17 @@ steps_per_event(record::SimulationRecord) = view(record.event_steps, 1:(record.e
 Return the instant, in s, each *Step* run ends at, counted from the workload's start: *Step*
 `j` ends at `(first_step + j) · dt`. The records of successive calls on one simulator follow
 on, since its `dt` never changes; the count starts again where the workload is reset.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: times
+
+julia> times(record)   # Step 1 ends at dt, not at 0
+0.0005:0.0005:0.0035
+```
 """
 times(record::SimulationRecord) = (record.first_step .+ (1:(record.steps))) .* record.dt
 
@@ -235,6 +372,24 @@ times(record::SimulationRecord) = (record.first_step .+ (1:(record.steps))) .* r
 
 Return each *Event*'s number in the workload's history, whose `event` column numbers the
 rows.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: event_numbers
+
+julia> using CalvanaEngine.Workload: history
+
+julia> event_numbers(record)
+1:2
+
+julia> only(history(sim.workload)).event   # the one workload's rows, one an Entry an Event
+2-element Vector{Int64}:
+ 1
+ 2
+```
 """
 event_numbers(record::SimulationRecord) = record.first_event .+ (1:(record.events))
 
@@ -243,6 +398,18 @@ event_numbers(record::SimulationRecord) = record.first_event .+ (1:(record.event
 
 Return the *Event* of each *Step* run: the column of [`dynamic_power_per_event`](@ref) it
 was taken at. Allocates one `Int` a *Step*.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: event_per_step
+
+julia> event_per_step(record)'
+1×7 adjoint(::Vector{Int64}) with eltype Int64:
+ 1  1  1  1  2  2  2
+```
 """
 function event_per_step(record::SimulationRecord)
     events = Vector{Int}(undef, record.steps)
@@ -261,6 +428,18 @@ Return the dynamic *Channels*' power, in W, *Channels* × *Steps* run, as
 [`static_power_per_step`](@ref) gives the static: column `j` the power *Step* `j` was taken
 at. Read through [`event_per_step`](@ref), each *Event*'s column repeated over its *Steps*,
 not copied: `collect` gives the matrix.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: dynamic_power_per_step
+
+julia> collect(dynamic_power_per_step(record))   # each Event's column over its Steps
+1×7 Matrix{Float64}:
+ 1.28  1.28  1.28  1.28  0.228  0.228  0.228
+```
 """
 function dynamic_power_per_step(record::SimulationRecord)
     return _PerStep(dynamic_power_per_event(record), event_per_step(record))
@@ -273,6 +452,25 @@ Return every *Tile*'s temperature, in K, *Tiles* × *Steps* run, by number: the 
 [`temperatures`](@ref), the *Boundary Tiles*' from `record.start`, held through the call.
 Read through both, not copied: `view(tile_temperatures(record), :, j)` is every *Tile* at
 the end of *Step* `j`.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: tile_temperatures
+
+julia> size(tile_temperatures(record))   # the air too
+(5, 7)
+
+julia> round.(view(tile_temperatures(record), :, 7); digits=3)   # the air held
+5-element Vector{Float64}:
+ 318.185
+ 318.185
+ 318.185
+ 318.185
+ 318.15
+```
 """
 function tile_temperatures(record::SimulationRecord)
     return _AllTiles(temperatures(record), record.start)

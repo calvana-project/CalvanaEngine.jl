@@ -11,6 +11,25 @@ states in order, then the next *Step*'s. A table, with Tables.jl loaded (CSV.jl 
 DataFrames.jl load it): `CSV.write(file, temperature_rows(record))` writes one row a line.
 Note that a row repeats its keys: as rows the temperatures take four times their room in the
 record.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: temperature_rows
+
+julia> length(temperature_rows(record))   # 4 states × 7 Steps
+28
+
+julia> [(row.step, row.tile) for row in Iterators.take(temperature_rows(record), 5)]
+5-element Vector{Tuple{Int64, Int64}}:
+ (1, 1)
+ (1, 2)
+ (1, 3)
+ (1, 4)
+ (2, 1)
+```
 """
 function temperature_rows(record::SimulationRecord)
     return _Rows{:temperature}(record, size(record.temperatures, 1))
@@ -22,6 +41,19 @@ end
 Return the static *Channels*' power as rows, as [`temperature_rows`](@ref) gives the
 temperatures: `(; step, time, channel, power)`, the *Channel*'s number among the static
 *Channels* and its power in W during the *Step*.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: static_power_rows
+
+julia> row = first(static_power_rows(record));
+
+julia> (row.step, row.time, row.channel, round(row.power; digits=4))
+(1, 0.0005, 1, 0.8033)
+```
 """
 function static_power_rows(record::SimulationRecord)
     return _Rows{:static}(record, size(record.static_power, 1))
@@ -36,6 +68,19 @@ power)`, the *Event*'s number, the workload's *Step* it starts at and the *Steps
 the *Channel*'s number among the dynamic *Channels* and its power in W. An *Event*'s number
 and its start are the workload's history's `event` and `start` for the rows that *Event*
 wrote; a history row may hold for more *Steps* than one *Event*.
+
+# Examples
+
+With the `record` of [`SimulationRecord`](@ref)'s example:
+
+```jldoctest
+julia> using CalvanaEngine.Simulation: dynamic_power_rows
+
+julia> [(row.event, row.start, row.steps) for row in dynamic_power_rows(record)]
+2-element Vector{Tuple{Int64, Int64, Int64}}:
+ (1, 0, 4)
+ (2, 4, 3)
+```
 """
 function dynamic_power_rows(record::SimulationRecord)
     return _Rows{:dynamic}(record, size(record.dynamic_power, 1))
