@@ -50,10 +50,10 @@ return them as a [`ChipWorkload`](@ref), for [`next_input!`](@ref) to advance an
 - **`multiclock`** and **`at_end`** give the default of each setting for every *Stream*:
   `multiclock` none, which a *Stream* on more than one clock domain must then give, and
   `at_end = :idle`.
-- **`until`** says when the run ends, [`next_input!`](@ref) then returning `0`: `:first`, at
-  the first *Stream*'s end; `:last`, once every *Stream* has reached its end, the default; a
-  number `n`, once every *Stream* has reached it `n` times; `:limit`, never, the simulation's
-  own limit ending the run. A *Stream* that is not started again, under `:idle` or `:hold`,
+- **`until`** says when the workloads end, [`next_input!`](@ref) then returning `0`:
+  `:first`, at the first *Stream*'s end; `:last`, once every *Stream* has reached its end, the
+  default; a number `n`, once every *Stream* has reached it `n` times; `:limit`, never, the
+  simulation's own limit ending them. A *Stream* that is not started again, under `:idle` or `:hold`,
   has reached every number of ends once it ends, so that `n` waits for the *Streams* that
   repeat; so has one whose repetition takes no time, ending where it started, which is not
   started again.

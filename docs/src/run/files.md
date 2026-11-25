@@ -223,7 +223,7 @@ keywords:
 
 | Key | Says | Left out |
 |---|---|---|
-| `until` | when the run ends: `first` at the first *Stream*'s end, `last` once every one has reached its end, a number `n` once every one has reached it `n` times, `limit` never | `last` |
+| `until` | when the workloads end: `first` at the first *Stream*'s end, `last` once every one has reached its end, a number `n` once every one has reached it `n` times, `limit` never | `last` |
 | `record` | whether the run keeps its history | `true` |
 | `seed` | the number the seeds of the workloads that draw derive from | drawn at random |
 | `at_end` | what every *Activity* does when its *Sequence* ends, unless it says otherwise | `idle` |

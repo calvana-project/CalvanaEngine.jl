@@ -104,8 +104,9 @@ end
             multiclock=nothing, at_end=:idle, until=:last, nominal_frequency=nothing,
             seed=nothing) -> ChipWorkload
 
-Run workloads with no power computed, for `steps` steps of `dt` s or until the run ends as
-`until` says, and return the run as a [`ChipWorkload`](@ref) holding its [`history`](@ref).
+Run workloads with no power computed, for `steps` steps of `dt` s or until they end as
+`until` says, and return the [`ChipWorkload`](@ref) they ran in, holding its
+[`history`](@ref).
 
 - **On a chip**, every workload of `workloads` runs as [`build_workload`](@ref) sets it up with
   `chip` and `power_models_by_code`, and `until` counts across all of them:
@@ -335,7 +336,7 @@ end
     _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until) -> ChipWorkload
 
 Run the workloads `bound`, each built for its *Streams*, in a manager of their own feeding
-no power model, for `steps` steps or until the run ends.
+no power model, for `steps` steps or until they end.
 """
 function _dry_run(bound::Tuple, F, dt::Float64, steps::Int, until)
     until = until isa Symbol ? until : Int(until)
@@ -353,14 +354,14 @@ end
 """
     as_trace(wl_manager::ChipWorkload) -> Tuple
 
-Return the *Quanta* the run `wl_manager` recorded was given, as traces, one
+Return the *Quanta* the workloads `wl_manager` recorded were given, as traces, one
 [`TraceData`](@ref) per workload, in the order [`build_workload`](@ref) was given them, each with
 one sequence per *Stream*: each value with its requirement, as its model gave them in each
 sequence's first repetition, barriers included (see [`Quantum`](@ref)). A trace's idle value
 is its *Streams*', where they share one, and none otherwise.
 
-Replayed with the run's settings, frequencies and `dt`, the trace writes
-the values the run wrote, at the same steps. Replayed at other frequencies, its
+Replayed with the settings, frequencies and `dt` they ran at, the trace writes the values
+they wrote, at the same steps. Replayed at other frequencies, its
 [`Cycles`](@ref) take the time they take there, so the trace stretches and shrinks with the
 clock. A *Stream* on several clock domains has one sequence, which each of its *Entries* was
 given at its own pace. For the steps the run wrote, fixed in time, see [`frozen_trace`](@ref).
@@ -383,14 +384,15 @@ end
 """
     frozen_trace(wl_manager::ChipWorkload, dt::Real) -> Tuple
 
-Return the steps the run `wl_manager` recorded wrote, as traces, one [`TraceData`](@ref) per
+Return the steps the workloads `wl_manager` recorded wrote, as traces, one [`TraceData`](@ref) per
 workload, in the order [`build_workload`](@ref) was given them, each with one sequence per
 *Stream*: one phase of [`Seconds`](@ref) per event, the values held for its `steps_held`
 steps of `dt`, in s. A trace's idle value is its *Streams*', where they share one, and none
 otherwise.
 
-Replayed with the same `dt`, a frozen trace writes the values the run wrote, at the same steps,
-at any frequency: it is open-loop, with the run's frequencies built into its timing and its
+Replayed with the same `dt`, a frozen trace writes the values the workloads wrote, at the
+same steps, at any frequency: it is open-loop, with the frequencies they ran at built into
+its timing and its
 waits and ends into its values, as into the values of steps that mixed an *Activity* type
 combined for its frequency (see [`combine_activities`](@ref CalvanaEngine.Power.combine_activities)).
 For the *Quanta* the run was given, which a replay times at its own frequencies, see
@@ -449,7 +451,7 @@ end
 
 Return the *Quanta* `b`'s *Entries* were given as a trace, one sequence per *Stream*, with what
 each *Quantum* waited for where `b`'s model has barriers of its own, each barrier naming the
-trace's sequences: the *Streams* that read the sequence it named in the run.
+trace's sequences: the *Streams* that read the sequence it named as the workload ran.
 """
 function _as_trace(b::_Bound{W,T,R,B}) where {W,T,R,B}
     g = b.given
