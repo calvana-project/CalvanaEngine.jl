@@ -11,6 +11,8 @@ using CalvanaEngine.Workload: TraceData, history
 using CalvanaEngine.Simulation:
     ChipRun,
     CrankNicolson,
+    SimulationRecord,
+    ThetaCoupling,
     build_run,
     build_simulator,
     discretize,
@@ -30,6 +32,7 @@ using CalvanaEngine.Simulation:
     tile_temperatures,
     time_to_steps,
     times
+using CalvanaEngine.Simulation: _check_used
 using Tables: Tables
 using Test
 
@@ -105,6 +108,9 @@ end
             t = parse(Float64, string(round(n * dt; sigdigits=12)))
             @test time_to_steps(t, dt) == n
         end
+        # within 4 ulps of a whole number is that number; 5 ulps above it is one Step more
+        @test time_to_steps(5000.0 + 4 * eps(5000.0), 1.0) == 5000
+        @test time_to_steps(5000.0 + 5 * eps(5000.0), 1.0) == 5001
         # half a Step past a whole number rounds up, however many Steps
         @test time_to_steps((10^9 + 0.5) * 1e-6, 1e-6) == 10^9 + 1
     end
@@ -127,6 +133,10 @@ end
         @test all_at.F == fill(1.5e9, 3)
         @test all_at.V == [0.8, 0.8]
         @test all_at.T == T0
+        # the start is the run's own: the caller's vector changed later changes nothing
+        T0 .= 0
+        reset!(all_at)
+        @test all_at.T == range(300.0, 330.0; length=ntiles(setup.chip))
         # a Dict as a NamedTuple; V 0 is a domain switched off
         by_dict = build_run(
             _run_setup(),
@@ -146,6 +156,14 @@ end
         run = build_run(sim, setup.catalog; initial_temperature=320.0, F=(LITTLE=1e9,))
         @test run.simulator === sim
         @test run.T == fill(320.0, ntiles(setup.chip))
+        theta = build_run(
+            _run_setup(),
+            1e-4;
+            initial_temperature=318.15,
+            F=1e9,
+            coupling=ThetaCoupling(0.5),
+        )
+        @test theta.simulator.coupling == ThetaCoupling(0.5)
         other = _run_setup()
         @test_throws "another chip" build_run(
             sim, other.catalog; initial_temperature=320.0, F=(LITTLE=1e9,)
@@ -157,6 +175,9 @@ end
         start(; kwargs...) = build_run(setup, 1e-4; initial_temperature=318.15, kwargs...)
         # LITTLE has a Tile and no nominal frequency
         @test_throws "no `F` for the clock domain `:LITTLE`" start()
+        @test_throws "the clock domains `:BIG`, `:LITTLE`" _check_used(
+            Dict{Symbol,Float64}(), setup.catalog, ClockDomain, "F"
+        )
         @test_throws ArgumentError start(; F=(BIG=1e9,))
         @test_throws "`:BIGG`, which is not a clock domain" start(F=(LITTLE=1e9, BIGG=1e9))
         @test_throws ArgumentError start(; F=(LITTLE=1e9,), V=(VDD=0.8,))
@@ -170,6 +191,10 @@ end
         n = ntiles(setup.chip)
         temperature(t) = build_run(setup, 1e-4; initial_temperature=t, F=1e9)
         @test_throws DimensionMismatch temperature(fill(318.15, n + 1))
+        @test_throws DimensionMismatch temperature(fill(318.15, n - 1))
+        @test_throws DimensionMismatch temperature(Float64[])
+        @test_throws DomainError temperature(Inf)
+        @test_throws DomainError temperature([fill(318.15, n - 1); Inf])
         @test_throws DomainError temperature(0.0)
         @test_throws DomainError temperature(-5.0)
         @test_throws DomainError temperature([fill(318.15, n - 1); NaN])
@@ -182,6 +207,9 @@ end
         @test simulate!(run, 0.00025).steps == 3
         @test simulate!(run; steps=4).steps == 4
         @test simulate!(run, 0).steps == 0
+        # a duration goes through time_to_steps: `4.001 / 0.001` lands an ulp above 4001
+        at_ms = build_run(_run_setup(), 1e-3; initial_temperature=318.15, F=1e9)
+        @test simulate!(at_ms, 4.001).steps == 4001
         @test length(records(run)) == 4
         @test_throws DomainError simulate!(run, -0.001)
         @test_throws DomainError simulate!(run, Inf)
@@ -220,6 +248,15 @@ end
         @test third.V == [0.9, 0.7]
     end
 
+    @testset "a call ends early where the workload ends, the next running none" begin
+        (; run) = _run(; until=:first, at_end=:idle)
+        # the trace lasts 5 Steps of 1e-4 s
+        @test simulate!(run, 0.1).steps == 5
+        @test simulate!(run, 0.1).steps == 0
+        @test size(temperatures(run)) == (8, 5)
+        @test length(temperature_rows(run)) == 40
+    end
+
     @testset "a refused call leaves the run as it was" begin
         (; run) = _run()
         simulate!(run, 0.001)
@@ -237,6 +274,9 @@ end
         T = copy(run.T)
         @test_throws MethodError simulate!(T, run.simulator, 2e9, run.V, 1)
         @test_throws MethodError simulate!(T, run.simulator, run.F, 0.8, 1)
+        record = SimulationRecord(run.simulator, 1)
+        @test_throws MethodError simulate!(record, T, run.simulator, 2e9, run.V, 1)
+        @test_throws MethodError simulate!(record, T, run.simulator, run.F, 0.8, 1)
     end
 
     @testset "the readers read every call joined, as one call of all its Steps" begin
@@ -257,6 +297,10 @@ end
         @test event_numbers(run) == 1:(calls[1].events + calls[3].events)
         @test times(run) ≈ [times(calls[1]); times(calls[3])]
         @test times(run) ≈ times(once)
+        # each call starts an Event of its own: the Event the first call's end cuts counts
+        # twice
+        @test steps_per_event(run) != steps_per_event(once)
+        @test sum(steps_per_event(run)) == sum(steps_per_event(once))
         per_step = event_per_step(run)
         @test per_step[1:7] == event_per_step(calls[1])
         @test per_step[8:end] == calls[1].events .+ event_per_step(calls[3])
@@ -283,8 +327,11 @@ end
         D = size(dynamic_power_per_event(run), 1)
         dynamic = collect(dynamic_power_rows(run))
         @test [r.event for r in dynamic[1:D:end]] == collect(event_numbers(run))
-        @test [r.start for r in dynamic[1:D:end]] == cumsum([0; steps_per_event(run)])[1:(end - 1)]
+        starts = cumsum([0; steps_per_event(run)])[1:(end - 1)]
+        @test [r.start for r in dynamic[1:D:end]] == starts
         @test Tables.istable(temperature_rows(run))
+        @test Tables.schema(temperature_rows(run)) ==
+            Tables.Schema(eltype(temperature_rows(run)))
         @test length(Tables.rowtable(static_power_rows(run))) ==
             length(static_power_rows(run))
     end
@@ -315,6 +362,16 @@ end
         again = simulate!(run, 0.0008; F=(BIG=1e9,))
         @test temperatures(again) == temperatures(first_run)
         @test again.first_step == 0
+        # V changed by a call goes back too, and the record of that call keeps it
+        changed = simulate!(run, 0.0005; V=(VBIG=0.5,))
+        @test run.V == [0.5, 0.7]
+        reset!(run)
+        @test run.V == run.initial_V == [0.9, 0.7]
+        @test changed.V == [0.5, 0.7]
+        # records gives the run's own vector, which a call extends
+        kept = records(run)
+        simulate!(run, 0.0003)
+        @test records(run) === kept && length(kept) == 1
     end
 
     @testset "reset! replaces the start where given, for later resets too" begin
@@ -363,5 +420,10 @@ end
         @test sprint(show, run) == "ChipRun: 0 Simulations, 0 Steps, dt = 0.0001 s"
         simulate!(run, 0.0003)
         @test sprint(show, run) == "ChipRun: 1 Simulation, 3 Steps, dt = 0.0001 s"
+        simulate!(run; steps=1)
+        @test sprint(show, run) == "ChipRun: 2 Simulations, 4 Steps, dt = 0.0001 s"
+        (; run) = _run()
+        simulate!(run; steps=1)
+        @test sprint(show, run) == "ChipRun: 1 Simulation, 1 Step, dt = 0.0001 s"
     end
 end

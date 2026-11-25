@@ -26,8 +26,8 @@ Base.IndexStyle(::Type{<:Aligned}) = IndexLinear()
     align(catalog::CompiledCatalog, T, values::AbstractDict{Symbol}) -> AbstractVector
     align(catalog::CompiledCatalog, T, values::NamedTuple) -> AbstractVector
 
-Put `values`, keyed by name in a `Dict` or a `NamedTuple`, in the order of the codes of names of type `T` in the chip of
-`catalog`, so that entry `k` is the value of the name with code `k`. `T` is the kind of
+Put `values`, keyed by name in a `Dict` or a `NamedTuple`, in the order of the codes of
+names of type `T` in the chip of `catalog`, so that entry `k` is the value of the name with code `k`. `T` is the kind of
 name: `PowerModelType`, `VoltageDomain`, `ClockDomain` or `Class`, since one name may be
 declared as two kinds.
 

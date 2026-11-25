@@ -27,8 +27,8 @@ the second allocates nothing, but for the rows of the workload's history where i
 one.
 
 !!! warning "Nothing is checked"
-    `T` must hold one temperature per *Tile*; `F` and `V` one value per domain, by code, each
-    finite and not negative; `steps` must not be negative; and `record` must have been built
+    `T` must hold one temperature per *Tile*; `F` and `V`, vectors, one value per domain, by
+    code, each finite and not negative; `steps` must not be negative; and `record` must have been built
     for `sim` with room for `steps`, by [`SimulationRecord`](@ref)`(sim, capacity)`.
     Otherwise a call may throw part way, a `BoundsError` for one, leaving `T` and the
     workload advanced to where it stopped, or run on with wrong values.

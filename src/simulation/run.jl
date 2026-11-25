@@ -1,15 +1,15 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# The user's form of a simulation: a run holds the temperatures, the frequencies and voltages
-# in force, and the record of every call, and checks what a caller gives it, once at setup and
-# once a call. It is built on the base layer (`build_simulator`, `simulate!`, the records),
-# which checks nothing per call; a controller drives the base layer directly.
+# The user's form of a simulation: a run holds the temperatures, the frequencies and
+# voltages in force, and the record of every call, and checks what a caller gives it, once
+# at setup and once a call. It is built on the base layer (`build_simulator`, `simulate!`,
+# the records), which checks nothing per call; a controller drives the base layer directly.
 
 # The error of `t / dt` for a duration written as a decimal: measured at most 1 ulp over
-# 36,000 durations of 1 to 10⁹ Steps at six steps; 4 ulps take every whole one, and leave a
-# duration half a Step past a whole number rounded up at every size. A tie relative to the
-# count would be a whole Step wide at 10⁹ Steps.
+# 36,000 durations of 1 to 10⁹ Steps at six lengths of a Step; 4 ulps take every whole one,
+# and leave a duration half a Step past a whole number rounded up at every size. A tie
+# relative to the count would be a whole Step wide at 10⁹ Steps.
 """
     _STEP_TIE_ULPS
 
@@ -20,10 +20,10 @@ const _STEP_TIE_ULPS = 4
 """
     time_to_steps(t::Real, dt::Real) -> Int
 
-Return the *Steps* of `dt` that a duration `t` takes, both in s, rounded up: a duration that
-is not a whole number of *Steps* runs to the end of the *Step* it ends in. A duration a whole
-number of *Steps* long, as written in decimals, gives that number, though `t / dt` may land
-an ulp above it (`4.001 / 0.001` is `4001.0000000000005`). The engine converts every
+Return the *Steps* of `dt` that a duration `t` takes, both in s, rounded up: a duration
+that is not a whole number of *Steps* runs to the end of the *Step* it ends in. A duration a
+whole number of *Steps* long, as written in decimals, gives that number, though `t / dt` may
+land an ulp above it (`4.001 / 0.001` is `4001.0000000000005`). The engine converts every
 duration it is given to *Steps* this way.
 
 # Examples
@@ -52,16 +52,24 @@ checking its settings once; [`simulate!`](@ref)`(run, duration)` runs the next *
 checking its own; every call's [`SimulationRecord`](@ref) is kept, in order, by
 [`records`](@ref).
 
-A caller reads its fields `simulator`, the [`ChipSimulator`](@ref) it runs on, and `T`, every
-*Tile*'s temperature now, in K, by number, which each call advances in place.
+A caller reads its fields:
 
-The record's readers each have a method on a run, which reads every call's record joined, as
-one *Simulation* of all their *Steps* would have recorded them: [`temperatures`](@ref),
-[`static_power_per_step`](@ref), [`dynamic_power_per_event`](@ref),
+- `simulator`, the [`ChipSimulator`](@ref) it runs on;
+- `T`, every *Tile*'s temperature now, in K, by number, which each call advances in place,
+  and `initial_temperature`, the start's;
+- `F` and `V`, the frequencies in Hz and the voltages in V in force, by code, `NaN` for a
+  domain no *Tile* has and none was given.
+
+The record's readers each have a method on a run, which reads every call's record joined:
+[`temperatures`](@ref), [`static_power_per_step`](@ref), [`dynamic_power_per_event`](@ref),
 [`dynamic_power_per_step`](@ref) and [`tile_temperatures`](@ref) read each column from the
-record holding it, copying nothing; [`times`](@ref) and [`event_numbers`](@ref) count from
-the run's start; [`steps_per_event`](@ref) and [`event_per_step`](@ref) allocate an `Int` an
-*Event* and a *Step*; the rows follow on from record to record.
+record holding it, copying nothing, a binary search over the calls for each value read;
+[`times`](@ref) and [`event_numbers`](@ref) count from the run's start;
+[`steps_per_event`](@ref) and [`event_per_step`](@ref) allocate an `Int` an *Event* and a
+*Step*; the rows follow on from record to record. The temperatures, the static power and the
+times are those one *Simulation* of all the *Steps* would have recorded. Note that the
+*Events* are not: each call starts an *Event* of its own, so an *Event* a call's end cuts
+counts once in each call.
 
 # Examples
 
@@ -91,9 +99,9 @@ mutable struct ChipRun{S<:ChipSimulator,R<:SimulationRecord}
     const T::Vector{Float64}
     "Every *Tile*'s temperature at the start, in K."
     const initial_temperature::Vector{Float64}
-    "Each clock domain's frequency in force, in Hz, by code; `NaN` for a domain no *Tile* has."
+    "Each clock domain's frequency in force, in Hz, by code; `NaN` where none was given."
     const F::Vector{Float64}
-    "Each voltage domain's voltage in force, in V, by code; `NaN` for a domain no *Tile* has."
+    "Each voltage domain's voltage in force, in V, by code; `NaN` where none was given."
     const V::Vector{Float64}
     "Each clock domain's frequency at the start, in Hz, by code."
     const initial_F::Vector{Float64}
@@ -126,8 +134,8 @@ end
 
 Return a [`ChipRun`](@ref) at its start, its settings checked: the chip of `setup`, as
 [`load_setup`](@ref CalvanaEngine.load_setup) returns it, at *Steps* of `dt` s, its thermal
-model built and discretized by `method`, the static power taken as `coupling` says; or `sim`,
-the names of its chip read from `catalog`.
+model built and discretized by `method`, the static power taken as `coupling` says; or
+`sim`, the names of its chip read from `catalog`.
 
 - **`initial_temperature`**, in K, is every *Tile*'s temperature at the start, the *Boundary
   Tiles*' held through the run: one number for every *Tile*, or a vector over every *Tile*,
@@ -138,9 +146,10 @@ the names of its chip read from `catalog`.
   domain is at its nominal value.
 
 The run takes the setup's `chip_power` and `wl_manager`, or `sim`'s, as its own: each call
-writes the one and advances the other. Note that two runs built from one setup share them,
-so that the second goes on from where the first left the workload: load the setup again for
-a second run. The workload is [`reset!`](@ref CalvanaEngine.Workload.reset!) to its start.
+writes the one and advances the other. The workload is
+[`reset!`](@ref CalvanaEngine.Workload.reset!) to its start. Note that two runs built from
+one setup share them: building the second resets the workload under the first, and each
+then goes on from where the other left it. Load the setup again for a second run.
 
 # Errors
 
@@ -213,8 +222,7 @@ Run `run`'s next *Simulation*, for `duration` s, rounded up to whole *Steps* by
 [`time_to_steps`](@ref), or for `steps` *Steps*, and return its record, which `run` keeps.
 `F` and `V` change the frequencies and voltages in force before the call, as
 [`build_run`](@ref) takes them, and stay in force for the calls after; left out, they are
-the last call's. A call ends early where the workload's run ends, as the workload's `until`
-says.
+the last call's. A call ends early where the workload ends, as its `until` says.
 
 # Errors
 
@@ -350,7 +358,8 @@ end
 function _initial_temperature(t::AbstractVector{<:Real}, n::Int)
     length(t) == n || throw(
         DimensionMismatch(
-            "`initial_temperature` holds $(length(t)) temperatures; the chip has $(n) Tiles",
+            "`initial_temperature` holds $(length(t)) temperatures; the chip has " *
+            "$(n) Tiles",
         ),
     )
     foreach(_check_temperature, t)
@@ -421,10 +430,10 @@ function _check_used(values::AbstractDict, catalog, ::Type{T}, argument) where {
     ]
     isempty(absent) || throw(
         ArgumentError(
-            "no `$(argument)` for the $(_kind_name(T)) " *
+            "no `$(argument)` for the $(_kind_name(T))$(length(absent) == 1 ? "" : "s") " *
             join(("`:$(name)`" for name in absent), ", ") *
-            ", which Tiles of this chip have and the chip document gives no nominal value; " *
-            "give it to `build_run`",
+            ", which Tiles of this chip have and the chip document gives no nominal " *
+            "value; give it to `build_run`",
         ),
     )
     return nothing
@@ -451,13 +460,13 @@ Return how a message names a domain of kind `T`.
 _kind_name(::Type{ClockDomain}) = "clock domain"
 _kind_name(::Type{VoltageDomain}) = "voltage domain"
 
-# --- the readers, across a run --------------------------------------------------------------
+# --- the readers, across a run ------------------------------------------------------------
 
 """
     _Joined{M} <: AbstractMatrix{Float64}
 
-The columns of `parts`, one matrix a call, side by side: column `j` is the column of the part
-whose columns `offsets` place it among, read in place.
+The columns of `parts`, one matrix a call, side by side: column `j` is the column of the
+part whose columns `offsets` place it among, read in place.
 """
 struct _Joined{M<:AbstractMatrix{Float64}} <: AbstractMatrix{Float64}
     "The rows every part has, given apart so that a run with no call has its height."
@@ -475,8 +484,8 @@ end
 Base.size(m::_Joined) = (m.height, last(m.offsets))
 Base.@propagate_inbounds function Base.getindex(m::_Joined, i::Int, j::Int)
     @boundscheck checkbounds(m, i, j)
-    # A part of no column repeats its offset; the last of equal offsets is the part that holds
-    # column `j`.
+    # A part of no column repeats its offset; the last of equal offsets is the part that
+    # holds column `j`.
     p = searchsortedlast(m.offsets, j - 1)
     return @inbounds m.parts[p][i, j - m.offsets[p]]
 end
