@@ -643,10 +643,10 @@ end
         @test run(sorted, 2e9) ==
             run(sorted, align(sorted.catalog, ClockDomain, (CA=2e9, CB=2e9)))
         # A plain vector is refused, in declared order or in any other.
-        @test_throws "a plain vector by code is the form with no chip" run(
+        @test_throws "a vector by code is taken only by the form with no chip" run(
             swapped, [1e9, 2e9]
         )
-        @test_throws "a plain vector by code is the form with no chip" run(
+        @test_throws "a vector by code is taken only by the form with no chip" run(
             sorted, [2e9, 1e9]
         )
         @test_throws "`F` was aligned for another chip" run(
@@ -655,9 +655,23 @@ end
         @test_throws "`F` was aligned for the VoltageDomain names" run(
             sorted, align(sorted.catalog, VoltageDomain, (VA=0.8, VB=0.9))
         )
-        @test_throws "every clock domain's frequency, `F`, is finite and 0 or more" run(
-            sorted, -1e9
+        for f in (-1e9, Inf, NaN)
+            @test_throws "every clock domain's frequency, `F`, is finite and 0 or more" run(
+                sorted, f
+            )
+        end
+        # At 0 Hz, one number for every clock, a Quantum of cycles is held and not served.
+        @test all(iszero, run(sorted, 0.0).progress)
+        # A clock domain no block uses is left out of the names, and the run goes on.
+        spare = _workload_power(;
+            nominal=(2e9, 1e9),
+            document=replace(
+                _WORKLOAD_CHIP, "clock_domains: [CA, CB]" => "clock_domains: [CA, CB, CC]"
+            ),
         )
+        given = align(spare.catalog, ClockDomain, by_name)
+        @test isnothing(given[3])
+        @test run(spare, given) == h
         @test_throws "clock domain 2's frequency is finite and 0 or more" run(
             sorted, align(sorted.catalog, ClockDomain, (CA=2e9, CB=NaN))
         )

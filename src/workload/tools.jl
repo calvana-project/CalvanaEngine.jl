@@ -133,7 +133,7 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 
 - `ArgumentError` where `dt` is not finite and above 0.
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
-  domain code. At `0` Hz a *Quantum* of cycles is not served.
+  domain code where `F` is a vector. At `0` Hz a *Quantum* of cycles is not served.
 - On a chip, `ArgumentError` as `build_workload` throws, except that no *Activity* needs a
   workload; where `F` is a vector `align` did not return for this chip's clock domains, such
   as a plain vector; and where `F` gives no frequency for a clock domain a *Stream* runs on,
@@ -330,7 +330,8 @@ other `F`, and for a frequency not finite and `0` or more.
 function _chip_frequencies(chip::CompiledChip, F::Real)
     isfinite(F) && F >= 0 || throw(
         ArgumentError(
-            "every clock domain's frequency, `F`, is finite and 0 or more; $(F) Hz was given",
+            "every clock domain's frequency, `F`, is finite and 0 or more; $(F) Hz was " *
+            "given",
         ),
     )
     return fill(Float64(F), length(nominal(chip, ClockDomain)))
@@ -338,8 +339,8 @@ end
 function _chip_frequencies(chip::CompiledChip, F::Aligned{ClockDomain})
     F.chip === chip || throw(
         ArgumentError(
-            "`F` was aligned for another chip; align it with the catalog compiled with this " *
-            "one: `align(catalog, ClockDomain, frequencies)`",
+            "`F` was aligned for another chip; align it with the catalog compiled with " *
+            "this one: `align(catalog, ClockDomain, frequencies)`",
         ),
     )
     _check_frequencies(F)
@@ -360,7 +361,7 @@ function _chip_frequencies(::CompiledChip, F)
         ArgumentError(
             "`F` on a chip takes one number, or the frequencies by name as " *
             "`align(catalog, ClockDomain, frequencies)` puts them in the chip's order; a " *
-            "plain vector by code is the form with no chip",
+            "vector by code is taken only by the form with no chip",
         ),
     )
 end

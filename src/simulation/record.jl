@@ -22,7 +22,7 @@ readers they name, which give the part the call filled; and its fields:
   held through the call;
 - `steps`, the *Steps* run, fewer than the call asked where the workload ended first;
   `events`, the *Events*;
-- `F` and `V`, by code, as the call was given them, and `dt`, in s;
+- `F` and `V`, by code, the names sorted, as the call was given them, and `dt`, in s;
 - `first_step` and `first_event`, the workload's *Steps* and *Events* before the call, so
   that *Step* `j` of the record is the workload's `first_step + j` and *Event* `i` its
   `first_event + i`, as its history numbers them;
@@ -44,9 +44,9 @@ mutable struct SimulationRecord{D<:AbstractDiscretization,C<:AbstractCoupling} <
     const dynamic_power::Matrix{Float64}
     "The *Steps* each *Event* held."
     const event_steps::Vector{Int}
-    "Each clock domain's frequency, in Hz, by code."
+    "Each clock domain's frequency, in Hz, by code, the names sorted."
     const F::Vector{Float64}
-    "Each voltage domain's voltage, in V, by code."
+    "Each voltage domain's voltage, in V, by code, the names sorted."
     const V::Vector{Float64}
     "The *Steps* run."
     steps::Int

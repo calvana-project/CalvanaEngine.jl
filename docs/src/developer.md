@@ -90,8 +90,8 @@ The walk through at the end of this page builds one.
   few, whatever the size of the chip. **A static *Channel*** is one powered *Tile*, since
   static power reads its temperature.
 - **The steps allocate nothing.** `T` holds every *Tile*'s temperature by *Tile* number, the
-  states and the *Boundary Tiles* together; `V` and `F` hold each domain's value by code, as
-  `align(catalog, VoltageDomain, …)` orders them; `values` holds, for each model, its dynamic
+  states and the *Boundary Tiles* together; `V` and `F` hold each domain's value by code, the names
+  sorted, as `align(catalog, VoltageDomain, …)` orders them; `values` holds, for each model, its dynamic
   *Channels*' *Activity* values, in the type the model reads.
 - **A dynamic model names what it reads**, with
   [`activity_type`](@ref CalvanaEngine.Power.activity_type): `CMOSDynamic` reads

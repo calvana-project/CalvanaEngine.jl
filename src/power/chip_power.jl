@@ -156,7 +156,7 @@ end
 Compute every dynamic *Channel*'s power, in W, and return it, in a buffer of `chip_power`
 that the next call overwrites. Allocates nothing.
 
-- **`V`** holds each voltage domain's voltage, in V, by code, as
+- **`V`** holds each voltage domain's voltage, in V, by code, the names sorted, as
   [`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, VoltageDomain, …)` orders
   them, and **`F`** each clock domain's frequency, in Hz, likewise.
 - **`values`** holds the *Activity* values of each model's dynamic *Channels*: one vector per
