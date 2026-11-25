@@ -1,17 +1,17 @@
 # Copyright (c) 2026 gv.bambini@gmail.com
 # SPDX-License-Identifier: Apache-2.0
 
-# Loaded with Tables.jl: a simulation record's rows (`temperature_rows` and its siblings)
-# become tables, read row by row as they are produced, so that CSV.jl writes them and
+# Loaded with Tables.jl: a simulation record's rows, or a run's (`temperature_rows` and its
+# siblings), become tables, read row by row as they are produced, so that CSV.jl writes them and
 # DataFrames.jl reads them with no copy made first.
 module CalvanaEngineTablesExt
 
-using CalvanaEngine.Simulation: _Rows
+using CalvanaEngine.Simulation: _Rows, _RunRows
 using Tables: Tables
 
-Tables.istable(::Type{<:_Rows}) = true
-Tables.rowaccess(::Type{<:_Rows}) = true
-Tables.rows(rows::_Rows) = rows
-Tables.schema(rows::_Rows) = Tables.Schema(eltype(rows))
+Tables.istable(::Type{<:Union{_Rows,_RunRows}}) = true
+Tables.rowaccess(::Type{<:Union{_Rows,_RunRows}}) = true
+Tables.rows(rows::Union{_Rows,_RunRows}) = rows
+Tables.schema(rows::Union{_Rows,_RunRows}) = Tables.Schema(eltype(rows))
 
 end # module CalvanaEngineTablesExt

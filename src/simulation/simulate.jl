@@ -120,7 +120,12 @@ true
 function simulate! end
 
 function simulate!(
-    record::AbstractSimulationRecord, T, sim::ChipSimulator, F, V, steps::Integer
+    record::AbstractSimulationRecord,
+    T,
+    sim::ChipSimulator,
+    F::AbstractVector{<:Real},
+    V::AbstractVector{<:Real},
+    steps::Integer,
 )
     (; discrete, chip_power, workload, coupling, u, u_boundary, w, y) = sim
     n = length(u)
@@ -149,6 +154,12 @@ function simulate!(
     return record
 end
 
-function simulate!(T, sim::ChipSimulator, F, V, steps::Integer)
+function simulate!(
+    T,
+    sim::ChipSimulator,
+    F::AbstractVector{<:Real},
+    V::AbstractVector{<:Real},
+    steps::Integer,
+)
     return simulate!(SimulationRecord(sim, steps), T, sim, F, V, steps)
 end

@@ -9,7 +9,8 @@ Turns a chip's thermal model into steps: [`discretize`](@ref) makes a
 step, by one of the *Discretizations* this module ships, and a *Coupling* says how a step
 takes the static power, which depends on the temperatures the step changes.
 [`simulate!`](@ref) runs a *Simulation* on a [`ChipSimulator`](@ref), and a
-[`SimulationRecord`](@ref) keeps what it computed.
+[`SimulationRecord`](@ref) keeps what it computed. A [`ChipRun`](@ref) runs *Simulations*
+in turn, by name and by duration, checking what it is given.
 
 | File | Holds |
 |---|---|
@@ -23,6 +24,7 @@ takes the static power, which depends on the temperatures the step changes.
 | `record.jl` | [`AbstractSimulationRecord`](@ref), [`SimulationRecord`](@ref), the seam a call records through, and the readers |
 | `rows.jl` | a record's matrices read as rows, a table with Tables.jl |
 | `simulate.jl` | [`simulate!`](@ref), one *Simulation* |
+| `run.jl` | [`ChipRun`](@ref), [`build_run`](@ref) and [`time_to_steps`](@ref): *Simulations* in turn, checked, and their records read as one |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Simulation.discretize`, or import
 it by name.
@@ -32,11 +34,14 @@ module Simulation
 using LinearAlgebra: Diagonal, I, Symmetric, cholesky, eigen, mul!, transpose
 using SparseArrays: SparseMatrixCSC, nnz, nonzeros, nzrange, rowvals, sparse
 using SHA: SHA
-using ..Compile: CompiledChip
-using ..Thermal: ChipThermal
+using ..Description.Vocabulary: ClockDomain, VoltageDomain, declared_symbols
+using ..Compile: CompiledChip, nominal, ntiles, used_codes
+using ..Compile.Catalog: CompiledCatalog, align
+using ..Thermal: ChipThermal, build_thermal
 using ..Power:
     ChipPower, dynamic_map, dynamic_power!, static_map, static_power!, static_voltage!
 using ..Workload: ChipWorkload, activity_values, next_input!
+import ..Workload: reset!
 
 """
     DENSE_STATES
@@ -77,6 +82,7 @@ include("simulator.jl")
 include("record.jl")
 include("rows.jl")
 include("simulate.jl")
+include("run.jl")
 
 # --- the discretizations ------------------------------------------------------------------
 public AbstractDiscretization, ZeroOrderHold, ForwardEuler, BackwardEuler, CrankNicolson
@@ -96,5 +102,8 @@ public AbstractSimulationRecord, SimulationRecord
 public temperatures, static_power_per_step, dynamic_power_per_event, steps_per_event
 public times, event_numbers, event_per_step, dynamic_power_per_step, tile_temperatures
 public temperature_rows, static_power_rows, dynamic_power_rows
+
+# --- a run, checked -----------------------------------------------------------------------
+public ChipRun, build_run, records, reset!, time_to_steps
 
 end # module Simulation

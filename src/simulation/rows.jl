@@ -3,6 +3,7 @@
 
 """
     temperature_rows(record::SimulationRecord)
+    temperature_rows(run::ChipRun)
 
 Return the states' temperatures as rows, one a state a *Step*, read as they are iterated and
 never copied: `(; step, time, tile, temperature)`, the workload's *Step* the row ends, its
@@ -37,6 +38,7 @@ end
 
 """
     static_power_rows(record::SimulationRecord)
+    static_power_rows(run::ChipRun)
 
 Return the static *Channels*' power as rows, as [`temperature_rows`](@ref) gives the
 temperatures: `(; step, time, channel, power)`, the *Channel*'s number among the static
@@ -61,6 +63,7 @@ end
 
 """
     dynamic_power_rows(record::SimulationRecord)
+    dynamic_power_rows(run::ChipRun)
 
 Return the dynamic *Channels*' power as rows, one a *Channel* an *Event*, as
 [`temperature_rows`](@ref) gives the temperatures: `(; event, start, steps, channel,

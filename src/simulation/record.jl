@@ -250,6 +250,7 @@ end
 
 """
     temperatures(record::SimulationRecord) -> AbstractMatrix{Float64}
+    temperatures(run::ChipRun) -> AbstractMatrix{Float64}
 
 Return the states' temperatures, in K, states × *Steps* run: column `j` at the end of *Step*
 `j`. A view of `record`; [`tile_temperatures`](@ref) adds the *Boundary Tiles*.
@@ -272,6 +273,7 @@ temperatures(record::SimulationRecord) = view(record.temperatures, :, 1:(record.
 
 """
     static_power_per_step(record::SimulationRecord) -> AbstractMatrix{Float64}
+    static_power_per_step(run::ChipRun) -> AbstractMatrix{Float64}
 
 Return the static *Channels*' power, in W, *Channels* × *Steps* run: column `j` the power
 *Step* `j` was taken at. A view of `record`.
@@ -297,6 +299,7 @@ end
 
 """
     dynamic_power_per_event(record::SimulationRecord) -> AbstractMatrix{Float64}
+    dynamic_power_per_event(run::ChipRun) -> AbstractMatrix{Float64}
 
 Return the dynamic *Channels*' power, in W, *Channels* × *Events*: column `i` held through
 *Event* `i`, for the *Steps* [`steps_per_event`](@ref) gives. A view of `record`;
@@ -325,6 +328,7 @@ end
 
 """
     steps_per_event(record::SimulationRecord) -> AbstractVector{Int}
+    steps_per_event(run::ChipRun) -> AbstractVector{Int}
 
 Return the *Steps* each *Event* held, in order; they add up to the *Steps* run. A view of
 `record`.
@@ -349,6 +353,7 @@ steps_per_event(record::SimulationRecord) = view(record.event_steps, 1:(record.e
 
 """
     times(record::SimulationRecord) -> AbstractRange{Float64}
+    times(run::ChipRun) -> AbstractRange{Float64}
 
 Return the instant, in s, each *Step* run ends at, counted from the workload's start: *Step*
 `j` ends at `(first_step + j) · dt`. The records of successive calls on one simulator follow
@@ -369,6 +374,7 @@ times(record::SimulationRecord) = (record.first_step .+ (1:(record.steps))) .* r
 
 """
     event_numbers(record::SimulationRecord) -> AbstractRange{Int}
+    event_numbers(run::ChipRun) -> AbstractRange{Int}
 
 Return each *Event*'s number in the workload's history, whose `event` column numbers the
 rows.
@@ -395,6 +401,7 @@ event_numbers(record::SimulationRecord) = record.first_event .+ (1:(record.event
 
 """
     event_per_step(record::SimulationRecord) -> Vector{Int}
+    event_per_step(run::ChipRun) -> Vector{Int}
 
 Return the *Event* of each *Step* run: the column of [`dynamic_power_per_event`](@ref) it
 was taken at. Allocates one `Int` a *Step*.
@@ -411,10 +418,18 @@ julia> event_per_step(record)'
  1  1  1  1  2  2  2
 ```
 """
-function event_per_step(record::SimulationRecord)
-    events = Vector{Int}(undef, record.steps)
+event_per_step(record::SimulationRecord) = _event_per_step(steps_per_event(record))
+
+"""
+    _event_per_step(steps_per_event::AbstractVector{Int}) -> Vector{Int}
+
+Return the *Event* of each *Step*, the *Events* holding the *Steps* `steps_per_event` gives
+in turn.
+"""
+function _event_per_step(steps_per_event::AbstractVector{Int})
+    events = Vector{Int}(undef, sum(steps_per_event; init=0))
     j = 0
-    for (i, m) in enumerate(steps_per_event(record))
+    for (i, m) in enumerate(steps_per_event)
         events[(j + 1):(j + m)] .= i
         j += m
     end
@@ -423,6 +438,7 @@ end
 
 """
     dynamic_power_per_step(record::SimulationRecord) -> AbstractMatrix{Float64}
+    dynamic_power_per_step(run::ChipRun) -> AbstractMatrix{Float64}
 
 Return the dynamic *Channels*' power, in W, *Channels* × *Steps* run, as
 [`static_power_per_step`](@ref) gives the static: column `j` the power *Step* `j` was taken
@@ -447,6 +463,7 @@ end
 
 """
     tile_temperatures(record::SimulationRecord) -> AbstractMatrix{Float64}
+    tile_temperatures(run::ChipRun) -> AbstractMatrix{Float64}
 
 Return every *Tile*'s temperature, in K, *Tiles* × *Steps* run, by number: the states' from
 [`temperatures`](@ref), the *Boundary Tiles*' from `record.start`, held through the call.
