@@ -337,8 +337,9 @@ activity_map(chip::CompiledChip) = chip.tiles.activity_map
 """
     nominal(chip::CompiledChip, T) -> AbstractVector{Float64}
 
-Return the nominal value of every domain of kind `T`, by code, in the order `V` and `F` are
-passed: for `VoltageDomain` the nominal voltage, in V, for `ClockDomain` the nominal
+Return the nominal value of every domain of kind `T`, by code, which numbers the names
+sorted, as [`align`](@ref CalvanaEngine.Compile.Catalog.align) orders them and `V` and `F`
+are passed: for `VoltageDomain` the nominal voltage, in V, for `ClockDomain` the nominal
 frequency, in Hz; `NaN` for a domain the chip document gives none. Read the result; do not
 modify it. See [`drives`](@ref) for an example.
 """

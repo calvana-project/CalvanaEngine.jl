@@ -15,7 +15,8 @@ place.
   Tiles*; the states are advanced in place, the *Boundary Tiles* held.
 - **`F`** holds each clock domain's frequency, in Hz, and **`V`** each voltage domain's
   voltage, in V, by code, as [`dynamic_power!`](@ref CalvanaEngine.Power.dynamic_power!)
-  takes them.
+  takes them: the names sorted, whatever order the chip document declares them in. A
+  [`ChipRun`](@ref CalvanaEngine.ChipRun) takes them by name and checks them.
 - **`steps`** is the most *Steps* the call runs. It runs fewer where the workload ends
   first, as the workload's `until` says, and records the *Steps* it ran.
 
