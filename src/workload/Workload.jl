@@ -48,7 +48,7 @@ using ..Description: Grammar
 using ..Description.Format: load_scenario_document, load_workload_document
 using ..Description.Format: load_value_table_document, save_workload_document
 using ..Compile: CompiledChip, activity_map, nominal, used_codes
-using ..Compile.Catalog: CompiledCatalog, describe
+using ..Compile.Catalog: Aligned, CompiledCatalog, describe
 using ..Power:
     AbstractActivity,
     PowerModel,

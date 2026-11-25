@@ -36,7 +36,12 @@ CalvanaEngine.Workload.service_rate(::_Stalled, F) = F
     fixture = _workload_power()
     (; chip, catalog, models) = fixture
     busy, quiet = CMOSActivity(1e-9, 0, 0), CMOSActivity(1e-10, 0, 0.1)
-    given = (; F=[2e9, 1e9], dt=1e-3, steps=15, multiclock=:duplicate)
+    given = (;
+        F=align(catalog, ClockDomain, (CA=2e9, CB=1e9)),
+        dt=1e-3,
+        steps=15,
+        multiclock=:duplicate,
+    )
     run(workloads) = only(history(dry_run(chip, models, workloads; given...)))
     function replay(path)
         folder = dirname(path)

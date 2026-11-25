@@ -39,7 +39,7 @@ const _TABLE =
     CMOSActivity(1e-10, 0, 0.1),
     CMOSActivity(3e-10, 0, 0)
     table = Dict(:BUSY => busy, :QUIET => quiet, :READ => read)
-    given = (; F=[2e9, 1e9], dt=1e-3, steps=12)
+    given = (; F=align(catalog, ClockDomain, (CA=2e9, CB=1e9)), dt=1e-3, steps=12)
     function run(workloads, settings)
         return only(history(dry_run(chip, models, workloads; given..., settings...)))
     end

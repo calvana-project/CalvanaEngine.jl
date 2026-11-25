@@ -119,8 +119,11 @@ Run workloads with no power computed, for `steps` steps of `dt` s or until they 
   puts the first on two clocks and the second on one. `nominal_frequency` holds each clock
   domain's nominal frequency, in Hz, by code, `NaN` or left out where it is not known.
 
-`F` holds each clock domain's frequency, in Hz, by code, held for the whole run; no voltage is
-asked for, since no power is computed and a model is told none. `multiclock`, `at_end`,
+`F` gives each clock domain's frequency, in Hz, held for the whole run; no voltage is asked
+for, since no power is computed and a model is told none. On a chip, it is one number for
+every clock domain, or the frequencies by name as
+[`align`](@ref CalvanaEngine.Compile.Catalog.align)`(catalog, ClockDomain, (CLK = 2e9,))`
+puts them in the chip's order; with no chip, a vector by code. `multiclock`, `at_end`,
 `until` and `seed` are as `build_workload` takes them, the run also ending after `steps`.
 
 For writing and checking a workload, for running a scenario's workloads without power, and
@@ -132,8 +135,9 @@ for making a trace with [`as_trace`](@ref) or [`frozen_trace`](@ref).
 - `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its clock
   domain code. At `0` Hz a *Quantum* of cycles is not served.
 - On a chip, `ArgumentError` as `build_workload` throws, except that no *Activity* needs a
-  workload; and where `F` gives no frequency for a clock domain a *Stream* runs on, naming
-  the *Stream* and the code.
+  workload; where `F` is a vector `align` did not return for this chip's clock domains, such
+  as a plain vector; and where `F` gives no frequency for a clock domain a *Stream* runs on,
+  naming the *Stream* and the code.
 - With no chip, `ArgumentError` where a *Stream* is listed twice, or its code is not a
   positive integer, or it is given a clock domain code outside `1:length(F)`, naming it;
   `DimensionMismatch` where `clocks` and `streams` differ in length.
@@ -186,7 +190,7 @@ julia> trace = TraceData([[0.002 => busy, 0.0015 => quiet]]; idle=quiet);
 
 julia> workloads = resolve_workload_streams(catalog, [trace => [:COMPUTE]]);
 
-julia> run = dry_run(chip, models, workloads; F=[2e9], dt=1e-3, steps=10);
+julia> run = dry_run(chip, models, workloads; F=2e9, dt=1e-3, steps=10);
 
 julia> only(history(run)).steps_held    # 2 ms; 1 ms; the last 0.5 ms, then idle
 3-element Vector{Int64}:
@@ -219,7 +223,7 @@ function dry_run(
     seed::Union{Nothing,Integer}=nothing,
 )
     _check_step(dt)
-    _check_frequencies(F)
+    frequencies = _chip_frequencies(chip, F)
     _check_until(until)
     (; streams, settings, setups) = _prepare(
         chip, power_models_by_code, workloads, multiclock, at_end, seed, nothing
@@ -232,7 +236,7 @@ function dry_run(
     _check_clocks(
         codes,
         clocks,
-        length(F),
+        length(frequencies),
         "give a frequency for each of the chip's clock domains, by code",
     )
     built = _built(workloads, setups)
@@ -248,7 +252,7 @@ function dry_run(
             goal,
         ) for (i, model) in enumerate(built)
     )
-    return _dry_run(bound, F, Float64(dt), Int(steps), until)
+    return _dry_run(bound, frequencies, Float64(dt), Int(steps), until)
 end
 
 function dry_run(
@@ -316,13 +320,60 @@ function _check_clocks(codes::Vector{Int}, clocks, n::Int, advice::String)
 end
 
 """
+    _chip_frequencies(chip::CompiledChip, F) -> Vector{Float64}
+
+Return each clock domain's frequency in `chip`, by code, from the `F` given to
+[`dry_run`](@ref) on a chip: one number for every domain, or the vector `align` returned for
+this chip's clock domains, `NaN` where it holds `nothing`. Throw `ArgumentError` for any
+other `F`, and for a frequency not finite and `0` or more.
+"""
+function _chip_frequencies(chip::CompiledChip, F::Real)
+    isfinite(F) && F >= 0 || throw(
+        ArgumentError(
+            "every clock domain's frequency, `F`, is finite and 0 or more; $(F) Hz was given",
+        ),
+    )
+    return fill(Float64(F), length(nominal(chip, ClockDomain)))
+end
+function _chip_frequencies(chip::CompiledChip, F::Aligned{ClockDomain})
+    F.chip === chip || throw(
+        ArgumentError(
+            "`F` was aligned for another chip; align it with the catalog compiled with this " *
+            "one: `align(catalog, ClockDomain, frequencies)`",
+        ),
+    )
+    _check_frequencies(F)
+    return Float64[something(f, NaN) for f in F]
+end
+function _chip_frequencies(::CompiledChip, ::Aligned{T}) where {T}
+    return throw(
+        ArgumentError(
+            "`F` was aligned for the $(nameof(T)) names; it takes the clock domains, " *
+            "`align(catalog, ClockDomain, frequencies)`",
+        ),
+    )
+end
+function _chip_frequencies(::CompiledChip, F)
+    # A vector by code passes in the wrong order where its caller wrote the clock domains as
+    # the chip declares them, not sorted, as codes number them.
+    return throw(
+        ArgumentError(
+            "`F` on a chip takes one number, or the frequencies by name as " *
+            "`align(catalog, ClockDomain, frequencies)` puts them in the chip's order; a " *
+            "plain vector by code is the form with no chip",
+        ),
+    )
+end
+
+"""
     _check_frequencies(F) -> Nothing
 
 Throw `ArgumentError` where a frequency in `F` is not finite and `0` or more, naming its
-clock domain code.
+clock domain code; an entry `nothing`, a domain no *Tile* has, is not checked.
 """
 function _check_frequencies(F)
     for (c, f) in enumerate(F)
+        isnothing(f) && continue
         isfinite(f) && f >= 0 || throw(
             ArgumentError(
                 "clock domain $(c)'s frequency is finite and 0 or more; $(f) Hz was given",

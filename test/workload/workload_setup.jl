@@ -7,7 +7,7 @@
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Compile: compile_chip
 using CalvanaEngine.Catalog: align, resolve_workload_streams, tiles
-using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
+using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain, declared_symbols
 using CalvanaEngine.Power:
     AbstractActivity,
     AbstractDynamicModel,
@@ -205,10 +205,29 @@ function _workload_on(fixture, pairs; kw...)
     return build_workload(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
 end
 
-"""The workloads `pairs`, *Streams* by name, run on the chip of `fixture` with no power."""
-function _dry_run_on(fixture, pairs; kw...)
-    return dry_run(fixture.chip, fixture.models, _streams(fixture, pairs); kw...)
+"""
+The workloads `pairs`, *Streams* by name, run on the chip of `fixture` with no power, `F`
+one number or each clock domain's frequency by code.
+"""
+function _dry_run_on(fixture, pairs; F, kw...)
+    return dry_run(
+        fixture.chip,
+        fixture.models,
+        _streams(fixture, pairs);
+        F=_aligned_clocks(fixture, F),
+        kw...,
+    )
 end
+
+"""
+`F`, each clock domain's frequency by code (`CA` 1, `CB` 2), aligned for the chip of
+`fixture`, as `dry_run` on a chip takes it; one number as it is.
+"""
+function _aligned_clocks(fixture, F::AbstractVector)
+    names = declared_symbols(fixture.catalog, ClockDomain)
+    return align(fixture.catalog, ClockDomain, Dict(zip(names, F)))
+end
+_aligned_clocks(fixture, F::Real) = F
 
 """The workloads `pairs`, *Streams* by name, built by hand for `fixture`'s chip."""
 function _instantiate_on(fixture, pairs; kw...)
