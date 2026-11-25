@@ -296,8 +296,13 @@ end
 """
     records(run::ChipRun) -> Vector{<:SimulationRecord}
 
-Return the record of each of `run`'s calls since its start, in order: the run's own vector,
-which [`reset!`](@ref) replaces rather than empties.
+Return the record of each of `run`'s calls since its start, in order.
+
+!!! note "The run's own vector, not a copy"
+    Each later call of `run` adds its record to the vector returned. [`reset!`](@ref) gives
+    the run a new vector and leaves the one returned holding the records it had: keep it to
+    keep a run's records past a reset. Changing the vector, with `push!` or `empty!`, changes
+    the run's records.
 
 # Examples
 
@@ -306,14 +311,28 @@ With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 ```jldoctest
 julia> using CalvanaEngine: records
 
+julia> using CalvanaEngine.Workload: reset!
+
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 
 julia> simulate!(run, 0.001); simulate!(run, 0.0015);
 
-julia> [record.steps for record in records(run)]
+julia> kept = records(run);
+
+julia> [record.steps for record in kept]
 2-element Vector{Int64}:
  2
  3
+
+julia> simulate!(run, 0.0005);   # the call adds its record to the same vector
+
+julia> length(kept)
+3
+
+julia> reset!(run);   # the run starts a new vector; `kept` keeps the records it had
+
+julia> length(kept), length(records(run))
+(3, 0)
 ```
 """
 records(run::ChipRun) = run.records
