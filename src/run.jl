@@ -39,8 +39,6 @@ counts once in each call.
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
-julia> using CalvanaEngine: build_run
-
 julia> using CalvanaEngine.Simulation: temperatures, times
 
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8)
@@ -136,8 +134,6 @@ then goes on from where the other left it. Load the setup again for a second run
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
-julia> using CalvanaEngine: build_run
-
 julia> build_run(sim, catalog; initial_temperature=318.15)   # VDD has no nominal voltage
 ERROR: ArgumentError: no `V` for the voltage domain `:VDD`, which Tiles of this chip have and the chip document gives no nominal value; give it to `build_run`
 [...]
@@ -206,8 +202,6 @@ the last call's. A call ends early where the workload ends, as its `until` says.
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
-julia> using CalvanaEngine: build_run
-
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 
 julia> simulate!(run, 0.0012; F=(CLK=1e9,))   # 2.4 Steps of 0.5 ms: 3
@@ -258,7 +252,7 @@ What [`build_run`](@ref) throws for these keywords; the run is then left as it w
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
-julia> using CalvanaEngine: build_run, records
+julia> using CalvanaEngine: records
 
 julia> using CalvanaEngine.Workload: reset!
 
@@ -310,7 +304,7 @@ which [`reset!`](@ref) replaces rather than empties.
 With the `sim` and `catalog` of [`SimulationRecord`](@ref)'s example:
 
 ```jldoctest
-julia> using CalvanaEngine: build_run, records
+julia> using CalvanaEngine: records
 
 julia> run = build_run(sim, catalog; initial_temperature=318.15, V=0.8);
 

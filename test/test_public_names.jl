@@ -31,6 +31,7 @@ end
             :ChipTree,
             :align_power_models,
             :build_power,
+            :build_run,
             :build_thermal,
             :build_workload,
             :compile_chip,

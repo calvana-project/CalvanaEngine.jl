@@ -30,17 +30,16 @@ with, and a few of their own:
   `load_power_models`, `load_scenario`, and `load_setup`, which reads the three files of a run
   and sets it up with the calls below;
 - **`build_*`** set up what a run steps, from a compiled chip: `build_power`, `build_workload`
-  and `build_thermal`;
+  and `build_thermal`; and `build_run`, which sets up a [`ChipRun`](@ref) from what
+  `load_setup` returns: *Simulations* in turn, checked, by name and by duration;
 - **`compile_chip`**, which turns the two documents into numbers, and, for what the stages take
   by code, **`align_power_models`** and **`resolve_workload_streams`**;
 - **`ChipDescription`**, **`ChipTree`** and **`power_model_library`**, the engine's own power
   models.
 
-This module also publishes [`build_run`](@ref), which sets up a [`ChipRun`](@ref) from what
-`load_setup` returns: *Simulations* in turn, checked, by name and by duration. It publishes
-the other types a document is read into and the functions that read and write both
-documents; every other name is reached through its submodule, by qualifying it or
-importing it by name.
+This module also publishes the other types a document is read into, the functions that read
+and write both documents, and `ChipRun` and `records`; every other name is reached through
+its submodule, by qualifying it or importing it by name.
 
 ```julia
 using CalvanaEngine        # the names above
@@ -138,6 +137,9 @@ export align_power_models, compile_chip, resolve_workload_streams
 # --- the stages that build what a run steps ----------------------------------------------
 export build_power, build_thermal, build_workload
 
+# --- a run, checked -----------------------------------------------------------------------
+export build_run
+
 # --- the models the engine ships ---------------------------------------------------------
 export power_model_library
 
@@ -165,6 +167,6 @@ public ChipFloorplan, ChipStack, ChipVocabulary
 public emit_config, emit_floorplan, parse_config, parse_floorplan
 
 # --- a run --------------------------------------------------------------------------------
-public ChipRun, build_run, records
+public ChipRun, records
 
 end
