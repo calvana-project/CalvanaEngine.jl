@@ -231,7 +231,8 @@ Each call loads the files again, so two runs it returns share nothing.
 
 - Throws `ArgumentError` where no `dt` or no `initial_temperature` is given, by the file or
   here; where the file's `discretization` or `coupling` names one the engine does not ship,
-  or gives it a parameter it does not take; and what `load_setup` and `build_run` throw.
+  gives it a parameter it does not take, or a parameter of another kind than it takes (a
+  word where it takes a number); and what `load_setup` and `build_run` throw.
 - Throws `TypeError` where `discretization` or `coupling` given here is not a value of its
   kind, such as a word.
 
@@ -360,8 +361,52 @@ function _named(table::NamedTuple, value::NamedTuple, family, what)
             (isempty(taken) ? "none" : join(("`$(k)`" for k in taken), ", ")),
         ),
     )
+    # Each value is checked against the type its field declares, so that a value of the wrong
+    # kind is refused here, where the file is known, before the constructor sees it.
+    for (name, value) in pairs(parameters)
+        kind = _field_type(T, name)
+        _fits(value, kind) || throw(
+            ArgumentError(
+                "the `$(family):` of $(what) gives `$(type)` `$(name): $(value)`; " *
+                "`$(name)` takes $(_kind_words(kind))",
+            ),
+        )
+    end
     return _built(T, parameters, family, what)
 end
+
+"""
+    _field_type(T::Type, name::Symbol) -> Type
+
+Return the type of the field of `T` a scenario's parameter `name` fills: the field of that
+name, but for `ThetaCoupling`'s `theta`, which fills `θ`.
+"""
+_field_type(T::Type, name::Symbol) = fieldtype(T, name)
+function _field_type(::Type{ThetaCoupling}, name::Symbol)
+    return fieldtype(ThetaCoupling, name === :theta ? :θ : name)
+end
+
+"""
+    _fits(value, kind::Type) -> Bool
+
+Return whether a value a scenario writes can fill a field of type `kind`: a boolean for a
+`Bool`, a whole number for an `Int`, a number for a `Float64`, a boolean being none of the
+numbers.
+"""
+_fits(value, ::Type{Bool}) = value isa Bool
+_fits(value, ::Type{Int}) = value isa Integer && !(value isa Bool)
+_fits(value, ::Type{Float64}) = value isa Real && !(value isa Bool)
+_fits(value, kind::Type) = value isa kind
+
+"""
+    _kind_words(kind::Type) -> String
+
+Return how a message says what a field of type `kind` takes.
+"""
+_kind_words(::Type{Bool}) = "true or false"
+_kind_words(::Type{Int}) = "a whole number"
+_kind_words(::Type{Float64}) = "a number"
+_kind_words(kind::Type) = "a `$(nameof(kind))`"
 
 """
     _parameter_names(T::Type) -> Tuple

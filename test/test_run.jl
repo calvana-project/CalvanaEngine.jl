@@ -549,6 +549,19 @@ end
             start * "  coupling: {type: explicit, theta: 0.5}\n"
         )
         @test_throws "is `theta` with no `theta:`" with(start * "  coupling: theta\n")
+        for (setting, message) in (
+            "discretization: {type: zero_order_hold, mask: yes}" => "`zero_order_hold` `mask: yes`; `mask` takes true or false",
+            "discretization: {type: zero_order_hold, rtol: true}" => "`rtol: true`; `rtol` takes a number",
+            "discretization: {type: auto, dense_states: 2.5}" => "`dense_states: 2.5`; `dense_states` takes a whole number",
+            "coupling: {type: theta, theta: half}" => "`theta: half`; `theta` takes a number",
+            "coupling: {type: theta, theta: 0.5, passes: 1.5}" => "`passes: 1.5`; `passes` takes a whole number",
+        )
+            @test_throws message with(start * "  " * setting * "\n")
+        end
+        # A value of the right kind out of range is the type's own refusal, as in code.
+        @test_throws DomainError with(
+            start * "  discretization: {type: zero_order_hold, rtol: -1.0}\n"
+        )
         @test_throws "no `dt` for the run: give `dt=`, or write `dt:`" begin
             write(scenario, replace(text, r"run:.*?\n(  .*\n)+" => ""))
             load_run(
