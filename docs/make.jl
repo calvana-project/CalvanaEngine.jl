@@ -49,7 +49,10 @@ makedocs(;
         "How the parts fit" => "developer.md",
         "How the workload is built" => "workload/structure.md",
         "The roofline" => "workload/roofline.md",
-        "Discretizations" => "simulation/discretizations.md",
+        "The simulation" => [
+            "Overview" => "simulation/overview.md",
+            "Discretizations" => "simulation/discretizations.md",
+        ],
         "API" => [
             "CalvanaEngine" => "api/engine.md",
             "Description" => "api/description.md",

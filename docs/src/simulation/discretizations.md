@@ -9,6 +9,9 @@ This page gives each method's formula, what it does to the model's modes, what i
 exactly and what it costs, and the reasons behind the default,
 [`AutoDiscretization`](@ref CalvanaEngine.Simulation.AutoDiscretization).
 
+How a simulation is set up and called, and where the step sits in it, is on
+[The simulation](overview.md).
+
 ## The continuous model
 
 The states `x` are the temperatures of the *Tiles* that are not *Boundary Tiles*, in K. Their
