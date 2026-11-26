@@ -6,8 +6,10 @@ using CalvanaEngine.Compile: nstates, ntiles
 using CalvanaEngine.Power: CMOSActivity, dynamic_power!, static_voltage!
 using CalvanaEngine.Workload: TraceData, activity_values, history, next_input!
 using CalvanaEngine.Simulation:
+    BackwardEuler,
     CrankNicolson,
     ExplicitCoupling,
+    ForwardEuler,
     SimulationRecord,
     ThetaCoupling,
     ZeroOrderHold,
@@ -181,12 +183,28 @@ const _F, _V = [2e9], [0.9]
             length(steps_per_event(record))
     end
 
-    @testset "the second form allocates nothing where the workload records no history" begin
-        (; chip, sim) = _simulator(; record=false)
-        T = _start(chip)
-        record = SimulationRecord(sim, 30)
-        simulate!(record, T, sim, _F, _V, 30)
-        @test (@allocated simulate!(record, T, sim, _F, _V, 30)) == 0
+    @testset "the second form allocates nothing, whatever the method and the coupling" begin
+        # The trace changes every few Steps, so the calls cross Events as well as Steps.
+        methods = (
+            ZeroOrderHold(; mask=false),
+            ZeroOrderHold(; mask=true),
+            ForwardEuler(),
+            BackwardEuler(),
+            CrankNicolson(),
+        )
+        couplings = (
+            ExplicitCoupling(), ThetaCoupling(0.5), ThetaCoupling(0.5; passes=3, tol=1e-9)
+        )
+        for method in methods, coupling in couplings
+            (; chip, sim) = _simulator(;
+                record=false, busy=5e-5, quiet=5e-5, dt=1e-5, method, coupling
+            )
+            T = _start(chip)
+            record = SimulationRecord(sim, 30)
+            simulate!(record, T, sim, _F, _V, 30)
+            @test (@allocated simulate!(record, T, sim, _F, _V, 30)) == 0
+            @test record.events >= 6
+        end
     end
 
     @testset "a record's matrices read as rows, a table with Tables.jl" begin
