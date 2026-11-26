@@ -11,8 +11,9 @@ using CalvanaEngine.Thermal: build_thermal
 using CalvanaEngine.Simulation: _boundary_input!, _event_input!
 
 # A die of `k × k` cores, each cut in four, on a copper sink through a paste, the sink cut in
-# four, the air above it at a fixed temperature: stiff, the die fast and the sink slow.
-function _stacked(k)
+# four, the air above it at a fixed temperature: stiff, the die fast and the sink slow. With
+# `spare_clock`, a second clock domain, `AUX`, is declared that no block uses.
+function _stacked(k; spare_clock=false)
     blocks = join(
         ("      - {block: C_$(i)_$(j), activity: COMPUTE}" for i in 1:k for j in 1:k), "\n"
     )
@@ -26,7 +27,7 @@ function _stacked(k)
     description = parse_config("""
         vocabulary:
           voltage_domains: [VDD]
-          clock_domains: [CLK]
+          clock_domains: [$(spare_clock ? "AUX, CLK" : "CLK")]
           power_models: [default]
           activities: [COMPUTE]
         materials:

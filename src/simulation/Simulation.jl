@@ -23,19 +23,31 @@ takes the static power, which depends on the temperatures the step changes.
 | `record.jl` | [`AbstractSimulationRecord`](@ref), [`SimulationRecord`](@ref), the seam a call records through, and the readers |
 | `rows.jl` | a record's matrices read as rows, a table with Tables.jl |
 | `simulate.jl` | [`simulate!`](@ref), one *Simulation*, and [`time_to_steps`](@ref), how many *Steps* a duration takes |
+| `steady_state.jl` | the methods of [`steady_state`](@ref) that follow the static power to its own steady state |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Simulation.discretize`, or import
 it by name.
 """
 module Simulation
 
-using LinearAlgebra: Diagonal, I, Symmetric, cholesky, eigen, mul!, transpose
+using LinearAlgebra: Diagonal, I, Symmetric, cholesky, dot, eigen, mul!, transpose
 using SparseArrays: SparseMatrixCSC, nnz, nonzeros, nzrange, rowvals, sparse
 using SHA: SHA
-using ..Compile: CompiledChip
+using ..Description.Vocabulary: ClockDomain, VoltageDomain
+using ..Compile: CompiledChip, nominal
+using ..Compile.Catalog: Aligned
 using ..Thermal: ChipThermal
+import ..Thermal: steady_state
 using ..Power:
-    ChipPower, dynamic_map, dynamic_power!, static_map, static_power!, static_voltage!
+    ChipPower,
+    activity_type,
+    dynamic_channels,
+    dynamic_map,
+    dynamic_power!,
+    models,
+    static_map,
+    static_power!,
+    static_voltage!
 using ..Workload: ChipWorkload, activity_values, next_input!
 
 """
@@ -77,6 +89,7 @@ include("simulator.jl")
 include("record.jl")
 include("rows.jl")
 include("simulate.jl")
+include("steady_state.jl")
 
 # --- the discretizations ------------------------------------------------------------------
 public AbstractDiscretization, ZeroOrderHold, ForwardEuler, BackwardEuler, CrankNicolson
@@ -96,5 +109,8 @@ public AbstractSimulationRecord, SimulationRecord
 public temperatures, static_power_per_step, dynamic_power_per_event, steps_per_event
 public times, event_numbers, event_per_step, dynamic_power_per_step, tile_temperatures
 public temperature_rows, static_power_rows, dynamic_power_rows
+
+# --- the steady state with the static power ---------------------------------------------
+public steady_state
 
 end # module Simulation
