@@ -166,15 +166,33 @@ function phased_workload(on; labelled=false)
 end
 
 """
-    simulation(on, steps; dt=1e-4) -> NamedTuple
+    alternating_workload(on, dt) -> ChipWorkload
+
+The workloads of the *Streams* of the chip `on`, as `power_chip` returns it: one trace whose
+*Streams* alternate two values in phases of `dt`, restarting for ever, with no history; at
+steps of `dt` every step is an event.
+"""
+function alternating_workload(on, dt)
+    streams = [:COMPUTE, :IO, :MEMORY]
+    phases = [dt => CMOSActivity(1e-9, 0.01, 0.1), dt => CMOSActivity(5e-10, 0.02, 0.05)]
+    idle = CMOSActivity(0.0, 0.0, 0.0)
+    trace = TraceData([phases for _ in streams]; idle)
+    workloads = resolve_workload_streams(on.catalog, [trace => streams])
+    return build_workload(
+        on.chip, on.models, workloads; at_end=:restart, until=:limit, record=false
+    )
+end
+
+"""
+    simulation(on, steps; dt=1e-4, wl_manager=steady_workload(on)) -> NamedTuple
 
 A simulation of the chip `on`, as `power_chip` returns it, set up for calls of `steps`
-*Steps* of `dt`: its thermal model discretized by the default method, its workload steady,
-so that a call is one *Event* and its cost divided by `steps` is a *Step*'s, a record with
-room for the call, reused by each, and a temperature per *Tile*: `(; sim, record, T, F, V)`.
+*Steps* of `dt`: its thermal model discretized by the default method, the workload
+`wl_manager`, steady by default, so that a call is one *Event* and its cost divided by `steps`
+is a *Step*'s, a record with room for the call, reused by each, and a temperature per *Tile*:
+`(; sim, record, T, F, V)`.
 """
-function simulation(on, steps; dt=1e-4)
-    wl_manager = steady_workload(on)
+function simulation(on, steps; dt=1e-4, wl_manager=steady_workload(on))
     discrete = discretize(build_thermal(on.chip), on.chip_power, dt)
     sim = build_simulator(discrete, on.chip_power, wl_manager)
     return (; sim, record=SimulationRecord(sim, steps), T=copy(on.T), on.F, on.V)
@@ -270,6 +288,17 @@ const CASES = [
         group="simulation",
         name="simulate!, 1,000 steps, 64 tiles, nominal",
         call=let (; sim, record, T, F, V) = simulation(power_chip(4), 1_000)
+            () -> simulate!(record, T, sim, F, V, 1_000)
+        end,
+    ),
+    (
+        group="simulation",
+        name="simulate!, 1,000 steps, an event each, 64 tiles, nominal",
+        call=let on = power_chip(4),
+            (; sim, record, T, F, V) = simulation(
+                on, 1_000; wl_manager=alternating_workload(on, 1e-4)
+            )
+
             () -> simulate!(record, T, sim, F, V, 1_000)
         end,
     ),
