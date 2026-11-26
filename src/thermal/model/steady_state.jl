@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-    steady_state(thermal::ChipThermal, P::AbstractVector, T_boundary::AbstractVector)
-        -> Vector{Float64}
+    steady_state(thermal::ChipThermal, P::AbstractVector, T_boundary) -> Vector{Float64}
 
 Return the temperature of every *Tile*, in K, once `thermal` has settled under a constant
-power `P` on every *Tile*, in W, with its *Boundary Tiles* held at `T_boundary`, in K: the
-states first, by *Tile* number, then `T_boundary` itself, so the result is a temperature
-vector over every *Tile* as a simulation takes one.
+power `P` on every *Tile*, in W, with its *Boundary Tiles* held at `T_boundary`, in K, one
+number for all or one temperature each: the states first, by *Tile* number, then the
+*Boundary Tiles*' temperatures, so the result is a temperature vector over every *Tile* as a
+simulation takes one.
 
 **No starting temperature is taken: the result depends only on `P` and `T_boundary`.** The
 model is linear and every state's heat reaches a *Boundary Tile*, so wherever the
@@ -17,12 +17,14 @@ the way there, never where it ends. The *Boundary Tiles* set the level: with no 
 *Tile* settles at the boundary temperature, or between them where several differ.
 
 The power is held as given: a static power that rises with temperature is not followed to
-its own steady state. The cost is one sparse factorization of `thermal.A`.
+its own steady state, which the methods taking a `ChipPower` find, in
+[`Simulation`](@ref CalvanaEngine.Simulation). The cost is one sparse factorization of
+`thermal.A`.
 
 # Errors
 
-- Throws `DimensionMismatch` where `P` does not hold one power per *Tile*, or `T_boundary`
-  one temperature per *Boundary Tile*.
+- Throws `DimensionMismatch` where `P` does not hold one power per *Tile*, or `T_boundary`,
+  as a vector, one temperature per *Boundary Tile*.
 - Throws `ArgumentError` where the chip has no *Boundary Tile*, since its heat has nowhere to
   go and its temperatures no steady state.
 
@@ -91,4 +93,9 @@ function steady_state(thermal::ChipThermal, P::AbstractVector, T_boundary::Abstr
     # The result is laid out as the simulation's temperature vector, every Tile by number, the
     # states then the Boundary Tiles, so what reads or plots one reads this.
     return [x; T_boundary]
+end
+
+function steady_state(thermal::ChipThermal, P::AbstractVector, T_boundary::Real)
+    n, N = size(thermal.B_power)
+    return steady_state(thermal, P, fill(Float64(T_boundary), N - n))
 end
