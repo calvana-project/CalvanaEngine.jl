@@ -52,6 +52,60 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
             isempty(item.activities[1].settings)
     end
 
+    @testset "the simulation: block, read into plain values, or nothing where unwritten" begin
+        workloads = "workloads:\n  - workload: ../w/g.yaml\n    activities: {SM: {sequence: compute}}\n"
+        files = ("w/g.yaml" => _GEMM, "w/data/g.csv" => _KERNELS)
+        read(text) = load_scenario_document(
+            joinpath(
+                _study("scenarios/s.yaml" => text * workloads, files...),
+                "scenarios",
+                "s.yaml",
+            ),
+        )
+        @test read("").simulation === nothing
+        @test read("simulation:\n").simulation === nothing   # written with no value
+        full = read("""
+            simulation:
+              dt: 1.0e-4
+              duration: 1
+              initial_temperature: 318.15
+              F: {CLK_B: 2, CLK_A: 1.5e9}
+              V: {VDD: 0.8}
+              discretization: {type: zero_order_hold, mask: true, rtol: 1.0e-6}
+              coupling: explicit
+            """).simulation
+        @test full == (
+            dt=1e-4,
+            duration=1.0,
+            initial_temperature=318.15,
+            F=(CLK_A=1.5e9, CLK_B=2.0),
+            V=(VDD=0.8,),
+            discretization=(type=:zero_order_hold, parameters=(mask=true, rtol=1e-6)),
+            coupling=(type=:explicit, parameters=(;)),
+        )
+        @test full.duration isa Float64 && full.F.CLK_B isa Float64
+        least = read("simulation: {dt: 1.0e-4, initial_temperature: 300}\n").simulation
+        @test least.duration === least.F === least.V === nothing
+        @test least.discretization === least.coupling === nothing
+        @test_throws "has no `dt:`" read("simulation: {initial_temperature: 300}\n")
+        @test_throws "has no `initial_temperature:`" read("simulation: {dt: 1.0e-4}\n")
+        @test_throws "1 unknown key: `step`; the keys are `dt`" read(
+            "simulation: {dt: 1.0e-4, initial_temperature: 300, step: 1}\n"
+        )
+        @test_throws "the `dt:` of the `simulation:`" read(
+            "simulation: {dt: fast, initial_temperature: 300}\n"
+        )
+        @test_throws "the `CLK:` of the `F:`" read(
+            "simulation: {dt: 1.0e-4, initial_temperature: 300, F: {CLK: true}}\n"
+        )
+        @test_throws "the `F:` of the `simulation:`" read(
+            "simulation: {dt: 1.0e-4, initial_temperature: 300, F: 2.0e9}\n"
+        )
+        @test_throws "has no `type:`" read(
+            "simulation: {dt: 1.0e-4, initial_temperature: 300, coupling: {theta: 0.5}}\n"
+        )
+    end
+
     @testset "an idle value is read as a Label, or as its fields sorted by name" begin
         folder = _study("w/g.yaml" => _GEMM, "w/data/g.csv" => _KERNELS)
         function read(idle)
