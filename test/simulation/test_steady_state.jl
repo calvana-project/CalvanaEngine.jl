@@ -45,6 +45,25 @@ function static_power!(s, ::_Knee, T)
     return s
 end
 
+# A leakage of 1e308 W on every Channel: finite, but the heat it brings overflows the solve.
+struct _Huge <: AbstractStaticModel end
+static_voltage!(model::_Huge, V) = model
+static_power!(s, ::_Huge, T) = fill!(s, 1e308)
+
+# A static model that returns no number.
+struct _NaNStatic <: AbstractStaticModel end
+static_voltage!(model::_NaNStatic, V) = model
+static_power!(s, ::_NaNStatic, T) = fill!(s, NaN)
+
+# Leakage on the last Channel only, steep past a knee, so that one Tile moves most.
+struct _Last <: AbstractStaticModel end
+static_voltage!(model::_Last, V) = model
+function static_power!(s, ::_Last, T)
+    fill!(s, 0.0)
+    s[end] = 0.05 * (1 + exp((T[end] - 330.0) / 3.0))
+    return s
+end
+
 """
 The stacked chip of `k × k` cores, every core's power model `static` beside `CMOSDynamic`.
 """
@@ -87,7 +106,7 @@ _busy(chip_power) = (fill(CMOSActivity(1e-9, 0.0, 0.0), size(dynamic_map(chip_po
         @test all(iszero, r.static)
     end
 
-    @testset "the leakage only warms: no Tile is cooler than with the dynamic power alone" begin
+    @testset "the leakage only warms: no Tile cooler than under the dynamic power alone" begin
         r = steady_state(thermal, chip_power, 2e9, 1.2, busy, 318.15)
         p = dynamic_power!(chip_power, [1.2], [2e9], busy)
         cool = steady_state(thermal, dynamic_map(chip_power) * p, 318.15)
@@ -137,7 +156,7 @@ _busy(chip_power) = (fill(CMOSActivity(1e-9, 0.0, 0.0), size(dynamic_map(chip_po
         @test damped.status === :converged
     end
 
-    @testset "still climbing at the cap, without a direction change, is :max_iterations" begin
+    @testset "still climbing at the cap, in one direction, is :max_iterations" begin
         r = steady_state(thermal, chip_power, 2e9, 1.2, busy, 318.15; maxiter=2)
         @test r.status === :max_iterations
         @test r.iterations == 2
@@ -154,6 +173,101 @@ _busy(chip_power) = (fill(CMOSActivity(1e-9, 0.0, 0.0), size(dynamic_map(chip_po
         P = collect(range(0.0, 1.0; length=N))
         @test steady_state(thermal, P, 300.0) ==
             steady_state(thermal, P, fill(300.0, N - n))
+    end
+
+    @testset "the start is the steady state of the dynamic power alone" begin
+        r = steady_state(thermal, chip_power, 2e9, 1.2, busy, 318.15; maxiter=1)
+        P_dynamic = dynamic_map(chip_power) * dynamic_power!(chip_power, [1.2], [2e9], busy)
+        start = steady_state(thermal, P_dynamic, 318.15)
+        static_voltage!(chip_power, [1.2])
+        P = P_dynamic + static_map(chip_power) * static_power!(chip_power, start)
+        @test r.T ≈ steady_state(thermal, P, 318.15)
+    end
+
+    @testset "static is a copy the result owns" begin
+        r = steady_state(thermal, chip_power, 2e9, 1.0, busy, 318.15)
+        kept = copy(r.static)
+        steady_state(thermal, chip_power, 2e9, 1.2, busy, 318.15)
+        @test r.static == kept
+    end
+
+    @testset "tol bounds the largest change of any Tile, not of the first" begin
+        f = _stacked_with(2, _Last())
+        values = _busy(f.chip_power)
+        run(maxiter) = steady_state(
+            f.thermal, f.chip_power, 2e9, 1.0, values, 318.15; tol=1e-3, maxiter
+        )
+        r = run(1000)
+        @test r.status === :converged
+        @test maximum(abs, r.T - run(r.iterations - 1).T) < 1e-3
+        @test maximum(abs, run(r.iterations - 1).T - run(r.iterations - 2).T) >= 1e-3
+    end
+
+    @testset "a frequency and a voltage of 0, and one pass, are accepted" begin
+        @test steady_state(thermal, chip_power, 0.0, 1.0, busy, 318.15).status ===
+            :converged
+        @test steady_state(thermal, chip_power, 2e9, 0.0, busy, 318.15).status ===
+            :converged
+        r = steady_state(thermal, chip_power, 2e9, 1.2, busy, 318.15; maxiter=1)
+        @test (r.status, r.iterations) === (:max_iterations, 1)
+    end
+
+    @testset "a domain no Tile has, nothing in the aligned F, is held unread" begin
+        spare = _stacked(2; spare_clock=true)
+        F = align(spare.catalog, ClockDomain, (CLK=2e9,))
+        @test F[1] === nothing    # AUX, sorted first, which no block uses
+        values = _busy(spare.chip_power)
+        @test steady_state(spare.thermal, spare.chip_power, F, 1.0, values, 318.15) ==
+            steady_state(thermal, chip_power, 2e9, 1.0, busy, 318.15)
+    end
+
+    @testset "a finite leakage whose heat overflows is a runaway, its T finite" begin
+        f = _stacked_with(2, _Huge())
+        r = steady_state(f.thermal, f.chip_power, 2e9, 1.0, _busy(f.chip_power), 318.15)
+        @test r.status === :runaway
+        @test all(isfinite, r.T)
+    end
+
+    @testset "damped passes alternating in direction still converge" begin
+        f = _stacked_with(2, _Falling())
+        for relaxation in (0.3, 0.4, 0.5)
+            r = steady_state(
+                f.thermal, f.chip_power, 2e9, 1.0, _busy(f.chip_power), 223.15; relaxation
+            )
+            @test r.status === :converged
+        end
+    end
+
+    @testset "a NaN is an error where it first appears, never a runaway" begin
+        f = _stacked_with(2, _NaNStatic())
+        @test_throws "static Channel 1's power is NaN" steady_state(
+            f.thermal, f.chip_power, 2e9, 1.0, _busy(f.chip_power), 318.15
+        )
+        unknown = (fill(CMOSActivity(NaN, 0.0, 0.0), size(dynamic_map(chip_power), 2)),)
+        @test_throws "dynamic Channel 1's power is NaN" steady_state(
+            thermal, chip_power, 2e9, 1.0, unknown, 318.15
+        )
+    end
+
+    @testset "a call refused for its arguments writes nothing into chip_power" begin
+        fresh = _stacked(2)
+        static_voltage!(fresh.chip_power, [0.7])
+        p_before = copy(
+            dynamic_power!(fresh.chip_power, [0.7], [1e9], _busy(fresh.chip_power))
+        )
+        s_before = copy(static_power!(fresh.chip_power, fill(330.0, N)))
+        values = _busy(fresh.chip_power)
+        for refused in (
+            () ->
+                steady_state(fresh.thermal, fresh.chip_power, 2e9, 1.0, values, [1.0, 2.0]),
+            () -> steady_state(fresh.thermal, fresh.chip_power, 2e9, 1.0, values, NaN),
+            () -> steady_state(fresh.thermal, fresh.chip_power, 2e9, 1.0, (), 318.15),
+            () -> steady_state(fresh.thermal, fresh.chip_power, [-1.0], 1.0, 318.15),
+        )
+            @test_throws Exception refused()
+            @test fresh.chip_power.p == p_before
+            @test static_power!(fresh.chip_power, fill(330.0, N)) == s_before
+        end
     end
 
     @testset "refuses what it cannot use" begin
@@ -221,6 +335,31 @@ _busy(chip_power) = (fill(CMOSActivity(1e-9, 0.0, 0.0), size(dynamic_map(chip_po
         )
         @test_throws "`T_boundary` holds 2 temperatures" steady_state(
             thermal, chip_power, 2e9, 1.0, busy, [318.15, 318.15]
+        )
+        @test_throws "`T_boundary` holds 0 temperatures" steady_state(
+            thermal, chip_power, 2e9, 1.0, busy, Float64[]
+        )
+        @test_throws "`p_dynamic` holds 0 powers" steady_state(
+            thermal, chip_power, Float64[], 1.0, 318.15
+        )
+        for bad in (0.0, -10.0, NaN, Inf)
+            @test_throws "`T_boundary` must be finite and above 0 K" steady_state(
+                thermal, chip_power, 2e9, 1.0, busy, bad
+            )
+        end
+        for bad in (-1.0, NaN, Inf)
+            @test_throws "`p_dynamic` for dynamic Channel 1 must be finite" steady_state(
+                thermal, chip_power, [bad], 1.0, 318.15
+            )
+        end
+        @test_throws "`values` holds 2 vectors of Activity values" steady_state(
+            thermal, chip_power, 2e9, 1.0, (busy[1], busy[1]), 318.15
+        )
+        @test_throws "`values` holds 0 Activity values for model 1" steady_state(
+            thermal, chip_power, 2e9, 1.0, (CMOSActivity[],), 318.15
+        )
+        @test_throws "`values` for model 1 must be a vector of CMOSActivity" steady_state(
+            thermal, chip_power, 2e9, 1.0, ([1.0],), 318.15
         )
         # Two states joined to each other and to nothing else: their heat has nowhere to go.
         closed = ChipThermal(

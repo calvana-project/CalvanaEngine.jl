@@ -30,7 +30,7 @@ it by name.
 """
 module Simulation
 
-using LinearAlgebra: Diagonal, I, Symmetric, cholesky, eigen, mul!, transpose
+using LinearAlgebra: Diagonal, I, Symmetric, cholesky, dot, eigen, mul!, transpose
 using SparseArrays: SparseMatrixCSC, nnz, nonzeros, nzrange, rowvals, sparse
 using SHA: SHA
 using ..Description.Vocabulary: ClockDomain, VoltageDomain
@@ -39,7 +39,15 @@ using ..Compile.Catalog: Aligned
 using ..Thermal: ChipThermal
 import ..Thermal: steady_state
 using ..Power:
-    ChipPower, dynamic_map, dynamic_power!, static_map, static_power!, static_voltage!
+    ChipPower,
+    activity_type,
+    dynamic_channels,
+    dynamic_map,
+    dynamic_power!,
+    models,
+    static_map,
+    static_power!,
+    static_voltage!
 using ..Workload: ChipWorkload, activity_values, next_input!
 
 """

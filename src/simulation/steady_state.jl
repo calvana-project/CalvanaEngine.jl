@@ -17,8 +17,8 @@ The most passes [`steady_state`](@ref) runs where the caller gives no `maxiter`.
 const _STEADY_MAXITER = 1_000
 
 """
-    steady_state(thermal::ChipThermal, chip_power::ChipPower, F, V, values::Tuple, T_boundary;
-                 tol=1e-6, maxiter=1000, relaxation=1.0)
+    steady_state(thermal::ChipThermal, chip_power::ChipPower, F, V, values::Tuple,
+                 T_boundary; tol=1e-6, maxiter=1000, relaxation=1.0)
         -> @NamedTuple{T, static, status, iterations}
     steady_state(thermal::ChipThermal, chip_power::ChipPower, p_dynamic::AbstractVector, V,
                  T_boundary; tol=1e-6, maxiter=1000, relaxation=1.0)
@@ -43,10 +43,12 @@ in K, one number for all or one temperature each.
 The result is a `NamedTuple`:
 
 - **`status`**: `:converged`, where the largest change of any *Tile* in a pass fell below
-  `tol` K; `:runaway`, where a temperature or a static power became infinite, a chip that
-  heats without end at this power; `:oscillating` or `:max_iterations`, where `maxiter`
-  passes ended with the temperatures still moving, the last two passes in opposite
-  directions or not. Neither of the last two says whether a steady state exists.
+  `tol` K; `:runaway`, where a static power became infinite or the temperatures it caused
+  overflowed, a chip that heats without end at this power; `:oscillating` or
+  `:max_iterations`, where `maxiter` passes ended with the temperatures still moving,
+  `:oscillating` where the last two passes' changes, taken over every state, point in
+  opposite directions (their inner product is negative). Neither of the last two says
+  whether a steady state exists.
 - **`T`**: every *Tile*'s temperature, the states by *Tile* number then `T_boundary`, as a
   simulation takes it. **Only a `:converged` `T` is a steady state**; otherwise it holds the
   last pass's temperatures, where a runaway was heading.
@@ -55,29 +57,39 @@ The result is a `NamedTuple`:
 - **`iterations`**: the passes run.
 
 The iteration starts from the steady state of the dynamic power alone and, where a static
-power never falls as its *Tile* warms, climbs from there to the coolest steady state, the
-one a chip warming up reaches. Each pass costs one evaluation of the static power and one
-solve, with the factorization of the thermal model made once per call. `relaxation`, in
-`(0, 1]`, moves the temperatures that share of each pass's change, for a static power that
-falls as its *Tile* warms and makes the passes overshoot.
+power is never negative and never falls as its *Tile* warms, climbs from there to the
+coolest steady state, the one a chip warming up reaches. Each pass costs one evaluation of
+the static power and one solve, with the factorization of the thermal model made once per
+call. `relaxation`, in `(0, 1]`, moves the temperatures that share of each pass's change,
+for a static power that falls as its *Tile* warms and makes the passes overshoot.
 
 Note that near a runaway the passes' changes shrink slowly, and the error left at
 `:converged` can then be many times `tol`.
 
-!!! note "The call uses `chip_power`'s voltage and buffers"
-    It gives `chip_power` the voltages `V`, as
+!!! note "`chip_power` is left at the voltages `V`"
+    The call gives each static model the voltages `V`, as
     [`static_voltage!`](@ref CalvanaEngine.Power.static_voltage!) does, and overwrites the
-    power its evaluations return, as a simulation does at each call.
+    buffers `dynamic_power!` and
+    [`static_power!`](@ref CalvanaEngine.Power.static_power!) return. Afterwards,
+    `static_power!(chip_power, T)` computes at `V`, not at the voltages given before, until
+    `static_voltage!` is called again, and a vector either function returned before the
+    call holds this call's values. A [`simulate!`](@ref) that follows is unaffected: it
+    gives the voltages again at its start. A call refused by its arguments changes nothing;
+    one refused for its dynamic power has written that power's buffer.
 
 # Errors
 
 - Throws `ArgumentError` where `thermal` and `chip_power` were built for different chips,
-  where the chip has no *Boundary Tile*, and where `F` or `V` is a plain vector, or a vector
-  `align` returned for another chip or another kind of name.
-- Throws `DomainError` where a value in `F` or `V` is not finite and 0 or more, where `tol`
-  is not above 0, where `maxiter` is below 1, and where `relaxation` is outside `(0, 1]`.
-- Throws `DimensionMismatch` where `p_dynamic` does not hold one power per dynamic *Channel*,
-  or `T_boundary`, as a vector, one temperature per *Boundary Tile*.
+  where the chip has no *Boundary Tile*, where `F` or `V` is a plain vector, or a vector
+  `align` returned for another chip or another kind of name, and where a vector of `values`
+  holds another type than its model reads.
+- Throws `DomainError` where a value in `F`, `V` or `p_dynamic` is not finite and 0 or more,
+  where a temperature in `T_boundary` is not finite and above 0 K, where `tol` is not above
+  0, `maxiter` below 1 or `relaxation` outside `(0, 1]`, and where a model returns a power
+  that is `NaN`, the message naming its *Channel*.
+- Throws `DimensionMismatch` where `p_dynamic` does not hold one power per dynamic
+  *Channel*, `T_boundary`, as a vector, one temperature per *Boundary Tile*, or `values` one
+  vector per model, each as long as the model's dynamic *Channels*.
 
 # Examples
 ```jldoctest
@@ -123,7 +135,7 @@ julia> r = steady_state(thermal, chip_power, 2e9, 0.8, busy, 318.15);
 julia> r.status, round(maximum(r.T); digits=2), round(sum(r.static); digits=2)
 (:converged, 318.25, 3.22)
 
-julia> steady_state(thermal, chip_power, 2e9, 1.6, busy, 318.15).status   # leakage outruns cooling
+julia> steady_state(thermal, chip_power, 2e9, 1.6, busy, 318.15).status  # heats without end
 :runaway
 ```
 """
@@ -142,9 +154,13 @@ function steady_state(
     _check_iteration(tol, maxiter, relaxation)
     F_codes = _chip_domain_values(chip, ClockDomain, F, "F")
     V_codes = _chip_domain_values(chip, VoltageDomain, V, "V")
-    p_dynamic = copy(dynamic_power!(chip_power, V_codes, F_codes, values))
+    T_b = _boundary_temperatures(thermal, T_boundary)
+    _check_activity_values(chip_power, values)
+    # Every argument is checked above: nothing is written into `chip_power` before.
+    p_dynamic = dynamic_power!(chip_power, V_codes, F_codes, values)
+    _check_power(p_dynamic, "dynamic", "from its Activity values at the `F` and `V` given")
     return _steady_state(
-        thermal, chip_power, p_dynamic, V_codes, T_boundary, tol, maxiter, relaxation
+        thermal, chip_power, p_dynamic, V_codes, T_b, tol, maxiter, relaxation
     )
 end
 
@@ -161,8 +177,24 @@ function steady_state(
     chip = _same_chip(thermal, chip_power)
     _check_iteration(tol, maxiter, relaxation)
     V_codes = _chip_domain_values(chip, VoltageDomain, V, "V")
+    T_b = _boundary_temperatures(thermal, T_boundary)
+    channels = size(dynamic_map(chip_power), 2)
+    length(p_dynamic) == channels || throw(
+        DimensionMismatch(
+            "`p_dynamic` holds $(length(p_dynamic)) powers; the chip has $(channels) " *
+            "dynamic Channels, one power each",
+        ),
+    )
+    for (k, power) in enumerate(p_dynamic)
+        isfinite(power) && power >= 0 || throw(
+            DomainError(
+                power,
+                "`p_dynamic` for dynamic Channel $(k) must be finite and not negative",
+            ),
+        )
+    end
     return _steady_state(
-        thermal, chip_power, p_dynamic, V_codes, T_boundary, tol, maxiter, relaxation
+        thermal, chip_power, p_dynamic, V_codes, T_b, tol, maxiter, relaxation
     )
 end
 
@@ -241,38 +273,23 @@ function _check_domain_value(value, argument, code)
 end
 
 """
-    _steady_state(thermal, chip_power, p_dynamic, V, T_boundary, tol, maxiter, relaxation)
+    _steady_state(thermal, chip_power, p_dynamic, V, T_b, tol, maxiter, relaxation)
         -> @NamedTuple{T, static, status, iterations}
 
-Run [`steady_state`](@ref)'s iteration, `V` by code, after checking the lengths and the
-*Boundary Tiles*; the keywords are checked by the caller.
+Run [`steady_state`](@ref)'s iteration on arguments already checked, `V` by code and `T_b`
+one temperature per *Boundary Tile*.
 """
 function _steady_state(
     thermal::ChipThermal,
     chip_power::ChipPower,
     p_dynamic::AbstractVector{<:Real},
     V::Vector{Float64},
-    T_boundary,
+    T_b::Vector{Float64},
     tol::Real,
     maxiter::Integer,
     relaxation::Real,
 )
     n, N = size(thermal.B_power)
-    N > n || throw(
-        ArgumentError(
-            "the chip has no Boundary Tile: its heat has nowhere to go, so its temperatures " *
-            "have no steady state",
-        ),
-    )
-    channels = size(dynamic_map(chip_power), 2)
-    length(p_dynamic) == channels || throw(
-        DimensionMismatch(
-            "`p_dynamic` holds $(length(p_dynamic)) powers; the chip has $(channels) " *
-            "dynamic Channels, one power each",
-        ),
-    )
-    T_b = _boundary_temperatures(T_boundary, N - n)
-
     (; Γ, ΘB) = _symmetric_parts(thermal)
     L = _Cholesky(sparse(Γ))
     heat_power = ΘB[:, 1:N]
@@ -289,6 +306,7 @@ function _steady_state(
     status, iterations = :max_iterations, 0
     while iterations < maxiter
         s = static_power!(chip_power, T)
+        _check_power(s, "static", "at its Tile's temperature", chip_power, T)
         if any(isinf, s)
             status = :runaway
             break
@@ -296,6 +314,7 @@ function _steady_state(
         mul!(copyto!(rhs, held), heat_static, s, true, true)
         _solve!(x_next, L, rhs)
         iterations += 1
+        # Every power is finite here, so temperatures that are not come from an overflow.
         if !all(isfinite, x_next)
             status = :runaway
             break
@@ -310,7 +329,7 @@ function _steady_state(
     end
     # At the cap, two passes moving the temperatures in opposite directions are an
     # oscillation; one pass alone says nothing of a direction.
-    if status === :max_iterations && iterations >= 2 && _inner(step, last_step) < 0
+    if status === :max_iterations && iterations >= 2 && dot(step, last_step) < 0
         status = :oscillating
     end
     static = copy(static_power!(chip_power, T))
@@ -331,13 +350,37 @@ function _check_iteration(tol, maxiter, relaxation)
 end
 
 """
-    _boundary_temperatures(T_boundary, count::Int) -> Vector{Float64}
+    _boundary_temperatures(thermal::ChipThermal, T_boundary) -> Vector{Float64}
 
-Return `count` *Boundary Tile* temperatures from one number or a vector; throw
-`DimensionMismatch` where a vector does not hold `count`.
+Return one temperature per *Boundary Tile* of `thermal` from `T_boundary`, one number or
+a vector. Throw `ArgumentError` where the chip has no *Boundary Tile*, `DimensionMismatch`
+where a vector does not hold one per *Boundary Tile*, and `DomainError` for a temperature
+not finite and above 0 K.
 """
-_boundary_temperatures(T_boundary::Real, count::Int) = fill(Float64(T_boundary), count)
-function _boundary_temperatures(T_boundary::AbstractVector{<:Real}, count::Int)
+function _boundary_temperatures(thermal::ChipThermal, T_boundary)
+    n, N = size(thermal.B_power)
+    N > n || throw(
+        ArgumentError(
+            "the chip has no Boundary Tile: its heat has nowhere to go, so its temperatures " *
+            "have no steady state",
+        ),
+    )
+    T_b = _boundary_vector(T_boundary, N - n)
+    for t in T_b
+        isfinite(t) && t > 0 ||
+            throw(DomainError(t, "`T_boundary` must be finite and above 0 K, in K"))
+    end
+    return T_b
+end
+
+"""
+    _boundary_vector(T_boundary, count::Int) -> Vector{Float64}
+
+Return `count` temperatures from one number or a vector; throw `DimensionMismatch` where a
+vector does not hold `count`.
+"""
+_boundary_vector(T_boundary::Real, count::Int) = fill(Float64(T_boundary), count)
+function _boundary_vector(T_boundary::AbstractVector{<:Real}, count::Int)
     length(T_boundary) == count || throw(
         DimensionMismatch(
             "`T_boundary` holds $(length(T_boundary)) temperatures; the chip has $(count) " *
@@ -348,14 +391,66 @@ function _boundary_temperatures(T_boundary::AbstractVector{<:Real}, count::Int)
 end
 
 """
-    _inner(a, b) -> Float64
+    _check_activity_values(chip_power::ChipPower, values::Tuple) -> Nothing
 
-Return the sum of `a[i] * b[i]`, allocating nothing.
+Throw `DimensionMismatch` where `values` does not hold one vector per model of
+`chip_power`, each as long as the model's dynamic *Channels*, and `ArgumentError` where a
+vector's elements are not of the type the model reads.
 """
-function _inner(a, b)
-    total = 0.0
-    for i in eachindex(a, b)
-        total += a[i] * b[i]
+function _check_activity_values(chip_power::ChipPower, values::Tuple)
+    power_models = models(chip_power)
+    length(values) == length(power_models) || throw(
+        DimensionMismatch(
+            "`values` holds $(length(values)) vectors of Activity values; the chip's power " *
+            "has $(length(power_models)) models, and takes one vector for each",
+        ),
+    )
+    owner = dynamic_channels(chip_power).model
+    for (j, (model, given)) in enumerate(zip(power_models, values))
+        expected = activity_type(model.dynamic)
+        given isa AbstractVector{<:expected} || throw(
+            ArgumentError(
+                "`values` for model $(j) must be a vector of $(nameof(expected)); got a " *
+                "$(nameof(typeof(given)))",
+            ),
+        )
+        channels = count(==(j), owner)
+        length(given) == channels || throw(
+            DimensionMismatch(
+                "`values` holds $(length(given)) Activity values for model $(j); it has " *
+                "$(channels) dynamic Channels, one value each",
+            ),
+        )
     end
-    return total
+    return nothing
+end
+
+"""
+    _check_power(power, family::String, origin::String[, chip_power, T]) -> Nothing
+
+Throw `DomainError` where a *Channel*'s power in `power` is `NaN`, naming the *Channel* of
+`family`, `"dynamic"` or `"static"`, and `origin`; given `chip_power` and `T`, every
+*Tile*'s temperature, the message also gives the static *Channel*'s *Tile* temperature.
+"""
+function _check_power(power, family, origin, chip_power=nothing, T=nothing)
+    k = findfirst(isnan, power)
+    isnothing(k) && return nothing
+    at = isnothing(T) ? "" : " ($(T[_static_tile(chip_power, k)]) K)"
+    return throw(
+        DomainError(
+            power[k],
+            "$(family) Channel $(k)'s power is NaN, $(origin)$(at): its model returned " *
+            "no number",
+        ),
+    )
+end
+
+"""
+    _static_tile(chip_power::ChipPower, k::Int) -> Int
+
+Return the *Tile* static *Channel* `k` of `chip_power` reads its temperature from.
+"""
+function _static_tile(chip_power::ChipPower, k::Int)
+    map = static_map(chip_power)
+    return rowvals(map)[first(nzrange(map, k))]
 end
