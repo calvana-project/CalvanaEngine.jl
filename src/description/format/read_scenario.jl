@@ -16,19 +16,19 @@ Read the *Scenario* in the file at `path` into its plain form:
      workloads = [(workload = "/…/workloads/gemm.yaml", values = nothing, seed = nothing,
                    activities = [(name = :SM, sequence = :compute,
                                   settings = (at_end = :idle, idle = :SM_IDLE)), …]), …],
-     simulation = (dt = 0.0001, duration = 0.12, initial_temperature = 318.15,
-                   F = (CLK_CORE = 1.5e9,), V = nothing,
-                   discretization = (type = :zero_order_hold, parameters = (mask = true,)),
-                   coupling = nothing))
+     run = (dt = 0.0001, duration = 0.12, initial_temperature = 318.15,
+            F = (CLK_CORE = 1.5e9,), V = nothing,
+            discretization = (type = :zero_order_hold, parameters = (mask = true,)),
+            coupling = nothing))
 
 - **`settings`** holds the run's settings the scenario writes, and only those: `until` a word
   or a whole number, `record` a boolean, `seed` a whole number, `at_end` and `multiclock`
   words. A key written with no value counts as not written.
 - **Every path is resolved against the scenario's folder**, and names a file that exists;
   `values` is `nothing` where the scenario, or the item, writes none.
-- **`simulation`** holds the run's own settings, from its `simulation:` block, or is `nothing`
-  where the scenario writes none: `dt`, `duration` and `initial_temperature` as `Float64`s,
-  `duration` `nothing` where not written; `F` and `V` each a `NamedTuple` of `Float64`s by
+- **`run`** holds the run's own settings, from its `run:` block, or is `nothing` where the
+  scenario writes none: `dt`, `duration` and `initial_temperature` as `Float64`s, each
+  `nothing` where not written; `F` and `V` each a `NamedTuple` of `Float64`s by
   domain name, sorted, or `nothing`; `discretization` and `coupling` each its type as a
   `Symbol` with its parameters as written, a word read as a type with none, or `nothing`.
 - **`workloads:` is a list of items**, a lone item read as a list of one. An item's *Activities*
@@ -40,10 +40,9 @@ Read the *Scenario* in the file at `path` into its plain form:
 
 Throws `ArgumentError`, naming the scenario:
 
-- for a key the scenario, an item or the `simulation:` block does not take, or a setting an
-  *Activity* under `activities:` does not take, listing those it takes; for a scenario with no
-  `workloads:` or an item with no `workload:`; and for a `simulation:` block with no `dt:` or
-  no `initial_temperature:`;
+- for a key the scenario, an item or the `run:` block does not take, or a setting an
+  *Activity* under `activities:` does not take, listing those it takes; and for a scenario
+  with no `workloads:` or an item with no `workload:`;
 - for a path naming no file, giving the path as written and the path looked for;
 - for a value of the wrong kind, naming its key.
 
@@ -66,30 +65,26 @@ function load_scenario_document(path::AbstractString)
             _read_item(x, folder, "item $(i) of the `$(words.workloads):` of $(what)") for
             (i, x) in enumerate(list)
         ],
-        simulation=_read_simulation(document, what),
+        run=_read_run(document, what),
     )
 end
 
 """
-    _read_simulation(document::AbstractDict, what::AbstractString) -> NamedTuple, or nothing
+    _read_run(document::AbstractDict, what::AbstractString) -> NamedTuple, or nothing
 
-Return the plain form of the `simulation:` block of `document`, the scenario `what` names, as
+Return the plain form of the `run:` block of `document`, the scenario `what` names, as
 [`load_scenario_document`](@ref) describes it, or `nothing` where it writes none.
 """
-function _read_simulation(document::AbstractDict, what::AbstractString)
-    words = Grammar.SIMULATION
-    block = get(document, String(Grammar.SCENARIO.simulation), nothing)
+function _read_run(document::AbstractDict, what::AbstractString)
+    words = Grammar.RUN
+    block = get(document, String(Grammar.SCENARIO.run), nothing)
     block === nothing && return nothing
-    context = "the `$(Grammar.SCENARIO.simulation):` of $(what)"
+    context = "the `$(Grammar.SCENARIO.run):` of $(what)"
     entry = _as_mapping(block, context)
     _check_keys(entry, words, context, "key")
-    for role in (:dt, :initial_temperature)
-        get(entry, String(words[role]), nothing) === nothing && throw(
-            ArgumentError(
-                "$(context) has no `$(words[role]):`; a run cannot start without one"
-            ),
-        )
-    end
+    # A run needs `dt` and `initial_temperature`, but either may be given in code where the
+    # run is loaded, so their absence is refused there, after the code's settings are
+    # applied.
     number(role) = _number_field(entry, words[role], context)
     by_name(role) = _numbers_by_name(entry, words[role], context)
     kind(role) = _type_field(entry, words[role], context)
@@ -107,7 +102,8 @@ end
 """
     _number_field(entry::AbstractDict, key, context::AbstractString) -> Float64, or nothing
 
-Return the number `entry` writes under `key` as a `Float64`, or `nothing` where it writes none.
+Return the number `entry` writes under `key` as a `Float64`, or `nothing` where it writes
+none.
 """
 function _number_field(entry::AbstractDict, key, context::AbstractString)
     value = get(entry, String(key), nothing)
@@ -116,7 +112,8 @@ function _number_field(entry::AbstractDict, key, context::AbstractString)
 end
 
 """
-    _numbers_by_name(entry::AbstractDict, key, context::AbstractString) -> NamedTuple, or nothing
+    _numbers_by_name(entry::AbstractDict, key, context::AbstractString)
+        -> NamedTuple, or nothing
 
 Return the mapping `entry` writes under `key`, a number by name, as a `NamedTuple` of
 `Float64`s sorted by name, or `nothing` where it writes none. The names are read as written;
@@ -138,9 +135,10 @@ end
     _type_field(entry::AbstractDict, key, context::AbstractString) -> NamedTuple, or nothing
 
 Return what `entry` writes under `key` as `(type, parameters)`: a word as the type, with no
-parameters; a mapping as the type its [`Grammar.MODEL`](@ref CalvanaEngine.Description.Grammar.MODEL)`.type`
-key names, and its other keys as the parameters, plain and sorted by name. `nothing` where it
-writes none. Which types and parameters exist is checked where the run is built.
+parameters; a mapping as the type its
+[`Grammar.MODEL`](@ref CalvanaEngine.Description.Grammar.MODEL)`.type` key names, and its
+other keys as the parameters, plain and sorted by name. `nothing` where it writes none.
+Which types and parameters exist is checked where the run is built.
 """
 function _type_field(entry::AbstractDict, key, context::AbstractString)
     value = get(entry, String(key), nothing)

@@ -231,14 +231,15 @@ keywords:
 
 **`values:`** names the default value table.
 
-**`simulation:`** holds the simulation's own settings, which
-[`load_run`](@ref CalvanaEngine.load_run) builds a run at, each replaced by a keyword of the
-same name given to it; [`load_setup`](@ref) returns the block as it is written, unchecked:
+**`run:`** holds the run's own settings, which [`load_run`](@ref CalvanaEngine.load_run)
+builds a run at, each replaced by a keyword of the same name given to it;
+[`load_setup`](@ref) returns the block as read, its keys and the kinds of its values checked,
+as `run_settings`:
 
 | Key | Says | Left out |
 |---|---|---|
-| `dt` | the length of a *Step*, in s | refused: a run needs one |
-| `initial_temperature` | every *Tile*'s temperature at the start, in K, one number | refused: a run needs one |
+| `dt` | the length of a *Step*, in s | given to `load_run`, or refused: a run needs one |
+| `initial_temperature` | every *Tile*'s temperature at the start, in K, one number | given to `load_run`, or refused: a run needs one |
 | `duration` | how long a call runs when given no length, in s | every call is given its length |
 | `F`, `V` | the frequencies in Hz and the voltages in V, by domain name, `F: {CLK_CORE: 1.5e9}` | each domain at its nominal value |
 | `discretization` | the *Discretization*, a word (`auto`, `zero_order_hold`, `forward_euler`, `backward_euler`, `crank_nicolson`), or a mapping whose `type:` names it beside its parameters, `{type: zero_order_hold, mask: true}` | `auto` |

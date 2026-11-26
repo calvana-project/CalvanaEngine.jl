@@ -168,7 +168,8 @@ function build_run(
     T0 = _initial_temperature(initial_temperature, ntiles(chip))
     F0 = _domain_values(nominal(chip, ClockDomain), catalog, ClockDomain, F, "F")
     V0 = _domain_values(nominal(chip, VoltageDomain), catalog, VoltageDomain, V, "V")
-    # A duration is checked as a call would use it, so that a run never holds one it refuses.
+    # A duration is checked as a call would use it, so that a run never holds one a call
+    # refuses.
     isnothing(duration) || time_to_steps(duration, sim.discrete.dt)
     held = isnothing(duration) ? nothing : Float64(duration)
     reset!(sim.workload)
@@ -193,11 +194,11 @@ function build_run(
 end
 
 """
-    load_run(chip_file, floorplan_file, scenario_file; dt, duration, initial_temperature, F, V,
-             discretization, coupling, library, workloads, settings...) -> ChipRun
+    load_run(chip_file, floorplan_file, scenario_file; dt, duration, initial_temperature,
+             F, V, discretization, coupling, library, workloads, settings...) -> ChipRun
 
 Set up a [`ChipRun`](@ref) from its three files, as [`load_setup`](@ref) reads them, at the
-settings the scenario's `simulation:` block gives, each replaced by a keyword of the same name
+settings the scenario's `run:` block gives, each replaced by a keyword of the same name
 given here:
 
 - **`dt`**, a *Step*'s length, in s, and **`initial_temperature`**, every *Tile*'s at the
@@ -207,10 +208,10 @@ given here:
   its length.
 - **`F`** and **`V`**, the frequencies in Hz and the voltages in V by domain name, as
   `build_run` takes them; a domain neither names is at its nominal value.
-- **`discretization`** and **`coupling`**: in the file, a word naming one, or a mapping whose
-  `type:` names it beside its parameters (`{type: zero_order_hold, mask: true}`); here, the
-  value itself (`ZeroOrderHold(; mask=true)`). Left out, `AutoDiscretization()` and
-  `ExplicitCoupling()`.
+- **`discretization`** and **`coupling`**: in the file, a word naming one, or a mapping
+  whose `type:` names it beside its parameters (`{type: zero_order_hold, mask: true}`);
+  here, the value itself (`ZeroOrderHold(; mask=true)`). Left out, `AutoDiscretization()`
+  and `ExplicitCoupling()`.
 
 | In the file | The value |
 |---|---|
@@ -220,17 +221,19 @@ given here:
 | `explicit` | [`ExplicitCoupling`](@ref)`()` |
 | `theta` | [`ThetaCoupling`](@ref)`(theta; passes, tol)`, `theta` required |
 
-`library`, `workloads` and the other keywords are `load_setup`'s. A keyword given replaces the
-file's setting whole: `F=(CLK_CORE=2e9,)` leaves every other clock domain at its nominal
-value, not at the file's.
+`library`, `workloads` and the other keywords are `load_setup`'s. A keyword given replaces
+the file's setting whole: `F=(CLK_CORE=2e9,)` leaves every other clock domain at its
+nominal value, not at the file's.
 
 Each call loads the files again, so two runs it returns share nothing.
 
 # Errors
 
-Throws `ArgumentError` where no `dt` or no `initial_temperature` is given, by the file or here;
-where the file's `discretization` or `coupling` names one the engine does not ship, or gives
-it a parameter it does not take; and what `load_setup` and `build_run` throw.
+- Throws `ArgumentError` where no `dt` or no `initial_temperature` is given, by the file or
+  here; where the file's `discretization` or `coupling` names one the engine does not ship,
+  or gives it a parameter it does not take; and what `load_setup` and `build_run` throw.
+- Throws `TypeError` where `discretization` or `coupling` given here is not a value of its
+  kind, such as a word.
 
 # Examples
 ```jldoctest
@@ -240,7 +243,7 @@ julia> study = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_st
 
 julia> files = joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]);
 
-julia> run = load_run(files...);   # the scenario's simulation: block
+julia> run = load_run(files...);   # the scenario's run: block
 
 julia> run.duration, run.simulator.discrete.dt
 (0.12, 0.0001)
@@ -263,8 +266,8 @@ function load_run(
     initial_temperature=nothing,
     F=nothing,
     V=nothing,
-    discretization=nothing,
-    coupling=nothing,
+    discretization::Union{Nothing,AbstractDiscretization}=nothing,
+    coupling::Union{Nothing,AbstractCoupling}=nothing,
     library::AbstractDict{Symbol,<:PowerModel}=Dict{Symbol,PowerModel}(),
     workloads::AbstractVector{<:Pair}=Pair[],
     settings...,
@@ -272,7 +275,7 @@ function load_run(
     setup = load_setup(
         chip_file, floorplan_file, scenario_file; library, workloads, settings...
     )
-    file = something(setup.simulation, (;))
+    file = something(setup.run_settings, (;))
     what = "the scenario `$(scenario_file)`"
     # A keyword given replaces the file's setting whole; one not given takes the file's.
     given(key, value) = isnothing(value) ? get(file, key, nothing) : value
@@ -281,8 +284,9 @@ function load_run(
     for (name, value) in (("dt", dt), ("initial_temperature", initial_temperature))
         isnothing(value) && throw(
             ArgumentError(
-                "no `$(name)` for the run: give `$(name)=`, or write `$(name):` under the " *
-                "`simulation:` of $(what)",
+                "no `$(name)` for the run: give `$(name)=`, or write `$(name):` under " *
+                "the " *
+                "`run:` of $(what)",
             ),
         )
     end
@@ -305,7 +309,7 @@ end
 """
     _DISCRETIZATIONS
 
-The *Discretizations* a scenario's `simulation:` block can name, by the word it writes.
+The *Discretizations* a scenario's `run:` block can name, by the word it writes.
 """
 const _DISCRETIZATIONS = (
     auto=AutoDiscretization,
@@ -318,7 +322,7 @@ const _DISCRETIZATIONS = (
 """
     _COUPLINGS
 
-The *Couplings* a scenario's `simulation:` block can name, by the word it writes.
+The *Couplings* a scenario's `run:` block can name, by the word it writes.
 """
 const _COUPLINGS = (explicit=ExplicitCoupling, theta=ThetaCoupling)
 
@@ -362,8 +366,9 @@ end
 """
     _parameter_names(T::Type) -> Tuple
 
-Return the parameters a scenario may give the *Discretization* or *Coupling* `T`: its fields,
-which its keyword constructor takes, but for `ThetaCoupling`, whose `θ` a file writes `theta`.
+Return the parameters a scenario may give the *Discretization* or *Coupling* `T`: its
+fields, which its keyword constructor takes, but for `ThetaCoupling`, whose `θ` a file
+writes `theta`.
 """
 _parameter_names(T::Type) = fieldnames(T)
 _parameter_names(::Type{ThetaCoupling}) = (:theta, :passes, :tol)
@@ -381,10 +386,10 @@ function _built(::Type{ThetaCoupling}, parameters::NamedTuple, family, what)
             "the static power is taken",
         ),
     )
-    (; theta) = parameters
-    return ThetaCoupling(
-        theta; passes=get(parameters, :passes, 1), tol=get(parameters, :tol, 0.0)
-    )
+    # The other parameters go on as keywords, only those the file gives, so that a default
+    # stays `ThetaCoupling`'s own.
+    others = Base.structdiff(parameters, NamedTuple{(:theta,)})
+    return ThetaCoupling(parameters.theta; others...)
 end
 
 """
@@ -434,7 +439,7 @@ function simulate!(
         isnothing(run.duration) && throw(
             ArgumentError(
                 "the call is given no length and the run has no `duration`: give a " *
-                "duration, `steps=`, or a `duration:` under the scenario's `simulation:`",
+                "duration, `steps=`, or a `duration:` under the scenario's `run:`",
             ),
         )
         steps = time_to_steps(run.duration, run.simulator.discrete.dt)

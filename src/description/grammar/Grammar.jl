@@ -31,7 +31,7 @@ holding YAML `String` keys converts at its own boundary, for example with
 | [`MODEL`](@ref) | a model's entry in a document, beyond its type's parameters |
 | [`SCENARIO`](@ref) | a *Scenario*'s top level |
 | [`SCENARIO_ITEM`](@ref) | an item of its `workloads:` |
-| [`SIMULATION`](@ref) | its `simulation:` block, the run's own settings |
+| [`RUN`](@ref) | its `run:` block, the run's own settings |
 | [`STREAM`](@ref) | the settings of an *Activity* under an item's `activities:`, those of its *Stream* |
 | [`WORKLOAD_DOCUMENT`](@ref) | a *Workload file* |
 | [`VALUE_TABLE`](@ref) | a *Value table*'s file |
@@ -58,7 +58,7 @@ public FLOORPLAN_DOCUMENT, FLOORPLAN_VOCABULARY, LAYER, COUPLING, SITE, PLACEMEN
 public POWER_MODEL_DOCUMENT, MODEL
 
 # --- the scenario and its files ---------------------------------------------------------
-public SCENARIO, SCENARIO_ITEM, SIMULATION, STREAM, WORKLOAD_DOCUMENT, VALUE_TABLE, SAMPLE
+public SCENARIO, SCENARIO_ITEM, RUN, STREAM, WORKLOAD_DOCUMENT, VALUE_TABLE, SAMPLE
 public DATA_COLUMN, LABEL_COLUMNS
 
 # --- reserved words ---------------------------------------------------------------------
@@ -270,7 +270,7 @@ const MODEL = (type=:type,)
 
 The top-level keys of a *Scenario*, by role: the run's settings, which are keywords of the
 workload stage, then the default value table, the workloads that run, and the block of the
-simulation's own settings.
+run's own settings.
 """
 const SCENARIO = (
     until=:until,
@@ -280,18 +280,18 @@ const SCENARIO = (
     multiclock=:multiclock,
     values=:values,
     workloads=:workloads,
-    simulation=:simulation,
+    run=:run,
 )
 
 """
-    SIMULATION
+    RUN
 
-The keys of a *Scenario*'s `simulation:` block, by role: the length of a *Step*, how long a
-call runs when given no length, the starting temperature, the frequencies and the voltages by
+The keys of a *Scenario*'s `run:` block, by role: the length of a *Step*, how long a call
+runs when given no length, the starting temperature, the frequencies and the voltages by
 name, the *Discretization* and the *Coupling*, each of these two a word or a mapping whose
 [`MODEL`](@ref)`.type` names it.
 """
-const SIMULATION = (
+const RUN = (
     dt=:dt,
     duration=:duration,
     initial_temperature=:initial_temperature,

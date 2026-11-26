@@ -35,7 +35,7 @@ const DISTRIBUTIONS = (shaped_gaussian=ShapedGaussian,)
 
 """
     load_scenario(path::AbstractString, catalog::CompiledCatalog, models::AbstractVector)
-        -> @NamedTuple{workloads::Vector{Pair}, settings::NamedTuple, simulation}
+        -> @NamedTuple{workloads::Vector{Pair}, settings::NamedTuple, run_settings}
 
 Read the *Scenario* in the file at `path`, and the files it names, and return its workloads
 built for the chip of `catalog`, each paired with its *Streams* by *Activity* name, and the
@@ -59,9 +59,9 @@ by hand do, and a workload built in code may be added to its list first.
   CalvanaEngine.Power.RooflineActivity) value takes the row's knee, its label's or its
   fields' alike, as a roofline's kernels set theirs.
 - **`settings`** holds the run's settings the scenario gives, to splat into `build_workload`.
-- **`simulation`** holds the scenario's `simulation:` block as its reader returns it, plain and
-  unchecked, or `nothing`: the settings of the simulation itself, which a run is built from
-  (see [`load_run`](@ref CalvanaEngine.load_run)).
+- **`run_settings`** holds the scenario's `run:` block as its reader returns it, plain, or
+  `nothing`: the settings of the run itself, which [`load_run`](@ref CalvanaEngine.load_run)
+  builds a run at.
 
 Warns, and goes on without it, of an item naming no *Activity*; of an *Activity* the chip
 does not declare; of an item whose *Activities* drive no dynamic power, whose type
@@ -189,7 +189,7 @@ function load_scenario(
         built = _built_workload(item.workload, T, table, item.seed, context)
         push!(workloads, built.workload => _paired(activities, built, table, T, context))
     end
-    return (workloads=workloads, settings=document.settings, simulation=document.simulation)
+    return (workloads=workloads, settings=document.settings, run_settings=document.run)
 end
 
 """

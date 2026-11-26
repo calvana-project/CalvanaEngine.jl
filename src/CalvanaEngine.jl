@@ -35,8 +35,8 @@ with, and a few of their own:
   `load_setup` returns: *Simulations* in turn, checked, by name and by duration;
 - **`compile_chip`**, which turns the two documents into numbers, and, for what the stages take
   by code, **`align_power_models`** and **`resolve_workload_streams`**;
-- **`simulate!`**, which runs a run's next *Simulation*, and the base layer's, in
-  [`Simulation`](@ref CalvanaEngine.Simulation);
+- **`simulate!`**, one function for both layers: a [`ChipRun`](@ref)'s next *Simulation*,
+  and the base layer's, in [`Simulation`](@ref CalvanaEngine.Simulation);
 - **`ChipDescription`**, **`ChipTree`** and **`power_model_library`**, the engine's own power
   models.
 

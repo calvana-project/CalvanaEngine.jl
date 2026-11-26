@@ -52,7 +52,7 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
             isempty(item.activities[1].settings)
     end
 
-    @testset "the simulation: block, read into plain values, or nothing where unwritten" begin
+    @testset "the run: block, read into plain values, or nothing where unwritten" begin
         workloads = "workloads:\n  - workload: ../w/g.yaml\n    activities: {SM: {sequence: compute}}\n"
         files = ("w/g.yaml" => _GEMM, "w/data/g.csv" => _KERNELS)
         read(text) = load_scenario_document(
@@ -62,10 +62,10 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
                 "s.yaml",
             ),
         )
-        @test read("").simulation === nothing
-        @test read("simulation:\n").simulation === nothing   # written with no value
+        @test read("").run === nothing
+        @test read("run:\n").run === nothing   # written with no value
         full = read("""
-            simulation:
+            run:
               dt: 1.0e-4
               duration: 1
               initial_temperature: 318.15
@@ -73,7 +73,7 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
               V: {VDD: 0.8}
               discretization: {type: zero_order_hold, mask: true, rtol: 1.0e-6}
               coupling: explicit
-            """).simulation
+            """).run
         @test full == (
             dt=1e-4,
             duration=1.0,
@@ -84,25 +84,26 @@ const _KERNELS = "ops,bytes,compute,memory\n# one kernel\n2.0e9,1.0e8,FMA,READ\n
             coupling=(type=:explicit, parameters=(;)),
         )
         @test full.duration isa Float64 && full.F.CLK_B isa Float64
-        least = read("simulation: {dt: 1.0e-4, initial_temperature: 300}\n").simulation
+        least = read("run: {dt: 1.0e-4, initial_temperature: 300}\n").run
         @test least.duration === least.F === least.V === nothing
         @test least.discretization === least.coupling === nothing
-        @test_throws "has no `dt:`" read("simulation: {initial_temperature: 300}\n")
-        @test_throws "has no `initial_temperature:`" read("simulation: {dt: 1.0e-4}\n")
+        # dt and initial_temperature may be given in code where the run is loaded
+        @test read("run: {duration: 1}\n").run.dt === nothing
+        @test read("run: {duration: 1}\n").run.initial_temperature === nothing
         @test_throws "1 unknown key: `step`; the keys are `dt`" read(
-            "simulation: {dt: 1.0e-4, initial_temperature: 300, step: 1}\n"
+            "run: {dt: 1.0e-4, initial_temperature: 300, step: 1}\n"
         )
-        @test_throws "the `dt:` of the `simulation:`" read(
-            "simulation: {dt: fast, initial_temperature: 300}\n"
+        @test_throws "the `dt:` of the `run:`" read(
+            "run: {dt: fast, initial_temperature: 300}\n"
         )
         @test_throws "the `CLK:` of the `F:`" read(
-            "simulation: {dt: 1.0e-4, initial_temperature: 300, F: {CLK: true}}\n"
+            "run: {dt: 1.0e-4, initial_temperature: 300, F: {CLK: true}}\n"
         )
-        @test_throws "the `F:` of the `simulation:`" read(
-            "simulation: {dt: 1.0e-4, initial_temperature: 300, F: 2.0e9}\n"
+        @test_throws "the `F:` of the `run:`" read(
+            "run: {dt: 1.0e-4, initial_temperature: 300, F: 2.0e9}\n"
         )
         @test_throws "has no `type:`" read(
-            "simulation: {dt: 1.0e-4, initial_temperature: 300, coupling: {theta: 0.5}}\n"
+            "run: {dt: 1.0e-4, initial_temperature: 300, coupling: {theta: 0.5}}\n"
         )
     end
 

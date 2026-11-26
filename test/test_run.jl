@@ -5,7 +5,7 @@ using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
 using CalvanaEngine.Catalog: align, align_power_models
 using CalvanaEngine.Compile: compile_chip, ntiles
-using CalvanaEngine.Power: CMOSActivity
+using CalvanaEngine.Power: CMOSActivity, NoDynamic, NoStatic, PowerModel
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using CalvanaEngine.Workload: TraceData, history, reset!
 using CalvanaEngine: ChipRun, build_run, load_run, records
@@ -475,7 +475,7 @@ end
         end
     end
 
-    @testset "load_run: the scenario's simulation: block, a keyword replacing a setting whole" begin
+    @testset "load_run: the scenario's run: block, a keyword replacing a setting whole" begin
         study = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study")
         files = joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"])
         run = load_run(files...)
@@ -511,10 +511,7 @@ end
         scenario = joinpath(study, "s", "scenarios", "burst.yaml")
         text = read(scenario, String)
         with(block) = begin
-            write(
-                scenario,
-                replace(text, r"simulation:.*?\n(  .*\n)+" => "simulation:\n" * block),
-            )
+            write(scenario, replace(text, r"run:.*?\n(  .*\n)+" => "run:\n" * block))
             load_run(
                 joinpath.(
                     study, "s", ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]
@@ -553,7 +550,7 @@ end
         )
         @test_throws "is `theta` with no `theta:`" with(start * "  coupling: theta\n")
         @test_throws "no `dt` for the run: give `dt=`, or write `dt:`" begin
-            write(scenario, replace(text, r"simulation:.*?\n(  .*\n)+" => ""))
+            write(scenario, replace(text, r"run:.*?\n(  .*\n)+" => ""))
             load_run(
                 joinpath.(
                     study, "s", ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]
@@ -566,6 +563,74 @@ end
             )...;
             dt=1e-4,
         )
+    end
+
+    @testset "load_run: a keyword fills a setting the file leaves out, and wins over one it gives" begin
+        study = mktempdir()
+        source = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study")
+        cp(source, joinpath(study, "s"))
+        scenario = joinpath(study, "s", "scenarios", "burst.yaml")
+        files = joinpath.(
+            study, "s", ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]
+        )
+        text = read(scenario, String)
+        written(block) =
+            write(scenario, replace(text, r"run:.*?\n(  .*\n)+" => "run:\n" * block))
+        written("  duration: 0.01\n")   # no dt, no initial_temperature
+        filled = load_run(files...; dt=1e-4, initial_temperature=300.0)
+        @test filled.simulator.discrete.dt === 1e-4 && all(==(300.0), filled.T)
+        @test filled.duration === 0.01
+        @test_throws "no `initial_temperature` for the run: give `initial_temperature=`, or write" load_run(
+            files...; dt=1e-4
+        )
+        written(
+            "  dt: 1.0e-4\n  initial_temperature: 318.15\n  duration: 0.01\n" *
+            "  F: {CLK_CORE: 2.0e9}\n  V: {VDD_CORE: 0.9}\n" *
+            "  discretization: crank_nicolson\n" *
+            "  coupling: {type: theta, theta: 0.5, tol: 1.0e-6}\n",
+        )
+        file = load_run(files...)
+        @test file.F == [2e9, 1e9] && file.V == [0.9, 0.75] && file.duration === 0.01
+        @test file.simulator.discrete.method === CrankNicolson()
+        @test file.simulator.coupling == ThetaCoupling(0.5; tol=1e-6)   # passes: its default
+        code = load_run(
+            files...;
+            F=(CLK_MEM=5e8,),
+            V=(VDD_MEM=0.7,),
+            duration=0.02,
+            discretization=BackwardEuler(),
+            coupling=ExplicitCoupling(),
+        )
+        # Each keyword replaces the file's setting whole: the file's other domain is nominal.
+        @test code.F == [1.5e9, 5e8] && code.V == [0.8, 0.7] && code.duration === 0.02
+        @test code.simulator.discrete.method === BackwardEuler()
+        @test code.simulator.coupling === ExplicitCoupling()
+        written(
+            "  dt: 1.0e-4\n  initial_temperature: 318.15\n  discretization: {type: auto, dense_states: 0}\n",
+        )
+        @test !(load_run(files...).simulator.discrete.method isa ZeroOrderHold)   # sparse past 0
+        written("  dt: 1.0e-4\n  initial_temperature: 318.15\n  discretization: auto\n")
+        @test load_run(files...).simulator.discrete.method === ZeroOrderHold(; mask=true)
+        # load_setup's own keywords reach it
+        @test simulate!(load_run(files...; duration=1.0, until=:first)).steps <
+            simulate!(load_run(files...; duration=1.0)).steps
+        quiet = Dict(:gpu_7nm => PowerModel(NoDynamic(), NoStatic()))
+        silent = load_run(files...; library=quiet)
+        simulate!(silent; steps=10)
+        @test all(iszero, dynamic_power_per_event(silent))
+        @test_throws TypeError load_run(files...; discretization=:zero_order_hold)
+        @test_throws TypeError load_run(files...; coupling="explicit")
+    end
+
+    @testset "a refused build_run leaves the setup's workload where it was" begin
+        setup = _run_setup()
+        run = build_run(setup, 1e-4; initial_temperature=318.15, F=(LITTLE=1e9,))
+        simulate!(run; steps=3)
+        @test setup.wl_manager.now == 3
+        @test_throws DomainError build_run(
+            setup, 1e-4; initial_temperature=318.15, F=(LITTLE=1e9,), duration=-1.0
+        )
+        @test setup.wl_manager.now == 3
     end
 
     @testset "show" begin
