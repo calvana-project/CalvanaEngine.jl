@@ -25,7 +25,9 @@
 # both change the machine code. It needs the processor's counters, which Linux exposes through
 # perf and most virtual machines do not, so this runs by hand, not in CI:
 #
-#     julia --project=benchmark benchmark/instructions.jl [--explain]
+#     julia --project=benchmark benchmark/instructions.jl [--explain] [group ...]
+#
+# Given group names (`power`, `simulation`, …), only those groups' cases are counted.
 #
 # Run it once on each version, checking the other version out between the two runs. On a
 # version older than this file, copy it and `benchmarks.jl` in first.
@@ -87,6 +89,7 @@ The bytes `call()` allocates, after one warm-up call.
 allocations(call) = (call(); @allocated call())
 
 const EXPLAIN = "--explain" in ARGS
+const GROUPS = filter(!startswith("--"), ARGS)
 
 println(
     rpad("case", 54),
@@ -114,6 +117,7 @@ println(
 #
 #     least = minimum(instructions(call, n) for _ in 1:3)
 for (; group, name, call) in CASES
+    isempty(GROUPS) || group in GROUPS || continue
     n = last(counts(call, COUNTED, 2)) < 1e6 ? 10_000 : 1
     cycles, instructions = Inf, Inf
     for _ in 1:3

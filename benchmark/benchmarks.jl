@@ -26,6 +26,8 @@ using CalvanaEngine.Power:
     power_model_library,
     static_power!,
     static_voltage!
+using CalvanaEngine.Simulation: SimulationRecord, build_simulator, discretize, simulate!
+using CalvanaEngine.Thermal: build_thermal
 using CalvanaEngine.Vocabulary: PowerModelType
 using CalvanaEngine.Workload:
     SampleLibrary, ShapedGaussian, TraceData, next_input!, build_workload
@@ -164,6 +166,21 @@ function phased_workload(on; labelled=false)
 end
 
 """
+    simulation(on, steps; dt=1e-4) -> NamedTuple
+
+A simulation of the chip `on`, as `power_chip` returns it, set up for calls of `steps`
+*Steps* of `dt`: its thermal model discretized by the default method, its workload steady,
+so that a call is one *Event* and its cost divided by `steps` is a *Step*'s, a record with
+room for the call, reused by each, and a temperature per *Tile*: `(; sim, record, T, F, V)`.
+"""
+function simulation(on, steps; dt=1e-4)
+    wl_manager = steady_workload(on)
+    discrete = discretize(build_thermal(on.chip), on.chip_power, dt)
+    sim = build_simulator(discrete, on.chip_power, wl_manager)
+    return (; sim, record=SimulationRecord(sim, steps), T=copy(on.T), on.F, on.V)
+end
+
+"""
     stochastic_workload(on) -> ChipWorkload
 
 The workloads of the *Streams* of the chip `on`, as `power_chip` returns it: one stochastic
@@ -247,6 +264,13 @@ const CASES = [
         name="dynamic_power!, 64 tiles, nominal",
         call=let (chip_power, V, F, values, T) = POWER_NOMINAL
             () -> dynamic_power!(chip_power, V, F, values)
+        end,
+    ),
+    (
+        group="simulation",
+        name="simulate!, 1,000 steps, 64 tiles, nominal",
+        call=let (; sim, record, T, F, V) = simulation(power_chip(4), 1_000)
+            () -> simulate!(record, T, sim, F, V, 1_000)
         end,
     ),
     (
