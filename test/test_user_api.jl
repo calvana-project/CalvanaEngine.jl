@@ -140,9 +140,11 @@ end
             :chip_power,
             :wl_manager,
             :settings,
+            :simulation,
         )
         @test collect(setup.models) == collect(models)
         @test setup.settings == scenario.settings == (until=:first, seed=3)
+        @test setup.simulation === scenario.simulation === nothing   # no simulation: block
         @test _run(setup.wl_manager, setup.chip_power) == _run(wl_manager, chip_power)
         @test isequal(history(setup.wl_manager), history(wl_manager))
     end

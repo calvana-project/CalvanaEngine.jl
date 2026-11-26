@@ -27,13 +27,16 @@ the [`ChipTree`](@ref) and the *Stack*; the *Floorplan* is read with
 with, and a few of their own:
 
 - **`load_*`** read a document or a run's files: `load_config`, `load_floorplan`,
-  `load_power_models`, `load_scenario`, and `load_setup`, which reads the three files of a run
-  and sets it up with the calls below;
+  `load_power_models`, `load_scenario`, `load_setup`, which reads the three files of a run
+  and sets it up with the calls below, and `load_run`, which builds a [`ChipRun`](@ref) from
+  them at the settings the scenario gives;
 - **`build_*`** set up what a run steps, from a compiled chip: `build_power`, `build_workload`
   and `build_thermal`; and `build_run`, which sets up a [`ChipRun`](@ref) from what
   `load_setup` returns: *Simulations* in turn, checked, by name and by duration;
 - **`compile_chip`**, which turns the two documents into numbers, and, for what the stages take
   by code, **`align_power_models`** and **`resolve_workload_streams`**;
+- **`simulate!`**, which runs a run's next *Simulation*, and the base layer's, in
+  [`Simulation`](@ref CalvanaEngine.Simulation);
 - **`ChipDescription`**, **`ChipTree`** and **`power_model_library`**, the engine's own power
   models.
 
@@ -100,9 +103,14 @@ using .Simulation:
     AbstractCoupling,
     AbstractDiscretization,
     AutoDiscretization,
+    BackwardEuler,
     ChipSimulator,
+    CrankNicolson,
     ExplicitCoupling,
+    ForwardEuler,
     SimulationRecord,
+    ThetaCoupling,
+    ZeroOrderHold,
     build_simulator,
     discretize,
     time_to_steps
@@ -138,7 +146,7 @@ export align_power_models, compile_chip, resolve_workload_streams
 export build_power, build_thermal, build_workload
 
 # --- a run, checked -----------------------------------------------------------------------
-export build_run
+export build_run, load_run, simulate!
 
 # --- the models the engine ships ---------------------------------------------------------
 export power_model_library

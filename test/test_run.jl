@@ -8,12 +8,16 @@ using CalvanaEngine.Compile: compile_chip, ntiles
 using CalvanaEngine.Power: CMOSActivity
 using CalvanaEngine.Vocabulary: ClockDomain, PowerModelType, VoltageDomain
 using CalvanaEngine.Workload: TraceData, history, reset!
-using CalvanaEngine: ChipRun, build_run, records
+using CalvanaEngine: ChipRun, build_run, load_run, records
 using CalvanaEngine: _check_used
 using CalvanaEngine.Simulation:
+    BackwardEuler,
     CrankNicolson,
+    ExplicitCoupling,
+    ForwardEuler,
     SimulationRecord,
     ThetaCoupling,
+    ZeroOrderHold,
     build_simulator,
     discretize,
     dynamic_power_per_event,
@@ -248,7 +252,9 @@ end
         @test_throws DomainError simulate!(run, 1e30)
         @test_throws DomainError simulate!(run; steps=-1)
         @test_throws MethodError simulate!(run, 0.001; steps=10)
-        @test_throws UndefKeywordError simulate!(run)
+        @test_throws "the call is given no length and the run has no `duration`" simulate!(
+            run
+        )
         @test length(records(run)) == 4
     end
 
@@ -446,6 +452,120 @@ end
         library = power_model_library()
         @test align_power_models(catalog, (default=library[:default],)) ==
             align_power_models(catalog, library)
+    end
+
+    @testset "a run's duration: what a call given no length runs, kept by reset!" begin
+        timed(duration) = build_run(
+            _run_setup(), 1e-4; initial_temperature=318.15, F=(LITTLE=1e9,), duration
+        )
+        run = timed(0.00024)
+        @test run.duration === 0.00024
+        @test simulate!(run).steps == 3     # 2.4 Steps of 0.1 ms
+        reset!(run)
+        @test run.duration === 0.00024 && simulate!(run).steps == 3
+        @test simulate!(run; steps=2).steps == 2 && simulate!(run, 0.0001).steps == 1
+        none = _run().run
+        @test none.duration === nothing
+        @test_throws "the call is given no length and the run has no `duration`" simulate!(
+            none
+        )
+        @test isempty(records(none))
+        for bad in (-1.0, Inf, NaN)
+            @test_throws DomainError timed(bad)
+        end
+    end
+
+    @testset "load_run: the scenario's simulation: block, a keyword replacing a setting whole" begin
+        study = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study")
+        files = joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"])
+        run = load_run(files...)
+        @test run.duration === 0.12 && run.simulator.discrete.dt === 1e-4
+        @test all(==(318.15), run.T)
+        @test run.F == [1.5e9, 1.0e9] && run.V == [0.8, 0.75]   # nominal: the file gives none
+        @test run.simulator.discrete.method isa ZeroOrderHold   # auto, at five states
+        @test run.simulator.coupling === ExplicitCoupling()
+        @test simulate!(run).steps == 1200
+        other = load_run(
+            files...;
+            dt=1e-3,
+            duration=nothing,
+            initial_temperature=[fill(320.0, 5); 300.0],
+            F=(CLK_CORE=2e9,),
+            discretization=CrankNicolson(),
+            coupling=ThetaCoupling(0.5),
+        )
+        @test other.simulator.discrete.dt === 1e-3 && other.duration === 0.12   # nothing: the file's
+        @test other.T == [fill(320.0, 5); 300.0]
+        @test other.F == [2e9, 1.0e9]
+        @test other.simulator.discrete.method === CrankNicolson()
+        @test other.simulator.coupling == ThetaCoupling(0.5)
+        # Each call loads its own: the second run did not rewind or advance the first's.
+        @test run.simulator.workload !== other.simulator.workload
+        @test run.simulator.chip_power !== other.simulator.chip_power
+    end
+
+    @testset "load_run reads the discretization and the coupling a file names" begin
+        study = mktempdir()
+        source = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study")
+        cp(source, joinpath(study, "s"))
+        scenario = joinpath(study, "s", "scenarios", "burst.yaml")
+        text = read(scenario, String)
+        with(block) = begin
+            write(
+                scenario,
+                replace(text, r"simulation:.*?\n(  .*\n)+" => "simulation:\n" * block),
+            )
+            load_run(
+                joinpath.(
+                    study, "s", ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]
+                )...,
+            )
+        end
+        start = "  dt: 1.0e-4\n  initial_temperature: 318.15\n"
+        run = with(
+            start *
+            "  discretization: {type: zero_order_hold, mask: true, rtol: 1.0e-6}\n" *
+            "  coupling: {type: theta, theta: 0.5, passes: 2}\n" *
+            "  V: {VDD_CORE: 0.9}\n",
+        )
+        @test run.simulator.discrete.method === ZeroOrderHold(; mask=true, rtol=1e-6)
+        @test run.simulator.coupling == ThetaCoupling(0.5; passes=2)
+        @test run.V == [0.9, 0.75] && run.duration === nothing
+        for (word, method) in (
+            "auto" => ZeroOrderHold,   # what auto chooses at five states
+            "forward_euler" => ForwardEuler,
+            "backward_euler" => BackwardEuler,
+            "crank_nicolson" => CrankNicolson,
+        )
+            @test with(start * "  discretization: $(word)\n").simulator.discrete.method isa
+                method
+        end
+        @test with(start * "  coupling: explicit\n").simulator.coupling ===
+            ExplicitCoupling()
+        @test_throws "is `runge_kutta`, which the engine does not ship; it ships `auto`" with(
+            start * "  discretization: runge_kutta\n"
+        )
+        @test_throws "gives `zero_order_hold` `masked`, which it does not take; it takes `mask`" with(
+            start * "  discretization: {type: zero_order_hold, masked: true}\n"
+        )
+        @test_throws "gives `explicit` `theta`, which it does not take; it takes none" with(
+            start * "  coupling: {type: explicit, theta: 0.5}\n"
+        )
+        @test_throws "is `theta` with no `theta:`" with(start * "  coupling: theta\n")
+        @test_throws "no `dt` for the run: give `dt=`, or write `dt:`" begin
+            write(scenario, replace(text, r"simulation:.*?\n(  .*\n)+" => ""))
+            load_run(
+                joinpath.(
+                    study, "s", ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]
+                )...,
+            )
+        end
+        @test_throws "no `initial_temperature` for the run" load_run(
+            joinpath.(
+                study, "s", ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]
+            )...;
+            dt=1e-4,
+        )
     end
 
     @testset "show" begin
