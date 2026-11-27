@@ -163,9 +163,9 @@ call computed it: the temperatures before the first *Step* (`start`, every *Tile
 temperatures every *Step*, the static power of every static *Channel* every *Step*, the dynamic
 power of every dynamic *Channel* every *Event* and each *Event*'s *Steps*, the call's `F`, `V`
 and `dt`, where the call began in the workload's history (`first_step`, `first_event`), and the
-*Discretization*, the *Coupling* and the fingerprint of what was discretized. Every metric built
-from these, the power on each *Tile*, a domain's energy, a block's peak, is the reader's to
-compute. The readers above give each part; the rows,
+*Discretization*, the *Coupling* and the fingerprint of what was discretized. The power on each
+*Tile*, domain and *Node* is read through the reports, below. The readers above give each
+part; the rows,
 [`temperature_rows`](@ref CalvanaEngine.Simulation.temperature_rows),
 [`static_power_rows`](@ref CalvanaEngine.Simulation.static_power_rows) and
 [`dynamic_power_rows`](@ref CalvanaEngine.Simulation.dynamic_power_rows), give them as tables,
@@ -178,6 +178,54 @@ the call first writes it, which on Linux costs about 40 % of a long call on top 
 stepping (see [What it costs](@ref What-it-costs)); the second form of `simulate!`, filling a
 record already used, does not pay it. A run builds a new record at each call and keeps them
 all.
+
+## The power reports
+
+A *Channel*'s power is the power of one *Leaf*: the dynamic *Channel* of a
+[*Drive*](@ref glossary-compile) that several *Leaves* share is drawn by each of them, and
+each *Tile* of a *Leaf* takes its share by *Area*. So the record's *Channels* do not sum to
+the chip's power; the reports carry them to the *Tiles*, through the maps, and sum them by
+name:
+
+- [`tile_power`](@ref CalvanaEngine.Power.tile_power), the power on every *Tile*, returned as a
+  [`TilePower`](@ref CalvanaEngine.Power.TilePower), its parts `dynamic`, `static` and
+  `total`; and [`power_density`](@ref CalvanaEngine.Power.power_density), per square metre;
+- [`domain_power`](@ref CalvanaEngine.domain_power), the power of each voltage domain, clock
+  domain, power model or *Class*, with a last row, `nothing`, for the *Tiles* in none;
+  [`component_power`](@ref CalvanaEngine.component_power), by *Class*;
+- [`node_power`](@ref CalvanaEngine.node_power), the power of one *Node*, or of every *Node*.
+
+Each reads a run, a record with the simulator that filled it, or the power on every *Tile*,
+and returns a table, a `NamedTuple` of vectors, one row a name, which Tables.jl reads as is:
+
+```jldoctest simulation
+julia> using CalvanaEngine: domain_power, tile_power
+
+julia> tile_power(run)
+TilePower: 6 Tiles, 1200 Steps
+
+julia> r = domain_power(run, VoltageDomain);   # each row a vector over the run's Steps
+
+julia> r.domain
+3-element Vector{Union{Nothing, Symbol}}:
+ :VDD_CORE
+ :VDD_MEM
+ nothing
+
+julia> round.(last.(r.total); digits=2)   # W, at the run's last Step
+3-element Vector{Float64}:
+ 20.24
+  2.16
+  0.0
+
+julia> round(sum(r.total[1]) * 1e-4; digits=3)   # J: VDD_CORE's energy over the run
+1.954
+```
+
+A record holds each power through its *Step*, so a domain's energy is its power summed over
+the *Steps*, times `dt`, exactly. The reports allocate what they return, and over a record
+fold the names into the maps, so `domain_power` and `node_power` build no *Tiles* × *Steps*
+matrix; `tile_power` does, two of them, 8 bytes a *Tile* a *Step* each.
 
 ## [The coupling](@id The-coupling)
 
