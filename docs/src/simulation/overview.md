@@ -33,38 +33,44 @@ The simulation has two layers:
 
 ## A run
 
-[`build_run`](@ref CalvanaEngine.build_run) takes what [`load_setup`](@ref) returns, as
-[The files of a run](../run/files.md) loads it, and the length of a *Step*. The starting
-temperature is required, one number for every *Tile* or a vector over every *Tile*, in K; the
-frequencies and voltages are each domain's nominal value unless given, by name. The thermal
-model is built and discretized here, once:
+[`load_run`](@ref CalvanaEngine.load_run) builds a run from the three files of
+[The files of a run](../run/files.md), at the settings of the scenario's `run:` block: the
+length of a *Step*, the starting temperature, in K, how long a call runs when given no length,
+the frequencies and voltages by name, the *Discretization* and the *Coupling*. A keyword of the
+same name replaces any of them; the length of a *Step* and the starting temperature are
+required, from the file or a keyword, and the frequencies and voltages left out are each
+domain's nominal value. The thermal model is built and discretized here, once:
 
 ```jldoctest simulation
-julia> using CalvanaEngine.Simulation: simulate!, tile_temperatures, times
+julia> using CalvanaEngine.Simulation: tile_temperatures, times
 
 julia> study = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study");
 
-julia> setup = load_setup(joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"])...);
+julia> files = joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]);
 
-julia> run = build_run(setup, 1e-4; initial_temperature=318.15)
+julia> run = load_run(files...)   # dt = 1e-4 s, 318.15 K and 0.12 s, from the scenario
 ChipRun: 0 Simulations, 0 Steps, dt = 0.0001 s
 
 julia> run.F, run.V   # CLK_CORE, CLK_MEM; VDD_CORE, VDD_MEM, the names sorted
 ([1.5e9, 1.0e9], [0.8, 0.75])
 ```
 
+[`build_run`](@ref CalvanaEngine.build_run) builds the same run from what
+[`load_setup`](@ref) returns and the length of a *Step*, for a setup built or changed in code;
+its keywords are `load_run`'s.
+
 `simulate!(run, duration)` runs the next *Simulation* for a duration in s, rounded up to whole
 *Steps* by [`time_to_steps`](@ref CalvanaEngine.Simulation.time_to_steps), or for
-`steps=` *Steps*, and returns its record, which the run keeps. `F` and `V` given to a call
-change the values in force and stay in force for the calls after. A call goes on from where the
-last left the temperatures and the workload, and ends early where the workload ends, as its
-`until` says:
+`steps=` *Steps*, or, given neither, for the run's own duration; it returns its record, which
+the run keeps. `F` and `V` given to a call change the values in force and stay in force for the
+calls after. A call goes on from where the last left the temperatures and the workload, and ends
+early where the workload ends, as its `until` says:
 
 ```jldoctest simulation
 julia> simulate!(run, 0.05)
 SimulationRecord: 500 Steps, 64 Events, dt = 0.0001 s
 
-julia> simulate!(run, 0.2; V=(VDD_CORE=0.9,))   # the scenario ends at 0.12 s
+julia> simulate!(run; V=(VDD_CORE=0.9,))   # 0.12 s, but the workloads end at 0.12 s
 SimulationRecord: 700 Steps, 56 Events, dt = 0.0001 s
 
 julia> run
@@ -87,8 +93,8 @@ The readers of a record take the run as well, and join its calls in order:
 each call's own record. [`reset!`](@ref CalvanaEngine.reset!) puts the run back at its start,
 the temperatures, the workload and `F` and `V` as they were, with no record.
 
-Note that `simulate!` and the readers are reached through `Simulation`, as above; `build_run`
-is exported.
+Note that the readers are reached through `Simulation`, as above; `load_run`, `build_run` and
+`simulate!` are exported.
 
 ## What one call does
 
@@ -119,7 +125,7 @@ julia> using CalvanaEngine.Simulation: build_simulator, discretize
 
 julia> using CalvanaEngine.Compile: ntiles
 
-julia> base = load_setup(joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"])...);
+julia> base = load_setup(files...);
 
 julia> discrete = discretize(build_thermal(base.chip), base.chip_power, 1e-4)
 DiscreteThermal: 5 states, dt = 0.0001 s, ZeroOrderHold(mask=true, rtol=1.0e-7, atol=1.0e-9)
@@ -151,10 +157,10 @@ produces it; the run is that checker for a script.
 
 | Checked | By the run, once | By the base layer |
 |---|---|---|
-| the starting temperatures: their length, finite, above 0 K | at `build_run` and `reset!` | never |
+| the starting temperatures: their length, finite, above 0 K | when the run is built, and at `reset!` | never |
 | `F` and `V`: the names, finite and not negative, every domain a *Tile* has given | at each call that gives them | never |
 | a duration or a number of *Steps* | at each call | never |
-| the pieces built for one chip | at `build_run` | at `discretize` and `build_simulator` |
+| the pieces built for one chip | when the run is built | at `discretize` and `build_simulator` |
 
 ## What a call records
 
@@ -224,22 +230,22 @@ julia> using CalvanaEngine.Catalog: align
 
 julia> using CalvanaEngine.Thermal: steady_state
 
-julia> thermal = build_thermal(setup.chip);
+julia> thermal = build_thermal(base.chip);
 
-julia> F = align(setup.catalog, ClockDomain, (CLK_CORE=1.5e9, CLK_MEM=1.0e9));
+julia> F = align(base.catalog, ClockDomain, (CLK_CORE=1.5e9, CLK_MEM=1.0e9));
 
-julia> values = activity_values(setup.wl_manager);   # as the run left them
+julia> values = activity_values(base.wl_manager);   # as the call above left them
 
 julia> for v in (0.8, 1.2, 1.4, 1.6)
-           V = align(setup.catalog, VoltageDomain, (VDD_CORE=v, VDD_MEM=0.75))
-           r = steady_state(thermal, setup.chip_power, F, V, values, 318.15)
+           V = align(base.catalog, VoltageDomain, (VDD_CORE=v, VDD_MEM=0.75))
+           r = steady_state(thermal, base.chip_power, F, V, values, 318.15)
            settled = r.status === :converged
            println(v, " V: ", r.status, settled ? ", hottest $(round(maximum(r.T); digits=1)) " *
                "K, leakage $(round(sum(r.static); digits=1)) W" : "")
        end
-0.8 V: converged, hottest 318.2 K, leakage 8.6 W
-1.2 V: converged, hottest 320.1 K, leakage 167.2 W
-1.4 V: converged, hottest 331.5 K, leakage 1145.0 W
+0.8 V: converged, hottest 318.3 K, leakage 8.6 W
+1.2 V: converged, hottest 320.3 K, leakage 167.9 W
+1.4 V: converged, hottest 332.0 K, leakage 1156.7 W
 1.6 V: runaway
 ```
 
