@@ -21,7 +21,8 @@ A caller reads its fields:
 - `T`, every *Tile*'s temperature now, in K, by number, which each call advances in place,
   and `initial_temperature`, the start's;
 - `F` and `V`, the frequencies in Hz and the voltages in V in force, by code, `NaN` for a
-  domain no *Tile* has and none was given.
+  domain no *Tile* has and none was given;
+- `duration`, how long a call given no length runs, in s, or `nothing`.
 
 The record's readers each have a method on a run, which reads every call's record joined:
 [`temperatures`](@ref), [`static_power_per_step`](@ref), [`dynamic_power_per_event`](@ref),
@@ -72,6 +73,8 @@ mutable struct ChipRun{S<:ChipSimulator,R<:SimulationRecord}
     const initial_F::Vector{Float64}
     "Each voltage domain's voltage at the start, in V, by code."
     const initial_V::Vector{Float64}
+    "How long a call runs when given no length, in s, or `nothing`."
+    const duration::Union{Nothing,Float64}
     "Every call's record since the start, in order."
     records::Vector{R}
 end
@@ -93,9 +96,10 @@ end
 
 """
     build_run(setup::NamedTuple, dt::Real; initial_temperature, F=nothing, V=nothing,
-              method=AutoDiscretization(), coupling=ExplicitCoupling()) -> ChipRun
+              duration=nothing, method=AutoDiscretization(), coupling=ExplicitCoupling())
+        -> ChipRun
     build_run(sim::ChipSimulator, catalog::CompiledCatalog; initial_temperature,
-              F=nothing, V=nothing) -> ChipRun
+              F=nothing, V=nothing, duration=nothing) -> ChipRun
 
 Return a [`ChipRun`](@ref) at its start, its settings checked: the chip of `setup`, as
 [`load_setup`](@ref CalvanaEngine.load_setup) returns it, at *Steps* of `dt` s, its thermal
@@ -110,6 +114,8 @@ model built and discretized by `method`, the static power taken as `coupling` sa
   it leaves out at the nominal values the chip document gives them; or every domain's, by
   code, as [`align`](@ref CalvanaEngine.Catalog.align) returns them for the chip. Left out,
   every domain is at its nominal value.
+- **`duration`**, in s, is how long a call given no length runs, and [`reset!`](@ref) keeps
+  it. Left out, every call is given its length.
 
 The run takes the setup's `chip_power` and `wl_manager`, or `sim`'s, as its own: each call
 writes the one and advances the other. The workload is
@@ -126,7 +132,7 @@ then goes on from where the other left it. Load the setup again for a second run
 - `DimensionMismatch` where `initial_temperature` is a vector of another length than the
   *Tiles*;
 - `DomainError` where a temperature is not finite or not above 0, or a value of `F` or `V`
-  is not finite or below 0;
+  is not finite or below 0, and what [`time_to_steps`](@ref) throws for `duration`;
 - what [`discretize`](@ref) and [`build_simulator`](@ref) throw.
 
 # Examples
@@ -150,6 +156,7 @@ function build_run(
     initial_temperature::Union{Real,AbstractVector{<:Real}},
     F=nothing,
     V=nothing,
+    duration::Union{Nothing,Real}=nothing,
 )
     chip = sim.discrete.chip
     catalog.chip === chip || throw(
@@ -161,9 +168,13 @@ function build_run(
     T0 = _initial_temperature(initial_temperature, ntiles(chip))
     F0 = _domain_values(nominal(chip, ClockDomain), catalog, ClockDomain, F, "F")
     V0 = _domain_values(nominal(chip, VoltageDomain), catalog, VoltageDomain, V, "V")
+    # A duration is checked as a call would use it, so that a run never holds one a call
+    # refuses.
+    isnothing(duration) || time_to_steps(duration, sim.discrete.dt)
+    held = isnothing(duration) ? nothing : Float64(duration)
     reset!(sim.workload)
     R = typeof(SimulationRecord(sim, 0))
-    return ChipRun(sim, catalog, copy(T0), T0, copy(F0), copy(V0), F0, V0, R[])
+    return ChipRun(sim, catalog, copy(T0), T0, copy(F0), copy(V0), F0, V0, held, R[])
 end
 
 function build_run(
@@ -172,21 +183,267 @@ function build_run(
     initial_temperature::Union{Real,AbstractVector{<:Real}},
     F=nothing,
     V=nothing,
+    duration::Union{Nothing,Real}=nothing,
     method::AbstractDiscretization=AutoDiscretization(),
     coupling::AbstractCoupling=ExplicitCoupling(),
 )
     (; chip, catalog, chip_power, wl_manager) = setup
     discrete = discretize(build_thermal(chip), chip_power, dt; method)
     sim = build_simulator(discrete, chip_power, wl_manager; coupling)
-    return build_run(sim, catalog; initial_temperature, F, V)
+    return build_run(sim, catalog; initial_temperature, F, V, duration)
+end
+
+"""
+    load_run(chip_file, floorplan_file, scenario_file; dt, duration, initial_temperature,
+             F, V, discretization, coupling, library, workloads, settings...) -> ChipRun
+
+Set up a [`ChipRun`](@ref) from its three files, as [`load_setup`](@ref) reads them, at the
+settings the scenario's `run:` block gives, each replaced by a keyword of the same name
+given here:
+
+- **`dt`**, a *Step*'s length, in s, and **`initial_temperature`**, every *Tile*'s at the
+  start, in K: required, from the file or here, as [`build_run`](@ref) takes them; here,
+  `initial_temperature` may also be a vector over every *Tile*.
+- **`duration`**, how long a call given no length runs, in s; left out, every call is given
+  its length.
+- **`F`** and **`V`**, the frequencies in Hz and the voltages in V by domain name, as
+  `build_run` takes them; a domain neither names is at its nominal value.
+- **`discretization`** and **`coupling`**: in the file, a word naming one, or a mapping
+  whose `type:` names it beside its parameters (`{type: zero_order_hold, mask: true}`);
+  here, the value itself (`ZeroOrderHold(; mask=true)`). Left out, `AutoDiscretization()`
+  and `ExplicitCoupling()`.
+
+| In the file | The value |
+|---|---|
+| `auto` | [`AutoDiscretization`](@ref)`(; dense_states, euler_share)` |
+| `zero_order_hold` | [`ZeroOrderHold`](@ref)`(; mask, rtol, atol)` |
+| `forward_euler`, `backward_euler`, `crank_nicolson` | [`ForwardEuler`](@ref)`()`, [`BackwardEuler`](@ref)`()`, [`CrankNicolson`](@ref)`()` |
+| `explicit` | [`ExplicitCoupling`](@ref)`()` |
+| `theta` | [`ThetaCoupling`](@ref)`(theta; passes, tol)`, `theta` required |
+
+`library`, `workloads` and the other keywords are `load_setup`'s. A keyword given replaces
+the file's setting whole: `F=(CLK_CORE=2e9,)` leaves every other clock domain at its
+nominal value, not at the file's.
+
+Each call loads the files again, so two runs it returns share nothing.
+
+# Errors
+
+- Throws `ArgumentError` where no `dt` or no `initial_temperature` is given, by the file or
+  here; where the file's `discretization` or `coupling` names one the engine does not ship,
+  gives it a parameter it does not take, or a parameter of another kind than it takes (a
+  word where it takes a number); and what `load_setup` and `build_run` throw.
+- Throws `TypeError` where `discretization` or `coupling` given here is not a value of its
+  kind, such as a word.
+
+# Examples
+```jldoctest
+julia> using CalvanaEngine.Simulation: ZeroOrderHold
+
+julia> study = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study");
+
+julia> files = joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]);
+
+julia> run = load_run(files...);   # the scenario's run: block
+
+julia> run.duration, run.simulator.discrete.dt
+(0.12, 0.0001)
+
+julia> simulate!(run)   # the scenario's duration
+SimulationRecord: 1200 Steps, 119 Events, dt = 0.0001 s
+
+julia> run = load_run(files...; dt=1e-3, discretization=ZeroOrderHold());   # replaced
+
+julia> run.simulator.discrete
+DiscreteThermal: 5 states, dt = 0.001 s, ZeroOrderHold(mask=false, rtol=1.0e-7, atol=1.0e-9)
+```
+"""
+function load_run(
+    chip_file::AbstractString,
+    floorplan_file::AbstractString,
+    scenario_file::AbstractString;
+    dt::Union{Nothing,Real}=nothing,
+    duration::Union{Nothing,Real}=nothing,
+    initial_temperature=nothing,
+    F=nothing,
+    V=nothing,
+    discretization::Union{Nothing,AbstractDiscretization}=nothing,
+    coupling::Union{Nothing,AbstractCoupling}=nothing,
+    library::AbstractDict{Symbol,<:PowerModel}=Dict{Symbol,PowerModel}(),
+    workloads::AbstractVector{<:Pair}=Pair[],
+    settings...,
+)
+    setup = load_setup(
+        chip_file, floorplan_file, scenario_file; library, workloads, settings...
+    )
+    file = something(setup.run_settings, (;))
+    what = "the scenario `$(scenario_file)`"
+    # A keyword given replaces the file's setting whole; one not given takes the file's.
+    given(key, value) = isnothing(value) ? get(file, key, nothing) : value
+    dt = given(:dt, dt)
+    initial_temperature = given(:initial_temperature, initial_temperature)
+    for (name, value) in (("dt", dt), ("initial_temperature", initial_temperature))
+        isnothing(value) && throw(
+            ArgumentError(
+                "no `$(name)` for the run: give `$(name)=`, or write `$(name):` under " *
+                "the " *
+                "`run:` of $(what)",
+            ),
+        )
+    end
+    method = _named(
+        _DISCRETIZATIONS, given(:discretization, discretization), "discretization", what
+    )
+    chosen = _named(_COUPLINGS, given(:coupling, coupling), "coupling", what)
+    return build_run(
+        setup,
+        dt;
+        initial_temperature,
+        F=given(:F, F),
+        V=given(:V, V),
+        duration=given(:duration, duration),
+        method=something(method, AutoDiscretization()),
+        coupling=something(chosen, ExplicitCoupling()),
+    )
+end
+
+"""
+    _DISCRETIZATIONS
+
+The *Discretizations* a scenario's `run:` block can name, by the word it writes.
+"""
+const _DISCRETIZATIONS = (
+    auto=AutoDiscretization,
+    zero_order_hold=ZeroOrderHold,
+    forward_euler=ForwardEuler,
+    backward_euler=BackwardEuler,
+    crank_nicolson=CrankNicolson,
+)
+
+"""
+    _COUPLINGS
+
+The *Couplings* a scenario's `run:` block can name, by the word it writes.
+"""
+const _COUPLINGS = (explicit=ExplicitCoupling, theta=ThetaCoupling)
+
+"""
+    _named(table::NamedTuple, value, family::String, what::String)
+
+Return `value` as a run takes it: `nothing` as it is; a value built in code as it is; the
+plain form a scenario's reader gives, a type's word and its parameters, built from `table`.
+Throws `ArgumentError`, naming `family` and the scenario `what`, for a word not in `table`
+or a parameter the type does not take.
+"""
+_named(::NamedTuple, ::Nothing, family, what) = nothing
+function _named(
+    ::NamedTuple, value::Union{AbstractDiscretization,AbstractCoupling}, family, what
+)
+    return value
+end
+function _named(table::NamedTuple, value::NamedTuple, family, what)
+    (; type, parameters) = value
+    haskey(table, type) || throw(
+        ArgumentError(
+            "the `$(family):` of $(what) is `$(type)`, which the engine does not ship; " *
+            "it ships " *
+            join(("`$(k)`" for k in keys(table)), ", "),
+        ),
+    )
+    T = table[type]
+    taken = _parameter_names(T)
+    unknown = [k for k in keys(parameters) if !(k in taken)]
+    isempty(unknown) || throw(
+        ArgumentError(
+            "the `$(family):` of $(what) gives `$(type)` " *
+            join(("`$(k)`" for k in unknown), ", ") *
+            ", which it does not take; it takes " *
+            (isempty(taken) ? "none" : join(("`$(k)`" for k in taken), ", ")),
+        ),
+    )
+    # Each value is checked against the type its field declares, so that a value of the wrong
+    # kind is refused here, where the file is known, before the constructor sees it.
+    for (name, value) in pairs(parameters)
+        kind = _field_type(T, name)
+        _fits(value, kind) || throw(
+            ArgumentError(
+                "the `$(family):` of $(what) gives `$(type)` `$(name): $(value)`; " *
+                "`$(name)` takes $(_kind_words(kind))",
+            ),
+        )
+    end
+    return _built(T, parameters, family, what)
+end
+
+"""
+    _field_type(T::Type, name::Symbol) -> Type
+
+Return the type of the field of `T` a scenario's parameter `name` fills: the field of that
+name, but for `ThetaCoupling`'s `theta`, which fills `θ`.
+"""
+_field_type(T::Type, name::Symbol) = fieldtype(T, name)
+function _field_type(::Type{ThetaCoupling}, name::Symbol)
+    return fieldtype(ThetaCoupling, name === :theta ? :θ : name)
+end
+
+"""
+    _fits(value, kind::Type) -> Bool
+
+Return whether a value a scenario writes can fill a field of type `kind`: a boolean for a
+`Bool`, a whole number for an `Int`, a number for a `Float64`, a boolean being none of the
+numbers.
+"""
+_fits(value, ::Type{Bool}) = value isa Bool
+_fits(value, ::Type{Int}) = value isa Integer && !(value isa Bool)
+_fits(value, ::Type{Float64}) = value isa Real && !(value isa Bool)
+_fits(value, kind::Type) = value isa kind
+
+"""
+    _kind_words(kind::Type) -> String
+
+Return how a message says what a field of type `kind` takes.
+"""
+_kind_words(::Type{Bool}) = "true or false"
+_kind_words(::Type{Int}) = "a whole number"
+_kind_words(::Type{Float64}) = "a number"
+_kind_words(kind::Type) = "a `$(nameof(kind))`"
+
+"""
+    _parameter_names(T::Type) -> Tuple
+
+Return the parameters a scenario may give the *Discretization* or *Coupling* `T`: its
+fields, which its keyword constructor takes, but for `ThetaCoupling`, whose `θ` a file
+writes `theta`.
+"""
+_parameter_names(T::Type) = fieldnames(T)
+_parameter_names(::Type{ThetaCoupling}) = (:theta, :passes, :tol)
+
+"""
+    _built(T::Type, parameters::NamedTuple, family::String, what::String)
+
+Return `T` built from `parameters`, the names [`_parameter_names`](@ref) gives.
+"""
+_built(T::Type, parameters::NamedTuple, family, what) = T(; parameters...)
+function _built(::Type{ThetaCoupling}, parameters::NamedTuple, family, what)
+    haskey(parameters, :theta) || throw(
+        ArgumentError(
+            "the `$(family):` of $(what) is `theta` with no `theta:`, where in the Step " *
+            "the static power is taken",
+        ),
+    )
+    # The other parameters go on as keywords, only those the file gives, so that a default
+    # stays `ThetaCoupling`'s own.
+    others = Base.structdiff(parameters, NamedTuple{(:theta,)})
+    return ThetaCoupling(parameters.theta; others...)
 end
 
 """
     simulate!(run::ChipRun, duration::Real; F=nothing, V=nothing) -> SimulationRecord
-    simulate!(run::ChipRun; steps::Integer, F=nothing, V=nothing) -> SimulationRecord
+    simulate!(run::ChipRun; steps=nothing, F=nothing, V=nothing) -> SimulationRecord
 
 Run `run`'s next *Simulation*, for `duration` s, rounded up to whole *Steps* by
-[`time_to_steps`](@ref), or for `steps` *Steps*, and return its record, which `run` keeps.
+[`time_to_steps`](@ref), or for `steps` *Steps*, or, given neither, for the run's own
+`duration`, and return its record, which `run` keeps.
 `F` and `V` change the frequencies and voltages in force before the call, as
 [`build_run`](@ref) takes them, and stay in force for the calls after; left out, they are
 the last call's. A call ends early where the workload ends, as its `until` says.
@@ -195,6 +452,7 @@ the last call's. A call ends early where the workload ends, as its `until` says.
 
 - `DomainError` where `steps` is below 0, and what [`time_to_steps`](@ref) throws for
   `duration`;
+- `ArgumentError` where the call is given no length and the run has no `duration`;
 - what [`build_run`](@ref) throws for `F` and `V`; the run is then left as it was.
 
 # Examples
@@ -219,7 +477,18 @@ function simulate!(run::ChipRun, duration::Real; F=nothing, V=nothing)
     return simulate!(run; steps=time_to_steps(duration, run.simulator.discrete.dt), F, V)
 end
 
-function simulate!(run::ChipRun; steps::Integer, F=nothing, V=nothing)
+function simulate!(
+    run::ChipRun; steps::Union{Nothing,Integer}=nothing, F=nothing, V=nothing
+)
+    if isnothing(steps)
+        isnothing(run.duration) && throw(
+            ArgumentError(
+                "the call is given no length and the run has no `duration`: give a " *
+                "duration, `steps=`, or a `duration:` under the scenario's `run:`",
+            ),
+        )
+        steps = time_to_steps(run.duration, run.simulator.discrete.dt)
+    end
     steps >= 0 || throw(DomainError(steps, "`steps` must not be negative"))
     # Both are checked before either is changed, so that a refused call changes nothing.
     F_new = _domain_values(run.F, run.catalog, ClockDomain, F, "F")

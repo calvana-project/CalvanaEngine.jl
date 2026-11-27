@@ -13,8 +13,9 @@ index of its names; the search box finds any name.
 
 `CalvanaEngine` exports the two types a chip document is read into, the functions that read the
 documents and a run's files (`load_*`), and the stages that set a run up (`compile_chip`,
-`align_power_models`, `resolve_workload_streams`, `build_*`) with `power_model_library`, so most
-other names are reached through their module. The examples in these pages run after these lines, pasted
+`align_power_models`, `resolve_workload_streams`, `build_*`) with `power_model_library`, and
+`load_run` and `simulate!`, which build a run from its files and run it, so most other names
+are reached through their module. The examples in these pages run after these lines, pasted
 once into a session; an example's own `using` lines add what is particular to it.
 
 ```julia

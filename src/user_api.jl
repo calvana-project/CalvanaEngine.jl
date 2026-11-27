@@ -12,7 +12,8 @@ Set up a run from its three files: the *Chip document*, the *Floorplan* and the 
 Return the chip as each stage gives it, and the `ChipWorkload` that runs its workloads:
 
 ```julia
-(; description, floorplan, chip, catalog, models, chip_power, wl_manager, settings)
+(; description, floorplan, chip, catalog, models, chip_power, wl_manager, settings,
+   run_settings)
 ```
 
 - **`models`** holds the [`PowerModel`](@ref CalvanaEngine.Power.PowerModel) of each power
@@ -30,6 +31,8 @@ Return the chip as each stage gives it, and the `ChipWorkload` that runs its wor
   of the same name given here. They are [`build_workload`](@ref CalvanaEngine.Workload.build_workload)'s
   keywords, `until`, `record`, `seed`, `at_end` and `multiclock`, and one given by neither
   takes `build_workload`'s default.
+- **`run_settings`** holds the scenario's `run:` block, plain, as the scenario's reader
+  gives it, or `nothing`: the settings [`load_run`](@ref) builds a run at.
 
 Left out, `library` and `workloads` add nothing to the files.
 
@@ -155,5 +158,6 @@ function load_setup(
         chip_power,
         wl_manager,
         settings=applied,
+        run_settings=scenario.run_settings,
     )
 end

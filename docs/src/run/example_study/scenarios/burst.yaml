@@ -3,6 +3,10 @@
 until: last                      # the workloads end once every Activity has reached its end
 seed: 1                          # the seeds of the workloads that draw derive from it
 values: ../workloads/values/cmos_7nm.yaml   # the default value table
+run:                             # the run's own settings, which load_run reads
+  dt: 1.0e-4                     # s, the length of a Step
+  duration: 0.12                 # s, how long a call runs when given no length
+  initial_temperature: 318.15    # K, every Tile at the start
 workloads:
   - workload: ../workloads/gemm.yaml
     activities:                  # both compute units read the one compute Sequence

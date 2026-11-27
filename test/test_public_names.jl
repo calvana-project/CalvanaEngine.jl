@@ -38,10 +38,12 @@ end
             :load_config,
             :load_floorplan,
             :load_power_models,
+            :load_run,
             :load_scenario,
             :load_setup,
             :power_model_library,
             :resolve_workload_streams,
+            :simulate!,
         ]
     end
 
