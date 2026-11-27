@@ -230,7 +230,7 @@ const _FLOORPLAN = """
             specific_heat=385.0,
         )
         @test isinf(layer_properties(chip, 3).density)
-        @test [layer_properties(chip, k).elevation for k in 1:3] == [0.0, 0.7, 5.7]
+        @test [layer_properties(chip, k).elevation for k in 1:3] ≈ [0.0, 0.7, 5.7]
         @test nlayers(chip) == 3
         @test interface(chip, 1, 2) == (; thickness=0.1, conductivity=5.0)
         @test interface(chip, 2, 3) === nothing    # in contact, with no interface

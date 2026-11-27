@@ -411,6 +411,13 @@ function declared_symbols(catalog::CompiledCatalog, ::Type{Layer})
     for tile in 1:ntiles(chip)
         names[layer(chip, tile)] = layername(catalog, tile)
     end
+    for code in eachindex(names)
+        isassigned(names, code) || throw(
+            AssertionError(
+                "the Layer of code $(code) has no Tile; compile gives every one a Tile"
+            ),
+        )
+    end
     return names
 end
 
