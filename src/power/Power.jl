@@ -23,6 +23,7 @@ computes one value per *Channel*, in place, and allocates nothing.
 | `power_model_document.jl` | the keys a *Power model document* names each model's type by, [`DYNAMIC_MODELS`](@ref) and [`STATIC_MODELS`](@ref); a model built from a document and written back, [`parse_power_model`](@ref), [`load_power_model`](@ref) and [`emit_power_model`](@ref); and [`load_power_models`](@ref), every document a chip document binds |
 | `chip_power.jl` | [`ChipPower`](@ref), a chip's power set up, its step functions and its maps |
 | `power_setup.jl` | [`build_power`](@ref), which takes the *Channels* from the chip's *Drives* and builds a `ChipPower`, and [`dynamic_channels`](@ref)'s form taking the chip and the models |
+| `reports.jl` | [`tile_power`](@ref), the power on every *Tile* from each *Channel*'s, which returns a [`TilePower`](@ref), and [`power_density`](@ref), per square metre |
 
 Nothing here is exported by the module; `using CalvanaEngine` gives [`build_power`](@ref),
 [`power_model_library`](@ref) and [`load_power_models`](@ref). Qualify another name as
@@ -47,6 +48,7 @@ using ..Compile:
     ntiles,
     power_weights,
     region,
+    regions,
     used_codes
 using ..Utilities: _as_written
 
@@ -61,6 +63,7 @@ include("library.jl")
 include("power_model_document.jl")
 include("chip_power.jl")
 include("power_setup.jl")
+include("reports.jl")
 
 # --- the Activity values ---------------------------------------------------------------------
 public AbstractActivity, activity_type, NoActivity, combine_activities, weighted_field_mean
@@ -82,5 +85,8 @@ public parse_power_model, load_power_model, emit_power_model, load_power_models
 
 # --- the stage and its steps ------------------------------------------------------------------
 public build_power, ChipPower, dynamic_map, static_map, dynamic_channels, models
+
+# --- the reports ------------------------------------------------------------------------------
+public TilePower, tile_power, power_density
 
 end # module Power
