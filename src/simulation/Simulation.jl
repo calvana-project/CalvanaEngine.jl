@@ -24,6 +24,7 @@ takes the static power, which depends on the temperatures the step changes.
 | `rows.jl` | a record's matrices read as rows, a table with Tables.jl |
 | `simulate.jl` | [`simulate!`](@ref), one *Simulation*, and [`time_to_steps`](@ref), how many *Steps* a duration takes |
 | `steady_state.jl` | the methods of [`steady_state`](@ref) that follow the static power to its own steady state |
+| `reports.jl` | the method of [`tile_power`](@ref CalvanaEngine.Power.tile_power) that reads a record |
 
 Nothing here is exported. Qualify a name as `CalvanaEngine.Simulation.discretize`, or import
 it by name.
@@ -47,7 +48,9 @@ using ..Power:
     models,
     static_map,
     static_power!,
-    static_voltage!
+    static_voltage!,
+    TilePower
+import ..Power: tile_power
 using ..Workload: ChipWorkload, activity_values, next_input!
 
 """
@@ -90,6 +93,7 @@ include("record.jl")
 include("rows.jl")
 include("simulate.jl")
 include("steady_state.jl")
+include("reports.jl")
 
 # --- the discretizations ------------------------------------------------------------------
 public AbstractDiscretization, ZeroOrderHold, ForwardEuler, BackwardEuler, CrankNicolson
@@ -112,5 +116,8 @@ public temperature_rows, static_power_rows, dynamic_power_rows
 
 # --- the steady state with the static power ---------------------------------------------
 public steady_state
+
+# --- the power on the Tiles -------------------------------------------------------------
+public tile_power
 
 end # module Simulation
