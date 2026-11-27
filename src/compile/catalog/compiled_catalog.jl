@@ -495,10 +495,18 @@ _kind(::Type{Class}) = "class"
     _unknown_path(catalog::CompiledCatalog, path::NodePath) -> String
 
 Return the message for an absolute `path` that names no *Node* of `catalog`: the deepest
-*Node* along it, and what that *Node* holds.
+*Node* along it, and what that *Node* holds; for the root, what the root holds.
 """
 function _unknown_path(catalog::CompiledCatalog, path::NodePath)
     segments = path.segments
+    # The root has no segments, so no parent to search from: it is named as the root.
+    if isempty(segments)
+        top = sort!([
+            only(known.segments) for
+            known in keys(catalog.indices.node_tiles) if length(known.segments) == 1
+        ])
+        return "`/` is the root, which is no node; it holds " * _listing(top)
+    end
     depth = length(segments) - 1
     while depth > 0 &&
           !haskey(catalog.indices.node_tiles, NodePath(segments[1:depth], true))

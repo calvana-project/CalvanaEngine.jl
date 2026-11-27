@@ -118,6 +118,8 @@ using Test
         @test_throws "`/S0/C0/CORE_9` names no node of the compiled chip; `/S0/C0` holds " *
             "`CORE_0`, `CORE_1`" tiles(catalog, "/S0/C0/CORE_9")
         @test_throws "the root holds `S0`" tiles(catalog, "/S1/C0")
+        # the root is no node, and its message once ended on an empty list
+        @test_throws "`/` is the root, which is no node; it holds `S0`" tiles(catalog, "/")
         @test_throws "no layer `LID`; it has `AMBIENT`, `DIE`, `SINK`" tiles(catalog, :LID)
         @test_throws "declares no VoltageDomain `:VC_X`" tiles(
             catalog, VoltageDomain(:VC_X)
