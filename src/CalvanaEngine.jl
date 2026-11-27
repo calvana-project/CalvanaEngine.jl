@@ -130,8 +130,19 @@ import .Simulation:
     times
 import .Workload: reset!
 
+# What the reports read and extend: the power on the Tiles, a record's power, and the names
+# they sum by.
+using .Vocabulary: Class
+using .Paths: NodePath
+using .Catalog: leafpath, tiles
+using .Power: TilePower, power_density
+import .Power: tile_power
+using .Simulation: _check_record
+using SparseArrays: SparseMatrixCSC, sparse
+
 include("user_api.jl")
 include("run.jl")
+include("reports.jl")
 
 # --- the types a chip document is read into ---------------------------------------------
 export ChipDescription, ChipTree
@@ -150,6 +161,9 @@ export build_run, load_run, simulate!
 
 # --- the models the engine ships ---------------------------------------------------------
 export power_model_library
+
+# --- the power reports --------------------------------------------------------------------
+public TilePower, tile_power, power_density, domain_power, component_power, node_power
 
 # --- submodules -------------------------------------------------------------------------
 public Catalog,
