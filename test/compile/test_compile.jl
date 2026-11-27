@@ -16,6 +16,7 @@ using CalvanaEngine.Compile:
     layer,
     layer_properties,
     metres_per_unit,
+    nlayers,
     nominal,
     nstates,
     ntiles,
@@ -220,9 +221,17 @@ const _FLOORPLAN = """
         @test codes(chip, ClockDomain) == Int32[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
         @test codes(chip, PowerModelType) == Int32[1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
         @test layer.(Ref(chip), 1:11) == Int32[fill(1, 6); fill(2, 4); 3]
-        @test layer_properties(chip, 2) ==
-            (; thickness=5.0, conductivity=400.0, density=8960.0, specific_heat=385.0)
+        # the heatsink sits on the die, its paste adding no Elevation
+        @test layer_properties(chip, 2) == (;
+            elevation=0.7,
+            thickness=5.0,
+            conductivity=400.0,
+            density=8960.0,
+            specific_heat=385.0,
+        )
         @test isinf(layer_properties(chip, 3).density)
+        @test [layer_properties(chip, k).elevation for k in 1:3] == [0.0, 0.7, 5.7]
+        @test nlayers(chip) == 3
         @test interface(chip, 1, 2) == (; thickness=0.1, conductivity=5.0)
         @test interface(chip, 2, 3) === nothing    # in contact, with no interface
         @test interface(chip, 1, 3) === nothing    # not in contact

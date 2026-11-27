@@ -33,10 +33,13 @@ end
 """
     _ChipLayers
 
-Each *Layer*'s thickness and its *Material*'s conductivity, density and specific heat, in
-the order of the *Layers*' codes: lowest *Elevation* first, two at one *Elevation* by name.
+Each *Layer*'s *Elevation* and thickness, and its *Material*'s conductivity, density and
+specific heat, in the order of the *Layers*' codes: lowest *Elevation* first, two at one
+*Elevation* by name.
 """
 struct _ChipLayers
+    "Each *Layer*'s *Elevation*, of its bottom face, in the documents' unit of length."
+    elevation::Vector{Float64}
     "Each *Layer*'s thickness."
     thickness::Vector{Float64}
     "Each *Layer*'s *Material*'s conductivity."
@@ -177,6 +180,14 @@ end
 Return the number of *Tiles* in `chip`, those held at a fixed temperature included.
 """
 ntiles(chip::CompiledChip) = length(chip.tiles.regions)
+
+"""
+    nlayers(chip::CompiledChip) -> Int
+
+Return how many *Layers* `chip` has, every one with at least one *Tile*: their codes run
+from 1 to it.
+"""
+nlayers(chip::CompiledChip) = length(chip.layers.thickness)
 
 """
     nstates(chip::CompiledChip) -> Int
@@ -448,16 +459,18 @@ layer(chip::CompiledChip, tile::Integer) = chip.tiles.layers[tile]
 
 """
     layer_properties(chip::CompiledChip, code::Integer)
-        -> @NamedTuple{thickness::Float64, conductivity::Float64, density::Float64,
-                       specific_heat::Float64}
+        -> @NamedTuple{elevation::Float64, thickness::Float64, conductivity::Float64,
+                       density::Float64, specific_heat::Float64}
 
-Return the thickness of the *Layer* coded `code`, in the documents' unit of length, and its
-*Material*'s conductivity, density and specific heat, in SI. A density or specific heat of
-`Inf` marks a *Layer* held at a fixed temperature.
+Return the *Elevation* of the bottom face of the *Layer* coded `code` and its thickness, in
+the documents' unit of length, and its *Material*'s conductivity, density and specific heat,
+in SI. A *Layer* hung below another may have a negative *Elevation*. A density or specific
+heat of `Inf` marks a *Layer* held at a fixed temperature.
 """
 function layer_properties(chip::CompiledChip, code::Integer)
-    (; thickness, conductivity, density, specific_heat) = chip.layers
+    (; elevation, thickness, conductivity, density, specific_heat) = chip.layers
     return (;
+        elevation=elevation[code],
         thickness=thickness[code],
         conductivity=conductivity[code],
         density=density[code],
@@ -597,6 +610,7 @@ function _compiled_chip(
         _couplings(indices.regions, tiles_of, flat.vertical_coupling, tol),
     )
     layers = _ChipLayers(
+        [elevation(stack, layer) for layer in order],
         [stack.layers[layer].thickness for layer in order],
         [material(stack.layers[layer].material).conductivity for layer in order],
         [material(stack.layers[layer].material).density for layer in order],
