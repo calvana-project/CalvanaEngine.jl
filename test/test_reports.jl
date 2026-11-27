@@ -128,10 +128,22 @@ end
         @test_throws DimensionMismatch tile_power(
             sim.chip_power, [p_dynamic p_dynamic], [p_static p_static p_static]
         )
+        # the refusals are the reports' own, which name what was expected
+        @test_throws "static Channels" tile_power(
+            sim.chip_power, p_dynamic, p_static[1:(end - 1)]
+        )
+        @test_throws "dynamic Channels" tile_power(
+            sim.chip_power, [p_dynamic; 1.0], p_static
+        )
+        @test_throws "give both for the same Steps" tile_power(
+            sim.chip_power, [p_dynamic p_dynamic], [p_static p_static p_static]
+        )
     end
 
     @testset "tile_power of a record is its Channels' power at every Step" begin
         tp = tile_power(first_record, sim)
+        # the dynamic part is read per Step through each Event's column, not copied
+        @test !(tp.dynamic isa DenseArray)
         @test size(tp.total) == (ntiles(chip), first_record.steps)
         for j in 1:(first_record.steps)
             event = CalvanaEngine.Simulation.event_per_step(first_record)[j]
@@ -183,6 +195,9 @@ end
         # a matrix keeps its shape
         @test size(power_density(chip, [tp.total tp.total])) == (ntiles(chip), 2)
         @test_throws DimensionMismatch power_density(chip, tp.total[1:(end - 1)])
+        # one row would broadcast over every Tile
+        @test_throws DimensionMismatch power_density(chip, [1.0])
+        @test_throws DimensionMismatch power_density(chip, ones(1, 3))
     end
 
     @testset "a TilePower of another chip is refused" begin
@@ -196,6 +211,8 @@ end
         @test_throws ArgumentError domain_power(
             first_record, sim, other.catalog, VoltageDomain
         )
+        @test_throws ArgumentError node_power(first_record, sim, other.catalog)
+        @test_throws ArgumentError node_power(first_record, sim, other.catalog, "/S0")
     end
 
     @testset "domain_power has a row per declared name by code, and one for none" begin
@@ -218,7 +235,21 @@ end
         # every kind a Tile has one name of
         @test domain_power(catalog, ClockDomain, tp).domain == [:CLK, nothing]
         @test domain_power(catalog, PowerModelType, tp).domain == [:default, nothing]
-        @test domain_power(catalog, Class, tp).domain == [:core, nothing]
+        # the cache has no Class and draws power, so the row of none holds it
+        big, little, cache = (
+            tiles(catalog, p) for p in ("/S0/BIG", "/S0/LITTLE", "/CACHE")
+        )
+        by_class = domain_power(catalog, Class, tp)
+        @test by_class.domain == [:core, nothing]
+        @test by_class.total[1] ≈ sum(tp.total[[big; little]])
+        @test by_class.total[2] ≈ sum(tp.total[[cache; ntiles(chip)]])
+        @test by_class.total[2] > 0
+        # every Tile but the air has a clock domain and a power model
+        for T in (ClockDomain, PowerModelType)
+            by_kind = domain_power(catalog, T, tp)
+            @test by_kind.total[1] ≈ sum(tp.total[1:(end - 1)])
+            @test by_kind.total[2] == tp.total[end]
+        end
     end
 
     @testset "domain_power of bare power has one column" begin
@@ -230,6 +261,9 @@ end
         m = domain_power(catalog, VoltageDomain, [tp.total 2tp.total])
         @test m.power[1] ≈ [r.power[1], 2r.power[1]]
         @test_throws DimensionMismatch domain_power(catalog, VoltageDomain, tp.total[1:3])
+        @test_throws "Tiles, one row each" domain_power(
+            catalog, VoltageDomain, tp.total[1:3]
+        )
     end
 
     @testset "a density is not summed into domains" begin
@@ -250,6 +284,17 @@ end
             @test getfield(by_run, part) ≈ getfield(through_run, part)
         end
         @test length(by_run.total[1]) == 12
+    end
+
+    @testset "domain_power over a record builds no Tiles × Steps matrix" begin
+        long = build_run(_report_setup(), 1e-4; initial_temperature=318.15)
+        record = simulate!(long; steps=2000)
+        # after a first call of each, so that compiling is not counted
+        domain_power(record, long.simulator, long.catalog, ClockDomain)
+        tile_power(record, long.simulator)
+        # two groups, CLK and none, against the Tiles × Steps parts of tile_power
+        @test (@allocated domain_power(record, long.simulator, long.catalog, ClockDomain)) <
+            (@allocated tile_power(record, long.simulator))
     end
 
     @testset "component_power is domain_power by Class" begin
@@ -277,6 +322,9 @@ end
         @test node_power(catalog, "/S0/BIG", tp.total) ≈ r.total[3]
         @test node_power(catalog, tp.total).power ≈ r.total
         @test_throws ArgumentError node_power(catalog, "/S0/MEDIUM", tp)
+        # the root is no Node: the chip's whole power is the Tiles' sum
+        @test_throws "`/` is the root, which is no node" node_power(catalog, "/", tp)
+        @test "/" ∉ r.node
         @test_throws DimensionMismatch node_power(catalog, "/S0", tp.total[1:3])
     end
 

@@ -4,9 +4,10 @@
 """
     tile_power(record::SimulationRecord, sim::ChipSimulator) -> TilePower
 
-Return the power on every *Tile* at every *Step* `record` holds, in W, *Tiles* × *Steps*, from
-the power its *Channels* were simulated at, carried to the *Tiles* through `sim`'s maps.
-`record` must be one of `sim`'s calls, or of a simulator built on the same discretized model.
+Return the power on every *Tile* at every *Step* `record` holds, in W, *Tiles* × *Steps*,
+from the power its *Channels* were simulated at, carried to the *Tiles* through `sim`'s
+maps. `record` must be one of `sim`'s calls, or of a simulator built on the same discretized
+model.
 
 The dynamic part is read per *Step* through each *Event*'s column, not copied, as
 [`dynamic_power_per_step`](@ref) reads the *Channels*'; the static part and the total are
@@ -42,7 +43,8 @@ function tile_power(record::SimulationRecord, sim::ChipSimulator)
 end
 
 """
-    _add_per_event(per_step::Matrix, per_event::AbstractMatrix, event::Vector{Int}) -> Matrix
+    _add_per_event(per_step::Matrix, per_event::AbstractMatrix,
+                   event::Vector{Int}) -> Matrix
 
 Return `per_step` with each column `j` added the column of `per_event` of *Event*
 `event[j]`, in a new matrix.

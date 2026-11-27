@@ -164,7 +164,8 @@ temperatures every *Step*, the static power of every static *Channel* every *Ste
 power of every dynamic *Channel* every *Event* and each *Event*'s *Steps*, the call's `F`, `V`
 and `dt`, where the call began in the workload's history (`first_step`, `first_event`), and the
 *Discretization*, the *Coupling* and the fingerprint of what was discretized. The power on each
-*Tile*, domain and *Node* is read through the reports, below. The readers above give each part; the rows,
+*Tile*, domain and *Node* is read through the reports, below. The readers above give each
+part; the rows,
 [`temperature_rows`](@ref CalvanaEngine.Simulation.temperature_rows),
 [`static_power_rows`](@ref CalvanaEngine.Simulation.static_power_rows) and
 [`dynamic_power_rows`](@ref CalvanaEngine.Simulation.dynamic_power_rows), give them as tables,
@@ -181,9 +182,10 @@ all.
 ## The power reports
 
 A *Channel*'s power is the power of one *Leaf*: the dynamic *Channel* of a
-[*Drive*](@ref glossary-compile) that several *Leaves* share is drawn by each of them, and each *Tile* of a *Leaf* takes its share by *Area*.
-So the record's *Channels* do not sum to the chip's power; the reports carry them to the
-*Tiles*, through the maps, and sum them by name:
+[*Drive*](@ref glossary-compile) that several *Leaves* share is drawn by each of them, and
+each *Tile* of a *Leaf* takes its share by *Area*. So the record's *Channels* do not sum to
+the chip's power; the reports carry them to the *Tiles*, through the maps, and sum them by
+name:
 
 - [`tile_power`](@ref CalvanaEngine.Power.tile_power), the power on every *Tile*, returned as a
   [`TilePower`](@ref CalvanaEngine.Power.TilePower), its parts `dynamic`, `static` and

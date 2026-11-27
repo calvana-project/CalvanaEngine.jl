@@ -21,7 +21,9 @@ julia> using CalvanaEngine: tile_power
 
 julia> study = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study");
 
-julia> run = load_run(joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"])...);
+julia> files = joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]);
+
+julia> run = load_run(files...);
 
 julia> simulate!(run, 0.01); simulate!(run, 0.02);
 
@@ -49,13 +51,14 @@ const _DomainKind = Union{VoltageDomain,ClockDomain,PowerModelType,Class}
 
 """
     domain_power(run::ChipRun, T) -> NamedTuple
-    domain_power(record::SimulationRecord, sim::ChipSimulator, catalog::CompiledCatalog, T) -> NamedTuple
+    domain_power(record::SimulationRecord, sim::ChipSimulator, catalog::CompiledCatalog,
+                 T) -> NamedTuple
     domain_power(catalog::CompiledCatalog, T, tp::TilePower) -> NamedTuple
     domain_power(catalog::CompiledCatalog, T, tile_watts::AbstractVecOrMat) -> NamedTuple
 
 Return the power of each name of kind `T` (`VoltageDomain`, `ClockDomain`, `PowerModelType`
-or `Class`) the chip declares, in W, the power on its *Tiles* summed, as a table of one row a
-name: a `NamedTuple` of vectors, `domain` the names, as `Symbol`s, in the order of their
+or `Class`) the chip declares, in W, the power on its *Tiles* summed, as a table of one row
+a name: a `NamedTuple` of vectors, `domain` the names, as `Symbol`s, in the order of their
 codes, and last `nothing`, the *Tiles* of no name of kind `T`, so that the rows sum to the
 whole chip's power. A name no *Tile* has is a row of zeros.
 
@@ -73,8 +76,10 @@ To read a row by name, `DictTable` of TypedTables.jl takes the first column as t
 # Errors
 
 - Throws `ArgumentError` where `record` was filled by a simulator of another model than
-  `sim`, or where `catalog`, or the chip `tp` was computed on, is not `sim`'s chip's, or
-  `tp`'s not `catalog`'s, compared by identity.
+  `sim`, or where `catalog` was compiled with another chip than `sim`'s, compared by
+  identity.
+- Throws `ArgumentError` where `tp` was computed on another chip than `catalog`'s, compared
+  by identity.
 - Throws `DimensionMismatch` where `tile_watts` does not have a row for each *Tile*.
 
 # Examples
@@ -85,7 +90,9 @@ julia> using CalvanaEngine.Vocabulary: VoltageDomain
 
 julia> study = joinpath(pkgdir(CalvanaEngine), "docs", "src", "run", "example_study");
 
-julia> run = load_run(joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"])...);
+julia> files = joinpath.(study, ["chip.yaml", "floorplan.yaml", "scenarios/burst.yaml"]);
+
+julia> run = load_run(files...);
 
 julia> simulate!(run, 0.01);
 
@@ -131,7 +138,8 @@ end
 
 """
     component_power(run::ChipRun) -> NamedTuple
-    component_power(record::SimulationRecord, sim::ChipSimulator, catalog::CompiledCatalog) -> NamedTuple
+    component_power(record::SimulationRecord, sim::ChipSimulator,
+                    catalog::CompiledCatalog) -> NamedTuple
     component_power(catalog::CompiledCatalog, tile_watts) -> NamedTuple
 
 Return the power of each *Class*: [`domain_power`](@ref) of kind `Class`, its forms and its
@@ -162,7 +170,8 @@ end
 
 """
     node_power(run::ChipRun[, path])
-    node_power(record::SimulationRecord, sim::ChipSimulator, catalog::CompiledCatalog[, path])
+    node_power(record::SimulationRecord, sim::ChipSimulator,
+               catalog::CompiledCatalog[, path])
     node_power(catalog::CompiledCatalog[, path], tp::TilePower)
     node_power(catalog::CompiledCatalog[, path], tile_watts::AbstractVecOrMat)
 
@@ -179,15 +188,15 @@ alone: a `NamedTuple` of the three, or the one power, each a number or a vector 
 
 # Errors
 
-- Throws `ArgumentError` where `path` names no *Node* of the chip, and where
-  [`domain_power`](@ref) throws it.
+- Throws `ArgumentError` where `path` names no *Node* of the chip, the root `/` included,
+  and where [`domain_power`](@ref) throws it.
 - Throws `DimensionMismatch` where `tile_watts` does not have a row for each *Tile*.
 
 # Examples
 
 With the `record`, `sim` and `catalog` of
-[`SimulationRecord`](@ref CalvanaEngine.Simulation.SimulationRecord)'s example, a chip of one
-block, `CORE`, on the voltage domain `VDD`:
+[`SimulationRecord`](@ref CalvanaEngine.Simulation.SimulationRecord)'s example, a chip of
+one block, `CORE`, on the voltage domain `VDD`:
 
 ```jldoctest
 julia> using CalvanaEngine: domain_power, node_power
@@ -244,14 +253,14 @@ function node_power(run::ChipRun, path)
     return map(only, _parts(_node_group(run.catalog, path), (run.records, run.simulator)))
 end
 
-# --- the groups, and their sums ------------------------------------------------------------
+# --- the groups, and their sums -----------------------------------------------------------
 
 """
     _domain_groups(catalog::CompiledCatalog, T) -> NamedTuple
 
 Return each name of kind `T` `catalog`'s chip declares, in the order of their codes, and
-`nothing` last, with the matrix of groups × *Tiles* whose row `k` is `1` on the *Tiles* of the
-`k`th: `(; names, G)`.
+`nothing` last, with the matrix of groups × *Tiles* whose row `k` is `1` on the *Tiles* of
+the `k`th: `(; names, G)`.
 """
 function _domain_groups(catalog::CompiledCatalog, ::Type{T}) where {T}
     n = ntiles(catalog.chip)
@@ -275,8 +284,8 @@ end
     _node_groups(catalog::CompiledCatalog) -> NamedTuple
 
 Return the *Path* of every *Node* some *Tile* of `catalog`'s chip belongs to, as a `String`,
-sorted, with the matrix of groups × *Tiles* whose row `k` is `1` on the *Tiles* of the `k`th:
-`(; names, G)`.
+sorted, with the matrix of groups × *Tiles* whose row `k` is `1` on the *Tiles* of the
+`k`th: `(; names, G)`.
 """
 function _node_groups(catalog::CompiledCatalog)
     paths = Set{NodePath}()
@@ -367,7 +376,8 @@ function _checked(catalog::CompiledCatalog, tile_watts::AbstractVecOrMat)
     n = ntiles(catalog.chip)
     size(tile_watts, 1) == n || throw(
         DimensionMismatch(
-            "the power has $(size(tile_watts, 1)) rows; the chip has $(n) Tiles, one row each",
+            "the power has $(size(tile_watts, 1)) rows; the chip has $(n) Tiles, one " *
+            "row each",
         ),
     )
     return tile_watts

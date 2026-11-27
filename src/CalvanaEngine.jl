@@ -137,6 +137,8 @@ using .Paths: NodePath
 using .Catalog: leafpath, tiles
 using .Power: TilePower, power_density
 import .Power: tile_power
+# Internal to Simulation, used here so that a record is checked against its simulator by one
+# function with one message, whichever layer reads it.
 using .Simulation: _check_record
 using SparseArrays: SparseMatrixCSC, sparse
 

@@ -4,10 +4,11 @@
 """
     TilePower
 
-The power on every *Tile*, in W, by *Tile* number: what [`tile_power`](@ref) returns. Read its
-fields `dynamic`, `static` and `total`, each a vector over the *Tiles*, for one *Step*, or a
-*Tiles* × *Steps* matrix, column `j` *Step* `j`. It holds, in the field `chip`, the chip the
-power was computed on, which the reports it is given to compare by identity with their own.
+The power on every *Tile*, in W, by *Tile* number: what [`tile_power`](@ref) returns. Read
+its fields `dynamic`, `static` and `total`, each a vector over the *Tiles*, for one *Step*,
+or a *Tiles* × *Steps* matrix, column `j` *Step* `j`. It holds, in the field `chip`, the
+chip the power was computed on, which the reports it is given to compare by identity with
+their own.
 """
 struct TilePower{
     D<:AbstractVecOrMat{Float64},S<:AbstractVecOrMat{Float64},T<:AbstractVecOrMat{Float64}
@@ -18,7 +19,7 @@ struct TilePower{
     static::S
     "The dynamic and the static power on every *Tile*, summed, in W."
     total::T
-    "The `CompiledChip` the power was computed on, compared by identity; it carries no data."
+    "The `CompiledChip` the power was computed on, compared by identity; it holds no data."
     chip::CompiledChip
 end
 
@@ -31,14 +32,14 @@ end
 """
     tile_power(chip_power::ChipPower, p_dynamic, p_static) -> TilePower
 
-Return the power on every *Tile* of `chip_power`'s chip, in W: `p_dynamic`, the power of each
-dynamic *Channel*, and `p_static`, of each static *Channel*, in W, carried to the *Tiles*
-through [`dynamic_map`](@ref) and [`static_map`](@ref). Both are vectors, for one *Step*, or
-*Channels* × *Steps* matrices of as many columns, for every *Step*.
+Return the power on every *Tile* of `chip_power`'s chip, in W: `p_dynamic`, the power of
+each dynamic *Channel*, and `p_static`, of each static *Channel*, in W, carried to the
+*Tiles* through [`dynamic_map`](@ref) and [`static_map`](@ref). Both are vectors, for one
+*Step*, or *Channels* × *Steps* matrices of as many columns, for every *Step*.
 
-Note that a *Channel*'s power is the power of one whole *Leaf*: each *Tile* of a *Leaf* takes
-its share by *Area*, and a dynamic *Channel* several *Leaves* share is drawn by each of them,
-so the *Tiles* do not sum to the *Channels*.
+Note that a *Channel*'s power is the power of one whole *Leaf*: each *Tile* of a *Leaf*
+takes its share by *Area*, and a dynamic *Channel* several *Leaves* share is drawn by each
+of them, so the *Tiles* do not sum to the *Channels*.
 
 Checks only the lengths: a vector of another chip of the same length passes. Allocates the
 three parts, a *Tiles* × *Steps* matrix each given matrices.
@@ -83,10 +84,10 @@ julia> (; chip, catalog) = compile_chip(description, floorplan);
 
 julia> chip_power = build_power(chip, align_power_models(catalog, power_model_library()));
 
-julia> tp = tile_power(chip_power, [2.0], fill(0.1, 4))   # 2 W dynamic; 0.1 W leakage at each Tile
+julia> tp = tile_power(chip_power, [2.0], fill(0.1, 4))   # 2 W; 0.1 W of leakage a Tile
 TilePower: 5 Tiles
 
-julia> tp.total   # a quarter of each, the core's, on each Tile; the air last, warmed by nothing
+julia> tp.total   # each Tile a quarter of the core's; the air last, warmed by nothing
 5-element Vector{Float64}:
  0.525
  0.525
@@ -188,7 +189,7 @@ julia> floorplan = parse_floorplan(\"\"\"
            contains: [{path: /CORE, footprint: [0, 0, 10, 10], subdivision: grid_2x2}]
        \"\"\");
 
-julia> (; chip) = compile_chip(description, floorplan);   # a core of 10 mm × 10 mm cut in four
+julia> (; chip) = compile_chip(description, floorplan);   # 10 mm × 10 mm, cut in four
 
 julia> power_density(chip, [0.6, 0.6, 0.6, 0.6, 0.0])   # 0.6 W on 25 mm², none on the air
 5-element Vector{Float64}:
