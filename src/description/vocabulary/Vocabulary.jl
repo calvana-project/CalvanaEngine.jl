@@ -311,10 +311,20 @@ end
 
 """
     declared_symbols(vocabulary, T::Type{<:AbstractTypedSymbol}) -> Vector{Symbol}
-    declared_symbols(catalog, T::Type{<:AbstractTypedSymbol}) -> Vector{Symbol}
+    declared_symbols(stack, T) -> Vector{Symbol}
+    declared_symbols(description, T) -> Vector{Symbol}
+    declared_symbols(catalog, T) -> Vector{Symbol}
 
-Return the names declared as type `T`, sorted, as a fresh vector: by a chip's `vocabulary`,
-or by the chip a `catalog` was compiled with, whose codes number them in that order.
+Return the names of kind `T` declared, as a fresh vector:
+
+- **by a chip's `vocabulary`**: the names of type `T`, sorted;
+- **by a *Stack***: its *Layers*, for `T` the type `Layer`, or its *Materials*, for
+  `Material`, sorted;
+- **by a `description`**: its vocabulary's, or its *Stack*'s, by `T`;
+- **by the chip a `catalog` was compiled with**, in the order of their codes, entry `k` the
+  name of code `k`: the names of a type `T` sorted, as the vocabulary gives them; the
+  *Layers*, for `Layer`, lowest *Elevation* first, two at one *Elevation* by name, as
+  [`layer`](@ref CalvanaEngine.Compile.layer) codes them.
 """
 function declared_symbols(
     vocabulary::ChipVocabulary, ::Type{T}

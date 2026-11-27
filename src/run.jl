@@ -18,6 +18,8 @@ checking its own; every call's [`SimulationRecord`](@ref) is kept, in order, by
 A caller reads its fields:
 
 - `simulator`, the [`ChipSimulator`](@ref) it runs on;
+- `catalog`, the chip's names, by which `F` and `V` are given and *Tiles* are found by path
+  or domain;
 - `T`, every *Tile*'s temperature now, in K, by number, which each call advances in place,
   and `initial_temperature`, the start's;
 - `F` and `V`, the frequencies in Hz and the voltages in V in force, by code, `NaN` for a

@@ -3,7 +3,8 @@
 
 using CalvanaEngine
 using CalvanaEngine: parse_config, parse_floorplan
-using CalvanaEngine.Compile: compile_chip, ntiles
+using CalvanaEngine.Compile: compile_chip, layer, layer_properties, nlayers, ntiles
+using CalvanaEngine.Stack: Layer, Material
 using CalvanaEngine.Catalog: align, align_power_models, describe, layername, leafpath, tiles
 using CalvanaEngine.Paths: NodePath
 using CalvanaEngine.Tree:
@@ -59,6 +60,52 @@ using Test
     @testset "the names a compiled chip declares, sorted, as its codes number them" begin
         @test declared_symbols(catalog, ActivityName) == [:COMPUTE, :IO, :SPARE]
         @test declared_symbols(catalog, VoltageDomain) == [:VC_CORE, :VC_IO, :VC_SPARE]
+    end
+
+    @testset "the Layers a compiled chip declares, by code, lowest Elevation first" begin
+        # not sorted by name, which would put AMBIENT first: entry k is the Layer of code k
+        names = declared_symbols(catalog, Layer)
+        @test names == [:DIE, :SINK, :AMBIENT]
+        @test all(names[layer(chip, t)] == layername(catalog, t) for t in 1:ntiles(chip))
+        @test length(names) == nlayers(chip)
+    end
+
+    @testset "a Layer hung below the datum is coded first, its Elevation negative" begin
+        below = parse_config(
+            """
+vocabulary: {voltage_domains: [VDD], clock_domains: [CLK], power_models: [default]}
+materials:
+  silicon: {conductivity: 150, density: 2330, specific_heat: 700}
+  air: {conductivity: 1000, density: .inf, specific_heat: .inf}
+stack:
+  - {layer: DIE, material: silicon, thickness: 0.7, datum: true}
+  - {layer: BASE, material: silicon, thickness: 1.5, below: DIE}
+  - {layer: AMBIENT, material: air, thickness: 1, on: DIE}
+voltage_domains: {VDD: "**"}
+clock_domains: {CLK: "**"}
+power_models: {default: "**"}
+tree: [{block: CORE}]
+"""
+        )
+        plan = parse_floorplan("""
+            floorplan:
+              - {layer: AMBIENT, extent: [0, 0, 10, 10]}
+              - {layer: BASE, extent: [0, 0, 10, 10]}
+              - layer: DIE
+                extent: [0, 0, 10, 10]
+                contains: [{path: /CORE, footprint: [0, 0, 10, 10]}]
+            """)
+        compiled = compile_chip(below, plan)
+        @test declared_symbols(compiled.catalog, Layer) == [:BASE, :DIE, :AMBIENT]
+        @test [layer_properties(compiled.chip, k).elevation for k in 1:3] ≈ [-1.5, 0.0, 0.7]
+    end
+
+    @testset "the names a Stack and a description declare, sorted" begin
+        @test declared_symbols(description.stack, Layer) == [:AMBIENT, :DIE, :SINK]
+        @test declared_symbols(description.stack, Material) == [:air, :copper, :silicon]
+        @test declared_symbols(description, Layer) == [:AMBIENT, :DIE, :SINK]
+        @test declared_symbols(description, Material) == [:air, :copper, :silicon]
+        @test declared_symbols(description, VoltageDomain) == [:VC_CORE, :VC_IO, :VC_SPARE]
     end
 
     @testset "describe writes a code as its name, its kind and the code, for a message" begin

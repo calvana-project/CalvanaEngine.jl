@@ -74,3 +74,18 @@ function Base.hash(description::ChipDescription, h::UInt)
     h = hash(description.tree, h)
     return hash(description.stack, h)
 end
+
+# The names a Stack declares, and a description's by kind: methods of the vocabulary's
+# `declared_symbols`, here rather than in `Stack`, which depends on no other module.
+declared_symbols(stack::ChipStack, ::Type{Layer}) = sort!(collect(keys(stack.layers)))
+declared_symbols(stack::ChipStack, ::Type{Material}) = sort!(collect(keys(stack.materials)))
+function declared_symbols(
+    description::ChipDescription, ::Type{T}
+) where {T<:AbstractTypedSymbol}
+    return declared_symbols(description.vocabulary, T)
+end
+function declared_symbols(
+    description::ChipDescription, ::Type{T}
+) where {T<:Union{Layer,Material}}
+    return declared_symbols(description.stack, T)
+end
