@@ -404,6 +404,15 @@ function declared_symbols(
 ) where {T<:AbstractTypedSymbol}
     return Symbol[n.name for n in _codes(catalog, T).names]
 end
+function declared_symbols(catalog::CompiledCatalog, ::Type{Layer})
+    # Every Layer has a Tile, so each code's name is read from one of its Tiles.
+    chip = catalog.chip
+    names = Vector{Symbol}(undef, nlayers(chip))
+    for tile in 1:ntiles(chip)
+        names[layer(chip, tile)] = layername(catalog, tile)
+    end
+    return names
+end
 
 """
     describe(catalog, T, code::Integer) -> String

@@ -35,7 +35,9 @@ include("stack/Stack.jl")
 
 using .Vocabulary: ChipVocabulary
 using .Tree: ChipTree
-using .Stack: ChipStack
+using .Stack: ChipStack, Layer, Material
+using .Vocabulary: AbstractTypedSymbol
+import .Vocabulary: declared_symbols
 
 include("chip_description.jl")
 include("format/Format.jl")

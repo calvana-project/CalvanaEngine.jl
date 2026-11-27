@@ -20,7 +20,8 @@ import it by name.
 """
 module Catalog
 
-using ..Compile: CompiledChip, TileCodes, TileIndices, _used
+using ..Compile: CompiledChip, TileCodes, TileIndices, _used, layer, nlayers, ntiles
+using ...Description.Stack: Layer
 using ...Description.Paths: NodePath
 using ...Description.Tree: Node
 using ...Description.Vocabulary:
